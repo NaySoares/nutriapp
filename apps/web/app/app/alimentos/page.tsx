@@ -57,8 +57,8 @@ export default function FoodsPage() {
   useEffect(() => {
     setLoading(true);
     apiRequest<FoodPage>("/foods").then((response) => {
-      setPagination({ page: response.alimentos.page, pageSize: response.alimentos.pageSize, totalItems: response.alimentos.total });
-      setFoods(response.alimentos.items);
+      setPagination({ page: response.page, pageSize: response.pageSize, totalItems: response.total });
+      setFoods(response.items);
     }).catch((reason) => {
       toast.error(reason instanceof Error ? reason.message : "Erro ao buscar dados.");
     }).finally(() => {
@@ -78,12 +78,12 @@ export default function FoodsPage() {
       `/foods?page=${page}&pageSize=${pagination.pageSize}`
     );
 
-    setFoods(response.alimentos.items);
+    setFoods(response.items);
 
     setPagination({
-      page: response.alimentos.page,
-      pageSize: response.alimentos.pageSize,
-      totalItems: response.alimentos.total,
+      page: response.page,
+      pageSize: response.pageSize,
+      totalItems: response.total,
     });
   }
 

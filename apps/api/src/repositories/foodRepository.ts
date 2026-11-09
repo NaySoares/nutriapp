@@ -1,6 +1,6 @@
 import { Prisma, type FonteAlimento, type PrismaClient } from "@prisma/client";
 import type { FoodCreateInput } from "@nutriapp/shared";
-import { DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE } from "@nutriapp/shared";
+import { DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE, FoodRecord, FoodPage } from "@nutriapp/shared";
 
 type Db = Pick<PrismaClient, "alimento">;
 
@@ -13,25 +13,6 @@ export type FoodCreateData = Omit<
 };
 export type FoodUpdateData = Partial<FoodCreateData>;
 
-export type FoodRecord = {
-  id: string;
-  fonte: FonteAlimento;
-  idExterno: string | null;
-  nome: string;
-  nomeBusca: string;
-  grupo: string | null;
-  porcaoReferencia: number | null;
-  energiaKcal: number | null;
-  proteinaG: number | null;
-  lipidiosG: number | null;
-  carboidratoG: number | null;
-  fibraG: number | null;
-  sodioMg: number | null;
-  outros: Record<string, unknown> | null;
-  criadoEm: Date;
-  atualizadoEm: Date;
-};
-
 export type FoodFilters = {
   q?: string;
   fonte?: FonteAlimento;
@@ -39,8 +20,6 @@ export type FoodFilters = {
   page?: number; // começa em 1
   pageSize?: number; // padrão 50, máximo 100
 };
-
-export type FoodPage = { items: FoodRecord[]; total: number; page: number; pageSize: number };
 
 const foodSelect = {
   id: true, fonte: true, idExterno: true, nome: true, nomeBusca: true, grupo: true, porcaoReferencia: true,
@@ -54,13 +33,16 @@ const num = (value: Prisma.Decimal | null) => (value === null ? null : value.toN
 
 const toRecord = (row: Row): FoodRecord => ({
   ...row,
-  porcaoReferencia: row.porcaoReferencia,
-  energiaKcal: num(row.energiaKcal),
-  proteinaG: num(row.proteinaG),
-  lipidiosG: num(row.lipidiosG),
-  carboidratoG: num(row.carboidratoG),
-  fibraG: num(row.fibraG),
-  sodioMg: num(row.sodioMg),
+  grupo: row.grupo?.trim() ?? "",
+  nome: row.nome.trim(),
+  nomeBusca: row.nomeBusca.trim(),
+  porcaoReferencia: row.porcaoReferencia ?? 0,
+  energiaKcal: num(row.energiaKcal) ?? 0,
+  proteinaG: num(row.proteinaG) ?? 0,
+  lipidiosG: num(row.lipidiosG) ?? 0,
+  carboidratoG: num(row.carboidratoG) ?? 0,
+  fibraG: num(row.fibraG) ?? 0,
+  sodioMg: num(row.sodioMg) ?? 0,
   outros: row.outros as Record<string, unknown> | null,
 });
 
@@ -89,7 +71,18 @@ export function createFoodRepository(db: Db) {
       return toRecord(row);
     },
 
-    async list(filters: FoodFilters = {}): Promise<FoodPage> {
+    async listByIds(ids: string[]): Promise<FoodRecord[]> {
+      if (ids.length === 0) return [];
+
+      const rows = await db.alimento.findMany({
+        where: { id: { in: ids } },
+        select: foodSelect,
+      });
+
+      return rows.map(toRecord);
+    },
+
+    async list(filters: Omit<FoodFilters, "ids"> = {}): Promise<FoodPage> {
       const pageSize = Math.min(Math.max(filters.pageSize ?? DEFAULT_PAGE_SIZE, 1), MAX_PAGE_SIZE);
       const page = Math.max(filters.page ?? 1, 1);
 
@@ -113,13 +106,13 @@ export function createFoodRepository(db: Db) {
       return { items: rows.map(toRecord), total, page, pageSize };
     },
 
-    async update(foodId: string, data: FoodUpdateData): Promise<FoodRecord | null> {
+    async update(foodId: string, data: FoodUpdateData): Promise<FoodRecord> {
       const { outros, ...rest } = data;
-      const { count } = await db.alimento.updateMany({
+      const row = await db.alimento.update({
         where: { id: foodId },
         data: { ...rest, outros: toJson(outros) },
       });
-      return count === 1 ? find(foodId) : null;
+      return toRecord(row);
     },
 
     async remove(foodId: string): Promise<boolean> {

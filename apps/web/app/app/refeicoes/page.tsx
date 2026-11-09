@@ -111,8 +111,19 @@ export default function MealsPage() {
 
 
   function openEdit(meal: MealRecord) {
-    alert("ediçao")
-  }
+    openModal(
+      <FormsNewMeal
+        data={meal}
+        onClose={() => { closeModal(); }}
+        onCreated={(newMeal) => {
+          if (newMeal.tipo === TYPE_MEAL.COMPOSED) {
+            return loadMeals(1);
+          }
+          setMeals((current) => [newMeal, ...current.filter((m) => m.id !== newMeal.id)]);
+        }
+        }
+      />);
+    }
 
   async function removeMeal(meal: MealRecord) {
     const response = await apiRequest<{ status: string }>(`/meals/${meal.id}`, { method: "DELETE" });
@@ -166,23 +177,23 @@ export default function MealsPage() {
             },
             {
               label: 'Proteínas',
-              value: `${meal.proteinaG?.toFixed(1) || '0.0'} g`,
+              value: `${meal.proteinaG?.toFixed(2) || '0.0'} g`,
             },
             {
               label: 'Carboidratos',
-              value: `${meal.carboidratoG?.toFixed(1) || '0.0'} g`,
+              value: `${meal.carboidratoG?.toFixed(2) || '0.0'} g`,
             },
             {
               label: 'Gorduras',
-              value: `${meal.lipidiosG?.toFixed(1) || '0.0'} g`
+              value: `${meal.lipidiosG?.toFixed(2) || '0.0'} g`
             },
             {
               label: 'Fibras',
-              value: `${meal.fibraG?.toFixed(1) || '0.0'} g`
+              value: `${meal.fibraG?.toFixed(2) || '0.0'} g`
             },
             {
               label: 'Sódio',
-              value: `${meal.sodioMg?.toFixed(1) || '0.0'} Mg`
+              value: `${meal.sodioMg?.toFixed(2) || '0.0'} Mg`
             },
           ].map((n) => (
             <div key={n.label} className="rounded-xl bg-[#f6f9f6] p-3">
@@ -384,7 +395,7 @@ export default function MealsPage() {
                         </span>
                       </td>
                       <td className="px-4 py-3.5 text-[12px] font-semibold text-[#304638]">
-                        {(m?.energiaKcal?.toFixed(2))} kcal
+                        {Math.round(m?.energiaKcal || 0)} kcal
                       </td>
                       <td className="px-4 py-3.5 text-[11px] text-[#53665a]">
                         {m?.fibraG?.toFixed(2)} g
@@ -393,7 +404,7 @@ export default function MealsPage() {
                         {m?.proteinaG?.toFixed(2)} g
                       </td>
                       <td className="px-4 py-3.5 text-[11px] text-[#53665a]">
-                        {m?.carboidratoG} g
+                        {m?.carboidratoG?.toFixed(2)} g
                       </td>
                       <td className="px-4 py-3.5 text-[11px] text-[#53665a]">
                         {m?.lipidiosG?.toFixed(2)} g

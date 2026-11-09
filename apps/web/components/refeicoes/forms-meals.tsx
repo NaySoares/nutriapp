@@ -50,6 +50,34 @@ export function FormsNewMeal({data, onClose, onCreated }: FormsNewMealProps) {
   const closeModal = useModalStore((state) => state.closeModal);
 
   useEffect(() => {
+    async function loadItemsFromData(items: {id: string,}[]) {
+      const response = await apiRequest<FoodRecord[]>(`/foods?ids=${items.map((item) => item.id).join(',')}`);
+
+      setItems(response.map((item) => ({...item})));
+    }
+
+    if (data) {
+      setForm({
+        nome: data.nome,
+        descricao: data.descricao ?? '',
+        tipo: data.tipo,
+        porcaoGramas: data.porcaoGramas ?? 100,
+        energiaKcal: data.energiaKcal ?? 0,
+        proteinaG: data.proteinaG ?? 0,
+        lipidiosG: data.lipidiosG ?? 0,
+        carboidratoG: data.carboidratoG ?? 0,
+        fibraG: data.fibraG ?? 0,
+        sodioMg: data.sodioMg ?? 0,
+      });
+      setType(data.tipo);
+      if (data.tipo === TYPE_MEAL.COMPOSED && data.items) {
+        loadItemsFromData(data.items.map((item) => ({id: item.alimentoId})));
+      }
+      setEditing(true);
+    }
+  }, [data]);
+
+  useEffect(() => {
     if (type === TYPE_MEAL.COMPOSED) {
       const newTotals = items.reduce((acc, item) => {
         if (item.porcaoReferencia) {
@@ -74,7 +102,7 @@ export function FormsNewMeal({data, onClose, onCreated }: FormsNewMealProps) {
         { signal }
       );
 
-      return response.alimentos.items;
+      return response.items;
     },
     []
   );
@@ -144,15 +172,30 @@ export function FormsNewMeal({data, onClose, onCreated }: FormsNewMealProps) {
     e.preventDefault();
     if (loading) return;
 
-
     const payload = {
       ...form,
       tipo: type,
       itens: type === TYPE_MEAL.COMPOSED ? createItemPayload(items) : undefined,
     }
-    console.log('saving meal with payload:', payload);
 
     setLoading(true);
+    if(editing && data) {
+      try {
+        const response = await apiRequest<{ refeicoes?: MealRecord }>(`/meals/${data.id}`, { method: 'PATCH', data: payload });
+
+        onCreated?.(response.refeicoes!);
+        toast.success('Refeição atualizada com sucesso.');
+        onClose();
+        return;
+      } catch (reason) {
+        return toast.error(
+          reason instanceof Error ? reason.message : 'Não foi possível atualizar a refeição.'
+        );
+      } finally {
+        setLoading(false);
+      }
+    }
+
     try {
       const response = await apiRequest<{ refeicoes?: MealRecord }>('/meals', { method: 'POST', data: payload });
 
@@ -261,23 +304,23 @@ export function FormsNewMeal({data, onClose, onCreated }: FormsNewMealProps) {
               },
               {
                 label: 'Proteínas',
-                value: `${totals.protein.toFixed(1)} g`,
+                value: `${totals.protein.toFixed(2)} g`,
               },
               {
                 label: 'Carboidratos',
-                value: `${totals.carbs.toFixed(1)} g`,
+                value: `${totals.carbs.toFixed(2)} g`,
               },
               {
                 label: 'Gorduras',
-                value: `${totals.fat.toFixed(1)} g`,
+                value: `${totals.fat.toFixed(2)} g`,
               },
               {
                 label: 'Fibras',
-                value: `${totals.fibers.toFixed(1)} g`,
+                value: `${totals.fibers.toFixed(2)} g`,
               },
               {
                 label: 'Sódio',
-                value: `${totals.sodio.toFixed(1)} g`,
+                value: `${totals.sodio.toFixed(2)} g`,
               },
             ].map((n) => (
               <div key={n.label}>
@@ -371,7 +414,8 @@ export function FormsNewMeal({data, onClose, onCreated }: FormsNewMealProps) {
           <button
             type="button"
             onClick={() => setType(TYPE_MEAL.COMPOSED)}
-            className={`rounded-xl border p-3 text-left ${type === TYPE_MEAL.COMPOSED ? 'border-[#8ab69a] bg-[#f2f8f3]' : 'border-[#e6ece7]'}`}
+            className={`rounded-xl border p-3 text-left ${type === TYPE_MEAL.COMPOSED ? 'border-[#8ab69a] bg-[#f2f8f3]' : 'border-[#e6ece7]'} ${(type === TYPE_MEAL.PREPARED && editing) ? 'opacity-50 cursor-not-allowed' : ''}`}
+            disabled={(type === TYPE_MEAL.PREPARED && editing)}
           >
             <div className="flex items-center gap-2 text-[12px] font-bold text-[#304638]">
               <Layers3 size={16} className="text-[#287653]" />
@@ -384,7 +428,8 @@ export function FormsNewMeal({data, onClose, onCreated }: FormsNewMealProps) {
           <button
             type="button"
             onClick={() => setType(TYPE_MEAL.PREPARED)}
-            className={`rounded-xl border p-3 text-left ${type === TYPE_MEAL.PREPARED ? 'border-[#8ab69a] bg-[#f2f8f3]' : 'border-[#e6ece7]'}`}
+            className={`rounded-xl border p-3 text-left ${type === TYPE_MEAL.PREPARED ? 'border-[#8ab69a] bg-[#f2f8f3]' : 'border-[#e6ece7]'} ${(type === TYPE_MEAL.COMPOSED && editing) ? 'opacity-50 cursor-not-allowed' : ''}`}
+            disabled={(type === TYPE_MEAL.COMPOSED && editing)}
           >
             <div className="flex items-center gap-2 text-[12px] font-bold text-[#304638]">
               <Utensils size={16} className="text-[#287653]" />

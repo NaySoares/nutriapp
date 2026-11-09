@@ -113,7 +113,7 @@ export { patientIdSchema, patientUpdateSchema, patientCreateSchema, patientListQ
 export { SEX_LABELS, PATIENT_STATUS, PATIENT_STATUS_LABELS } from "./types/patient.js";
 
 // food types
-export type { FoodRecord, FoodCreateInput, FoodUpdateInput } from "./types/food.js";
+export type { FoodRecord, FoodPage, FoodCreateInput, FoodUpdateInput, ListFoodResult, ListFoodByIdsResult, CreateFoodResult, UpdateFoodResult, DeleteFoodResult } from "./types/food.js";
 export { foodIdSchema, foodUpdateSchema, foodCreateSchema, FOOD_CATEGORIES } from "./types/food.js";
 
 // meal types

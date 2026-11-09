@@ -1,0 +1,70 @@
+import type { FastifyReply } from "fastify";
+
+type ServiceError = {
+  success: false;
+  reason: string;
+};
+
+function unauthorized(reply: FastifyReply) {
+  return reply.status(401).send({
+    codigo: "NAO_AUTENTICADO",
+    mensagem: "É necessário estar autenticado.",
+  });
+}
+
+function notFound(reply: FastifyReply) {
+  return reply.status(404).send({
+    codigo: "NAO_ENCONTRADO",
+    mensagem: "Registro não encontrado.",
+  });
+}
+
+function invalidInput(reply: FastifyReply, detalhes: unknown) {
+  return reply.status(400).send({
+    codigo: "DADOS_INVALIDOS",
+    mensagem: "Os dados enviados são inválidos.",
+    detalhes,
+  });
+}
+
+function unknownError(reply: FastifyReply) {
+  return reply.status(500).send({
+    codigo: "ERRO_DESCONHECIDO",
+    mensagem: "Ocorreu um erro desconhecido.",
+  });
+}
+
+function customError(reply: FastifyReply, detalhes: unknown) {
+  if (detalhes === undefined) return unknownError(reply);
+
+  return reply.status(400).send({
+    codigo: "ERRO_INTERNO",
+    mensagem: "Ocorreu um erro verifque o campo 'detalhes'.",
+    detalhes,
+  });
+}
+
+export function sendErrorReply(
+  result: ServiceError,
+  reply: FastifyReply,
+  detalhes?: unknown
+) {
+  switch (result.reason) {
+    case "UNAUTHORIZED":
+      return unauthorized(reply);
+
+    case "NOT_FOUND":
+      return notFound(reply);
+
+    case "INVALID_INPUT":
+      return invalidInput(
+        reply,
+        detalhes ?? { erro: "Dados inválidos" }
+      );
+    case "CUSTOM_ERROR":
+      return customError(reply, detalhes);
+
+    default:
+      return unknownError(reply);
+  }
+}

@@ -22,12 +22,10 @@ export type FoodRecord = {
 };
 
 export type FoodPage = {
-  alimentos: {
-    items: FoodRecord[];
-    total: number;
-    page: number;
-    pageSize: number;
-  };
+  items: FoodRecord[];
+  total: number;
+  page: number;
+  pageSize: number;
 };
 
 export const FOOD_CATEGORIES = ["Frutas", "Verduras e legumes", "Cereais e derivados", "Leguminosas", "Carnes e ovos", "Leites e derivados", "Óleos e gorduras", "Outros"] as const;
@@ -63,3 +61,26 @@ export const foodIdSchema = z.string().uuid();
 
 export type FoodCreateInput = z.infer<typeof foodCreateSchema>;
 export type FoodUpdateInput = z.infer<typeof foodUpdateSchema>;
+
+export type ListFoodResult =
+  | { success: true; data: FoodPage }
+  | { success: false; reason: "UNAUTHORIZED" }
+
+export type ListFoodByIdsResult =
+| { success: true; data: FoodRecord[] }
+| { success: false; reason: "UNAUTHORIZED" }
+
+export type CreateFoodResult =
+  | { success: true; data: FoodRecord }
+  | { success: false; reason: "UNAUTHORIZED" }
+
+export type UpdateFoodResult =
+  | { success: true; data: FoodRecord }
+  | { success: false; reason: "UNAUTHORIZED"}
+  | { success: false; reason: "NOT_FOUND" }
+
+export type DeleteFoodResult =
+  | { success: true }
+  | { success: false; reason: "UNAUTHORIZED"}
+  | { success: false; reason: "NOT_FOUND" }
+

@@ -130,7 +130,6 @@ export const MealCreateSchema = MealBaseSchema.extend({
 
 export const MealUpdateSchema = MealBaseSchema.partial()
   .extend({
-    id: uuidSchema,
     itens: z.array(ItemMealCreateSchema).optional(),
   })
   .superRefine((data, ctx) => {
