@@ -2,11 +2,10 @@ import { useCallback, useState, useEffect } from "react";
 import { toast } from "sonner";
 import { apiRequest } from "../../lib/api";
 import { Layers3, X, Utensils, Check, Plus, Calculator } from "lucide-react";
-import { MealRecord, TypeMeal, TYPE_MEAL, MealUpdate, MealCreate, FoodRecord, ItemsMealRecord } from "@nutriapp/shared";
+import { MealRecord, TypeMeal, TYPE_MEAL, MealUpdate, MealCreate, FoodRecord, ItemsMealListData, calculateMacronutrients, FoodPage, MealListData } from "@nutriapp/shared";
 import { InputNumber, InputText, LabelInput } from "../ui/input";
 import { useModalStore } from "../../stores/modal-store";
 import { Autocomplete } from "../ui/autocomplete";
-import { FoodPage } from "../../../../packages/shared/dist/types/food";
 import { Button } from "../ui/button";
 
 const NUTRIENTS_VALUES = [
@@ -19,7 +18,7 @@ const NUTRIENTS_VALUES = [
 ] as const
 
 type FormsNewMealProps = {
-  data?: MealRecord;
+  data?: MealListData;
   onClose: () => void;
   onCreated?: (meal: MealRecord) => void;
 };
@@ -41,7 +40,7 @@ export function FormsNewMeal({data, onClose, onCreated }: FormsNewMealProps) {
 
   const [form, setForm] = useState<Partial<MealCreate | MealUpdate>>(formBlank);
   const [type, setType] = useState<TypeMeal>(TYPE_MEAL.COMPOSED);
-  const [items, setItems] = useState<FoodRecord[]>([]);
+  const [items, setItems] = useState<ItemsMealListData[]>([]);
   const [totals, setTotals] = useState({ kcal: 0, protein: 0, carbs: 0, fat: 0, fibers: 0, sodio: 0});
   const [loading, setLoading] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -50,12 +49,6 @@ export function FormsNewMeal({data, onClose, onCreated }: FormsNewMealProps) {
   const closeModal = useModalStore((state) => state.closeModal);
 
   useEffect(() => {
-    async function loadItemsFromData(items: {id: string,}[]) {
-      const response = await apiRequest<FoodRecord[]>(`/foods?ids=${items.map((item) => item.id).join(',')}`);
-
-      setItems(response.map((item) => ({...item})));
-    }
-
     if (data) {
       setForm({
         nome: data.nome,
@@ -70,8 +63,8 @@ export function FormsNewMeal({data, onClose, onCreated }: FormsNewMealProps) {
         sodioMg: data.sodioMg ?? 0,
       });
       setType(data.tipo);
-      if (data.tipo === TYPE_MEAL.COMPOSED && data.items) {
-        loadItemsFromData(data.items.map((item) => ({id: item.alimentoId})));
+      if (data.tipo === TYPE_MEAL.COMPOSED && data.itens) {
+        setItems(data.itens);
       }
       setEditing(true);
     }
@@ -79,21 +72,19 @@ export function FormsNewMeal({data, onClose, onCreated }: FormsNewMealProps) {
 
   useEffect(() => {
     if (type === TYPE_MEAL.COMPOSED) {
-      const newTotals = items.reduce((acc, item) => {
-        if (item.porcaoReferencia) {
-          const factor = item.porcaoReferencia / 100;
-          acc.kcal += item.energiaKcal * factor;
-          acc.protein += item.proteinaG * factor;
-          acc.carbs += item.carboidratoG * factor;
-          acc.fat += item.lipidiosG * factor;
-          acc.fibers += item.fibraG * factor;
-          acc.sodio += item.sodioMg * factor;
-        }
-        return acc;
-      }, { kcal: 0, protein: 0, carbs: 0, fat: 0, fibers: 0, sodio: 0 });
-      setTotals(newTotals);
+      const totals = calculateMacronutrients(items);
+
+      setTotals({
+        kcal: totals.energiaKcal ?? 0,
+        protein: totals.proteinaG ?? 0,
+        carbs: totals.carboidratoG ?? 0,
+        fat: totals.lipidiosG ?? 0,
+        fibers: totals.fibraG ?? 0,
+        sodio: totals.sodioMg ?? 0,
+      });
     }
   }, [items, type]);
+
 
   const fetchFoods = useCallback(
     async (query: string, signal: AbortSignal) => {
@@ -106,6 +97,27 @@ export function FormsNewMeal({data, onClose, onCreated }: FormsNewMealProps) {
     },
     []
   );
+
+  function convertFoodToMealItem(food: FoodRecord): ItemsMealListData {
+    return {
+      id: food.id,
+      alimentoId: food.id,
+      nome: food.nome,
+      gramas: 100,
+      medidaId: null,
+      quantidadeMedida: null,
+      ordem: items.length + 1,
+      alimento: {
+        porcaoReferencia: food.porcaoReferencia ?? 100,
+        energiaKcal: food.energiaKcal ?? 0,
+        proteinaG: food.proteinaG ?? 0,
+        carboidratoG: food.carboidratoG ?? 0,
+        lipidiosG: food.lipidiosG ?? 0,
+        fibraG: food.fibraG ?? 0,
+        sodioMg: food.sodioMg ?? 0,
+      }
+    }
+  };
 
   const FoodSearchModal = ({ onAdd }: { onAdd: (food: FoodRecord) => void }) => {
     const closeModal = useModalStore((state) => state.closeModal);
@@ -153,16 +165,16 @@ export function FormsNewMeal({data, onClose, onCreated }: FormsNewMealProps) {
     )
   };
 
-  const updateItems = (id: string, data: Partial<FoodRecord>) => {
+  const updateItems = (id: string, data: Partial<ItemsMealListData>) => {
     setItems((current) => current.map((item) => (item.id === id ? { ...item, ...data } : item)));
   };
 
-  function createItemPayload (foods: FoodRecord[]): Partial<ItemsMealRecord>[] {
-    return foods.map((food, index) => ({
-      alimentoId: food.id,
-      gramas: food.porcaoReferencia ?? 0,
-      nome: food.nome,
-      medidaId: food.medidaId ?? null,
+  function createItemPayload (alimentos: ItemsMealListData[]) {
+    return alimentos.map((alimento, index) => ({
+      alimentoId: alimento.id,
+      gramas: alimento.gramas ?? 0,
+      nome: alimento.nome,
+      medidaId: alimento.medidaId ?? null,
       quantidadeMedida: null,
       ordem: index + 1,
     }))
@@ -231,8 +243,10 @@ export function FormsNewMeal({data, onClose, onCreated }: FormsNewMealProps) {
                   if (items.some((item) => item.id === food.id)) {
                     toast.error("Este alimento já foi adicionado.");
                     return;
-                  }
-                  setItems((current) => [...current, food]);
+                  };
+
+                  const item = convertFoodToMealItem(food);
+                  setItems((current) => [...current, item]);
                 }}
               />,
               'default',
@@ -257,9 +271,6 @@ export function FormsNewMeal({data, onClose, onCreated }: FormsNewMealProps) {
                 <div className="text-[11px] font-bold text-[#304638]">
                   {item.nome}
                 </div>
-                <div className="text-[10px] text-[#87948b]">
-                  {item.grupo}
-                </div>
               </div>
               <label className="flex items-center gap-1 rounded-lg border border-[#e3eae4] px-2">
                 <input
@@ -267,9 +278,9 @@ export function FormsNewMeal({data, onClose, onCreated }: FormsNewMealProps) {
                   type="number"
                   min="1"
                   step="1"
-                  value={item.porcaoReferencia ?? 0}
+                  value={item.gramas ?? 0}
                   onChange={(e) =>
-                    updateItems(item.id, { porcaoReferencia: parseInt(e.target.value) || 0 })
+                    updateItems(item.id, { gramas: parseInt(e.target.value) || 0 })
                   }
                   className="w-full py-2.5 text-[11px] outline-none"
                 />
@@ -300,27 +311,27 @@ export function FormsNewMeal({data, onClose, onCreated }: FormsNewMealProps) {
             {[
               {
                 label: 'Energia',
-                value: `${Math.round(totals.kcal)} kcal`,
+                value: `${totals.kcal} kcal`,
               },
               {
                 label: 'Proteínas',
-                value: `${totals.protein.toFixed(2)} g`,
+                value: `${totals.protein} g`,
               },
               {
                 label: 'Carboidratos',
-                value: `${totals.carbs.toFixed(2)} g`,
+                value: `${totals.carbs} g`,
               },
               {
                 label: 'Gorduras',
-                value: `${totals.fat.toFixed(2)} g`,
+                value: `${totals.fat} g`,
               },
               {
                 label: 'Fibras',
-                value: `${totals.fibers.toFixed(2)} g`,
+                value: `${totals.fibers} g`,
               },
               {
                 label: 'Sódio',
-                value: `${totals.sodio.toFixed(2)} g`,
+                value: `${totals.sodio} g`,
               },
             ].map((n) => (
               <div key={n.label}>

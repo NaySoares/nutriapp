@@ -1,4 +1,4 @@
-import { type CreateMealResult, type ListMealResult, type DeleteMealResult, type MealCreate, type MealUpdate, type UpdateMealResult, TYPE_MEAL, TypeMeal, MealRecord, MealListData, MealPage} from "@nutriapp/shared";
+import { type CreateMealResult, type ListMealResult, type DeleteMealResult, type MealCreate, type MealUpdate, type UpdateMealResult, TYPE_MEAL, TypeMeal, MealListData, calculateMacronutrients } from "@nutriapp/shared";
 import type { SessionRepository } from "../repositories/sessionRepository.js";
 import type { MealRepository } from "../repositories/mealRepository.js";
 
@@ -25,16 +25,17 @@ export function createMealService({
 
       const result = await meals.list(filters);
 
-      const items = result.items.map(({ meal, items }) => {
-        if (meal.tipo !== TYPE_MEAL.COMPOSED) return meal;
+      const items = result.items.map(({ itens, ...meal }): MealListData => {
+        if (meal.tipo !== TYPE_MEAL.COMPOSED) return { ...meal, itens };
 
         return {
           ...meal,
-          ...calculateNutrients(items),
+          itens: itens,
+          ...calculateMacronutrients(itens),
         };
       });
 
-      const data: MealPage = {
+      const data = {
         ...result,
         items,
       };
@@ -76,42 +77,6 @@ export function createMealService({
       return { success: true };
     },
   };
-}
-
-function calculateNutrients(
-  items: MealListData["items"]
-): Pick<
-  MealRecord,
-  | "energiaKcal"
-  | "proteinaG"
-  | "carboidratoG"
-  | "lipidiosG"
-  | "fibraG"
-  | "sodioMg"
-> {
-  return items.reduce(
-    (total, item) => {
-      const factor = item.gramas / item.alimento.porcaoReferencia;
-      const food = item.alimento;
-
-      total.energiaKcal += (food.energiaKcal ?? 0) * factor;
-      total.proteinaG += (food.proteinaG ?? 0) * factor;
-      total.carboidratoG += (food.carboidratoG ?? 0) * factor;
-      total.lipidiosG += (food.lipidiosG ?? 0) * factor;
-      total.fibraG += (food.fibraG ?? 0) * factor;
-      total.sodioMg += (food.sodioMg ?? 0) * factor;
-
-      return total;
-    },
-    {
-      energiaKcal: 0,
-      proteinaG: 0,
-      carboidratoG: 0,
-      lipidiosG: 0,
-      fibraG: 0,
-      sodioMg: 0,
-    }
-  );
 }
 
 export type MealService = ReturnType<typeof createMealService>;

@@ -161,7 +161,7 @@ export type ItemsMealRecord = {
   id: string;
   alimentoId: string;
   nome: string;
-  gramas: number;
+  gramas: number; // gramas cadastradas na refeição
   medidaId: string | null;
   quantidadeMedida: number | null;
   ordem: number;
@@ -172,36 +172,57 @@ export type MealRecord = {
   nome: string;
   descricao: string | null;
   tipo: TypeMeal;
-  porcaoGramas: number | null;
+  porcaoGramas: number | null; // gramas da refeição em si (NÃO considerar em refeições compostas)
   energiaKcal: number | null;
   proteinaG: number | null;
   lipidiosG: number | null;
   carboidratoG: number | null;
   fibraG: number | null;
   sodioMg: number | null;
-  items: Array<ItemsMealRecord>;
+  itens: Array<ItemsMealRecord>;
   criadoEm: Date;
   atualizadoEm: Date;
 };
 
+export type ItemsMealListData = {
+  id: string;
+  alimentoId: string;
+  nome: string;
+  gramas: number; // gramas do alimento cadastradas na refeição
+  medidaId: string | null;
+  quantidadeMedida: number | null;
+  ordem: number;
+  alimento: {
+    porcaoReferencia: number; // gramas cadastradas no alimento
+    energiaKcal: number | null;
+    proteinaG: number | null;
+    carboidratoG: number | null;
+    lipidiosG: number | null;
+    fibraG: number | null;
+    sodioMg: number | null;
+  };
+}
+
 export type MealListData = {
-  meal: MealRecord;
-  items: {
-    gramas: number;
-    alimento: {
-      porcaoReferencia: number;
-      energiaKcal: number | null;
-      proteinaG: number | null;
-      carboidratoG: number | null;
-      lipidiosG: number | null;
-      fibraG: number | null;
-      sodioMg: number | null;
-    };
-  }[];
+  id: string;
+  nome: string;
+  descricao: string | null;
+  tipo: TypeMeal;
+  porcaoGramas: number | null; // gramas da refeição em si (NÃO considerar em refeições compostas)
+  energiaKcal: number | null;
+  proteinaG: number | null;
+  lipidiosG: number | null;
+  carboidratoG: number | null;
+  fibraG: number | null;
+  sodioMg: number | null;
+  criadoEm: Date;
+  atualizadoEm: Date;
+  itens: Array<ItemsMealListData>;
 };
 
 
 export type MealPage = { items: MealRecord[]; total: number; page: number; pageSize: number };
+export type MealListPage = { items: MealListData[]; total: number; page: number; pageSize: number };
 
 export type MealIdSchema = z.infer<typeof uuidSchema>;
 
@@ -212,7 +233,7 @@ export type ItemMealCreate = z.infer<typeof ItemMealCreateSchema>;
 export type ItemMealUpdate = z.infer<typeof ItemMealUpdateSchema>;
 
 export type ListMealResult =
-  | { success: true; data: MealPage }
+  | { success: true; data: MealListPage }
   | { success: false; reason: "UNAUTHORIZED" }
 
 export type CreateMealResult =

@@ -64,8 +64,7 @@ const toRecord = (row: Row | MealListRow): MealRecord => ({
   carboidratoG: num(row.carboidratoG),
   fibraG: num(row.fibraG),
   sodioMg: num(row.sodioMg),
-
-  items: row.itens.map((item) => ({
+  itens: row.itens.map((item) => ({
     id: item.id,
     alimentoId: item.alimentoId,
     nome: item.nome,
@@ -132,9 +131,15 @@ export function createMealRepository(db: Db) {
       ]);
 
       const items = rows.map((row): MealListData => ({
-        meal: toRecord(row),
-        items: row.itens.map((item) => ({
+        ...toRecord(row),
+        itens: row.itens.map((item) => ({
+          id: item.id,
+          alimentoId: item.alimentoId,
+          nome: item.nome,
           gramas: item.gramas.toNumber(),
+          medidaId: item.medidaId,
+          quantidadeMedida: num(item.quantidadeMedida),
+          ordem: item.ordem,
           alimento: {
             porcaoReferencia: item.alimento.porcaoReferencia!,
             energiaKcal: num(item.alimento.energiaKcal),

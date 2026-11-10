@@ -23,14 +23,14 @@ import { toast } from 'sonner';
 import { apiRequest } from '../../../lib/api';
 import { useKeyboardShortcut } from '../../../hooks/use-keyboard-shortcut';
 import { FormsNewMeal } from '../../../components/refeicoes/forms-meals';
-import { MealPage, MealRecord, TYPE_MEAL, TYPE_MEAL_LABELS } from '@nutriapp/shared';
+import { MealListData, MealListPage, MealRecord, TYPE_MEAL, TYPE_MEAL_LABELS } from '@nutriapp/shared';
 import { convertDateFromApi } from '../../../utils/date';
 import { TablePagination } from '../../../components/ui/table/table-pagination';
 import { ModalDelete } from '../../../components/ui/modal';
 
 
 export default function MealsPage() {
-  const [meals, setMeals] = useState<MealRecord[]>([]);
+  const [meals, setMeals] = useState<MealListData[]>([]);
   const [query, setQuery] = useState('');
   const [typeFilter, setTypeFilter] = useState('Todos os tipos');
   const [notice, setNotice] = useState('');
@@ -53,14 +53,8 @@ export default function MealsPage() {
           onClick={() => openModal(
             <FormsNewMeal
               onClose={() => { closeModal(); }}
-              onCreated={(newMeal) => {
-
-                // os nutrientes das refeições compostas vem do backend
-                if (newMeal.tipo === TYPE_MEAL.COMPOSED) {
-                  return loadMeals(1);
-                }
-
-                setMeals(current => [newMeal, ...current]);
+              onCreated={() => {
+                return loadMeals(1);
               }}
             />,
             "default",
@@ -85,7 +79,7 @@ export default function MealsPage() {
 
   useEffect(() => {
     setLoading(true);
-    apiRequest<{ refeicoes: MealPage }>("/meals").then((response) => {
+    apiRequest<{ refeicoes: MealListPage }>("/meals").then((response) => {
       setPagination({ page: response.refeicoes.page, pageSize: response.refeicoes.pageSize, totalItems: response.refeicoes.total });
       setMeals(response.refeicoes.items);
     }).catch((reason) => {
@@ -110,18 +104,12 @@ export default function MealsPage() {
   );
 
 
-  function openEdit(meal: MealRecord) {
+  function openEdit(meal: MealListData) {
     openModal(
       <FormsNewMeal
         data={meal}
         onClose={() => { closeModal(); }}
-        onCreated={(newMeal) => {
-          if (newMeal.tipo === TYPE_MEAL.COMPOSED) {
-            return loadMeals(1);
-          }
-          setMeals((current) => [newMeal, ...current.filter((m) => m.id !== newMeal.id)]);
-        }
-        }
+        onCreated={() => { return loadMeals(1); }}
       />);
     }
 
@@ -138,7 +126,7 @@ export default function MealsPage() {
   }
 
   async function loadMeals(page: number) {
-    const response = await apiRequest<{ refeicoes: MealPage }>(
+    const response = await apiRequest<{ refeicoes: MealListPage }>(
       `/meals?page=${page}&pageSize=${pagination.pageSize}`
     );
 
@@ -151,7 +139,7 @@ export default function MealsPage() {
     });
   }
 
-  function ModalMealDetail({ meal, onClosed }: {meal: MealRecord, onClosed: () => void}) {
+  function ModalMealDetail({ meal, onClosed }: {meal: MealListData, onClosed: () => void}) {
     return (
       <div className="w-full min-w-[400px] px-4">
         <div className="flex items-start justify-between">
@@ -209,7 +197,7 @@ export default function MealsPage() {
             <h3 className="mb-2 text-[11px] font-bold text-[#304638]">
               Ingredientes
             </h3>
-            {meal.items.map((item, i) => (
+            {meal.itens.map((item, i) => (
               <div
                 key={i}
                 className="flex justify-between border-b border-[#edf1ed] py-2 text-[11px] text-[#53665a]"
@@ -383,7 +371,7 @@ export default function MealsPage() {
                           </span>
                           <span className="mt-1 block max-w-[250px] truncate text-[10px] text-[#8a978f]">
                             {m.descricao ||
-                              `${m.items.length} ingredientes`}
+                              `${m.itens.length} ingredientes`}
                           </span>
                         </button>
                       </td>
@@ -471,12 +459,7 @@ export default function MealsPage() {
                     onClick={() => openModal(
                       <FormsNewMeal
                         onClose={() => { closeModal(); }}
-                        onCreated={(newMeal) => {
-                          if (newMeal.tipo === TYPE_MEAL.COMPOSED) {
-                            return loadMeals(1);
-                          }
-                          setMeals(current => [newMeal, ...current]);
-                        }}
+                        onCreated={() => { return loadMeals(1); }}
                       />,
                       "default",
                     )}

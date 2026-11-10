@@ -117,5 +117,9 @@ export type { FoodRecord, FoodPage, FoodCreateInput, FoodUpdateInput, ListFoodRe
 export { foodIdSchema, foodUpdateSchema, foodCreateSchema, FOOD_CATEGORIES } from "./types/food.js";
 
 // meal types
-export type { MealCreate, MealUpdate, ItemMealCreate, ItemMealUpdate, MealIdSchema, TypeMeal, MealPage, ItemsMealRecord, MealListData } from "./types/meal.js";
+export type { MealCreate, MealUpdate, ItemMealCreate, ItemMealUpdate, MealIdSchema, TypeMeal, MealPage, ItemsMealRecord, MealListData, MealListPage, ItemsMealListData } from "./types/meal.js";
 export { TYPE_MEAL, TYPE_MEAL_LABELS, ItemMealCreateSchema, ItemMealUpdateSchema, MealCreateSchema, MealUpdateSchema, mealIdSchema, CreateMealResult, ListMealResult, UpdateMealResult, DeleteMealResult, MealRecord } from "./types/meal.js";
+
+
+// functions
+export { calculateMacronutrients } from "./nutri-calc/macronutrients.js";
