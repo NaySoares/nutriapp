@@ -2,6 +2,7 @@ import type { FastifyReply, FastifyRequest } from "fastify";
 import { patientCreateSchema, patientIdSchema, patientListQuerySchema, patientUpdateSchema } from "@nutriapp/shared";
 import type { PatientService } from "../services/patientService.js";
 import { requireSession } from "../middleware/authenticate.js";
+import { sendErrorReply } from "../utils/errorReply.js";
 
 export function createPatientController(service: PatientService) {
   return {
@@ -10,10 +11,10 @@ export function createPatientController(service: PatientService) {
       const query = patientListQuerySchema.safeParse(request.query);
 
       if (!query.success) {
-        return invalidInput(reply, query.error.flatten());
+        return sendErrorReply({ success: false, reason: "INVALID_INPUT" }, reply, query.error.flatten());
       }
 
-      const patients = await service.list(
+      const result = await service.list(
         sessionId,
         query.data.incluirArquivados === "true",
         {
@@ -23,33 +24,33 @@ export function createPatientController(service: PatientService) {
         }
       );
 
-      if (!patients) return unauthorized(reply);
+      if (!result.success) return sendErrorReply(result, reply);
 
-      return reply.send({ pacientes: patients });
+      return reply.send({ pacientes: result.data });
     },
 
     create: async (request: FastifyRequest, reply: FastifyReply) => {
       const sessionId = requireSession(request);
 
       const input = patientCreateSchema.safeParse(request.body);
-      if (!input.success) return invalidInput(reply, input.error.flatten());
+      if (!input.success) return sendErrorReply({ success: false, reason: "INVALID_INPUT" }, reply, input.error.flatten());
 
-      const patient = await service.create(sessionId, input.data);
-      if (!patient) return unauthorized(reply);
+      const result = await service.create(sessionId, input.data);
+      if (!result.success) return sendErrorReply(result, reply);
 
-      return reply.status(201).send({ paciente: patient });
+      return reply.status(201).send({ paciente: result.data });
     },
 
     get: async (request: FastifyRequest, reply: FastifyReply) => {
       const sessionId = requireSession(request);
 
       const patientId = patientIdSchema.safeParse((request.params as { id?: string }).id);
-      if (!patientId.success) return notFound(reply);
+      if (!patientId.success) return sendErrorReply({ success: false, reason: "INVALID_INPUT" }, reply, patientId.error.flatten());
 
-      const patient = await service.get(sessionId, patientId.data);
-      if (!patient) return notFound(reply);
+      const result = await service.get(sessionId, patientId.data);
+      if (!result.success) return sendErrorReply(result, reply);
 
-      return reply.send({ paciente: patient });
+      return reply.send({ paciente: result.data });
     },
 
     update: async (request: FastifyRequest, reply: FastifyReply) => {
@@ -57,35 +58,24 @@ export function createPatientController(service: PatientService) {
 
       const patientId = patientIdSchema.safeParse((request.params as { id?: string }).id);
       const input = patientUpdateSchema.safeParse(request.body);
-      if (!patientId.success) return notFound(reply);
-      if (!input.success) return invalidInput(reply, input.error.flatten());
+      if (!patientId.success) return sendErrorReply({ success: false, reason: "INVALID_INPUT" }, reply, patientId.error.flatten());
+      if (!input.success) return sendErrorReply({ success: false, reason: "INVALID_INPUT" }, reply, input.error.flatten());
 
-      const patient = await service.update(sessionId, patientId.data, input.data);
-      if (!patient) return notFound(reply);
-      return reply.send({ paciente: patient });
+      const result = await service.update(sessionId, patientId.data, input.data);
+      if (!result.success) return sendErrorReply(result, reply);
+      return reply.send({ paciente: result.data });
     },
 
     archive: async (request: FastifyRequest, reply: FastifyReply) => {
       const sessionId = requireSession(request);
 
       const patientId = patientIdSchema.safeParse((request.params as { id?: string }).id);
-      if (!patientId.success) return notFound(reply);
+      if (!patientId.success) return sendErrorReply({ success: false, reason: "INVALID_INPUT" }, reply, patientId.error.flatten());
 
-      const archived = await service.archive(sessionId, patientId.data);
-      if (!archived) return notFound(reply);
+      const result = await service.archive(sessionId, patientId.data);
+      if (!result.success) return sendErrorReply(result, reply);
+
       return reply.send({ status: "ok" });
     }
   };
-}
-
-function unauthorized(reply: FastifyReply) {
-  return reply.status(401).send({ codigo: "NAO_AUTENTICADO", mensagem: "É necessário estar autenticado." });
-}
-
-function notFound(reply: FastifyReply) {
-  return reply.status(404).send({ codigo: "PACIENTE_NAO_ENCONTRADO", mensagem: "Paciente não encontrado." });
-}
-
-function invalidInput(reply: FastifyReply, detalhes: unknown) {
-  return reply.status(400).send({ codigo: "VALIDACAO_INVALIDA", mensagem: "Os dados enviados são inválidos.", detalhes });
 }

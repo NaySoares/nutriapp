@@ -26,7 +26,7 @@ import { apiRequest } from '../../../lib/api';
 import { toast } from 'sonner';
 import { AppointmentRecord, AppointmentStatus, STATUS_AGENDAMENTO_LABELS, TIPOS_CONSULTA_LABELS, LOCAIS_LABELS, AppointmentCreateInput } from '@nutriapp/shared';
 import { getInitials } from '../../../utils/name';
-import { convertDateFromApi, DAYS } from '../../../utils/date';
+import { DAYS } from '../../../utils/date';
 import { Button } from '../../../components/ui/button';
 import { useRouter } from 'next/navigation';
 
@@ -71,6 +71,7 @@ export default function AgendaPage() {
 
   const { weekDates, selectedDate, setSelectedDate, rangeLabel, goToPreviousWeek, goToNextWeek, goToToday } =
   useWeekNavigation();
+  console.log("dias", weekDates)
 
   useEffect(() => {
     setLoading(true);
@@ -115,7 +116,7 @@ export default function AgendaPage() {
     () =>
       appointments
         .filter((appointment) => {
-          const matchesDate = weekDates.includes(convertDateFromApi(appointment.data));
+          const matchesDate = weekDates.includes(appointment.data);
           const matchesName = appointment.pacienteNome
             .toLocaleLowerCase('pt-BR')
             .includes(query.trim().toLocaleLowerCase('pt-BR'));
@@ -132,9 +133,11 @@ export default function AgendaPage() {
   );
 
   const selectedDayAppointments = filtered
-    .filter((appointment) => convertDateFromApi(appointment.data) === selectedDate)
+    .filter((appointment) => appointment.data === selectedDate)
     .sort((a, b) => a.horario.localeCompare(b.horario));
-  const weekCount = filtered.length;
+
+  const weekCountWithoutCanceled = filtered.filter((appointment) => appointment.status != "cancelada").length;
+
   const confirmedCount = filtered.filter(
     (appointment) => appointment.status === 'confirmada',
   ).length;
@@ -220,7 +223,7 @@ export default function AgendaPage() {
                   Atendimentos na semana
                 </div>
                 <div className="mt-1 text-[24px] font-bold tracking-[-.8px]">
-                  {weekCount}
+                  {weekCountWithoutCanceled}
                 </div>
               </div>
             </div>
@@ -560,14 +563,7 @@ export default function AgendaPage() {
             <div className="mt-5 space-y-3 rounded-xl bg-[#f7f9f7] p-4">
               <div className="flex items-center gap-2 text-[12px] text-[#53665a]">
                 <CalendarDays size={15} className="text-[#7f9885]" />
-                {new Date(
-                  `${convertDateFromApi(selectedAppointment.data)}T12:00:00`,
-                ).toLocaleDateString('pt-BR', {
-                  weekday: 'long',
-                  day: 'numeric',
-                  month: 'long',
-                  year: 'numeric',
-                })}
+                {selectedAppointment.data}
               </div>
               <div className="flex items-center gap-2 text-[12px] text-[#53665a]">
                 <Clock3 size={15} className="text-[#7f9885]" />

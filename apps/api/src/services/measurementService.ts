@@ -63,7 +63,7 @@ function calculateMetrics(
   nutritionistSettings: Awaited<
     ReturnType<SettingsRepository["findNutritionistSettings"]>
   > & {},
-  patient: { dataNascimento: Date; sexo: "M" | "F" },
+  patient: { dataNascimento: string; sexo: "M" | "F" },
   input: MeasurementCreateInput
 ) {
   const formula = nutritionistSettings.formulaPadrao;
@@ -95,7 +95,7 @@ function toMeasurementData(input: MeasurementCreateInput) {
   };
 }
 
-function calculateAge(birthDate: Date, measurementDate: string): number {
+function calculateAge(birthDate: string, measurementDate: string): number {
   const birth = new Date(birthDate);
   const date = new Date(`${measurementDate}T00:00:00.000Z`);
   let age = date.getUTCFullYear() - birth.getUTCFullYear();

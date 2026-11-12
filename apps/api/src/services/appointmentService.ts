@@ -1,4 +1,4 @@
-import type { AppointmentCreateInput, AppointmentUpdateInput, CreateAppointmentResult } from "@nutriapp/shared";
+import type { AppointmentCreateInput, AppointmentUpdateInput, CreateAppointmentResult, ListAppointmentsResult, DeleteAppointmentResult, UpdateAppointmentResult } from "@nutriapp/shared";
 import { SessionRepository } from "../repositories/sessionRepository.js";
 import { PatientRepository } from "../repositories/patientRepository.js";
 import { AppointmentRepository } from "../repositories/appointmentRepository.js";
@@ -11,15 +11,17 @@ type AppointmentServiceDependencies = {
 
 export function createAppointmentService({sessions, appointments, patients}: AppointmentServiceDependencies) {
   return {
-    async list(sessionId: string) {
+    async list(sessionId: string): Promise<ListAppointmentsResult> {
       const ownerId = await sessions.findSessionOwner(sessionId);
-      if (!ownerId) return null;
-      return ownerId ? appointments.listAppointments(ownerId) : null;
+      if (!ownerId) return UNAUTHORIZED;
+
+      const result = await appointments.listAppointments(ownerId);
+      return { success: true, data: result };
     },
 
     async create(sessionId: string, input: AppointmentCreateInput): Promise<CreateAppointmentResult> {
       const ownerId = await sessions.findSessionOwner(sessionId);
-      if (!ownerId) return { success: false, reason: "UNAUTHORIZED" };
+      if (!ownerId) return UNAUTHORIZED;
 
       const hasConflict: boolean = await appointments.findConflicts(ownerId, {
         data: input.data,
@@ -70,12 +72,12 @@ export function createAppointmentService({sessions, appointments, patients}: App
       sessionId: string,
       appointmentId: string,
       input: AppointmentUpdateInput
-    ) {
+    ): Promise<UpdateAppointmentResult> {
       const ownerId = await sessions.findSessionOwner(sessionId);
-      if (!ownerId) return null;
+      if (!ownerId) return UNAUTHORIZED;
 
       const existing = await appointments.findAppointment(ownerId, appointmentId);
-      if (!existing) return undefined;
+      if (!existing) return { success: false, reason: "NOT_FOUND" };
 
       // Só valida um paciente se o agendamento já tiver um vínculo.
       if (existing.pacienteId) {
@@ -84,7 +86,7 @@ export function createAppointmentService({sessions, appointments, patients}: App
           existing.pacienteId
         );
 
-        if (!patient) return undefined;
+        if (!patient) return { success: false, reason: "PATIENT_NOT_FOUND" };
       }
 
       // Valida um novo paciente quando o campo é enviado com UUID.
@@ -94,7 +96,7 @@ export function createAppointmentService({sessions, appointments, patients}: App
           input.pacienteId
         );
 
-        if (!patient) return undefined;
+        if (!patient) return { success: false, reason: "PATIENT_NOT_FOUND" };
       }
 
       const values = {
@@ -111,18 +113,29 @@ export function createAppointmentService({sessions, appointments, patients}: App
           : {}),
       };
 
-      return appointments.updateAppointment(
+      const result = await appointments.updateAppointment(
         ownerId,
         appointmentId,
         values
       );
+
+      if (!result) return { success: false, reason: "NOT_FOUND" };
+
+      return { success: true, data: result };
     },
 
-    async remove(sessionId: string, appointmentId: string) {
+    async remove(sessionId: string, appointmentId: string): Promise<DeleteAppointmentResult> {
       const ownerId = await sessions.findSessionOwner(sessionId);
-      return ownerId ? appointments.deleteAppointment(ownerId, appointmentId) : null;
+      if (!ownerId) return UNAUTHORIZED;
+
+      const deleted = await appointments.deleteAppointment(ownerId, appointmentId);
+      return deleted
+        ? { success: true }
+        : { success: false, reason: "NOT_FOUND" };
     }
   };
 }
 
 export type AppointmentService = ReturnType<typeof createAppointmentService>;
+
+const UNAUTHORIZED = { success: false, reason: "UNAUTHORIZED" } as const;

@@ -73,7 +73,7 @@ export type AppointmentStatus = (typeof STATUS_AGENDAMENTO)[number];
 export type AppointmentRecord = {
   id: string;
   nutricionistaId: string;
-  pacienteId: string;
+  pacienteId: string | null;
   pacienteNome: string;
   data: string; // YYYY-MM-DD
   horario: string; // HH:mm
@@ -158,3 +158,18 @@ export type CreateAppointmentResult =
   | { success: false; reason: "UNAUTHORIZED" }
   | { success: false; reason: "SCHEDULE_CONFLICT" }
   | { success: false; reason: "PATIENT_NOT_FOUND" };
+
+export type ListAppointmentsResult =
+  | { success: true; data: AppointmentRecord[] }
+  | { success: false; reason: "UNAUTHORIZED" }
+
+export type UpdateAppointmentResult =
+  | { success: true; data: AppointmentRecord }
+  | { success: false; reason: "UNAUTHORIZED"}
+  | { success: false; reason: "NOT_FOUND" }
+  | { success: false; reason: "PATIENT_NOT_FOUND" }
+
+export type DeleteAppointmentResult =
+  | { success: true }
+  | { success: false; reason: "UNAUTHORIZED"}
+  | { success: false; reason: "NOT_FOUND" }

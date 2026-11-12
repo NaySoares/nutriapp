@@ -39,12 +39,30 @@ export const PATIENT_STATUS_LABELS = {
   inativo: "Inativo"
 }
 
+export const dateSchema = z.string()
+  .regex(/^\d{2}\/\d{2}\/\d{4}$/, "Use o formato DD/MM/AAAA.")
+  .refine((value) => {
+    const [day, month, year] = value.split("/").map(Number);
+
+    if (!year || !month || !day) {
+      return "Use o formato DD/MM/AAAA.";
+    }
+
+    const date = new Date(year, month - 1, day);
+
+    return (
+      date.getFullYear() === year &&
+      date.getMonth() === month - 1 &&
+      date.getDate() === day
+    );
+  }, "Informe uma data válida.");
+
 export type PatientStatus = (typeof PATIENT_STATUS)[keyof typeof PATIENT_STATUS];
 
 export const patientCreateSchema = z.object({
   nome: z.string().trim().min(1, "Informe o nome.").max(120),
   cpf: z.string().trim().optional(),
-  dataNascimento: z.string().date(),
+  dataNascimento: dateSchema,
   sexo: sexSchema,
   contato: z.string().trim().min(1, "Informe o contato.").max(120),
   email: z.string().email("Informe um email válido.").optional(),
@@ -82,7 +100,7 @@ export type PatientRecord = {
   cpf: string | null;
   nutricionistaId: string;
   nome: string;
-  dataNascimento: Date;
+  dataNascimento: string;
   sexo: "M" | "F";
   contato: string;
   email: string | null;
@@ -140,3 +158,26 @@ export const patientIdSchema = z.string().uuid();
 
 export type PatientCreateInput = z.infer<typeof patientCreateSchema>;
 export type PatientUpdateInput = z.infer<typeof patientUpdateSchema>;
+
+export type ListPatientResult =
+  | { success: true; data: PatientPage }
+  | { success: false; reason: "UNAUTHORIZED" }
+
+export type CreatePatientResult =
+  | { success: true; data: PatientRecord }
+  | { success: false; reason: "UNAUTHORIZED" }
+
+export type GetPatientResult =
+  | { success: true; data: PatientRecord }
+  | { success: false; reason: "UNAUTHORIZED" }
+  | { success: false; reason: "NOT_FOUND" }
+
+export type UpdatePatientResult =
+  | { success: true; data: PatientRecord }
+  | { success: false; reason: "UNAUTHORIZED"}
+  | { success: false; reason: "NOT_FOUND" }
+
+export type ArchivePatientResult =
+  | { success: true }
+  | { success: false; reason: "UNAUTHORIZED"}
+  | { success: false; reason: "NOT_FOUND" }

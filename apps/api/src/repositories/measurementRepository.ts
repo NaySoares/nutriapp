@@ -1,41 +1,9 @@
 
-import type { Prisma, PrismaClient } from "@prisma/client";
+import type { PrismaClient } from "@prisma/client";
 import type { MeasurementRecord, MeasurementSelect } from "../types/measurement.js";
 
 type Db = Pick<PrismaClient, "paciente" | "medicao">;
-
-export type MeasurementRepository = {
-  findPatientOwner: (
-    nutritionistId: string,
-    patientId: string
-  ) => Promise<{ id: string; dataNascimento: Date; sexo: "M" | "F" } | null>;
-
-  createMeasurement: (
-    patientId: string,
-    data: Omit<Prisma.MedicaoUncheckedCreateInput, "pacienteId">
-  ) => Promise<MeasurementRecord>;
-
-  listMeasurements: (
-    nutritionistId: string,
-    patientId: string
-  ) => Promise<MeasurementRecord[]>;
-
-  findMeasurement: (
-    nutritionistId: string,
-    measurementId: string
-  ) => Promise<MeasurementRecord | null>;
-
-  updateMeasurement: (
-    nutritionistId: string,
-    measurementId: string,
-    data: Record<string, unknown>
-  ) => Promise<MeasurementRecord | null>;
-
-  deleteMeasurement: (
-    nutritionistId: string,
-    measurementId: string
-  ) => Promise<boolean>;
-};
+export type MeasurementRepository = ReturnType<typeof createMeasurementRepository>;
 
 const measurementSelect: MeasurementSelect = {
   id: true,
@@ -83,14 +51,9 @@ async function findOwnedMeasurement(
   return owner ? measurement : null;
 }
 
-export function createMeasurementRepository(
-  prisma: Db
-): MeasurementRepository {
-  const findPatientOwner: MeasurementRepository["findPatientOwner"] = (
-    nutritionistId,
-    patientId
-  ) =>
-    prisma.paciente.findFirst({
+export function createMeasurementRepository(db: Db) {
+  const findPatientOwner = async ( nutritionistId: string, patientId: string) =>
+    db.paciente.findFirst({
       where: {
         id: patientId,
         nutricionistaId: nutritionistId,
@@ -101,17 +64,17 @@ export function createMeasurementRepository(
   return {
     findPatientOwner,
 
-    createMeasurement: (patientId, data) =>
-      prisma.medicao.create({
+    createMeasurement: (patientId: string, data: any) =>
+      db.medicao.create({
         data: { pacienteId: patientId, ...data },
         select: measurementSelect,
       }),
 
-    listMeasurements: async (nutritionistId, patientId) => {
+    listMeasurements: async (nutritionistId: string, patientId: string) => {
       const owner = await findPatientOwner(nutritionistId, patientId);
 
       return owner
-        ? prisma.medicao.findMany({
+        ? db.medicao.findMany({
             where: { pacienteId: patientId },
             orderBy: { data: "desc" },
             select: measurementSelect,
@@ -119,18 +82,18 @@ export function createMeasurementRepository(
         : [];
     },
 
-    findMeasurement: (nutritionistId, measurementId) =>
-      findOwnedMeasurement(prisma, nutritionistId, measurementId),
+    findMeasurement: (nutritionistId: string, measurementId: string) =>
+      findOwnedMeasurement(db, nutritionistId, measurementId),
 
-    updateMeasurement: async (nutritionistId, measurementId, data) => {
+    updateMeasurement: async (nutritionistId: string, measurementId: string, data: any) => {
       const owned = await findOwnedMeasurement(
-        prisma,
+        db,
         nutritionistId,
         measurementId
       );
 
       return owned
-        ? prisma.medicao.update({
+        ? db.medicao.update({
             where: { id: measurementId },
             data,
             select: measurementSelect,
@@ -138,16 +101,16 @@ export function createMeasurementRepository(
         : null;
     },
 
-    deleteMeasurement: async (nutritionistId, measurementId) => {
+    deleteMeasurement: async (nutritionistId: string, measurementId: string) => {
       const owned = await findOwnedMeasurement(
-        prisma,
+        db,
         nutritionistId,
         measurementId
       );
 
       if (!owned) return false;
 
-      await prisma.medicao.delete({
+      await db.medicao.delete({
         where: { id: measurementId },
       });
 

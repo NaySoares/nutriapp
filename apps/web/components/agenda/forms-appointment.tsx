@@ -3,7 +3,7 @@ import { toast } from "sonner";
 import { Plus } from "lucide-react";
 import { apiRequest } from "../../lib/api";
 import { ATENDIMENTOS, TIPOS_CONSULTA, LOCAIS, Sex, ATENDIMENTOS_LABELS, TIPOS_CONSULTA_LABELS, LOCAIS_LABELS, AppointmentCreateInput, PatientRecord, PatientPage, DURATION_APPOINTMENT_LABELS, DURATION_APPOINTMENT, AppointmentRecord } from "@nutriapp/shared";
-import { isDateInPast } from "../../utils/date";
+import { isDateInPast, toISODate } from "../../utils/date";
 import { useAppointmentContext } from "../../stores/appointment-store";
 import { Autocomplete } from "../ui/autocomplete";
 import { InputDate, InputSelect, InputSex, InputText, InputTime } from "../ui/input";
@@ -50,12 +50,11 @@ export function FormsNewAppointment( { data, onClose, onCreated }: FormsNewAppoi
   const [isEditable, setIsEditable] = useState<boolean>(true);
 
   function handlePatientSelect(patient: PatientRecord) {
+
     setSelectedPatient(patient);
     setIsEditable(false);
     setNewName(patient.nome);
-    setNewBirthDate(
-      new Date(patient.dataNascimento).toLocaleDateString("en-CA")
-    );
+    setNewBirthDate( toISODate(patient.dataNascimento)! );
     setNewSex(patient.sexo);
     setNewContact(patient.contato || "");
   }
@@ -146,7 +145,7 @@ export function FormsNewAppointment( { data, onClose, onCreated }: FormsNewAppoi
       role="dialog"
       aria-modal="true"
       aria-labelledby="new-appointment-title"
-      className="my-auto w-full max-w-[520px] rounded-2xl border border-[#e8eee9] bg-white p-5 shadow-xl sm:p-6"
+      className="my-auto w-full rounded-2xl border border-[#e8eee9] bg-white p-5 shadow-xl sm:p-6"
     >
       <div className="mb-5 flex items-start justify-between">
         <div>

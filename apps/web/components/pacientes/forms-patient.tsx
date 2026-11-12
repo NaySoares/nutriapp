@@ -3,7 +3,7 @@ import { toast } from "sonner";
 import { Plus, Mail } from "lucide-react";
 import { apiRequest } from "../../lib/api";
 import { PatientCreateInput, Sex } from "@nutriapp/shared";
-import { isDateInFuture } from "../../utils/date";
+import { convertDateToString, isDateInFuture } from "../../utils/date";
 import { InputCPF, InputDate, InputPhone, InputSex, InputText } from "../ui/input";
 
 export function FormsNewPatient( { onClose, onCreated }: { onClose: () => void; onCreated?: () => void; }) {
@@ -11,7 +11,7 @@ export function FormsNewPatient( { onClose, onCreated }: { onClose: () => void; 
   const [newCpf, setNewCpf] = useState<string>('');
   const [newEmail, setNewEmail] = useState<string>('');
   const [newPhone, setNewPhone] = useState<string>('');
-  const [newBirthDate, setNewBirthDate] = useState(() => new Date().toLocaleDateString('en-CA')); // YYYY-MM-DD
+  const [newBirthDate, setNewBirthDate] = useState(() => new Date());
   const [newSex, setNewSex] = useState<Sex>('M');
   const [newContact, setNewContact] = useState<string>('');
   const [loading, setLoading] = useState(false);
@@ -27,7 +27,7 @@ export function FormsNewPatient( { onClose, onCreated }: { onClose: () => void; 
 
     const payload: PatientCreateInput = {
       nome: newName.trim(),
-      dataNascimento: newBirthDate,
+      dataNascimento: convertDateToString(newBirthDate),
       sexo: newSex,
       contato: newContact.trim(),
       status: "ativo"
@@ -83,8 +83,10 @@ export function FormsNewPatient( { onClose, onCreated }: { onClose: () => void; 
             id="patient-birthdate-input"
             label="Data de Nascimento"
             required
-            value={newBirthDate}
-            onChange={(value) => setNewBirthDate(value)}
+            value={newBirthDate.toLocaleDateString("en-CA")}
+            onChange={(value) => {
+              setNewBirthDate(new Date(value));
+            }}
           />
           <InputSex
             id="patient-sex-select"

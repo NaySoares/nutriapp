@@ -1,4 +1,4 @@
-import type { PatientCreateInput, PatientFilters, PatientUpdateInput } from "@nutriapp/shared";
+import type { PatientCreateInput, PatientFilters, PatientUpdateInput, ListPatientResult, CreatePatientResult, GetPatientResult, UpdatePatientResult, ArchivePatientResult } from "@nutriapp/shared";
 import { SessionRepository } from "../repositories/sessionRepository.js";
 import { PatientRepository } from "../repositories/patientRepository.js";
 
@@ -9,37 +9,58 @@ type PatientServiceDependencies = {
 
 export function createPatientService({ sessions, patients }: PatientServiceDependencies) {
   return {
-    async list(sessionId: string, includeArchived = false, filters: PatientFilters) {
+    async list(sessionId: string, includeArchived = false, filters: PatientFilters): Promise<ListPatientResult> {
       const nutritionistId = await sessions.findSessionOwner(sessionId);
-      if (!nutritionistId) return null;
+      if (!nutritionistId) return UNAUTHORIZED;
 
-      return patients.listPatients(nutritionistId, includeArchived, filters);
+      const result = await patients.listPatients(nutritionistId, includeArchived, filters);
+      return { success: true, data: result };
     },
 
-    async create(sessionId: string, input: PatientCreateInput) {
+    async create(sessionId: string, input: PatientCreateInput): Promise<CreatePatientResult> {
       const nutritionistId = await sessions.findSessionOwner(sessionId);
-      if (!nutritionistId) return null;
-      return patients.createPatient(nutritionistId, input);
+      if (!nutritionistId) return UNAUTHORIZED;
+
+      const result = await patients.createPatient(nutritionistId, input);
+      return { success: true, data: result };
     },
 
-    async get(sessionId: string, patientId: string) {
+    async get(sessionId: string, patientId: string): Promise<GetPatientResult> {
       const nutritionistId = await sessions.findSessionOwner(sessionId);
-      return nutritionistId ? patients.findPatient(nutritionistId, patientId) : null;
+      if (!nutritionistId) return UNAUTHORIZED;
+
+      const result = await patients.findPatient(nutritionistId, patientId);
+      if (!result) return { success: false, reason: "NOT_FOUND" };
+
+      return { success: true, data: result };
     },
 
-    async update(sessionId: string, patientId: string, input: PatientUpdateInput) {
+    async update(sessionId: string, patientId: string, input: PatientUpdateInput):  Promise<UpdatePatientResult> {
       const nutritionistId = await sessions.findSessionOwner(sessionId);
-      if (!nutritionistId) return null;
+      if (!nutritionistId) return UNAUTHORIZED;
+
       const updated = await patients.updatePatient(nutritionistId, patientId, input);
-      return updated ? patients.findPatient(nutritionistId, patientId) : undefined;
+      if (!updated) return UNAUTHORIZED;
+
+      const result = await patients.findPatient(nutritionistId, patientId);
+      if (!result) return { success: false, reason: "NOT_FOUND" };
+
+      return { success: true, data: result };
     },
 
-    async archive(sessionId: string, patientId: string) {
+    async archive(sessionId: string, patientId: string): Promise<ArchivePatientResult> {
       const nutritionistId = await sessions.findSessionOwner(sessionId);
-      if (!nutritionistId) return null;
-      return (await patients.archivePatient(nutritionistId, patientId)) || undefined;
+      if (!nutritionistId) return UNAUTHORIZED;
+
+      const result = await patients.archivePatient(nutritionistId, patientId);
+      if (!result) return { success: false, reason: "NOT_FOUND" };
+
+      return { success: true };
     }
   };
 }
 
 export type PatientService = ReturnType<typeof createPatientService>;
+
+
+const UNAUTHORIZED = { success: false, reason: "UNAUTHORIZED" } as const;

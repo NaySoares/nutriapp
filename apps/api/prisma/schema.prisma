@@ -126,7 +126,7 @@ model Paciente {
   cpf             String?
   nutricionistaId String         @map("nutricionista_id") @db.Uuid
   nome            String
-  dataNascimento  DateTime       @map("data_nascimento") @db.Date
+  dataNascimento  String         @map("data_nascimento")
   sexo            Sexo
   contato         String
   email           String?

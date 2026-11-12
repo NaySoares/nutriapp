@@ -48,7 +48,7 @@ export function isDateInPast(dateString: string, time?: string): boolean {
   return timeInThePast && dayInThePast;
 }
 
-export function isDateInFuture(dateString: string): boolean {
+export function isDateInFuture(dateString: Date): boolean {
   // esse método não considera o horário
   const today = new Date();
   const inputDate = new Date(dateString);
@@ -57,10 +57,39 @@ export function isDateInFuture(dateString: string): boolean {
 
 export function convertDateFromApi(date: Date | undefined): string {
   // Recebe 2026-10-22T00:00:00.000Z e devolve 22/10/2026
+  // legado
   if (!date) return "";
   const newDate = new Date(date);
   // return newDate.toISOString().slice(0, 10); -> devolve 2026-10-22
   return newDate.toLocaleDateString("pt-BR");
+}
+
+export function convertDateToString(date: Date | undefined): string {
+  // Recebe 2026-10-22T00:00:00.000Z e devolve 22/10/2026
+  if (!date) return "";
+  const newDate = new Date(date);
+  return newDate.toLocaleDateString("pt-BR");
+}
+
+export function toISODate(value: string): string | null {
+  // recebe 20/04/2026 devove 2026-04-20
+  const [day, month, year] = value.split("/").map(Number);
+
+  if (!year || !month || !day) {
+    return null;
+  }
+
+  const date = new Date(year, month - 1, day);
+
+  if (
+    date.getFullYear() !== year ||
+    date.getMonth() !== month! - 1 ||
+    date.getDate() !== day
+  ) {
+    return null;
+  }
+
+  return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
 }
 
 

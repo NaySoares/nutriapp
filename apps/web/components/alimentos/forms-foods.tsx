@@ -110,7 +110,7 @@ export function FormsNewFood({ data, onClose, onCreated }: FormsNewFoodProps) {
   }
 
   return (
-    <div role="dialog" aria-modal="true" className="my-auto w-full max-w-[560px] rounded-2xl border border-[#e8eee9] bg-white p-5 shadow-xl sm:p-6">
+    <div role="dialog" aria-modal="true" className="my-auto w-full rounded-2xl border border-[#e8eee9] bg-white p-5 shadow-xl sm:p-6">
       <div className="mb-5 flex items-start justify-between">
         <div>
           <div className="mb-1 text-[10px] font-bold uppercase tracking-[1px] text-[#7c8c81]">

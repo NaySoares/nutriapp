@@ -44,6 +44,14 @@ function customError(reply: FastifyReply, detalhes: unknown) {
   });
 }
 
+function patientNotFound(reply: FastifyReply) {
+  return reply.status(404).send({ codigo: "PACIENTE_NAO_ENCONTRADO", mensagem: "Paciente não encontrado ou não pertence a este nutricionista." });
+}
+
+function conflict(reply: FastifyReply) {
+  return reply.status(409).send({ codigo: "CONFLITO_AGENDAMENTO", mensagem: "Já existe um agendamento para o mesmo horário." });
+}
+
 export function sendErrorReply(
   result: ServiceError,
   reply: FastifyReply,
@@ -61,8 +69,14 @@ export function sendErrorReply(
         reply,
         detalhes ?? { erro: "Dados inválidos" }
       );
+    case "PATIENT_NOT_FOUND":
+      return patientNotFound(reply);
+
     case "CUSTOM_ERROR":
       return customError(reply, detalhes);
+
+    case "SCHEDULE_CONFLICT":
+      return conflict(reply);
 
     default:
       return unknownError(reply);

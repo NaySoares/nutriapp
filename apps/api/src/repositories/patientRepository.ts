@@ -89,21 +89,22 @@ export function createPatientRepository(db: Db) {
       return { items: rows.map(toRecord), total, page, pageSize };
     },
 
-    findPatient: (nutritionistId: string, patientId: string) =>
+    findPatient: (nutritionistId: string, patientId: string): Promise<PatientRecord | null> =>
       db.paciente.findFirst({
         where: { id: patientId, nutricionistaId: nutritionistId },
         select: patientSelect,
       }),
 
-    updatePatient: async (nutritionistId: string, patientId: string, data: Partial<PatientUpdateInput>) =>
-      (
-        await db.paciente.updateMany({
-          where: { id: patientId, nutricionistaId: nutritionistId, arquivadoEm: null },
-          data,
-        })
-      ).count === 1,
+    updatePatient: async (nutritionistId: string, patientId: string, data: Partial<PatientUpdateInput>) => {
+      const patient = await db.paciente.update({
+        where: { id: patientId, nutricionistaId: nutritionistId, arquivadoEm: null },
+        data,
+      });
 
-    archivePatient: async (nutritionistId: string, patientId: string) =>
+      return patient;
+    },
+
+    archivePatient: async (nutritionistId: string, patientId: string): Promise<boolean> =>
       (
         await db.paciente.updateMany({
           where: { id: patientId, nutricionistaId: nutritionistId, arquivadoEm: null },

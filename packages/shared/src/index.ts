@@ -103,12 +103,12 @@ export const DEFAULT_PAGE_SIZE = 50;
 export const MAX_PAGE_SIZE = 100;
 
 // appointment types
-export type { CreateAppointmentResult, AppointmentRecord, AppointmentStatus } from "./types/appointments.js";
+export type { CreateAppointmentResult, ListAppointmentsResult, DeleteAppointmentResult, UpdateAppointmentResult, AppointmentRecord, AppointmentStatus } from "./types/appointments.js";
 export { AppointmentCreateInput, AppointmentUpdateInput, AppointmentCreate, AppointmentUpdate, appointmentIdSchema, appointmentUpdateSchema } from "./types/appointments.js";
 export { LOCAIS, LOCAIS_LABELS, ATENDIMENTOS, ATENDIMENTOS_LABELS, TIPOS_CONSULTA, TIPOS_CONSULTA_LABELS, STATUS_AGENDAMENTO, STATUS_AGENDAMENTO_LABELS, DURATION_APPOINTMENT, DURATION_APPOINTMENT_LABELS } from "./types/appointments.js";
 
 // patient types
-export type { Sex, PatientPage, PatientFilters, PatientCreateInput, PatientUpdateInput, PatientSelect, PatientRecord, PatientListQuery, PatientStatus } from "./types/patient.js";
+export type { Sex, PatientPage, PatientFilters, PatientCreateInput, PatientUpdateInput, PatientSelect, PatientRecord, PatientListQuery, PatientStatus, ListPatientResult, CreatePatientResult, GetPatientResult, UpdatePatientResult, ArchivePatientResult } from "./types/patient.js";
 export { patientIdSchema, patientUpdateSchema, patientCreateSchema, patientListQuerySchema, sexSchema } from "./types/patient.js";
 export { SEX_LABELS, PATIENT_STATUS, PATIENT_STATUS_LABELS } from "./types/patient.js";
 

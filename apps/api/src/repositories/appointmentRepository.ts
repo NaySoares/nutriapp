@@ -1,7 +1,6 @@
-import type { PrismaClient } from "@prisma/client";
-import { AppointmentCreate, AppointmentRecord, AppointmentStatus, AppointmentUpdate } from "@nutriapp/shared";
+import type { Prisma, PrismaClient } from "@prisma/client";
+import type { AppointmentCreate, AppointmentRecord, AppointmentStatus, AppointmentUpdate } from "@nutriapp/shared";
 
-type AppointmentSelect = { [K in keyof AppointmentRecord]: true };
 type Db = Pick<PrismaClient, "agendamento">;
 
 export type AppointmentFilters = {
@@ -11,40 +10,11 @@ export type AppointmentFilters = {
 };
 
 type AppointmentSlot = Pick<AppointmentCreate, "data" | "horario" | "duracao">;
+type AppointmentRow = Prisma.AgendamentoGetPayload<{ select: typeof appointmentSelect }>;
 
-export type AppointmentRepository = {
-  createAppointment: (nutritionistId: string, patientId: string | null, data: AppointmentCreate) => Promise<AppointmentRecord>;
-  listAppointments: (nutritionistId: string, filters?: AppointmentFilters) => Promise<AppointmentRecord[]>;
-  findAppointment: (nutritionistId: string, appointmentId: string) => Promise<AppointmentRecord | null>;
-  updateAppointment: (
-    nutritionistId: string,
-    appointmentId: string,
-    data: AppointmentUpdate
-  ) => Promise<AppointmentRecord | null>;
-  deleteAppointment: (nutritionistId: string, appointmentId: string) => Promise<boolean>;
-  /** Agendamentos ativos que se sobrepõem ao horário informado (ignora cancelados). */
-  findConflicts: (
-    nutritionistId: string,
-    slot: AppointmentSlot,
-    excludeAppointmentId?: string
-  ) => Promise<AppointmentRecord[]>;
-};
+export type AppointmentRepository = ReturnType<typeof createAppointmentRepository>;
 
-type AppointmentClient = {
-  agendamento: {
-    create: (args: { data: Record<string, unknown>; select: AppointmentSelect }) => Promise<AppointmentRecord>;
-    findMany: (args: {
-      where: Record<string, unknown>;
-      orderBy: Array<Record<string, "asc" | "desc">>;
-      select: AppointmentSelect;
-    }) => Promise<AppointmentRecord[]>;
-    findFirst: (args: { where: Record<string, unknown>; select: AppointmentSelect }) => Promise<AppointmentRecord | null>;
-    updateMany: (args: { where: Record<string, unknown>; data: Record<string, unknown> }) => Promise<{ count: number }>;
-    deleteMany: (args: { where: Record<string, unknown> }) => Promise<{ count: number }>;
-  };
-};
-
-const appointmentSelect: AppointmentSelect = {
+const appointmentSelect = {
   id: true,
   nutricionistaId: true,
   pacienteId: true,
@@ -55,31 +25,54 @@ const appointmentSelect: AppointmentSelect = {
   atendimento: true,
   tipoConsulta: true,
   local: true,
-  note: true,
+  observacao: true,
   status: true,
   criadoEm: true,
   atualizadoEm: true,
-};
+} satisfies Prisma.AgendamentoSelect;
 
 const INITIAL_STATUS: AppointmentStatus = "aguardando_confirmacao";
 
 const toMinutes = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5));
 
-export function createAppointmentRepository(prisma: Db): AppointmentRepository {
-  const client = prisma as unknown as AppointmentClient;
+const toRecord = (appointment: AppointmentRow): AppointmentRecord => ({
+  id: appointment.id,
+  nutricionistaId: appointment.nutricionistaId,
+  pacienteId: appointment.pacienteId,
+  pacienteNome: appointment.pacienteNome,
+  data: appointment.data.toISOString().slice(0, 10),
+  horario: appointment.horario,
+  duracao: appointment.duracao,
+  atendimento: appointment.atendimento,
+  tipoConsulta: appointment.tipoConsulta,
+  local: appointment.local,
+  note: appointment.observacao,
+  status: appointment.status,
+  criadoEm: appointment.criadoEm,
+  atualizadoEm: appointment.atualizadoEm,
+});
 
-  const findAppointment: AppointmentRepository["findAppointment"] = (nutritionistId, appointmentId) =>
-    client.agendamento.findFirst({
+export function createAppointmentRepository(db: Db) {
+
+  const findAppointment = async (nutritionistId: string, appointmentId: string) =>
+    db.agendamento.findFirst({
       where: { id: appointmentId, nutricionistaId: nutritionistId },
       select: appointmentSelect,
-    });
+    }).then((appointment) => appointment ? toRecord(appointment) : null);
 
   return {
-    createAppointment: (nutritionistId, patientId, data) =>
-      client.agendamento.create({
+    createAppointment: (nutritionistId: string, patientId: string | null, data: AppointmentCreate) =>
+      db.agendamento.create({
         data: {
-          ...data,
+          pacienteNome: data.pacienteNome,
+          contato: data.contato,
           data: new Date(`${data.data}T00:00:00.000Z`),
+          horario: data.horario,
+          duracao: data.duracao,
+          atendimento: data.atendimento,
+          tipoConsulta: data.tipoConsulta,
+          local: data.local,
+          observacao: data.note,
           nutricionista: {
             connect: { id: nutritionistId },
           },
@@ -93,11 +86,11 @@ export function createAppointmentRepository(prisma: Db): AppointmentRepository {
           status: INITIAL_STATUS,
         },
         select: appointmentSelect,
-      }),
+      }).then(toRecord),
 
     // todo: adicionar uma quantidade padrão de agendamentos por página e paginação
-    listAppointments: (nutritionistId, filters = {}) =>
-      client.agendamento.findMany({
+    listAppointments: async (nutritionistId: string, filters: AppointmentFilters = {}) =>
+      db.agendamento.findMany({
         where: {
           nutricionistaId: nutritionistId,
           ...(filters.status ? { status: filters.status } : {}),
@@ -107,27 +100,32 @@ export function createAppointmentRepository(prisma: Db): AppointmentRepository {
         },
         orderBy: [{ data: "asc" }, { horario: "asc" }],
         select: appointmentSelect,
-      }),
+      }).then((appointments) => appointments.map(toRecord)),
 
     findAppointment,
 
-    updateAppointment: async (nutritionistId, appointmentId, data) => {
-      const { count } = await client.agendamento.updateMany({
+    updateAppointment: async (nutritionistId: string, appointmentId: string, data: Partial<AppointmentUpdate>) => {
+      const { note, data: appointmentDate, ...rest } = data;
+      const result = await db.agendamento.updateMany({
         where: { id: appointmentId, nutricionistaId: nutritionistId },
-        data,
+        data: {
+          ...rest,
+          ...(appointmentDate ? { data: new Date(`${appointmentDate}T00:00:00.000Z`) } : {}),
+          ...(note !== undefined ? { observacao: note } : {}),
+        },
       });
-      return count === 1 ? findAppointment(nutritionistId, appointmentId) : null;
+      return result.count === 1 ? findAppointment(nutritionistId, appointmentId) : null;
     },
 
-    deleteAppointment: async (nutritionistId, appointmentId) =>
+    deleteAppointment: async (nutritionistId: string, appointmentId: string) =>
       (
-        await client.agendamento.deleteMany({
+        await db.agendamento.deleteMany({
           where: { id: appointmentId, nutricionistaId: nutritionistId },
         })
       ).count === 1,
 
-    findConflicts: async (nutritionistId, slot, excludeAppointmentId) => {
-      const sameDay = await client.agendamento.findMany({
+    findConflicts: async (nutritionistId: string, slot: AppointmentSlot, excludeAppointmentId?: string) => {
+      const sameDay = await db.agendamento.findMany({
         where: {
           nutricionistaId: nutritionistId,
           data: new Date(`${slot.data}T00:00:00.000Z`),
