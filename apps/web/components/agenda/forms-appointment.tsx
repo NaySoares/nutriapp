@@ -14,6 +14,7 @@ type Local = (typeof LOCAIS)[number];
 
 type NewAppointmentPayload = {
   paciente: string;
+  pacienteId?: string;
   data: string; // YYYY-MM-DD
   dataNascimento: string; // YYYY-MM-DD
   sexo: Sex;
@@ -34,6 +35,7 @@ type FormsNewAppointmentProps = {
 
 export function FormsNewAppointment( { data, onClose, onCreated }: FormsNewAppointmentProps) {
   const [newName, setNewName] = useState<string>('');
+  const [patientId, setPatientId] = useState<string>('');
   const [newDate, setNewDate] = useState(() => new Date().toLocaleDateString('en-CA')); // YYYY-MM-DD
   const [newDuration, setNewDuration] = useState<string>('45');
   const [newType, setNewType] = useState<Atendimento>('particular');
@@ -54,6 +56,7 @@ export function FormsNewAppointment( { data, onClose, onCreated }: FormsNewAppoi
     setSelectedPatient(patient);
     setIsEditable(false);
     setNewName(patient.nome);
+    setPatientId(patient.id);
     setNewBirthDate( toISODate(patient.dataNascimento)! );
     setNewSex(patient.sexo);
     setNewContact(patient.contato || "");
@@ -103,6 +106,7 @@ export function FormsNewAppointment( { data, onClose, onCreated }: FormsNewAppoi
 
     const payload: NewAppointmentPayload = {
       paciente: newName.trim(),
+      pacienteId: patientId,
       data: newDate,
       horario: newTime,
       duracao: Number(newDuration),

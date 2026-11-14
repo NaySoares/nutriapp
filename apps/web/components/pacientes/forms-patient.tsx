@@ -52,7 +52,7 @@ export function FormsNewPatient( { onClose, onCreated }: { onClose: () => void; 
     <div
       role="dialog"
       aria-modal="true"
-      aria-labelledby="new-appointment-title"
+      aria-labelledby="new-patient-title"
       className="my-auto w-full rounded-2xl bg-white p-5 sm:p-6"
     >
       <div className="mb-5 flex items-start justify-between">

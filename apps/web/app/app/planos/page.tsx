@@ -1,9 +1,7 @@
 'use client';
 
 import {
-  Apple,
   Archive,
-  Bell,
   Check,
   CircleAlert,
   Copy,
@@ -23,10 +21,20 @@ import {
   ClipboardList,
   ArrowRight,
 } from 'lucide-react';
-import Link from 'next/link';
-import { useMemo, useState } from 'react';
-import { SideBar } from '../../../components/layout/sidebar';
+import { useEffect, useMemo, useState } from 'react';
+import { useModalStore } from '../../../stores/modal-store';
+import { useHeaderStore } from '../../../stores/header-store';
+import { ShortcutLabel } from '../../../components/ui/label';
+import { FormsNewPlan } from '../../../components/planos/forms-plan';
+import { TablePagination } from '../../../components/ui/table/table-pagination';
+import { apiRequest } from '../../../lib/api';
 
+type PlanListPage = {
+  page: number
+  pageSize: number
+  total: number
+  items: any
+}
 interface Meal {
   name: string;
   time: string;
@@ -94,7 +102,7 @@ const initialTemplates: FoodPlanTemplate[] = [
     tags: ['6 refeições', 'Alta proteína'],
     status: 'Publicado',
     uses: 18,
-    updated: '18 out, 2026',
+    updated: '11/10/2026',
   },
   {
     id: 2,
@@ -138,7 +146,7 @@ const initialTemplates: FoodPlanTemplate[] = [
     tags: ['5 refeições', 'Sem lácteos'],
     status: 'Publicado',
     uses: 11,
-    updated: '16 out, 2026',
+    updated: '11/10/2026',
   },
   {
     id: 3,
@@ -173,7 +181,7 @@ const initialTemplates: FoodPlanTemplate[] = [
     tags: ['4 refeições', 'Rotina prática'],
     status: 'Publicado',
     uses: 24,
-    updated: '14 out, 2026',
+    updated: '11/10/2026',
   },
   {
     id: 4,
@@ -208,7 +216,7 @@ const initialTemplates: FoodPlanTemplate[] = [
     tags: ['4 refeições', 'Vegetariano'],
     status: 'Rascunho',
     uses: 3,
-    updated: '12 out, 2026',
+    updated: '11/10/2026',
   },
   {
     id: 5,
@@ -240,7 +248,7 @@ const initialTemplates: FoodPlanTemplate[] = [
     tags: ['5 refeições', 'Treino à tarde'],
     status: 'Publicado',
     uses: 9,
-    updated: '10 out, 2026',
+    updated: '10/11/2026',
   },
 ];
 
@@ -272,7 +280,6 @@ export default function PlansPage() {
   const [goal, setGoal] = useState('Todos os objetivos');
   const [status, setStatus] = useState('Todos os status');
   const [sort, setSort] = useState('Mais utilizados');
-  const [menuOpen, setMenuOpen] = useState(false);
   const [notice, setNotice] = useState('');
   const [modal, setModal] = useState<
     'create' | 'edit' | 'details' | 'assign' | null
@@ -281,6 +288,34 @@ export default function PlansPage() {
   const [form, setForm] = useState(blankTemplate);
   const [patient, setPatient] = useState('Mariana Costa');
   const [patientSearch, setPatientSearch] = useState('');
+  const [plans, setPlans] = useState([]);
+
+  const [pagination, setPagination] = useState({ page: 1, pageSize: 10, totalItems: 0 });
+
+  const setConfig = useHeaderStore((state) => state.setConfig);
+  const reset = useHeaderStore((state) => state.reset);
+  const openModal = useModalStore((state) => state.openModal);
+  const closeModal = useModalStore((state) => state.closeModal);
+
+  useEffect(() => {
+    setConfig({
+      title: "Planos alimentares",
+      subtitle: "Biblioteca clínica",
+      actions: (
+        <button
+          className="btn-primary"
+          onClick={() => startCreate()/*openModal(<FormsNewPlan onClose={() => { closeModal(); }} />, "default") */}
+        >
+          <Plus size={15} />
+          Criar modelo
+          <ShortcutLabel label="Ctrl N" />
+        </button>
+      )
+    });
+
+    return reset;
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [setConfig, reset]);
 
   const filtered = useMemo(() => {
     const result = templates
@@ -430,41 +465,23 @@ export default function PlansPage() {
     'w-full rounded-lg border border-[#e3eae4] bg-white px-3 py-2.5 text-[12px] text-[#304638] outline-none focus:border-[#7fb18e]';
   const labelClass = 'mb-1.5 block text-[11px] font-semibold text-[#53665a]';
 
+  async function loadPlans(page: number) {
+    const response = await apiRequest<{ planos: PlanListPage }>(
+      `/meals?page=${page}&pageSize=${pagination.pageSize}`
+    );
+
+    setPlans(response.planos.items);
+
+    setPagination({
+      page: response.planos.page,
+      pageSize: response.planos.pageSize,
+      totalItems: response.planos.total,
+    });
+  }
+
   return (
     <div className="min-h-screen">
       <main className="main">
-        <header className="topbar">
-          <div className="flex items-center gap-3">
-            <button
-              className="mobile-menu rounded-lg border border-[#e8eee9] p-2"
-              onClick={() => setMenuOpen(true)}
-              aria-label="Abrir menu"
-            >
-              <Apple size={18} />
-            </button>
-            <div>
-              <div className="text-[11px] text-[#849188]">
-                Biblioteca clínica
-              </div>
-              <div className="mt-1 text-[17px] font-bold">
-                Planos alimentares
-              </div>
-            </div>
-          </div>
-          <div className="flex items-center gap-3">
-            <button
-              aria-label="Notificações"
-              className="rounded-lg border border-[#e7ece7] bg-white p-2.5 text-[#718278]"
-              onClick={() => toast('Nenhuma notificação nova.')}
-            >
-              <Bell size={16} />
-            </button>
-            <button className="btn-primary" onClick={startCreate}>
-              <Plus size={15} />
-              Novo modelo
-            </button>
-          </div>
-        </header>
 
         <div className="content">
           <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
@@ -477,14 +494,9 @@ export default function PlansPage() {
               </h1>
               <p className="mt-1 max-w-[690px] text-[12px] leading-5 text-[#7d8b83]">
                 Reaproveite estruturas de refeições e adapte cada plano às
-                necessidades do paciente. Usar um modelo cria uma cópia
-                individual, sem alterar o original.
+                necessidades do paciente.
               </p>
             </div>
-            <button className="btn-primary" onClick={startCreate}>
-              <Plus size={15} />
-              Criar modelo
-            </button>
           </div>
 
           <div className="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
@@ -559,10 +571,8 @@ export default function PlansPage() {
                 Modelo não é o plano ativo do paciente
               </p>
               <p className="mt-1 text-[11px] leading-5 text-[#718278]">
-                Ao aplicar um modelo, o sistema deve criar uma cópia no
-                prontuário do paciente. Alterações nessa cópia não modificam o
-                modelo nem os planos de outras pessoas. Revise alergias,
-                restrições, porções e metas antes de finalizar.
+                Ao aplicar um modelo em um paciente as alterações não modificam o
+                modelo original. Revise alergias, restrições, porções e metas antes de finalizar.
               </p>
             </div>
           </div>
@@ -652,7 +662,7 @@ export default function PlansPage() {
                     <th className="px-4 py-3">Energia / dia</th>
                     <th className="px-4 py-3">Proteínas</th>
                     <th className="px-4 py-3">Refeições</th>
-                    <th className="px-4 py-3">Utilizações</th>
+                    <th className="px-4 py-3">Utilizada</th>
                     <th className="px-4 py-3">Status</th>
                     <th className="px-4 py-3"> </th>
                   </tr>
@@ -662,9 +672,6 @@ export default function PlansPage() {
                     <tr key={template.id} className="group hover:bg-[#fbfdfb]">
                       <td className="px-5 py-4">
                         <div className="flex items-start gap-3">
-                          <div className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-[#e9f5ed] text-[#287653]">
-                            <Apple size={16} />
-                          </div>
                           <div className="min-w-0">
                             <button
                               className="text-left text-[12px] font-semibold text-[#304638] hover:text-[#287653]"
@@ -726,11 +733,8 @@ export default function PlansPage() {
                         </div>
                       </td>
                       <td className="px-4 py-4">
-                        <div className="text-[12px] font-semibold text-[#304638]">
-                          {template.uses}
-                        </div>
                         <div className="mt-1 text-[10px] text-[#87948b]">
-                          Últ. edição: {template.updated}
+                          {template.updated}
                         </div>
                       </td>
                       <td className="px-4 py-4">
@@ -819,54 +823,8 @@ export default function PlansPage() {
                 </div>
               )}
             </div>
-            <div className="flex flex-col gap-2 border-t border-[#edf1ed] px-5 py-3.5 sm:flex-row sm:justify-between">
-              <p className="text-[10px] text-[#87948b]">
-                Exibindo {filtered.length} de {templates.length} modelos
-              </p>
-              <p className="text-[10px] text-[#9aa59d]">
-                Os valores nutricionais são referências e devem ser
-                individualizados.
-              </p>
-            </div>
+            <TablePagination pagination={pagination} onPageChange={loadPlans} />
           </section>
-
-          <div className="mt-4 grid grid-cols-1 gap-3 lg:grid-cols-2">
-            <div className="panel flex items-start gap-3 p-4">
-              <div className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-[#edf2fa] text-[#5576a3]">
-                <Users size={16} />
-              </div>
-              <div>
-                <p className="text-[12px] font-semibold text-[#304638]">
-                  Precisa montar o plano de alguém?
-                </p>
-                <p className="mt-1 text-[11px] leading-5 text-[#7d8b83]">
-                  Abra o paciente para consultar os planos individuais, manter o
-                  histórico e acompanhar o plano vigente.
-                </p>
-                <Link
-                  href="/pacientes"
-                  className="mt-2 inline-flex items-center gap-1 text-[11px] font-semibold text-[#287653]"
-                >
-                  Ir para pacientes <ArrowRight size={13} />
-                </Link>
-              </div>
-            </div>
-            <div className="panel flex items-start gap-3 p-4">
-              <div className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-[#fff5e6] text-[#a8752c]">
-                <CircleAlert size={16} />
-              </div>
-              <div>
-                <p className="text-[12px] font-semibold text-[#304638]">
-                  Segurança na reutilização
-                </p>
-                <p className="mt-1 text-[11px] leading-5 text-[#7d8b83]">
-                  Não presuma que um modelo é adequado só pelo objetivo. Valide
-                  alergias, condições clínicas, preferências, porções e
-                  necessidades energéticas de cada paciente.
-                </p>
-              </div>
-            </div>
-          </div>
         </div>
       </main>
 
@@ -1321,9 +1279,8 @@ export default function PlansPage() {
                   className="mt-0.5 shrink-0 text-[#b17a31]"
                 />
                 <p className="text-[10px] leading-4 text-[#8b6a39]">
-                  Antes de concluir no sistema real, confira alergias,
-                  restrições, porções e metas nutricionais no prontuário. O
-                  modelo original não deve ser alterado.
+                  Antes de concluir, confira alergias,
+                  restrições, porções e metas nutricionais no prontuário do paciente.
                 </p>
               </div>
               <div className="flex justify-end gap-2 border-t border-[#edf1ed] pt-4">

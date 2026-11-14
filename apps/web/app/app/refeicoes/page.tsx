@@ -382,19 +382,25 @@ export default function MealsPage() {
                           {TYPE_MEAL_LABELS[m.tipo]}
                         </span>
                       </td>
-                      <td className="px-4 py-3.5 text-[12px] font-semibold text-[#304638]">
-                        {Math.round(m?.energiaKcal || 0)} kcal
+                      <td className="px-4 py-3.5 text-[12px] font-semibold text-[#53665a]">
+                        <div className="flex items-center gap-1.5">
+                          <Flame size={14} className="text-[#c18a46]" />
+                          {Math.round(m?.energiaKcal || 0)}
+                          <span className="text-[10px] font-normal text-[#87948b]">
+                            kcal
+                          </span>
+                        </div>
                       </td>
-                      <td className="px-4 py-3.5 text-[11px] text-[#53665a]">
+                      <td className="px-4 py-3.5 text-[11px] font-semibold text-[#53665a]">
                         {m?.fibraG?.toFixed(2)} g
                       </td>
-                      <td className="px-4 py-3.5 text-[11px] text-[#53665a]">
+                      <td className="px-4 py-3.5 text-[11px] font-semibold text-[#53665a]">
                         {m?.proteinaG?.toFixed(2)} g
                       </td>
-                      <td className="px-4 py-3.5 text-[11px] text-[#53665a]">
+                      <td className="px-4 py-3.5 text-[11px] font-semibold text-[#53665a]">
                         {m?.carboidratoG?.toFixed(2)} g
                       </td>
-                      <td className="px-4 py-3.5 text-[11px] text-[#53665a]">
+                      <td className="px-4 py-3.5 text-[11px] font-semibold text-[#53665a]">
                         {m?.lipidiosG?.toFixed(2)} g
                       </td>
                       <td className="whitespace-nowrap px-4 py-3.5 text-[11px] text-[#718278]">

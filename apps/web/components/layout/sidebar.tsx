@@ -15,7 +15,7 @@ const navGroups = [
       { label: "Agenda", icon: CalendarDays, href: "/app/agenda" },
       { label: "Alimentos", icon: Apple, href: "/app/alimentos" },
       { label: "Refeições", icon: Utensils, href: "/app/refeicoes" },
-      { label: "Planos alimentares", icon: FileUser, href: "/app/planos", disabled: true }
+      { label: "Planos alimentares", icon: FileUser, href: "/app/planos", disabled: false }
     ]
   },
   {
