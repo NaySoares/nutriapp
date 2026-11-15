@@ -92,6 +92,24 @@ export function toISODate(value: string): string | null {
   return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
 }
 
+// recebe 2026-03-03 devolve "Terça-feira, 03 de março"
+export function toExtensiveDate(date: string) {
+  const [year, month, day] = date.split("-").map(Number);
+
+  if (!year || !month || !day) {
+    throw new Error("Data inválida.");
+  }
+
+  const value = new Date(year, month - 1, day, 12);
+
+  const formatted = new Intl.DateTimeFormat("pt-BR", {
+    weekday: "long",
+    day: "2-digit",
+    month: "long",
+  }).format(value);
+
+  return formatted.charAt(0).toUpperCase() + formatted.slice(1);
+}
 
 export function calculateAge(birthDateString: string): number {
   const [day, month, year] = birthDateString.split("/").map(Number);

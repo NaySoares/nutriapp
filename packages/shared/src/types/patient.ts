@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { AppointmentRecord } from "./appointments";
 
 export const sexSchema = z.enum(["M", "F"]);
 export type Sex = z.infer<typeof sexSchema>;
@@ -25,13 +26,17 @@ export const CLINICAL_STATUS_LABELS = {
   baixo_peso: "Baixo Peso",
 }
 
-export const PATIENT_STATUS = [
-  "ativo",
-  "retorno_pendente",
-  "inativo"
-] as const;
+export const PATIENT_STATUS = {
+  ATIVO: "ativo",
+  RETORNO_PENDENTE: "retorno_pendente",
+  INATIVO: "inativo"
+} as const;
 
-export const patientStatusSchema = z.enum(PATIENT_STATUS);
+export const patientStatusSchema = z.enum([
+  PATIENT_STATUS.ATIVO,
+  PATIENT_STATUS.INATIVO,
+  PATIENT_STATUS.RETORNO_PENDENTE,
+]);
 
 export const PATIENT_STATUS_LABELS = {
   ativo: "Ativo",
@@ -95,6 +100,25 @@ export type PatientSelect = {
   atualizadoEm: true;
 };
 
+export type PatientAppointmentSummary = {
+  proximo: AppointmentRecord | null;
+  ultimo: AppointmentRecord | null;
+};
+
+export type PatientListRecord = PatientRecord & {
+  agendamentos: {
+    proximo: AppointmentRecord | null;
+    ultimo: AppointmentRecord | null;
+  };
+};
+
+export type PatientRepositoryPage = {
+  items: PatientRecord[];
+  total: number;
+  page: number;
+  pageSize: number;
+};
+
 export type PatientRecord = {
   id: string;
   cpf: string | null;
@@ -112,9 +136,8 @@ export type PatientRecord = {
   atualizadoEm: Date;
 };
 
-// no front existe um objeto do tipo { pacientes: PatientPage }
 export type PatientPage = {
-  items: PatientRecord[];
+  items: PatientListRecord[];
   total: number;
   page: number;
   pageSize: number
@@ -162,6 +185,7 @@ export type PatientUpdateInput = z.infer<typeof patientUpdateSchema>;
 export type ListPatientResult =
   | { success: true; data: PatientPage }
   | { success: false; reason: "UNAUTHORIZED" }
+  | { success: false; reason: "NOT_FOUND" }
 
 export type CreatePatientResult =
   | { success: true; data: PatientRecord }

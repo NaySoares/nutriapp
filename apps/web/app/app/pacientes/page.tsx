@@ -26,7 +26,7 @@ import { useHeaderStore } from '../../../stores/header-store';
 import { FormsNewPatient } from '../../../components/pacientes/forms-patient';
 import { apiRequest } from '../../../lib/api';
 import { toast } from 'sonner';
-import { PatientRecord, PatientPage } from '@nutriapp/shared';
+import { PatientPage, PatientListRecord, PATIENT_STATUS, PATIENT_STATUS_LABELS, ATENDIMENTOS, ATENDIMENTOS_LABELS} from '@nutriapp/shared';
 import { getInitials } from '../../../utils/name';
 import { useRouter } from 'next/navigation';
 import { FormsNewAppointment } from '../../../components/agenda/forms-appointment';
@@ -35,11 +35,12 @@ import { useAppointmentContext } from '../../../stores/appointment-store';
 import { TablePagination } from '../../../components/ui/table/table-pagination';
 import { ShortcutLabel } from '../../../components/ui/label';
 import { useKeyboardShortcut } from '../../../hooks/use-keyboard-shortcut';
+import { toExtensiveDate } from '../../../utils/date';
 
 type PatientsResponse = { pacientes: PatientPage };
 
 export default function PatientsPage() {
-  const [patients, setPatients] = useState<PatientRecord[]>([]);
+  const [patients, setPatients] = useState<PatientListRecord[]>([]);
   const [query, setQuery] = useState('');
   const [careFilter, setCareFilter] = useState('Todos');
   const [clinicalFilter, setClinicalFilter] = useState('Todas as condições');
@@ -47,7 +48,7 @@ export default function PatientsPage() {
   const [sortAZ, setSortAZ] = useState(true);
   const [showFilters, setShowFilters] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
-  const [selectedPatient, setSelectedPatient] = useState<PatientRecord | null>(null);
+  const [selectedPatient, setSelectedPatient] = useState<PatientListRecord | null>(null);
   const [notice, setNotice] = useState('');
   const [loading, setLoading] = useState(false);
   const [pagination, setPagination] = useState({ page: 1, pageSize: 10, totalItems: 0 });
@@ -115,9 +116,9 @@ export default function PatientsPage() {
           !normalizedQuery ||
           patient.nome.toLocaleLowerCase('pt-BR').includes(normalizedQuery),
       )
-      // .filter(
-      //   (patient) => careFilter === 'Todos' || patient.care === careFilter,
-      // )
+      .filter(
+        (patient) => careFilter === 'Todos' || patient.agendamentos?.proximo?.atendimento === careFilter,
+      )
       .filter(
         (patient) =>
           statusFilter === 'Todos os status' || patient.status === statusFilter,
@@ -127,18 +128,17 @@ export default function PatientsPage() {
           ? a.nome.localeCompare(b.nome, 'pt-BR')
           : b.nome.localeCompare(a.nome, 'pt-BR'),
       );
-  }, [patients, query, careFilter, clinicalFilter, statusFilter, sortAZ]);
+  }, [patients, query, careFilter, statusFilter, sortAZ]);
 
   const activeCount = patients.filter(
-    (patient) => patient.status === 'Ativo',
+    (patient) => patient.status === PATIENT_STATUS.ATIVO,
   ).length;
   const pendingCount = patients.filter(
-    (patient) => patient.status === 'Retorno pendente',
+    (patient) => patient.status === PATIENT_STATUS.RETORNO_PENDENTE,
   ).length;
-  // const privateCount = patients.filter(
-  //   (patient) => patient.care === 'Particular',
-  // ).length;
-  const privateCount = 3
+  const privateCount = patients.filter(
+    (patient) => patient.agendamentos?.proximo?.atendimento === ATENDIMENTOS.PARTICULAR,
+  ).length;
 
   const hasFilters =
     query.trim() !== '' ||
@@ -154,10 +154,10 @@ export default function PatientsPage() {
   }
 
 
-  function markFollowUp(patient: PatientRecord) {
+  function markFollowUp(patient: PatientListRecord) {
     setPatients((current) =>
       current.map((item) =>
-        item.id === patient.id ? { ...item, status: 'Ativo' } : item,
+        item.id === patient.id ? { ...item, status: PATIENT_STATUS.ATIVO } : item,
       ),
     );
     setSelectedPatient({ ...patient });
@@ -240,7 +240,7 @@ export default function PatientsPage() {
               </div>
               <button
                 onClick={() => {
-                  setStatusFilter('Retorno pendente');
+                  setStatusFilter(PATIENT_STATUS.RETORNO_PENDENTE);
                   setShowFilters(true);
                 }}
                 className="ml-auto text-[11px] font-semibold text-[#287653]"
@@ -311,8 +311,11 @@ export default function PatientsPage() {
                   className="rounded-lg border border-[#e5ebe6] bg-white px-3 py-2 text-[11px] text-[#53665a] outline-none focus:border-[#8ab69a]"
                 >
                   <option value="Todos">Todos os atendimentos</option>
-                  <option value="Particular">Particular</option>
-                  <option value="Hospitalar">Hospitalar</option>
+                  {Object.values(ATENDIMENTOS).map((atendimento) => (
+                    <option key={atendimento} value={atendimento}>
+                      {ATENDIMENTOS_LABELS[atendimento]}
+                    </option>
+                  ))}
                 </select>
                 <select
                   aria-label="Filtrar por status"
@@ -321,9 +324,11 @@ export default function PatientsPage() {
                   className="rounded-lg border border-[#e5ebe6] bg-white px-3 py-2 text-[11px] text-[#53665a] outline-none focus:border-[#8ab69a]"
                 >
                   <option>Todos os status</option>
-                  <option>Ativo</option>
-                  <option>Retorno pendente</option>
-                  <option>Inativo</option>
+                  {Object.values(PATIENT_STATUS).map((status) => (
+                    <option key={status} value={status}>
+                      {PATIENT_STATUS_LABELS[status]}
+                    </option>
+                  ))}
                 </select>
                 {hasFilters && (
                   <button
@@ -390,22 +395,20 @@ export default function PatientsPage() {
                       </td>
                       <td className="px-4 py-3.5">
                         <span
-                          // todo: className={`pill ${patient.care === 'Particular' ? 'bg-[#e9f5ed] text-[#287653]' : 'bg-[#edf2fa] text-[#5576a3]'}`}
-                          className={`pill bg-[#e9f5ed] text-[#287653]`}
+                          className={`pill ${patient.agendamentos?.proximo?.atendimento === ATENDIMENTOS.PARTICULAR ? 'bg-[#e9f5ed] text-[#287653]' : 'bg-[#edf2fa] text-[#5576a3]'}`}
                         >
-                          Particular
-                          {/* {patient.care || 'Tipo de atendimento não informado'} */}
+                          {patient.agendamentos.proximo ? ATENDIMENTOS_LABELS[patient.agendamentos.proximo.atendimento] : 'Tipo de atendimento não informado'}
                         </span>
                       </td>
                       <td className="px-4 py-3.5">
                         <span className="whitespace-nowrap text-[11px] text-[#718278]">
-                          {patient.lastVisit ? patient.lastVisit : 'Sem consulta'}
+                          {patient.agendamentos.ultimo ? toExtensiveDate(patient.agendamentos.ultimo.data) : 'Sem consulta'}
                         </span>
                       </td>
                       <td className="px-4 py-3.5">
-                        {patient.nextVisit ? (
+                        {patient.agendamentos.proximo ? (
                           <span className="whitespace-nowrap text-[11px] text-[#53665a]">
-                            {patient.nextVisit}
+                            {toExtensiveDate(patient.agendamentos.proximo.data)}
                           </span>
                         ) : (
                           <span className="text-[11px] text-[#a8752c]">
@@ -415,16 +418,16 @@ export default function PatientsPage() {
                       </td>
                       <td className="px-4 py-3.5">
                         <span
-                          className={`pill ${patient.status === 'Ativo' ? 'bg-[#e9f5ed] text-[#287653]' : patient.status === 'Retorno pendente' ? 'bg-[#fff5e6] text-[#a8752c]' : 'bg-[#f0f2f0] text-[#7d8b83]'}`}
+                          className={`pill ${patient.status === PATIENT_STATUS.ATIVO ? 'bg-[#e9f5ed] text-[#287653]' : patient.status === PATIENT_STATUS.RETORNO_PENDENTE ? 'bg-[#fff5e6] text-[#a8752c]' : 'bg-[#f2f0f0] text-[#7d8b83]'}`}
                         >
-                          {patient.status === 'Ativo' ? (
+                          {patient.status === PATIENT_STATUS.ATIVO ? (
                             <CheckCircle2 size={11} />
-                          ) : patient.status === 'Retorno pendente' ? (
+                          ) : patient.status === PATIENT_STATUS.RETORNO_PENDENTE ? (
                             <Clock3 size={11} />
                           ) : (
                             <CircleAlert size={11} />
                           )}
-                          {patient.status}
+                          {PATIENT_STATUS_LABELS[patient.status]}
                         </span>
                       </td>
                       <td className="px-4 py-3.5 gap-1 flex justify-start">

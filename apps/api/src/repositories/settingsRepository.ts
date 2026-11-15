@@ -1,43 +1,26 @@
 
-import type { PrismaClient } from "@prisma/client";
-import { DEFAULT_ACTIVITY_FACTORS } from "@nutriapp/shared";
+import type { Prisma, PrismaClient } from "@prisma/client";
+import { DEFAULT_ACTIVITY_FACTORS, SettingsUpdate } from "@nutriapp/shared";
 
-type Db = Pick<PrismaClient, "nutricionista">;
+type Db = Pick<PrismaClient, "configuracaoNutricionista">;
 
 export type Formula = "mifflin" | "harris_benedict";
-
-export type NutritionistSettings = {
-  formulaPadrao: Formula;
-  fatoresAtividade: Record<string, number>;
-};
-
-export type SettingsRepository = {
-  /** Retorna os fatores exatamente como estão salvos (sem aplicar os padrões). */
-  findNutritionistSettings: (
-    id: string
-  ) => Promise<NutritionistSettings | null>;
-
-  /** Retorna os fatores salvos mesclados sobre DEFAULT_ACTIVITY_FACTORS. */
-  findSettings: (id: string) => Promise<NutritionistSettings | null>;
-
-  updateSettings: (
-    id: string,
-    data: NutritionistSettings
-  ) => Promise<NutritionistSettings>;
-};
 
 const settingsSelect = {
   formulaPadrao: true,
   fatoresAtividade: true,
+  timezone: true,
 } as const;
 
-export function createSettingsRepository(
-  prisma: Db
-): SettingsRepository {
+export type SettingsRepository = ReturnType<typeof createNutritionistSettingsRepository>;
+
+export function createNutritionistSettingsRepository(
+  db: Db
+) {
   return {
-    findNutritionistSettings: async (id) => {
-      const settings = await prisma.nutricionista.findUnique({
-        where: { id },
+    findNutritionistSettings: async (nutritionistId: string) => {
+      const settings = await db.configuracaoNutricionista.findUnique({
+        where: { nutricionistaId: nutritionistId },
         select: settingsSelect,
       });
 
@@ -47,12 +30,13 @@ export function createSettingsRepository(
         formulaPadrao: settings.formulaPadrao,
         fatoresAtividade:
           settings.fatoresAtividade as Record<string, number>,
+        timezone: settings.timezone
       };
     },
 
-    findSettings: async (id) => {
-      const settings = await prisma.nutricionista.findUnique({
-        where: { id },
+    findSettings: async (nutritionistId: string) => {
+      const settings = await db.configuracaoNutricionista.findUnique({
+        where: { nutricionistaId: nutritionistId },
         select: settingsSelect,
       });
 
@@ -67,10 +51,18 @@ export function createSettingsRepository(
       };
     },
 
-    updateSettings: async (id, data) => {
-      const settings = await prisma.nutricionista.update({
-        where: { id },
-        data,
+    updateSettings: async (nutritionistId: string, data: SettingsUpdate) => {
+      const { fatoresAtividade, ...rest } = data;
+      const updateData = {
+        ...rest,
+        ...(fatoresAtividade !== undefined
+          ? { fatoresAtividade: fatoresAtividade as Prisma.InputJsonValue }
+          : {}),
+      } as Prisma.ConfiguracaoNutricionistaUpdateInput;
+
+      const settings = await db.configuracaoNutricionista.update({
+        where: { nutricionistaId: nutritionistId },
+        data: updateData,
         select: settingsSelect,
       });
 

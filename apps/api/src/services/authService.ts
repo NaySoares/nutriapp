@@ -11,14 +11,6 @@ const PASSWORD_RESET_TTL_MS = 60 * 60 * 1000;
 
 export const tokenHash = (token: string): string => createHash("sha256").update(token).digest("hex");
 
-const defaultActivityFactors = {
-  sedentario: 1.2,
-  leve: 1.375,
-  moderado: 1.55,
-  ativo: 1.725,
-  muito_ativo: 1.9
-};
-
 type AuthServiceDependencies = {
   nutritionists: NutritionistRepository;
   sessions: SessionRepository;
@@ -29,13 +21,16 @@ export function createAuthService({ nutritionists, sessions, passwordResets }: A
   return {
     async register(input: { email: string; senha: string; nome: string }) {
       const senhaHash = await argon2.hash(input.senha, { type: argon2.argon2id });
-      const nutricionista = await nutritionists.createNutritionist({
+      const nutricionist = await nutritionists.create({
         email: input.email.toLowerCase(),
         senhaHash,
         nome: input.nome,
-        fatoresAtividade: defaultActivityFactors
       });
-      return { nutricionista, session: await createSession(sessions, nutricionista.id) };
+
+      return {
+        nutricionist,
+        session: await createSession(sessions, nutricionist.id)
+      };
     },
 
     async login(input: { email: string; senha: string }) {

@@ -71,24 +71,24 @@ enum StatusPaciente {
 }
 
 model Nutricionista {
-  id               String            @id @default(uuid()) @db.Uuid
-  email            String            @unique
-  senhaHash        String            @map("senha_hash")
-  nome             String
-  crn              String?
-  logoPath         String?           @map("logo_path")
-  formulaPadrao    FormulaPadrao     @default(mifflin) @map("formula_padrao")
-  fatoresAtividade Json              @map("fatores_atividade")
-  criadoEm         DateTime          @default(now()) @map("criado_em")
-  atualizadoEm     DateTime          @updatedAt @map("atualizado_em")
-  sessoes          Sessao[]
-  resetsSenha      ResetSenha[]
-  pacientes        Paciente[]
-  consentimentos   Consentimento[]
-  auditorias       AuditoriaAcesso[]
-  agendamentos     Agendamento[]
-  alimentos        Alimento[]
-  refeicoes        Refeicao[]
+  id           String   @id @default(uuid()) @db.Uuid
+  email        String   @unique
+  senhaHash    String   @map("senha_hash")
+  nome         String
+  crn          String?
+  criadoEm     DateTime @default(now()) @map("criado_em")
+  atualizadoEm DateTime @updatedAt @map("atualizado_em")
+
+  sessoes        Sessao[]
+  resetsSenha    ResetSenha[]
+  pacientes      Paciente[]
+  consentimentos Consentimento[]
+  auditorias     AuditoriaAcesso[]
+  agendamentos   Agendamento[]
+  alimentos      Alimento[]
+  refeicoes      Refeicao[]
+
+  configuracaoNutricionista ConfiguracaoNutricionista?
 
   @@map("nutricionistas")
 }
@@ -402,4 +402,21 @@ model Agendamento {
   @@index([nutricionistaId, data])
   @@index([pacienteId])
   @@map("agendamentos")
+}
+
+model ConfiguracaoNutricionista {
+  id String @id @default(uuid()) @db.Uuid
+
+  nutricionistaId String @unique @map("nutricionista_id") @db.Uuid
+
+  timezone         String        @default("America/Sao_Paulo")
+  formulaPadrao    FormulaPadrao @default(mifflin) @map("formula_padrao")
+  fatoresAtividade Json          @map("fatores_atividade")
+
+  criadoEm     DateTime @default(now()) @map("criado_em")
+  atualizadoEm DateTime @updatedAt @map("atualizado_em")
+
+  nutricionista Nutricionista @relation(fields: [nutricionistaId], references: [id], onDelete: Cascade)
+
+  @@map("configuracoes_nutricionistas")
 }

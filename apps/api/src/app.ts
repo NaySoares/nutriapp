@@ -46,26 +46,34 @@ export function buildApp(
     sessions: repositories.sessions,
     passwordResets: repositories.passwordResets,
   }, sendResetEmail));
+
   const profile = createProfileController(createProfileService({
     sessions: repositories.sessions,
     nutritionists: repositories.nutritionists,
-    settings: repositories.settings
-  }, createS3LogoStorage()));
+    settings: repositories.settings,
+    storage: createS3LogoStorage(),
+  }));
+
   const patients = createPatientController(createPatientService({
     sessions: repositories.sessions,
     patients: repositories.patients,
+    appointments: repositories.appointments,
+    settings: repositories.settings,
   }));
+
   const measurements = createMeasurementController(createMeasurementService({
     sessions: repositories.sessions,
     measurements: repositories.measurements,
     patients: repositories.patients,
     settings: repositories.settings,
   }));
+
   const appointments = createAppointmentController(createAppointmentService({
     sessions: repositories.sessions,
     appointments: repositories.appointments,
     patients: repositories.patients,
   }));
+
   const foods = createFoodController(createFoodService({
     sessions: repositories.sessions,
     foods: repositories.foods,
@@ -92,7 +100,6 @@ export function buildApp(
 
     privateApp.get("/me", profile.get);
     privateApp.patch("/me", profile.update);
-    privateApp.post("/me/logo", profile.uploadLogo);
     privateApp.get("/me/settings", profile.getSettings);
     privateApp.patch("/me/settings", profile.updateSettings);
 

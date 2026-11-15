@@ -2,13 +2,12 @@ import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Plus } from "lucide-react";
 import { apiRequest } from "../../lib/api";
-import { ATENDIMENTOS, TIPOS_CONSULTA, LOCAIS, Sex, ATENDIMENTOS_LABELS, TIPOS_CONSULTA_LABELS, LOCAIS_LABELS, AppointmentCreateInput, PatientRecord, PatientPage, DURATION_APPOINTMENT_LABELS, DURATION_APPOINTMENT, AppointmentRecord } from "@nutriapp/shared";
+import { ATENDIMENTOS, TIPOS_CONSULTA, LOCAIS, Sex, ATENDIMENTOS_LABELS, TIPOS_CONSULTA_LABELS, LOCAIS_LABELS, AppointmentCreateInput, PatientRecord, PatientPage, DURATION_APPOINTMENT_LABELS, DURATION_APPOINTMENT, AppointmentRecord, Atendimentos } from "@nutriapp/shared";
 import { isDateInPast, toISODate } from "../../utils/date";
 import { useAppointmentContext } from "../../stores/appointment-store";
 import { Autocomplete } from "../ui/autocomplete";
 import { InputDate, InputSelect, InputSex, InputText, InputTime } from "../ui/input";
 
-type Atendimento = (typeof ATENDIMENTOS)[number];
 type TipoConsulta = (typeof TIPOS_CONSULTA)[number];
 type Local = (typeof LOCAIS)[number];
 
@@ -20,7 +19,7 @@ type NewAppointmentPayload = {
   sexo: Sex;
   horario: string; // HH:mm
   duracao: number; // in minutes
-  atendimento: Atendimento;
+  atendimento: Atendimentos;
   tipoConsulta: TipoConsulta;
   local: Local;
   note?: string;
@@ -38,7 +37,7 @@ export function FormsNewAppointment( { data, onClose, onCreated }: FormsNewAppoi
   const [patientId, setPatientId] = useState<string>('');
   const [newDate, setNewDate] = useState(() => new Date().toLocaleDateString('en-CA')); // YYYY-MM-DD
   const [newDuration, setNewDuration] = useState<string>('45');
-  const [newType, setNewType] = useState<Atendimento>('particular');
+  const [newType, setNewType] = useState<Atendimentos>(ATENDIMENTOS.PARTICULAR);
   const [newKind, setNewKind] = useState<TipoConsulta>('consulta_de_retorno');
   const [newLocation, setNewLocation] = useState<Local>('consultorio');
   const [newTime, setNewTime] = useState('14:00');
@@ -259,8 +258,8 @@ export function FormsNewAppointment( { data, onClose, onCreated }: FormsNewAppoi
             label="Atendimento"
             required
             value={newType}
-            onChange={(value) => setNewType(value as Atendimento)}
-            options={ATENDIMENTOS.map((atendimento) => ({
+            onChange={(value) => setNewType(value as Atendimentos)}
+            options={Object.values(ATENDIMENTOS).map((atendimento) => ({
               value: atendimento,
               label: ATENDIMENTOS_LABELS[atendimento],
             }))}

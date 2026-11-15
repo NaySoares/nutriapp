@@ -2,10 +2,21 @@ import { z } from "zod";
 
 // duplicado por causa da circular dependency entre appointments.ts e index.ts
 export const sexSchema = z.enum(["M", "F"]);
-export const ATENDIMENTOS = [
-  "particular",
-  "hospitalar",
-] as const;
+export const ATENDIMENTOS = {
+  PARTICULAR: "particular",
+  HOSPITALAR: "hospitalar",
+} as const;
+
+export const ATENDIMENTOS_LABELS = {
+  particular: "Particular",
+  hospitalar: "Hospitalar",
+} as const;
+
+export const atendimentosSchema = z.enum([
+  ATENDIMENTOS.PARTICULAR,
+  ATENDIMENTOS.HOSPITALAR,
+]);
+export type Atendimentos = z.infer<typeof atendimentosSchema>;
 
 export const TIPOS_CONSULTA = [
   "consulta_de_retorno",
@@ -21,6 +32,16 @@ export const LOCAIS = [
   "hospital",
 ] as const;
 
+export const UPCOMING_STATUSES = [
+  "confirmada",
+  "aguardando_confirmacao",
+] as const;
+
+export const PAST_STATUSES = [
+  "concluida",
+  "falta",
+] as const;
+
 export const STATUS_AGENDAMENTO = [
   "confirmada",
   "aguardando_confirmacao",
@@ -28,11 +49,6 @@ export const STATUS_AGENDAMENTO = [
   "falta",
   "cancelada",
 ] as const;
-
-export const ATENDIMENTOS_LABELS = {
-  particular: "Particular",
-  hospitalar: "Hospitalar",
-} as const;
 
 export const TIPOS_CONSULTA_LABELS = {
   consulta_de_retorno: "Consulta de retorno",
@@ -109,7 +125,7 @@ export const appointmentCreateSchema = z.object({
   data: dataSchema,
   horario: horarioSchema,
   duracao: z.number().int().positive(),
-  atendimento: z.enum(ATENDIMENTOS),
+  atendimento: atendimentosSchema,
   tipoConsulta: z.enum(TIPOS_CONSULTA),
   local: z.enum(LOCAIS),
   note: z.string().trim().max(500).nullable().optional(),
@@ -126,7 +142,7 @@ export const AppointmentCreateInput = z.object({
   sexo: sexSchema,
   horario: horarioSchema,
   duracao: z.number().int().positive(),
-  atendimento: z.enum(ATENDIMENTOS),
+  atendimento: atendimentosSchema,
   tipoConsulta: z.enum(TIPOS_CONSULTA),
   local: z.enum(LOCAIS),
   note: z.string().trim().max(500).nullable().optional(),

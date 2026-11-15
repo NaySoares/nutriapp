@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { SessionRepository } from "../repositories/sessionRepository.js";
 import { NutritionistRepository } from "../repositories/nutritionistRepository.js";
 import { SettingsRepository } from "../repositories/settingsRepository.js";
+import { NutritionistUpdate, SettingsUpdate } from "@nutriapp/shared";
 
 const MAX_LOGO_BYTES = 5 * 1024 * 1024;
 const allowedTypes = new Map([
@@ -45,33 +46,44 @@ type ProfileServiceDependencies = {
   sessions: SessionRepository;
   nutritionists: NutritionistRepository;
   settings: SettingsRepository;
+  storage?: LogoStorage;
 };
 
-export function createProfileService({sessions, nutritionists, settings}: ProfileServiceDependencies, storage: LogoStorage) {
+export function createProfileService({
+  sessions,
+  nutritionists,
+  settings,
+  storage = createS3LogoStorage(),
+}: ProfileServiceDependencies) {
   return {
     async getProfile(sessionId: string) {
       const nutritionistId = await sessions.findSessionOwner(sessionId);
       return nutritionistId ? nutritionists.findProfile(nutritionistId) : null;
     },
-    async updateProfile(sessionId: string, data: { nome?: string; crn?: string | null }) {
+
+    async updateProfile(sessionId: string, data: NutritionistUpdate) {
+      const nutritionistId = await sessions.findSessionOwner(sessionId);
+
+      if (!nutritionistId) return null;
+
+      const result = nutritionists.updateProfile(nutritionistId, data);
+
+      return result;
+    },
+
+    async uploadLogo(sessionId: string, input: LogoUpload) {
       const nutritionistId = await sessions.findSessionOwner(sessionId);
       if (!nutritionistId) return null;
-      return nutritionists.updateProfile(nutritionistId, data);
+
+      return storage.upload({ ...input, nutritionistId });
     },
-    async uploadLogo(sessionId: string, upload: LogoUpload) {
-      const nutritionistId = await sessions.findSessionOwner(sessionId);
-      if (!nutritionistId) return null;
-      const logoPath = await storage.upload({ ...upload, nutritionistId });
-      return nutritionists.updateProfile(nutritionistId, { logoPath });
-    },
+
     async getSettings(sessionId: string) {
       const nutritionistId = await sessions.findSessionOwner(sessionId);
       return nutritionistId ? settings.findSettings(nutritionistId) : null;
     },
-    async updateSettings(sessionId: string, data: {
-      formulaPadrao: "mifflin" | "harris_benedict";
-      fatoresAtividade: Record<string, number>;
-    }) {
+
+    async updateSettings(sessionId: string, data: SettingsUpdate) {
       const nutritionistId = await sessions.findSessionOwner(sessionId);
       return nutritionistId ? settings.updateSettings(nutritionistId, data) : null;
     }

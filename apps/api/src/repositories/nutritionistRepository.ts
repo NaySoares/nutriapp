@@ -1,61 +1,49 @@
 
+import { DEFAULT_ACTIVITY_FACTORS, NutritionistCreate, NutritionistUpdate } from "@nutriapp/shared";
 import type { PrismaClient } from "@prisma/client";
 
 type Db = Pick<PrismaClient, "nutricionista">;
-
-export type NutritionistProfile = {
-  id: string;
-  email: string;
-  nome: string;
-  crn: string | null;
-  logoPath: string | null;
-};
-
-export type NutritionistRepository = {
-  createNutritionist: (data: {
-    email: string;
-    senhaHash: string;
-    nome: string;
-    fatoresAtividade: Record<string, number>;
-  }) => Promise<{ id: string; email: string; nome: string }>;
-
-  findNutritionistByEmail: (email: string) => Promise<{
-    id: string;
-    email: string;
-    nome: string;
-    senhaHash: string;
-  } | null>;
-
-  updatePassword: (id: string, senhaHash: string) => Promise<unknown>;
-
-  findProfile: (id: string) => Promise<NutritionistProfile | null>;
-
-  updateProfile: (
-    id: string,
-    data: { nome?: string; crn?: string | null; logoPath?: string }
-  ) => Promise<NutritionistProfile>;
-};
 
 const profileSelect = {
   id: true,
   email: true,
   nome: true,
   crn: true,
-  logoPath: true,
 } as const;
 
-export function createNutritionistRepository(
-  prisma: Db
-): NutritionistRepository {
-  return {
-    createNutritionist: (data) =>
-      prisma.nutricionista.create({
-        data,
-        select: { id: true, email: true, nome: true },
-      }),
+const createSelect = {
+  id: true,
+  nome: true,
+  email: true,
+} as const
 
-    findNutritionistByEmail: (email) =>
-      prisma.nutricionista.findUnique({
+export type NutritionistRepository = ReturnType<typeof createNutritionistRepository>;
+
+export function createNutritionistRepository(db: Db) {
+  return {
+    async create(data: NutritionistCreate) {
+      const row = db.nutricionista.create({
+        data: {
+          nome: data.nome,
+          email: data.email,
+          senhaHash: data.senhaHash,
+          crn: data.crn,
+          configuracaoNutricionista: {
+            create: {
+              timezone: "America/Sao_Paulo",
+              formulaPadrao: "mifflin",
+              fatoresAtividade: DEFAULT_ACTIVITY_FACTORS,
+            },
+          },
+        },
+        select: createSelect,
+      })
+
+      return row;
+    },
+
+    findNutritionistByEmail: (email: string) =>
+      db.nutricionista.findUnique({
         where: { email },
         select: {
           id: true,
@@ -65,23 +53,26 @@ export function createNutritionistRepository(
         },
       }),
 
-    updatePassword: (id, senhaHash) =>
-      prisma.nutricionista.update({
+    updatePassword: (id: string, senhaHash: string) =>
+      db.nutricionista.update({
         where: { id },
         data: { senhaHash },
       }),
 
-    findProfile: (id) =>
-      prisma.nutricionista.findUnique({
+    findProfile: (id: string) =>
+      db.nutricionista.findUnique({
         where: { id },
         select: profileSelect,
       }),
 
-    updateProfile: (id, data) =>
-      prisma.nutricionista.update({
+    updateProfile: (id: string, data: NutritionistUpdate) => {
+      const row = db.nutricionista.update({
         where: { id },
         data,
         select: profileSelect,
-      }),
+      })
+
+      return row;
+    }
   };
 }

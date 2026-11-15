@@ -1,5 +1,6 @@
 import type { Prisma, PrismaClient } from "@prisma/client";
 import type { AppointmentCreate, AppointmentRecord, AppointmentStatus, AppointmentUpdate } from "@nutriapp/shared";
+import { UPCOMING_STATUSES, PAST_STATUSES } from "@nutriapp/shared";
 
 type Db = Pick<PrismaClient, "agendamento">;
 
@@ -33,6 +34,11 @@ const appointmentSelect = {
 
 const INITIAL_STATUS: AppointmentStatus = "aguardando_confirmacao";
 
+export type PatientAppointmentSummary = {
+  proximo: AppointmentRecord | null;
+  ultimo: AppointmentRecord | null;
+};
+
 const toMinutes = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5));
 
 const toRecord = (appointment: AppointmentRow): AppointmentRecord => ({
@@ -58,7 +64,83 @@ export function createAppointmentRepository(db: Db) {
     db.agendamento.findFirst({
       where: { id: appointmentId, nutricionistaId: nutritionistId },
       select: appointmentSelect,
-    }).then((appointment) => appointment ? toRecord(appointment) : null);
+    })
+  .then((appointment) => appointment ? toRecord(appointment) : null);
+
+  const findSummaryByPatientIds = async (
+    patientIds: string[],
+    referenceDate: string,
+    referenceTime: string
+  ): Promise<Map<string, PatientAppointmentSummary>> => {
+    const summaries = new Map<string, PatientAppointmentSummary>();
+
+    if (patientIds.length === 0) return summaries;
+
+    const [upcoming, past] = await Promise.all([
+      db.agendamento.findMany({
+        where: {
+          pacienteId: { in: patientIds },
+          status: { in: [...UPCOMING_STATUSES] },
+          OR: [
+            { data: { gt: new Date(`${referenceDate}T00:00:00.000Z`) } },
+            {
+              data: new Date(`${referenceDate}T00:00:00.000Z`),
+              horario: { gt: referenceTime },
+            },
+          ],
+        },
+        distinct: ["pacienteId"],
+        orderBy: [
+          { pacienteId: "asc" },
+          { data: "asc" },
+          { horario: "asc" },
+        ],
+        select: appointmentSelect,
+      }),
+
+      db.agendamento.findMany({
+        where: {
+          pacienteId: { in: patientIds },
+          status: { in: [...PAST_STATUSES] },
+          OR: [
+            { data: { lt: new Date(`${referenceDate}T00:00:00.000Z`) } },
+            {
+              data: new Date(`${referenceDate}T00:00:00.000Z`),
+              horario: { lt: referenceTime },
+            },
+          ],
+        },
+        distinct: ["pacienteId"],
+        orderBy: [
+          { pacienteId: "asc" },
+          { data: "desc" },
+          { horario: "desc" },
+        ],
+        select: appointmentSelect,
+      }),
+    ]);
+
+    for (const patientId of patientIds) {
+      summaries.set(patientId, {
+        proximo: null,
+        ultimo: null,
+      });
+    }
+
+    for (const appointment of upcoming) {
+      if (appointment.pacienteId) {
+        summaries.get(appointment.pacienteId)!.proximo = toRecord(appointment);
+      }
+    }
+
+    for (const appointment of past) {
+      if (appointment.pacienteId) {
+        summaries.get(appointment.pacienteId)!.ultimo = toRecord(appointment);
+      }
+    }
+
+    return summaries;
+  };
 
   return {
     createAppointment: (nutritionistId: string, patientId: string | null, data: AppointmentCreate) =>
@@ -145,5 +227,8 @@ export function createAppointmentRepository(db: Db) {
         return start < otherEnd && otherStart < end;
       });
     },
+
+    findSummaryByPatientIds,
+
   };
 }

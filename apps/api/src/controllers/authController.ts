@@ -11,10 +11,11 @@ export function createAuthController(service: AuthService) {
     register: async (request: FastifyRequest, reply: FastifyReply) => {
       const input = registerSchema.safeParse(request.body);
       if (!input.success) return invalidInput(reply, input.error.flatten());
+
       try {
         const result = await service.register(input.data);
         setAuthCookies(reply, result.session.id, result.session.refreshToken);
-        return reply.status(201).send({ nutricionista: result.nutricionista });
+        return reply.status(201).send({ nutricionista: result.nutricionist });
       } catch (error) {
         if (isUniqueConstraintError(error)) return reply.status(409).send({
           codigo: "EMAIL_JA_CADASTRADO",
@@ -27,8 +28,10 @@ export function createAuthController(service: AuthService) {
     login: async (request: FastifyRequest, reply: FastifyReply) => {
       const input = loginSchema.safeParse(request.body);
       if (!input.success) return invalidInput(reply, input.error.flatten());
+
       const result = await service.login(input.data);
       if (!result) return reply.status(401).send({ codigo: "CREDENCIAIS_INVALIDAS", mensagem: "E-mail ou senha inválidos." });
+
       setAuthCookies(reply, result.session.id, result.session.refreshToken);
       return reply.send({ nutricionista: result.nutricionista });
     },
@@ -36,6 +39,7 @@ export function createAuthController(service: AuthService) {
     forgotPassword: async (request: FastifyRequest, reply: FastifyReply) => {
       const input = forgotPasswordSchema.safeParse(request.body);
       if (!input.success) return invalidInput(reply, input.error.flatten());
+
       await service.requestPasswordReset(input.data.email);
       return reply.send(genericResetResponse);
     },
@@ -46,17 +50,20 @@ export function createAuthController(service: AuthService) {
       if (!await service.resetPassword(input.data.token, input.data.novaSenha)) {
         return reply.status(400).send({ codigo: "TOKEN_INVALIDO", mensagem: "O token é inválido ou expirou." });
       }
+
       return reply.send({ status: "ok" });
     },
 
     refresh: async (request: FastifyRequest, reply: FastifyReply) => {
       const refreshToken = request.cookies[REFRESH_COOKIE];
       if (!refreshToken) return invalidSession(reply, "A sessão é inválida ou expirou.");
+
       const result = await service.refresh(refreshToken);
       if (!result) {
         clearAuthCookies(reply);
         return invalidSession(reply, "A sessão é inválida ou expirou.");
       }
+
       setAuthCookies(reply, result.sessionId, result.refreshToken);
       return reply.send({ status: "ok" });
     },
@@ -64,6 +71,7 @@ export function createAuthController(service: AuthService) {
     logout: async (request: FastifyRequest, reply: FastifyReply) => {
       await service.revokeSession(readAccessToken(request.cookies[ACCESS_COOKIE]), request.cookies[REFRESH_COOKIE]);
       clearAuthCookies(reply);
+
       return reply.send({ status: "ok" });
     }
   };

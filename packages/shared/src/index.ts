@@ -103,12 +103,12 @@ export const DEFAULT_PAGE_SIZE = 50;
 export const MAX_PAGE_SIZE = 100;
 
 // appointment types
-export type { CreateAppointmentResult, ListAppointmentsResult, DeleteAppointmentResult, UpdateAppointmentResult, AppointmentRecord, AppointmentStatus } from "./types/appointments.js";
+export type { Atendimentos, CreateAppointmentResult, ListAppointmentsResult, DeleteAppointmentResult, UpdateAppointmentResult, AppointmentRecord, AppointmentStatus } from "./types/appointments.js";
 export { AppointmentCreateInput, AppointmentUpdateInput, AppointmentCreate, AppointmentUpdate, appointmentIdSchema, appointmentUpdateSchema } from "./types/appointments.js";
-export { LOCAIS, LOCAIS_LABELS, ATENDIMENTOS, ATENDIMENTOS_LABELS, TIPOS_CONSULTA, TIPOS_CONSULTA_LABELS, STATUS_AGENDAMENTO, STATUS_AGENDAMENTO_LABELS, DURATION_APPOINTMENT, DURATION_APPOINTMENT_LABELS } from "./types/appointments.js";
+export { LOCAIS, LOCAIS_LABELS, ATENDIMENTOS, ATENDIMENTOS_LABELS, TIPOS_CONSULTA, TIPOS_CONSULTA_LABELS, STATUS_AGENDAMENTO, STATUS_AGENDAMENTO_LABELS, DURATION_APPOINTMENT, DURATION_APPOINTMENT_LABELS, UPCOMING_STATUSES, PAST_STATUSES } from "./types/appointments.js";
 
 // patient types
-export type { Sex, PatientPage, PatientFilters, PatientCreateInput, PatientUpdateInput, PatientSelect, PatientRecord, PatientListQuery, PatientStatus, ListPatientResult, CreatePatientResult, GetPatientResult, UpdatePatientResult, ArchivePatientResult } from "./types/patient.js";
+export type { Sex, PatientPage, PatientFilters, PatientCreateInput, PatientUpdateInput, PatientSelect, PatientRecord, PatientListRecord, PatientRepositoryPage, PatientListQuery, PatientStatus, ListPatientResult, CreatePatientResult, GetPatientResult, UpdatePatientResult, ArchivePatientResult } from "./types/patient.js";
 export { patientIdSchema, patientUpdateSchema, patientCreateSchema, patientListQuerySchema, sexSchema } from "./types/patient.js";
 export { SEX_LABELS, PATIENT_STATUS, PATIENT_STATUS_LABELS } from "./types/patient.js";
 
@@ -120,6 +120,14 @@ export { foodIdSchema, foodUpdateSchema, foodCreateSchema, FOOD_CATEGORIES } fro
 export type { MealCreate, MealUpdate, ItemMealCreate, ItemMealUpdate, MealIdSchema, TypeMeal, MealPage, ItemsMealRecord, MealListData, MealListPage, ItemsMealListData } from "./types/meal.js";
 export { TYPE_MEAL, TYPE_MEAL_LABELS, ItemMealCreateSchema, ItemMealUpdateSchema, MealCreateSchema, MealUpdateSchema, mealIdSchema, CreateMealResult, ListMealResult, UpdateMealResult, DeleteMealResult, MealRecord } from "./types/meal.js";
 
+// nutritionist types
+export type { NutritionistCreate, NutritionistUpdate } from "./types/nutritionist.js"
+export { nutritionistCreateSchema, nutritionistUpdateSchema } from "./types/nutritionist.js"
+
+// settings type
+export type { SettingsUpdate, SettingsCreate, DefaultFormula } from "./types/settings.js"
+export { DEFAULT_FORMULA_LABELS } from "./types/settings.js";
+export { settingsUpdateSchema, settingsCreateSchema, defaultFormulaSchema} from "./types/settings.js"
 
 // functions
 export { calculateMacronutrients } from "./nutri-calc/macronutrients.js";

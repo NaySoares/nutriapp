@@ -1,4 +1,4 @@
-import { PatientCreateInput, PatientUpdateInput, PatientRecord, PatientSelect, PatientPage, PatientFilters, DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE} from "@nutriapp/shared";
+import { PatientCreateInput, PatientUpdateInput, PatientRecord, PatientSelect, PatientRepositoryPage, PatientFilters, DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE} from "@nutriapp/shared";
 import type { Prisma, PrismaClient } from "@prisma/client";
 
 type Db = Pick<PrismaClient, "paciente">;
@@ -65,7 +65,7 @@ export function createPatientRepository(db: Db) {
         select: patientSelect,
     }),
 
-    async listPatients(nutritionistId: string, includeArchived = false, filters: PatientFilters): Promise<PatientPage> {
+    async listPatients(nutritionistId: string, includeArchived = false, filters: PatientFilters): Promise<PatientRepositoryPage> {
       const pageSize = Math.min(Math.max(filters.pageSize ?? DEFAULT_PAGE_SIZE, 1), MAX_PAGE_SIZE);
       const page = Math.max(filters.page ?? 1, 1);
 
