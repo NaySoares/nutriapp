@@ -1,15 +1,10 @@
 import { z } from "zod";
-
-const TIPO_REFEICAO = ["preparada", "composta"] as const;
-const CATEGORIA_REFEICAO = ["cafe_da_manha", "lanche", "almoco", "jantar", "ceia", "outro"] as const;
+import { CATEGORIA_REFEICAO, TIPO_REFEICAO } from "./constants.js";
 
 const uuidSchema = z.string().uuid();
-
 const decimalSchema = z.number().finite().nonnegative();
-
 const porcaoGramasSchema = z.number().finite().positive();
 
-// Item pertencente a uma refeição do plano
 export const ItemRefeicaoPlanoCreateSchema = z.object({
   alimentoId: uuidSchema.nullable().optional(),
   alimentoNome: z.string().trim().min(1).max(255),
@@ -32,7 +27,6 @@ export const ItemRefeicaoPlanoUpdateSchema =
     id: uuidSchema,
   });
 
-// Refeição pertencente ao plano alimentar
 const RefeicaoPlanoBaseSchema = z.object({
   planoId: uuidSchema,
   refeicaoId: uuidSchema.nullable().optional(),
@@ -73,14 +67,3 @@ export const RefeicaoPlanoUpdateSchema = RefeicaoPlanoBaseSchema
       });
     }
   });
-
-export type RefeicaoPlanoCreate = z.infer<typeof RefeicaoPlanoCreateSchema>;
-export type RefeicaoPlanoUpdate = z.infer<typeof RefeicaoPlanoUpdateSchema>;
-
-export type ItemRefeicaoPlanoCreate = z.infer<
-  typeof ItemRefeicaoPlanoCreateSchema
->;
-
-export type ItemRefeicaoPlanoUpdate = z.infer<
-  typeof ItemRefeicaoPlanoUpdateSchema
->;

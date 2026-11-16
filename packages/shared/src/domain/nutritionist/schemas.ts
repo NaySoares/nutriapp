@@ -6,7 +6,6 @@ export const nutritionistCreateSchema = z.object({
   senhaHash: z.string(),
   crn: z.string().trim().optional(),
 });
-export type NutritionistCreate = z.infer<typeof nutritionistCreateSchema>;
 
 export const nutritionistUpdateSchema = nutritionistCreateSchema
   .partial()
@@ -14,4 +13,3 @@ export const nutritionistUpdateSchema = nutritionistCreateSchema
     (value) => Object.keys(value).length > 0,
     { message: "Informe ao menos um campo para atualizar." }
   );
-export type NutritionistUpdate = z.infer<typeof nutritionistUpdateSchema>;

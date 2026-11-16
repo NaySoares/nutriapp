@@ -15,7 +15,6 @@ const patientSelect: PatientSelect = {
   contato: true,
   email: true,
   telefone: true,
-  anamnese: true,
   arquivadoEm: true,
   status: true,
   criadoEm: true,
@@ -35,7 +34,6 @@ type Row = Prisma.PacienteGetPayload<{ select: typeof patientSelect }>;
 
 const toRecord = (row: Row): PatientRecord => ({
   ...row,
-  anamnese: row.anamnese ?? null,
   email: row.email ?? null,
   telefone: row.telefone ?? null,
   arquivadoEm: row.arquivadoEm ?? null,

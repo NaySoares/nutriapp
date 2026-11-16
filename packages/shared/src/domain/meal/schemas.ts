@@ -1,27 +1,11 @@
 import { z } from "zod";
+import { TYPE_MEAL } from "./constants.js";
 
-
-export const TYPE_MEAL = {
-  PREPARED: "preparada",
-  COMPOSED: "composta",
-} as const;
+const uuidSchema = z.string().uuid();
+const decimalSchema = z.number().finite().nonnegative();
+const porcaoGramasSchema = z.number().finite().positive();
 
 export const typeMeal = z.enum(["preparada", "composta"]);
-
-export type TypeMeal = (typeof TYPE_MEAL)[keyof typeof TYPE_MEAL];
-
-export const TYPE_MEAL_LABELS = {
-  preparada: "Preparada",
-  composta: "Composta",
-}
-
-// duplicado apenas para manter a semântica fora do contexto de validação
-const uuidSchema = z.string().uuid();
-export const mealIdSchema = z.string().uuid();
-
-const decimalSchema = z.number().finite().nonnegative();
-
-const porcaoGramasSchema = z.number().finite().positive();
 
 const nutrientesSchema = {
   energiaKcal: decimalSchema.nullable().optional(),
@@ -50,7 +34,6 @@ const ItemMealBaseSchema = z.object({
   ordem: z.number().int().nonnegative(),
 });
 
-// Item da biblioteca
 export const ItemMealCreateSchema = ItemMealBaseSchema.superRefine(
   (data, ctx) => {
     if (data.quantidadeMedida != null && !data.medidaId) {
@@ -77,7 +60,6 @@ export const ItemMealUpdateSchema = ItemMealBaseSchema.partial()
     }
   });
 
-// Refeição da biblioteca
 const MealBaseSchema = z.object({
   nome: z.string().trim().min(1).max(255),
   descricao: z.string().trim().max(255).nullable().optional(),
@@ -157,95 +139,4 @@ export const MealUpdateSchema = MealBaseSchema.partial()
     }
   });
 
-export type ItemsMealRecord = {
-  id: string;
-  alimentoId: string;
-  nome: string;
-  gramas: number; // gramas cadastradas na refeição
-  medidaId: string | null;
-  quantidadeMedida: number | null;
-  ordem: number;
-};
-
-export type MealRecord = {
-  id: string;
-  nome: string;
-  descricao: string | null;
-  tipo: TypeMeal;
-  porcaoGramas: number | null; // gramas da refeição em si (NÃO considerar em refeições compostas)
-  energiaKcal: number | null;
-  proteinaG: number | null;
-  lipidiosG: number | null;
-  carboidratoG: number | null;
-  fibraG: number | null;
-  sodioMg: number | null;
-  itens: Array<ItemsMealRecord>;
-  criadoEm: Date;
-  atualizadoEm: Date;
-};
-
-export type ItemsMealListData = {
-  id: string;
-  alimentoId: string;
-  nome: string;
-  gramas: number; // gramas do alimento cadastradas na refeição
-  medidaId: string | null;
-  quantidadeMedida: number | null;
-  ordem: number;
-  alimento: {
-    porcaoReferencia: number; // gramas cadastradas no alimento
-    energiaKcal: number | null;
-    proteinaG: number | null;
-    carboidratoG: number | null;
-    lipidiosG: number | null;
-    fibraG: number | null;
-    sodioMg: number | null;
-  };
-}
-
-export type MealListData = {
-  id: string;
-  nome: string;
-  descricao: string | null;
-  tipo: TypeMeal;
-  porcaoGramas: number | null; // gramas da refeição em si (NÃO considerar em refeições compostas)
-  energiaKcal: number | null;
-  proteinaG: number | null;
-  lipidiosG: number | null;
-  carboidratoG: number | null;
-  fibraG: number | null;
-  sodioMg: number | null;
-  criadoEm: Date;
-  atualizadoEm: Date;
-  itens: Array<ItemsMealListData>;
-};
-
-
-export type MealPage = { items: MealRecord[]; total: number; page: number; pageSize: number };
-export type MealListPage = { items: MealListData[]; total: number; page: number; pageSize: number };
-
-export type MealIdSchema = z.infer<typeof uuidSchema>;
-
-export type MealCreate = z.infer<typeof MealCreateSchema>;
-export type MealUpdate = z.infer<typeof MealUpdateSchema>;
-
-export type ItemMealCreate = z.infer<typeof ItemMealCreateSchema>;
-export type ItemMealUpdate = z.infer<typeof ItemMealUpdateSchema>;
-
-export type ListMealResult =
-  | { success: true; data: MealListPage }
-  | { success: false; reason: "UNAUTHORIZED" }
-
-export type CreateMealResult =
-  | { success: true; data: MealRecord }
-  | { success: false; reason: "UNAUTHORIZED" }
-
-export type UpdateMealResult =
-  | { success: true; data: MealRecord }
-  | { success: false; reason: "UNAUTHORIZED"}
-  | { success: false; reason: "NOT_FOUND" }
-
-export type DeleteMealResult =
-  | { success: true }
-  | { success: false; reason: "UNAUTHORIZED"}
-  | { success: false; reason: "NOT_FOUND" }
+export const mealIdSchema = z.string().uuid();

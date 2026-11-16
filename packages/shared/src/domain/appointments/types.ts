@@ -1,0 +1,54 @@
+import type { z } from "zod";
+import type {
+  AppointmentCreateInput as AppointmentCreateInputSchema,
+  appointmentCreateSchema,
+  appointmentUpdateSchema,
+  atendimentosSchema,
+} from "./schemas.js";
+import type { STATUS_AGENDAMENTO } from "./constants.js";
+
+export type Atendimentos = z.infer<typeof atendimentosSchema>;
+export type AppointmentStatus = (typeof STATUS_AGENDAMENTO)[number];
+
+export type AppointmentRecord = {
+  id: string;
+  nutricionistaId: string;
+  pacienteId: string | null;
+  pacienteNome: string;
+  data: string;
+  horario: string;
+  duracao: number;
+  atendimento: AppointmentCreate["atendimento"];
+  tipoConsulta: AppointmentCreate["tipoConsulta"];
+  local: AppointmentCreate["local"];
+  note: string | null;
+  status: AppointmentStatus;
+  criadoEm: Date;
+  atualizadoEm: Date;
+};
+
+export type AppointmentCreate = z.infer<typeof appointmentCreateSchema>;
+export type AppointmentUpdate = z.infer<typeof appointmentUpdateSchema>;
+export type AppointmentCreateInput = z.infer<typeof AppointmentCreateInputSchema>;
+export type AppointmentUpdateInput = AppointmentUpdate;
+
+export type CreateAppointmentResult =
+  | { success: true; data: AppointmentRecord }
+  | { success: false; reason: "UNAUTHORIZED" }
+  | { success: false; reason: "SCHEDULE_CONFLICT" }
+  | { success: false; reason: "PATIENT_NOT_FOUND" };
+
+export type ListAppointmentsResult =
+  | { success: true; data: AppointmentRecord[] }
+  | { success: false; reason: "UNAUTHORIZED" };
+
+export type UpdateAppointmentResult =
+  | { success: true; data: AppointmentRecord }
+  | { success: false; reason: "UNAUTHORIZED" }
+  | { success: false; reason: "NOT_FOUND" }
+  | { success: false; reason: "PATIENT_NOT_FOUND" };
+
+export type DeleteAppointmentResult =
+  | { success: true }
+  | { success: false; reason: "UNAUTHORIZED" }
+  | { success: false; reason: "NOT_FOUND" };

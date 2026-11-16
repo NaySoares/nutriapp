@@ -1,4 +1,4 @@
-import { MealListData, MealRecord } from "../types/meal";
+import type { MealListData, MealRecord } from "../domain/meal/index.js";
 
 type Macronutrients = Pick<
   MealRecord,
