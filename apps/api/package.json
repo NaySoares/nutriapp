@@ -6,6 +6,7 @@
     "build": "tsc -p tsconfig.json",
     "dev": "tsx watch src/server.ts",
     "lint": "eslint .",
+    "seed": "tsx prisma/seed.ts",
     "start": "node dist/server.js",
     "pretest": "pnpm --filter @nutriapp/shared build",
     "test": "vitest run --passWithNoTests",

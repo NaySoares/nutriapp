@@ -74,6 +74,16 @@ No detalhe de um paciente, o painel de medições permite registrar peso, altura
 
 As configurações de cálculo ficam em `/app/configuracoes/`, com edição da fórmula padrão de TMB e dos fatores de atividade.
 
+## Dados de demonstração
+
+Com o PostgreSQL ativo e as migrações aplicadas, popule o banco local com um nutricionista, pacientes, medições calculadas, agendamentos, alimentos, medidas caseiras, refeições e um plano:
+
+```bash
+pnpm --filter @nutriapp/api seed
+```
+
+O comando é idempotente para os registros de demonstração e não apaga os demais dados. A conta de demonstração é `demo@nutriapp.local` com senha `NutriApp123!`. Use somente em desenvolvimento; o script recusa execução quando `NODE_ENV=production`.
+
 ## Sprints
 
 - S0: fundação do monorepo, API, web, banco, Compose e CI.

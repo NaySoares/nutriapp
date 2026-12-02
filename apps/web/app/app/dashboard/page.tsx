@@ -37,7 +37,7 @@ import {
   useWeekNavigation,
 } from '../../../components/week-calendar';
 
-const FILTERS = ['Todos', ...ATENDIMENTOS] as const;
+const FILTERS = ['Todos', ...Object.values(ATENDIMENTOS)] as const;
 type Filter = (typeof FILTERS)[number];
 interface TKpiCard {
   icon: React.ReactNode;
@@ -215,7 +215,7 @@ export default function DashboardPage() {
 
   function appointmentsOnThisWeek(appointments: AppointmentRecord[]) {
     const weekDates = week.weekDates;
-    return appointments.filter((a) => weekDates.includes(convertDateFromApi(a.data)));
+    return appointments.filter((a) => weekDates.includes(a.data));
   }
 
   return (
