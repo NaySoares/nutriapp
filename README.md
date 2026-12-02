@@ -8,10 +8,11 @@ O **SalgaApp** é uma plataforma de gestão e atendimento nutricional cuja princ
 https://drive.google.com/file/d/1WVXCwoE5R0g7oiNgvIGe25mD6m6ig111/view?usp=sharing
 
 ## Integrantes:
+```bash
 Elienai Soares - 04166442
 Luisa Nunes - 04172874
 Willi Noeding  - 04225625
-
+```
 
 # "TESTE É COISA DE QUEM TEM TEMPO. EU TENHO PRAZO." - O Manifesto
 
