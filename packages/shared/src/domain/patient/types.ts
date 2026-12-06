@@ -56,6 +56,15 @@ export type PatientRecord = {
   contato: string;
   email: string | null;
   telefone: string | null;
+  // Campos exibidos na página do paciente, mas ainda sem origem na API.
+  // `anamnese` está prevista na especificação (AGENTS.md §4, S2), mas o
+  // modelo Paciente do Prisma ainda não a tem. `profissao`, `objetivo` e
+  // `rotina` não estão na especificação — ficam opcionais até o backend
+  // passar a retorná-los.
+  profissao?: string;
+  objetivo?: string;
+  rotina?: string;
+  anamnese?: string;
   arquivadoEm: Date | null;
   status: PatientStatus;
   criadoEm: Date;

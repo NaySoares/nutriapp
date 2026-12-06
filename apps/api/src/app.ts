@@ -11,8 +11,11 @@ import { createProfileController } from "./controllers/profileController.js";
 import { createS3LogoStorage, createProfileService } from "./services/profileService.js";
 import { createPatientController } from "./controllers/patientController.js";
 import { createPatientService } from "./services/patientService.js";
-import { createMeasurementController } from "./controllers/measurementController.js";
-import { createMeasurementService } from "./services/measurementService.js";
+// TODO(medições): controller/serviço de medições temporariamente desativados
+// (ver measurementController.ts e measurementService.ts) — implementação
+// inacabada, será substituída.
+// import { createMeasurementController } from "./controllers/measurementController.js";
+// import { createMeasurementService } from "./services/measurementService.js";
 import { createAppointmentService } from "./services/appointmentService.js";
 import { createAppointmentController } from "./controllers/appointmentController.js";
 import { createFoodService } from "./services/foodService.js";
@@ -61,12 +64,14 @@ export function buildApp(
     settings: repositories.settings,
   }));
 
-  const measurements = createMeasurementController(createMeasurementService({
-    sessions: repositories.sessions,
-    measurements: repositories.measurements,
-    patients: repositories.patients,
-    settings: repositories.settings,
-  }));
+  // TODO(medições): rotas de medições temporariamente desativadas — ver
+  // measurementController.ts e measurementService.ts.
+  // const measurements = createMeasurementController(createMeasurementService({
+  //   sessions: repositories.sessions,
+  //   measurements: repositories.measurements,
+  //   patients: repositories.patients,
+  //   settings: repositories.settings,
+  // }));
 
   const appointments = createAppointmentController(createAppointmentService({
     sessions: repositories.sessions,
@@ -108,11 +113,12 @@ export function buildApp(
     privateApp.get("/patients/:id", patients.get);
     privateApp.patch("/patients/:id", patients.update);
     privateApp.post("/patients/:id/archive", patients.archive);
-    privateApp.get("/patients/:id/measurements", measurements.list);
-    privateApp.post("/patients/:id/measurements", measurements.create);
+    // TODO(medições): rotas de medições temporariamente desativadas.
+    // privateApp.get("/patients/:id/measurements", measurements.list);
+    // privateApp.post("/patients/:id/measurements", measurements.create);
 
-    privateApp.patch("/measurements/:id", measurements.update);
-    privateApp.delete("/measurements/:id", measurements.remove);
+    // privateApp.patch("/measurements/:id", measurements.update);
+    // privateApp.delete("/measurements/:id", measurements.remove);
 
     privateApp.get("/appointments", appointments.list);
     privateApp.post("/appointments", appointments.create);

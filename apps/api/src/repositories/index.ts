@@ -5,7 +5,9 @@ import { createNutritionistRepository } from "./nutritionistRepository";
 import { createSessionRepository } from "./sessionRepository";
 import { createPasswordResetRepository } from "./passwordResetRepository";
 import { createPatientRepository } from "./patientRepository";
-import { createMeasurementRepository } from "./measurementRepository";
+// TODO(medições): repositório de medições temporariamente desativado (ver
+// measurementRepository.ts) — implementação inacabada, será substituída.
+// import { createMeasurementRepository } from "./measurementRepository";
 import { createNutritionistSettingsRepository } from "./settingsRepository";
 import { createAppointmentRepository } from "./appointmentRepository";
 import { createFoodRepository } from "./foodRepository";
@@ -17,7 +19,9 @@ export function createRepositories(prisma: PrismaClient) {
     sessions: createSessionRepository(prisma),
     passwordResets: createPasswordResetRepository(prisma),
     patients: createPatientRepository(prisma),
-    measurements: createMeasurementRepository(prisma),
+    // TODO(medições): medições temporariamente desativadas (ver
+    // measurementRepository.ts) — implementação inacabada, será substituída.
+    // measurements: createMeasurementRepository(prisma),
     settings: createNutritionistSettingsRepository(prisma),
     appointments: createAppointmentRepository(prisma),
     foods: createFoodRepository(prisma),
