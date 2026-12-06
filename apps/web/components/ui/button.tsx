@@ -13,6 +13,7 @@ export function Button({ children, onClick, variant = "primary", className = "",
     <button
       className={`${variant === "primary" ? "btn-primary" : "btn-secondary"} ${className} ${disabled ? "opacity-50 cursor-not-allowed" : ""}`}
       onClick={() => onClick && onClick()}
+      onKeyDown={onKeyDown}
       disabled={disabled}
       {...rest}
     >
