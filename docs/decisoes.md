@@ -24,3 +24,7 @@
 - `dataNascimento` é `String` no banco e no `PatientRecord`, mas `calculateAgeByDate` recebe `Date`: a página do paciente passa `new Date(...)` na chamada.
 - `email` e `telefone` são anuláveis no tipo e o `Field` aceita `string | undefined`: a página usa `?? undefined`.
 - `profissao`, `objetivo`, `rotina` e `anamnese` viraram campos opcionais de `PatientRecord`. `anamnese` está prevista na especificação (§4, S2), mas o modelo `Paciente` do Prisma ainda não a tem; os outros três não estão na especificação e ficam opcionais até o backend passar a retorná-los.
+
+## Testes unitários da API — PR #2 (2026-12-06)
+
+- Os métodos dos repositórios devolvem `Promise<T>` simples (funções `async`), nunca a promise do Prisma Client (`Prisma__XClient`): a promise do Prisma não aceita um `Promise<T>` simples no lugar, o que impedia mockar os repositórios nos testes com funções `async` comuns. O `createPatient` declara o retorno como `Promise<PatientRecord>`, como já fazia o `findPatient`.
