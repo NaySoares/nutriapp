@@ -1,0 +1,493 @@
+import argon2 from "argon2";
+import { createHash } from "node:crypto";
+import { describe, expect, it } from "vitest";
+import type { PasswordResetEmail } from "../email.js";
+import type { NutritionistRepository } from "../repositories/nutritionistRepository.js";
+import type { SessionRepository } from "../repositories/sessionRepository.js";
+import type { PasswordResetRepository } from "../repositories/passwordResetRepository.js";
+import {
+  createAuthService,
+  tokenHash,
+} from "./authService.js";
+
+const OWNER_ID = "owner-id";
+const SESSION_ID = "session-id";
+const EMAIL = "maria@example.com";
+
+async function hashedPassword(password: string): Promise<string> {
+  return argon2.hash(password, { type: argon2.argon2id });
+}
+
+function nutritionistsMock(
+  overrides: Partial<NutritionistRepository> = {}
+): NutritionistRepository {
+  return {
+    create: async () => ({ id: OWNER_ID, nome: "Maria", email: EMAIL }),
+    findNutritionistByEmail: async () => null,
+    updatePassword: async () => ({
+      id: OWNER_ID,
+      email: EMAIL,
+      senhaHash: "hash",
+      nome: "Maria",
+      crn: null,
+      criadoEm: new Date(),
+      atualizadoEm: new Date(),
+    }),
+    findProfile: async () => null,
+    updateProfile: async () => ({
+      id: OWNER_ID,
+      email: EMAIL,
+      nome: "Maria",
+      crn: null,
+    }),
+    ...overrides,
+  };
+}
+
+function sessionsMock(
+  overrides: Partial<SessionRepository> = {}
+): SessionRepository {
+  return {
+    createSession: async () => ({ id: SESSION_ID, nutricionistaId: OWNER_ID }),
+    findValidSession: async () => null,
+    findSessionOwner: async () => OWNER_ID,
+    rotateSession: async () => 1,
+    revokeSession: async () => 1,
+    revokeSessions: async () => 1,
+    ...overrides,
+  };
+}
+
+function passwordResetsMock(
+  overrides: Partial<PasswordResetRepository> = {}
+): PasswordResetRepository {
+  return {
+    createPasswordReset: async () => undefined,
+    findValidPasswordReset: async () => null,
+    claimPasswordReset: async () => 1,
+    ...overrides,
+  };
+}
+
+function noEmail(): (email: PasswordResetEmail) => Promise<void> {
+  return async () => undefined;
+}
+
+describe("tokenHash", () => {
+  it("é o sha256 hexadecimal do token", () => {
+    expect(tokenHash("abc")).toBe(
+      "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+    );
+    expect(tokenHash("abc")).toBe(createHash("sha256").update("abc").digest("hex"));
+  });
+});
+
+describe("authService.register", () => {
+  it("normaliza o e-mail, guarda o hash da senha e cria a sessão", async () => {
+    const created: Array<{ email: string; senhaHash: string; nome: string }> = [];
+    const createdSessions: Array<{ refreshTokenHash: string }> = [];
+    const service = createAuthService(
+      {
+        nutritionists: nutritionistsMock({
+          create: async (data) => {
+            created.push(data);
+            return { id: OWNER_ID, nome: data.nome, email: data.email };
+          },
+        }),
+        sessions: sessionsMock({
+          createSession: async (data) => {
+            createdSessions.push(data);
+            return { id: SESSION_ID, nutricionistaId: OWNER_ID };
+          },
+        }),
+        passwordResets: passwordResetsMock(),
+      },
+      noEmail()
+    );
+
+    const result = await service.register({
+      email: "MARIA@Example.COM",
+      senha: "senha-secreta",
+      nome: "Maria",
+    });
+
+    expect(created).toHaveLength(1);
+    expect(created[0]?.email).toBe(EMAIL);
+    expect(
+      await argon2.verify(created[0]?.senhaHash ?? "", "senha-secreta")
+    ).toBe(true);
+    expect(result.nutricionist.email).toBe(EMAIL);
+    expect(result.session.id).toBe(SESSION_ID);
+    expect(result.session.refreshToken).toBeTruthy();
+    expect(createdSessions).toHaveLength(1);
+    expect(createdSessions[0]?.refreshTokenHash).toBe(
+      tokenHash(result.session.refreshToken)
+    );
+  });
+});
+
+describe("authService.login", () => {
+  it("responde null quando o e-mail não existe", async () => {
+    const service = createAuthService(
+      {
+        nutritionists: nutritionistsMock(),
+        sessions: sessionsMock(),
+        passwordResets: passwordResetsMock(),
+      },
+      noEmail()
+    );
+
+    await expect(
+      service.login({ email: EMAIL, senha: "qualquer" })
+    ).resolves.toBeNull();
+  });
+
+  it("responde null quando a senha está errada", async () => {
+    const service = createAuthService(
+      {
+        nutritionists: nutritionistsMock({
+          findNutritionistByEmail: async () => ({
+            id: OWNER_ID,
+            email: EMAIL,
+            nome: "Maria",
+            senhaHash: await hashedPassword("senha-certa"),
+          }),
+        }),
+        sessions: sessionsMock(),
+        passwordResets: passwordResetsMock(),
+      },
+      noEmail()
+    );
+
+    await expect(
+      service.login({ email: EMAIL, senha: "senha-errada" })
+    ).resolves.toBeNull();
+  });
+
+  it("devolve a nutricionista sem o hash e cria a sessão quando a senha confere", async () => {
+    const service = createAuthService(
+      {
+        nutritionists: nutritionistsMock({
+          findNutritionistByEmail: async () => ({
+            id: OWNER_ID,
+            email: EMAIL,
+            nome: "Maria",
+            senhaHash: await hashedPassword("senha-certa"),
+          }),
+        }),
+        sessions: sessionsMock(),
+        passwordResets: passwordResetsMock(),
+      },
+      noEmail()
+    );
+
+    const result = await service.login({ email: EMAIL, senha: "senha-certa" });
+
+    expect(result).not.toBeNull();
+    expect(result?.nutricionista).toEqual({
+      id: OWNER_ID,
+      email: EMAIL,
+      nome: "Maria",
+    });
+    expect(result?.nutricionista).not.toHaveProperty("senhaHash");
+    expect(result?.session.id).toBe(SESSION_ID);
+    expect(result?.session.refreshToken).toBeTruthy();
+  });
+});
+
+describe("authService.requestPasswordReset", () => {
+  it("não faz nada quando o e-mail não existe", async () => {
+    const created: unknown[] = [];
+    const sent: PasswordResetEmail[] = [];
+    const service = createAuthService(
+      {
+        nutritionists: nutritionistsMock(),
+        sessions: sessionsMock(),
+        passwordResets: passwordResetsMock({
+          createPasswordReset: async (data) => {
+            created.push(data);
+            return undefined;
+          },
+        }),
+      },
+      async (email) => {
+        sent.push(email);
+      }
+    );
+
+    await service.requestPasswordReset(EMAIL);
+
+    expect(created).toHaveLength(0);
+    expect(sent).toHaveLength(0);
+  });
+
+  it("cria o reset com o hash do token e envia o token por e-mail", async () => {
+    const created: Array<{
+      nutricionistaId: string;
+      tokenHash: string;
+      expiraEm: Date;
+    }> = [];
+    const sent: PasswordResetEmail[] = [];
+    const service = createAuthService(
+      {
+        nutritionists: nutritionistsMock({
+          findNutritionistByEmail: async () => ({
+            id: OWNER_ID,
+            email: EMAIL,
+            nome: "Maria",
+            senhaHash: "hash",
+          }),
+        }),
+        sessions: sessionsMock(),
+        passwordResets: passwordResetsMock({
+          createPasswordReset: async (data) => {
+            created.push(data);
+            return undefined;
+          },
+        }),
+      },
+      async (email) => {
+        sent.push(email);
+      }
+    );
+
+    await service.requestPasswordReset(EMAIL);
+
+    expect(created).toHaveLength(1);
+    expect(created[0]?.nutricionistaId).toBe(OWNER_ID);
+    expect(sent).toHaveLength(1);
+    expect(sent[0]?.to).toBe(EMAIL);
+    expect(sent[0]?.token).toBeTruthy();
+    expect(created[0]?.tokenHash).toBe(tokenHash(sent[0]?.token ?? ""));
+    expect(created[0]?.expiraEm.getTime()).toBeGreaterThan(Date.now());
+  });
+});
+
+describe("authService.resetPassword", () => {
+  it("responde false quando o token é inválido", async () => {
+    const service = createAuthService(
+      {
+        nutritionists: nutritionistsMock(),
+        sessions: sessionsMock(),
+        passwordResets: passwordResetsMock(),
+      },
+      noEmail()
+    );
+
+    await expect(service.resetPassword("token", "nova-senha")).resolves.toBe(
+      false
+    );
+  });
+
+  it("responde false quando o reset já foi usado", async () => {
+    const service = createAuthService(
+      {
+        nutritionists: nutritionistsMock(),
+        sessions: sessionsMock(),
+        passwordResets: passwordResetsMock({
+          findValidPasswordReset: async () => ({
+            id: "reset-id",
+            nutricionistaId: OWNER_ID,
+          }),
+          claimPasswordReset: async () => 0,
+        }),
+      },
+      noEmail()
+    );
+
+    await expect(service.resetPassword("token", "nova-senha")).resolves.toBe(
+      false
+    );
+  });
+
+  it("atualiza a senha, revoga as sessões e responde true", async () => {
+    const updated: Array<{ id: string; senhaHash: string }> = [];
+    const revoked: string[] = [];
+    const service = createAuthService(
+      {
+        nutritionists: nutritionistsMock({
+          updatePassword: async (id, senhaHash) => {
+            updated.push({ id, senhaHash });
+            return {
+              id,
+              email: EMAIL,
+              senhaHash,
+              nome: "Maria",
+              crn: null,
+              criadoEm: new Date(),
+              atualizadoEm: new Date(),
+            };
+          },
+        }),
+        sessions: sessionsMock({
+          revokeSessions: async (nutricionistaId) => {
+            revoked.push(nutricionistaId);
+            return 1;
+          },
+        }),
+        passwordResets: passwordResetsMock({
+          findValidPasswordReset: async () => ({
+            id: "reset-id",
+            nutricionistaId: OWNER_ID,
+          }),
+        }),
+      },
+      noEmail()
+    );
+
+    const result = await service.resetPassword("token", "nova-senha");
+
+    expect(result).toBe(true);
+    expect(updated).toHaveLength(1);
+    expect(updated[0]?.id).toBe(OWNER_ID);
+    expect(
+      await argon2.verify(updated[0]?.senhaHash ?? "", "nova-senha")
+    ).toBe(true);
+    expect(revoked).toEqual([OWNER_ID]);
+  });
+});
+
+describe("authService.refresh", () => {
+  it("responde null quando a sessão não é válida", async () => {
+    const service = createAuthService(
+      {
+        nutritionists: nutritionistsMock(),
+        sessions: sessionsMock(),
+        passwordResets: passwordResetsMock(),
+      },
+      noEmail()
+    );
+
+    await expect(service.refresh("refresh-invalido")).resolves.toBeNull();
+  });
+
+  it("responde null quando a rotação não atualiza nenhuma sessão", async () => {
+    const service = createAuthService(
+      {
+        nutritionists: nutritionistsMock(),
+        sessions: sessionsMock({
+          findValidSession: async () => ({
+            id: SESSION_ID,
+            nutricionistaId: OWNER_ID,
+          }),
+          rotateSession: async () => 0,
+        }),
+        passwordResets: passwordResetsMock(),
+      },
+      noEmail()
+    );
+
+    await expect(service.refresh("refresh-valido")).resolves.toBeNull();
+  });
+
+  it("rotaciona o token e devolve o novo refresh token", async () => {
+    const rotated: Array<{
+      id: string;
+      refreshTokenHash: string;
+      newRefreshTokenHash: string;
+    }> = [];
+    const service = createAuthService(
+      {
+        nutritionists: nutritionistsMock(),
+        sessions: sessionsMock({
+          findValidSession: async () => ({
+            id: SESSION_ID,
+            nutricionistaId: OWNER_ID,
+          }),
+          rotateSession: async (
+            id,
+            refreshTokenHash,
+            newRefreshTokenHash
+          ) => {
+            rotated.push({ id, refreshTokenHash, newRefreshTokenHash });
+            return 1;
+          },
+        }),
+        passwordResets: passwordResetsMock(),
+      },
+      noEmail()
+    );
+
+    const result = await service.refresh("refresh-antigo");
+
+    expect(result).not.toBeNull();
+    expect(result?.sessionId).toBe(SESSION_ID);
+    expect(result?.refreshToken).toBeTruthy();
+    expect(result?.refreshToken).not.toBe("refresh-antigo");
+    expect(rotated).toHaveLength(1);
+    expect(rotated[0]?.refreshTokenHash).toBe(tokenHash("refresh-antigo"));
+    expect(rotated[0]?.newRefreshTokenHash).toBe(
+      tokenHash(result?.refreshToken ?? "")
+    );
+  });
+});
+
+describe("authService.revokeSession", () => {
+  it("revoga pelo id da sessão", async () => {
+    const revoked: Array<Record<string, unknown>> = [];
+    const service = createAuthService(
+      {
+        nutritionists: nutritionistsMock(),
+        sessions: sessionsMock({
+          revokeSession: async (where) => {
+            revoked.push(where);
+            return 1;
+          },
+        }),
+        passwordResets: passwordResetsMock(),
+      },
+      noEmail()
+    );
+
+    const result = await service.revokeSession(SESSION_ID, undefined);
+
+    expect(result).toBe(1);
+    expect(revoked).toEqual([{ id: SESSION_ID }]);
+  });
+
+  it("revoga pelo hash do refresh token", async () => {
+    const revoked: Array<Record<string, unknown>> = [];
+    const service = createAuthService(
+      {
+        nutritionists: nutritionistsMock(),
+        sessions: sessionsMock({
+          revokeSession: async (where) => {
+            revoked.push(where);
+            return 1;
+          },
+        }),
+        passwordResets: passwordResetsMock(),
+      },
+      noEmail()
+    );
+
+    const result = await service.revokeSession(undefined, "refresh-token");
+
+    expect(result).toBe(1);
+    expect(revoked).toEqual([
+      { refreshTokenHash: tokenHash("refresh-token") },
+    ]);
+  });
+
+  it("responde 0 sem revogar nada quando não há sessão nem token", async () => {
+    const revoked: Array<Record<string, unknown>> = [];
+    const service = createAuthService(
+      {
+        nutritionists: nutritionistsMock(),
+        sessions: sessionsMock({
+          revokeSession: async (where) => {
+            revoked.push(where);
+            return 1;
+          },
+        }),
+        passwordResets: passwordResetsMock(),
+      },
+      noEmail()
+    );
+
+    const result = await service.revokeSession(undefined, undefined);
+
+    expect(result).toBe(0);
+    expect(revoked).toHaveLength(0);
+  });
+});

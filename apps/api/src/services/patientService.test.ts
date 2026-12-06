@@ -1,0 +1,407 @@
+import { describe, expect, it } from "vitest";
+import type {
+  AppointmentRecord,
+  PatientCreateInput,
+  PatientRecord,
+  PatientUpdateInput,
+} from "@nutriapp/shared";
+import { DEFAULT_ACTIVITY_FACTORS } from "@nutriapp/shared";
+import type { SessionRepository } from "../repositories/sessionRepository.js";
+import type { PatientRepository } from "../repositories/patientRepository.js";
+import type { AppointmentRepository } from "../repositories/appointmentRepository.js";
+import type { SettingsRepository } from "../repositories/settingsRepository.js";
+import { createPatientService } from "./patientService.js";
+
+const OWNER_ID = "owner-id";
+const SESSION_ID = "session-id";
+
+function patientRecord(
+  overrides: Partial<PatientRecord> = {}
+): PatientRecord {
+  return {
+    id: "patient-id",
+    cpf: null,
+    nutricionistaId: OWNER_ID,
+    nome: "Maria Silva",
+    dataNascimento: "1990-05-20",
+    sexo: "F",
+    contato: "maria@example.com",
+    email: "maria@example.com",
+    telefone: null,
+    arquivadoEm: null,
+    status: "ativo",
+    criadoEm: new Date("2026-12-01T10:00:00.000Z"),
+    atualizadoEm: new Date("2026-12-01T10:00:00.000Z"),
+    ...overrides,
+  };
+}
+
+function appointmentRecord(
+  overrides: Partial<AppointmentRecord> = {}
+): AppointmentRecord {
+  return {
+    id: "appointment-id",
+    nutricionistaId: OWNER_ID,
+    pacienteId: "patient-id",
+    pacienteNome: "Maria Silva",
+    data: "2026-12-10",
+    horario: "09:00",
+    duracao: 60,
+    atendimento: "particular",
+    tipoConsulta: "primeira_consulta",
+    local: "consultorio",
+    note: null,
+    status: "aguardando_confirmacao",
+    criadoEm: new Date("2026-12-01T10:00:00.000Z"),
+    atualizadoEm: new Date("2026-12-01T10:00:00.000Z"),
+    ...overrides,
+  };
+}
+
+function createInput(
+  overrides: Partial<PatientCreateInput> = {}
+): PatientCreateInput {
+  return {
+    nome: "Maria Silva",
+    dataNascimento: "1990-05-20",
+    sexo: "F",
+    contato: "maria@example.com",
+    status: "ativo",
+    ...overrides,
+  };
+}
+
+function sessionsMock(ownerId: string | null): SessionRepository {
+  return {
+    createSession: async () => ({ id: SESSION_ID, nutricionistaId: OWNER_ID }),
+    findValidSession: async () => null,
+    findSessionOwner: async () => ownerId,
+    rotateSession: async () => 1,
+    revokeSession: async () => 1,
+    revokeSessions: async () => 1,
+  };
+}
+
+function patientsMock(
+  overrides: Partial<PatientRepository> = {}
+): PatientRepository {
+  return {
+    findPatientOwner: async () => null,
+    createPatient: async () => patientRecord(),
+    listPatients: async () => ({ items: [], total: 0, page: 1, pageSize: 50 }),
+    findPatient: async () => patientRecord(),
+    updatePatient: async () => patientRecord(),
+    archivePatient: async () => true,
+    ...overrides,
+  };
+}
+
+function appointmentsMock(
+  overrides: Partial<AppointmentRepository> = {}
+): AppointmentRepository {
+  return {
+    createAppointment: async () => appointmentRecord(),
+    listAppointments: async () => [],
+    findAppointment: async () => null,
+    updateAppointment: async () => null,
+    deleteAppointment: async () => false,
+    findConflicts: async () => [],
+    findSummaryByPatientIds: async () => new Map(),
+    ...overrides,
+  };
+}
+
+function settingsMock(
+  overrides: Partial<SettingsRepository> = {}
+): SettingsRepository {
+  return {
+    findNutritionistSettings: async () => ({
+      formulaPadrao: "mifflin",
+      fatoresAtividade: { ...DEFAULT_ACTIVITY_FACTORS },
+      timezone: "America/Sao_Paulo",
+    }),
+    findSettings: async () => ({
+      formulaPadrao: "mifflin",
+      fatoresAtividade: { ...DEFAULT_ACTIVITY_FACTORS },
+    }),
+    updateSettings: async () => ({
+      formulaPadrao: "mifflin",
+      fatoresAtividade: { ...DEFAULT_ACTIVITY_FACTORS },
+    }),
+    ...overrides,
+  };
+}
+
+describe("patientService.list", () => {
+  it("responde UNAUTHORIZED quando a sessão não tem dono", async () => {
+    const service = createPatientService({
+      sessions: sessionsMock(null),
+      patients: patientsMock(),
+      appointments: appointmentsMock(),
+      settings: settingsMock(),
+    });
+
+    const result = await service.list(SESSION_ID, false, {});
+
+    expect(result).toEqual({ success: false, reason: "UNAUTHORIZED" });
+  });
+
+  it("responde NOT_FOUND quando não há configuração do nutricionista", async () => {
+    const service = createPatientService({
+      sessions: sessionsMock(OWNER_ID),
+      patients: patientsMock(),
+      appointments: appointmentsMock(),
+      settings: settingsMock({ findNutritionistSettings: async () => null }),
+    });
+
+    const result = await service.list(SESSION_ID, false, {});
+
+    expect(result).toEqual({ success: false, reason: "NOT_FOUND" });
+  });
+
+  it("enriquece cada paciente com o resumo de agendamentos", async () => {
+    const next = appointmentRecord({ status: "confirmada" });
+    const service = createPatientService({
+      sessions: sessionsMock(OWNER_ID),
+      patients: patientsMock({
+        listPatients: async () => ({
+          items: [patientRecord(), patientRecord({ id: "patient-2" })],
+          total: 2,
+          page: 1,
+          pageSize: 50,
+        }),
+      }),
+      appointments: appointmentsMock({
+        findSummaryByPatientIds: async () =>
+          new Map([
+            ["patient-id", { proximo: next, ultimo: null }],
+          ]),
+      }),
+      settings: settingsMock(),
+    });
+
+    const result = await service.list(SESSION_ID, false, {});
+
+    expect(result.success).toBe(true);
+    if (!result.success) return;
+    expect(result.data.total).toBe(2);
+    expect(result.data.items[0]?.agendamentos.proximo?.id).toBe(
+      "appointment-id"
+    );
+    expect(result.data.items[0]?.agendamentos.ultimo).toBeNull();
+    expect(result.data.items[1]?.agendamentos).toEqual({
+      proximo: null,
+      ultimo: null,
+    });
+  });
+
+  it("repasse o filtro de arquivados e a busca para o repositório", async () => {
+    const listed: Array<{ includeArchived: boolean; filters: unknown }> = [];
+    const service = createPatientService({
+      sessions: sessionsMock(OWNER_ID),
+      patients: patientsMock({
+        listPatients: async (_ownerId, includeArchived, filters) => {
+          listed.push({ includeArchived: includeArchived ?? false, filters });
+          return { items: [], total: 0, page: 1, pageSize: 50 };
+        },
+      }),
+      appointments: appointmentsMock(),
+      settings: settingsMock(),
+    });
+
+    await service.list(SESSION_ID, true, { q: "Maria" });
+
+    expect(listed).toHaveLength(1);
+    expect(listed[0]?.includeArchived).toBe(true);
+    expect(listed[0]?.filters).toEqual({ q: "Maria" });
+  });
+});
+
+describe("patientService.create", () => {
+  it("responde UNAUTHORIZED quando a sessão não tem dono", async () => {
+    const service = createPatientService({
+      sessions: sessionsMock(null),
+      patients: patientsMock(),
+      appointments: appointmentsMock(),
+      settings: settingsMock(),
+    });
+
+    const result = await service.create(SESSION_ID, createInput());
+
+    expect(result).toEqual({ success: false, reason: "UNAUTHORIZED" });
+  });
+
+  it("cria o paciente para o nutricionista da sessão", async () => {
+    const created: Array<{ ownerId: string; data: PatientCreateInput }> = [];
+    const service = createPatientService({
+      sessions: sessionsMock(OWNER_ID),
+      patients: patientsMock({
+        createPatient: async (ownerId, data) => {
+          created.push({ ownerId, data });
+          return patientRecord();
+        },
+      }),
+      appointments: appointmentsMock(),
+      settings: settingsMock(),
+    });
+
+    const result = await service.create(SESSION_ID, createInput());
+
+    expect(result.success).toBe(true);
+    if (!result.success) return;
+    expect(result.data.nome).toBe("Maria Silva");
+    expect(created[0]?.ownerId).toBe(OWNER_ID);
+    expect(created[0]?.data.nome).toBe("Maria Silva");
+  });
+});
+
+describe("patientService.get", () => {
+  it("responde UNAUTHORIZED quando a sessão não tem dono", async () => {
+    const service = createPatientService({
+      sessions: sessionsMock(null),
+      patients: patientsMock(),
+      appointments: appointmentsMock(),
+      settings: settingsMock(),
+    });
+
+    const result = await service.get(SESSION_ID, "patient-id");
+
+    expect(result).toEqual({ success: false, reason: "UNAUTHORIZED" });
+  });
+
+  it("responde NOT_FOUND quando o paciente não pertence ao nutricionista", async () => {
+    const service = createPatientService({
+      sessions: sessionsMock(OWNER_ID),
+      patients: patientsMock({ findPatient: async () => null }),
+      appointments: appointmentsMock(),
+      settings: settingsMock(),
+    });
+
+    const result = await service.get(SESSION_ID, "patient-id");
+
+    expect(result).toEqual({ success: false, reason: "NOT_FOUND" });
+  });
+
+  it("devolve o paciente", async () => {
+    const service = createPatientService({
+      sessions: sessionsMock(OWNER_ID),
+      patients: patientsMock(),
+      appointments: appointmentsMock(),
+      settings: settingsMock(),
+    });
+
+    const result = await service.get(SESSION_ID, "patient-id");
+
+    expect(result.success).toBe(true);
+    if (!result.success) return;
+    expect(result.data.id).toBe("patient-id");
+  });
+});
+
+describe("patientService.update", () => {
+  it("responde UNAUTHORIZED quando a sessão não tem dono", async () => {
+    const service = createPatientService({
+      sessions: sessionsMock(null),
+      patients: patientsMock(),
+      appointments: appointmentsMock(),
+      settings: settingsMock(),
+    });
+
+    const input: PatientUpdateInput = { nome: "Maria Souza" };
+    const result = await service.update(SESSION_ID, "patient-id", input);
+
+    expect(result).toEqual({ success: false, reason: "UNAUTHORIZED" });
+  });
+
+  it("responde NOT_FOUND quando o paciente some após a atualização", async () => {
+    const service = createPatientService({
+      sessions: sessionsMock(OWNER_ID),
+      patients: patientsMock({ findPatient: async () => null }),
+      appointments: appointmentsMock(),
+      settings: settingsMock(),
+    });
+
+    const input: PatientUpdateInput = { nome: "Maria Souza" };
+    const result = await service.update(SESSION_ID, "patient-id", input);
+
+    expect(result).toEqual({ success: false, reason: "NOT_FOUND" });
+  });
+
+  it("propaga o erro quando o repositório falha ao atualizar", async () => {
+    const service = createPatientService({
+      sessions: sessionsMock(OWNER_ID),
+      patients: patientsMock({
+        updatePatient: async () => {
+          throw new Error("falha no banco");
+        },
+      }),
+      appointments: appointmentsMock(),
+      settings: settingsMock(),
+    });
+
+    const input: PatientUpdateInput = { nome: "Maria Souza" };
+
+    await expect(
+      service.update(SESSION_ID, "patient-id", input)
+    ).rejects.toThrow("falha no banco");
+  });
+
+  it("atualiza e devolve o paciente atualizado", async () => {
+    const service = createPatientService({
+      sessions: sessionsMock(OWNER_ID),
+      patients: patientsMock({
+        findPatient: async () => patientRecord({ nome: "Maria Souza" }),
+      }),
+      appointments: appointmentsMock(),
+      settings: settingsMock(),
+    });
+
+    const input: PatientUpdateInput = { nome: "Maria Souza" };
+    const result = await service.update(SESSION_ID, "patient-id", input);
+
+    expect(result.success).toBe(true);
+    if (!result.success) return;
+    expect(result.data.nome).toBe("Maria Souza");
+  });
+});
+
+describe("patientService.archive", () => {
+  it("responde UNAUTHORIZED quando a sessão não tem dono", async () => {
+    const service = createPatientService({
+      sessions: sessionsMock(null),
+      patients: patientsMock(),
+      appointments: appointmentsMock(),
+      settings: settingsMock(),
+    });
+
+    const result = await service.archive(SESSION_ID, "patient-id");
+
+    expect(result).toEqual({ success: false, reason: "UNAUTHORIZED" });
+  });
+
+  it("responde NOT_FOUND quando o paciente não é arquivado", async () => {
+    const service = createPatientService({
+      sessions: sessionsMock(OWNER_ID),
+      patients: patientsMock({ archivePatient: async () => false }),
+      appointments: appointmentsMock(),
+      settings: settingsMock(),
+    });
+
+    const result = await service.archive(SESSION_ID, "patient-id");
+
+    expect(result).toEqual({ success: false, reason: "NOT_FOUND" });
+  });
+
+  it("arquiva o paciente e responde sucesso", async () => {
+    const service = createPatientService({
+      sessions: sessionsMock(OWNER_ID),
+      patients: patientsMock(),
+      appointments: appointmentsMock(),
+      settings: settingsMock(),
+    });
+
+    const result = await service.archive(SESSION_ID, "patient-id");
+
+    expect(result).toEqual({ success: true });
+  });
+});
