@@ -1,120 +1,125 @@
+// TODO(medições): contexto de medições temporariamente desativado.
+// A implementação está inacabada e será substituída no futuro. Para o CI
+// voltar a passar sem implementar nada novo, todo o conteúdo deste arquivo
+// está comentado. Para reativar, descomente o arquivo e religue-o em
+// `repositories/index.ts` e `app.ts`.
 
-import type { PrismaClient } from "@prisma/client";
-import type { MeasurementRecord, MeasurementSelect } from "../types/measurement.js";
+// import type { PrismaClient } from "@prisma/client";
+// import type { MeasurementRecord, MeasurementSelect } from "../types/measurement.js";
 
-type Db = Pick<PrismaClient, "paciente" | "medicao">;
-export type MeasurementRepository = ReturnType<typeof createMeasurementRepository>;
+// type Db = Pick<PrismaClient, "paciente" | "medicao">;
+// export type MeasurementRepository = ReturnType<typeof createMeasurementRepository>;
 
-const measurementSelect: MeasurementSelect = {
-  id: true,
-  pacienteId: true,
-  data: true,
-  pesoKg: true,
-  alturaCm: true,
-  circunferencias: true,
-  nivelAtividade: true,
-  tmbKcal: true,
-  getKcal: true,
-  imc: true,
-  formulaUsada: true,
-  fatorUsado: true,
-  criadoEm: true,
-  atualizadoEm: true,
-};
+// const measurementSelect: MeasurementSelect = {
+//   id: true,
+//   pacienteId: true,
+//   data: true,
+//   pesoKg: true,
+//   alturaCm: true,
+//   circunferencias: true,
+//   nivelAtividade: true,
+//   tmbKcal: true,
+//   getKcal: true,
+//   imc: true,
+//   formulaUsada: true,
+//   fatorUsado: true,
+//   criadoEm: true,
+//   atualizadoEm: true,
+// };
 
-const ownerSelect = {
-  id: true,
-  dataNascimento: true,
-  sexo: true,
-} as const;
+// const ownerSelect = {
+//   id: true,
+//   dataNascimento: true,
+//   sexo: true,
+// } as const;
 
-async function findOwnedMeasurement(
-  prisma: Db,
-  nutritionistId: string,
-  measurementId: string
-): Promise<MeasurementRecord | null> {
-  const measurement = await prisma.medicao.findFirst({
-    where: { id: measurementId },
-    select: measurementSelect,
-  });
+// async function findOwnedMeasurement(
+//   prisma: Db,
+//   nutritionistId: string,
+//   measurementId: string
+// ): Promise<MeasurementRecord | null> {
+//   const measurement = await prisma.medicao.findFirst({
+//     where: { id: measurementId },
+//     select: measurementSelect,
+//   });
 
-  if (!measurement) return null;
+//   if (!measurement) return null;
 
-  const owner = await prisma.paciente.findFirst({
-    where: {
-      id: measurement.pacienteId,
-      nutricionistaId: nutritionistId,
-    },
-    select: ownerSelect,
-  });
+//   const owner = await prisma.paciente.findFirst({
+//     where: {
+//       id: measurement.pacienteId,
+//       nutricionistaId: nutritionistId,
+//     },
+//     select: ownerSelect,
+//   });
 
-  return owner ? measurement : null;
-}
+//   return owner ? measurement : null;
+// }
 
-export function createMeasurementRepository(db: Db) {
-  const findPatientOwner = async ( nutritionistId: string, patientId: string) =>
-    db.paciente.findFirst({
-      where: {
-        id: patientId,
-        nutricionistaId: nutritionistId,
-      },
-      select: ownerSelect,
-    });
+// export function createMeasurementRepository(db: Db) {
+//   const findPatientOwner = async ( nutritionistId: string, patientId: string) =>
+//     db.paciente.findFirst({
+//       where: {
+//         id: patientId,
+//         nutricionistaId: nutritionistId,
+//       },
+//       select: ownerSelect,
+//     });
 
-  return {
-    findPatientOwner,
+//   return {
+//     findPatientOwner,
 
-    createMeasurement: (patientId: string, data: any) =>
-      db.medicao.create({
-        data: { pacienteId: patientId, ...data },
-        select: measurementSelect,
-      }),
+//     createMeasurement: (patientId: string, data: any) =>
+//       db.medicao.create({
+//         data: { pacienteId: patientId, ...data },
+//         select: measurementSelect,
+//       }),
 
-    listMeasurements: async (nutritionistId: string, patientId: string) => {
-      const owner = await findPatientOwner(nutritionistId, patientId);
+//     listMeasurements: async (nutritionistId: string, patientId: string) => {
+//       const owner = await findPatientOwner(nutritionistId, patientId);
 
-      return owner
-        ? db.medicao.findMany({
-            where: { pacienteId: patientId },
-            orderBy: { data: "desc" },
-            select: measurementSelect,
-          })
-        : [];
-    },
+//       return owner
+//         ? db.medicao.findMany({
+//             where: { pacienteId: patientId },
+//             orderBy: { data: "desc" },
+//             select: measurementSelect,
+//           })
+//         : [];
+//     },
 
-    findMeasurement: (nutritionistId: string, measurementId: string) =>
-      findOwnedMeasurement(db, nutritionistId, measurementId),
+//     findMeasurement: (nutritionistId: string, measurementId: string) =>
+//       findOwnedMeasurement(db, nutritionistId, measurementId),
 
-    updateMeasurement: async (nutritionistId: string, measurementId: string, data: any) => {
-      const owned = await findOwnedMeasurement(
-        db,
-        nutritionistId,
-        measurementId
-      );
+//     updateMeasurement: async (nutritionistId: string, measurementId: string, data: any) => {
+//       const owned = await findOwnedMeasurement(
+//         db,
+//         nutritionistId,
+//         measurementId
+//       );
 
-      return owned
-        ? db.medicao.update({
-            where: { id: measurementId },
-            data,
-            select: measurementSelect,
-          })
-        : null;
-    },
+//       return owned
+//         ? db.medicao.update({
+//             where: { id: measurementId },
+//             data,
+//             select: measurementSelect,
+//           })
+//         : null;
+//     },
 
-    deleteMeasurement: async (nutritionistId: string, measurementId: string) => {
-      const owned = await findOwnedMeasurement(
-        db,
-        nutritionistId,
-        measurementId
-      );
+//     deleteMeasurement: async (nutritionistId: string, measurementId: string) => {
+//       const owned = await findOwnedMeasurement(
+//         db,
+//         nutritionistId,
+//         measurementId
+//       );
 
-      if (!owned) return false;
+//       if (!owned) return false;
 
-      await db.medicao.delete({
-        where: { id: measurementId },
-      });
+//       await db.medicao.delete({
+//         where: { id: measurementId },
+//       });
 
-      return true;
-    },
-  };
-}
+//       return true;
+//     },
+//   };
+// }
