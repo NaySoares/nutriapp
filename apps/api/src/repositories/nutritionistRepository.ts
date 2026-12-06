@@ -42,7 +42,7 @@ export function createNutritionistRepository(db: Db) {
       return row;
     },
 
-    findNutritionistByEmail: (email: string) =>
+    findNutritionistByEmail: async (email: string) =>
       db.nutricionista.findUnique({
         where: { email },
         select: {
@@ -53,19 +53,19 @@ export function createNutritionistRepository(db: Db) {
         },
       }),
 
-    updatePassword: (id: string, senhaHash: string) =>
+    updatePassword: async (id: string, senhaHash: string) =>
       db.nutricionista.update({
         where: { id },
         data: { senhaHash },
       }),
 
-    findProfile: (id: string) =>
+    findProfile: async (id: string) =>
       db.nutricionista.findUnique({
         where: { id },
         select: profileSelect,
       }),
 
-    updateProfile: (id: string, data: NutritionistUpdate) => {
+    updateProfile: async (id: string, data: NutritionistUpdate) => {
       const row = db.nutricionista.update({
         where: { id },
         data,

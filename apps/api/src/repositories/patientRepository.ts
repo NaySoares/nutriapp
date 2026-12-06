@@ -57,7 +57,7 @@ export function createPatientRepository(db: Db) {
   return {
     findPatientOwner,
 
-    createPatient: (nutritionistId: string, data: PatientCreateInput) =>
+    createPatient: async (nutritionistId: string, data: PatientCreateInput): Promise<PatientRecord> =>
       db.paciente.create({
         data: { nutricionistaId: nutritionistId, ...data },
         select: patientSelect,
