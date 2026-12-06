@@ -4,6 +4,7 @@
   "private": true,
   "scripts": {
     "build": "tsc -p tsconfig.json",
+    "prebuild": "prisma generate",
     "dev": "tsx watch src/server.ts",
     "lint": "eslint .",
     "seed": "tsx prisma/seed.ts",
