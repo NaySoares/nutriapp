@@ -35,3 +35,8 @@
 - O 429 segue o formato `{ codigo, mensagem }` com código `LIMITE_REQUISICOES_EXCEDIDO` e header `retry-after`; o handler global de erro passou a respeitar `error.codigo` quando presente (nenhum erro existente carrega `codigo`, então nada muda para os demais fluxos).
 - `trustProxy: ["loopback", "uniquelocal"]` no Fastify: a API roda atrás do Caddy, que preenche `X-Forwarded-For`; sem confiar no proxy, `request.ip` seria sempre o Caddy e o limite viraria um balde único. Só endereços de rede privada/loopback são confiáveis como proxy, então um `X-Forwarded-For` forjado por cliente direto é ignorado. Atenção: `trustProxy: <número>` NÃO funciona no Fastify 5.12 — o runtime ignora o número (falha fechada) e os tipos nem o aceitam.
 - `buildApp` virou `async`: o plugin instala um hook `onRoute` que lê o `config.rateLimit` no momento em que cada rota é declarada; sem `await app.register(...)`, o plugin só carregaria no `ready()` — depois das rotas — e o limite seria silenciosamente ignorado. `server.ts` passou a aguardar `buildApp()` dentro de `main()` (sem top-level await, pois o pacote é CommonJS).
+
+## Logout no web (2026-12-06)
+
+- O botão "Sair" fica no rodapé da sidebar (mesmo estilo `nav-item` do "Configurações"). Clicar chama `POST /auth/logout` (API já existente: revoga a sessão pelo access token ou pelo refresh token e limpa os cookies), limpa o usuário da `auth-store` (`clearUser`) e redireciona para `/login`.
+- Se a chamada à API falhar, o estado local é limpo mesmo assim para o usuário não ficar preso logado; a sessão do servidor expira sozinha (access token em 15 min). A API nunca precisou de ajuste: `POST /auth/logout` já existia e é rota pública, sem rate limit.
