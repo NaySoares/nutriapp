@@ -1,5 +1,5 @@
 import type { FastifyReply, FastifyRequest } from "fastify";
-import { mealIdSchema , TYPE_MEAL, TypeMeal, MealCreateSchema, MealUpdateSchema } from "@nutriapp/shared";
+import { mealIdSchema , TYPE_MEAL, TypeMeal, MealCreateSchema, MealUpdateSchema } from "@salgaapp/shared";
 import { requireSession } from "../middleware/authenticate.js";
 import { MealService, MealFilters } from "../services/mealService.js";
 import { sendErrorReply } from "../utils/errorReply.js";

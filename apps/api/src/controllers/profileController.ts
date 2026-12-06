@@ -1,5 +1,5 @@
 import type { FastifyReply, FastifyRequest } from "fastify";
-import { nutritionistUpdateSchema, settingsSchema } from "@nutriapp/shared";
+import { nutritionistUpdateSchema, settingsSchema } from "@salgaapp/shared";
 import type { ProfileService } from "../services/profileService.js";
 import { requireSession } from "../middleware/authenticate.js";
 

@@ -1,4 +1,4 @@
-# NutriApp — Especificação para o agente construtor
+# SalgaApp — Especificação para o agente construtor
 
 App web para nutricionistas: cadastrar pacientes, registrar medições com cálculo automático de TMB/GET, buscar alimentos em tabelas nutricionais e montar planos alimentares com PDF. Piloto com ~10 nutricionistas (~300 pacientes). Custo mínimo é requisito de projeto.
 

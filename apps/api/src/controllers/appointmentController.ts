@@ -1,5 +1,5 @@
 import type { FastifyReply, FastifyRequest } from "fastify";
-import { AppointmentCreateInput, appointmentIdSchema, appointmentUpdateSchema } from "@nutriapp/shared";
+import { AppointmentCreateInput, appointmentIdSchema, appointmentUpdateSchema } from "@salgaapp/shared";
 import type { AppointmentService } from "../services/appointmentService.js";
 import { requireSession } from "../middleware/authenticate.js";
 import { sendErrorReply } from "../utils/errorReply.js";

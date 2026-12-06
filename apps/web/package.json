@@ -1,5 +1,5 @@
 {
-  "name": "@nutriapp/web",
+  "name": "@salgaapp/web",
   "version": "0.1.0",
   "private": true,
   "scripts": {
@@ -7,12 +7,12 @@
     "dev": "next dev",
     "lint": "eslint .",
     "start": "next start",
-    "pretest": "pnpm --filter @nutriapp/shared build",
+    "pretest": "pnpm --filter @salgaapp/shared build",
     "test": "vitest run --passWithNoTests",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
-    "@nutriapp/shared": "workspace:*",
+    "@salgaapp/shared": "workspace:*",
     "axios": "^1.20.0",
     "framer-motion": "^14.9.0",
     "next": "^15.1.3",

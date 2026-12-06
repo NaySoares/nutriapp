@@ -23,7 +23,7 @@ import { toast } from 'sonner';
 import { apiRequest } from '../../../lib/api';
 import { useKeyboardShortcut } from '../../../hooks/use-keyboard-shortcut';
 import { FormsNewMeal } from '../../../components/refeicoes/forms-meals';
-import { MealListData, MealListPage, MealRecord, TYPE_MEAL, TYPE_MEAL_LABELS } from '@nutriapp/shared';
+import { MealListData, MealListPage, MealRecord, TYPE_MEAL, TYPE_MEAL_LABELS } from '@salgaapp/shared';
 import { convertDateFromApi } from '../../../utils/date';
 import { TablePagination } from '../../../components/ui/table/table-pagination';
 import { ModalDelete } from '../../../components/ui/modal';

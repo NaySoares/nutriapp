@@ -1,4 +1,4 @@
-import type { FoodCreateInput, FoodUpdateInput, ListFoodResult, ListFoodByIdsResult, CreateFoodResult, UpdateFoodResult, DeleteFoodResult } from "@nutriapp/shared";
+import type { FoodCreateInput, FoodUpdateInput, ListFoodResult, ListFoodByIdsResult, CreateFoodResult, UpdateFoodResult, DeleteFoodResult } from "@salgaapp/shared";
 import type { SessionRepository } from "../repositories/sessionRepository.js";
 import type { FoodFilters, FoodRepository } from "../repositories/foodRepository.js";
 import { FonteAlimento } from "@prisma/client";

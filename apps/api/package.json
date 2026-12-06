@@ -1,5 +1,5 @@
 {
-  "name": "@nutriapp/api",
+  "name": "@salgaapp/api",
   "version": "0.1.0",
   "private": true,
   "scripts": {
@@ -9,7 +9,7 @@
     "lint": "eslint .",
     "seed": "tsx prisma/seed.ts",
     "start": "node dist/server.js",
-    "pretest": "pnpm --filter @nutriapp/shared build",
+    "pretest": "pnpm --filter @salgaapp/shared build",
     "test": "vitest run --passWithNoTests",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
@@ -30,7 +30,7 @@
     "@fastify/multipart": "^10.1.4",
     "@fastify/rate-limit": "^10.0.0",
     "@fastify/sensible": "^6.0.1",
-    "@nutriapp/shared": "workspace:*",
+    "@salgaapp/shared": "workspace:*",
     "@prisma/client": "^6.1.0",
     "argon2": "^0.41.1",
     "dotenv": "^16.4.7",

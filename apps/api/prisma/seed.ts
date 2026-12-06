@@ -4,13 +4,13 @@ import { PrismaClient } from "@prisma/client";
 import {
   DEFAULT_ACTIVITY_FACTORS,
   calculateNutritionalMetrics,
-} from "@nutriapp/shared";
+} from "@salgaapp/shared";
 
 const prisma = new PrismaClient();
 
 const demoNutritionistId = "10000000-0000-4000-8000-000000000001";
-const nutritionistEmail = "demo@nutriapp.local";
-const demoPassword = "NutriApp123!";
+const nutritionistEmail = "demo@salgaapp.local";
+const demoPassword = "SalgaApp123!";
 const formula = "mifflin" as const;
 
 const patients = [
@@ -60,7 +60,7 @@ const patients = [
 const foods = [
   {
     id: "30000000-0000-4000-8000-000000000001",
-    idExterno: "nutriapp-demo-arroz-integral",
+    idExterno: "salgaapp-demo-arroz-integral",
     nome: "Arroz integral cozido",
     nomeBusca: "arroz integral cozido",
     grupo: "Cereais e derivados",
@@ -73,7 +73,7 @@ const foods = [
   },
   {
     id: "30000000-0000-4000-8000-000000000002",
-    idExterno: "nutriapp-demo-frango-grelhado",
+    idExterno: "salgaapp-demo-frango-grelhado",
     nome: "Peito de frango grelhado",
     nomeBusca: "peito de frango grelhado",
     grupo: "Carnes e derivados",
@@ -86,7 +86,7 @@ const foods = [
   },
   {
     id: "30000000-0000-4000-8000-000000000003",
-    idExterno: "nutriapp-demo-banana-prata",
+    idExterno: "salgaapp-demo-banana-prata",
     nome: "Banana prata",
     nomeBusca: "banana prata",
     grupo: "Frutas e derivados",
@@ -99,7 +99,7 @@ const foods = [
   },
   {
     id: "30000000-0000-4000-8000-000000000004",
-    idExterno: "nutriapp-demo-aveia",
+    idExterno: "salgaapp-demo-aveia",
     nome: "Aveia em flocos",
     nomeBusca: "aveia em flocos",
     grupo: "Cereais e derivados",
@@ -112,7 +112,7 @@ const foods = [
   },
   {
     id: "30000000-0000-4000-8000-000000000005",
-    idExterno: "nutriapp-demo-brocolis",
+    idExterno: "salgaapp-demo-brocolis",
     nome: "Brócolis cozido",
     nomeBusca: "brocolis cozido",
     grupo: "Verduras, hortaliças e derivados",
@@ -125,7 +125,7 @@ const foods = [
   },
   {
     id: "30000000-0000-4000-8000-000000000006",
-    idExterno: "nutriapp-demo-iogurte-natural",
+    idExterno: "salgaapp-demo-iogurte-natural",
     nome: "Iogurte natural integral",
     nomeBusca: "iogurte natural integral",
     grupo: "Leites e derivados",

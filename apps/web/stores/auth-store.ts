@@ -1,4 +1,4 @@
-import { User } from "@nutriapp/shared";
+import { User } from "@salgaapp/shared";
 import { create } from "zustand";
 
 type AuthStore = {

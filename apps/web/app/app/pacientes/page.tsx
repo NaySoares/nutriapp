@@ -26,7 +26,7 @@ import { useHeaderStore } from '../../../stores/header-store';
 import { FormsNewPatient } from '../../../components/pacientes/forms-patient';
 import { apiRequest } from '../../../lib/api';
 import { toast } from 'sonner';
-import { PatientPage, PatientListRecord, PATIENT_STATUS, PATIENT_STATUS_LABELS, ATENDIMENTOS, ATENDIMENTOS_LABELS} from '@nutriapp/shared';
+import { PatientPage, PatientListRecord, PATIENT_STATUS, PATIENT_STATUS_LABELS, ATENDIMENTOS, ATENDIMENTOS_LABELS} from '@salgaapp/shared';
 import { getInitials } from '../../../utils/name';
 import { useRouter } from 'next/navigation';
 import { FormsNewAppointment } from '../../../components/agenda/forms-appointment';

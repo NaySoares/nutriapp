@@ -5,7 +5,7 @@ import multipart from "@fastify/multipart";
 import rateLimit from "@fastify/rate-limit";
 import { AUTH_RATE_LIMITS, rateLimitOptions } from "./rateLimit.js";
 import { PrismaClient } from "@prisma/client";
-import { apiErrorSchema, healthResponseSchema } from "@nutriapp/shared";
+import { apiErrorSchema, healthResponseSchema } from "@salgaapp/shared";
 import { sendPasswordResetEmail, type PasswordResetEmail } from "./email.js";
 import { createAuthController } from "./controllers/authController.js";
 import { createAuthService } from "./services/authService.js";

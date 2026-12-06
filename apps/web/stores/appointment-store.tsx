@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import type { PatientRecord } from "@nutriapp/shared";
+import type { PatientRecord } from "@salgaapp/shared";
 
 interface AppointmentContext {
   patient: PatientRecord | null;

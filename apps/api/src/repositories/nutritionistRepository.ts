@@ -1,5 +1,5 @@
 
-import { DEFAULT_ACTIVITY_FACTORS, NutritionistCreate, NutritionistUpdate } from "@nutriapp/shared";
+import { DEFAULT_ACTIVITY_FACTORS, NutritionistCreate, NutritionistUpdate } from "@salgaapp/shared";
 import type { PrismaClient } from "@prisma/client";
 
 type Db = Pick<PrismaClient, "nutricionista">;

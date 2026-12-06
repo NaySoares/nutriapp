@@ -2,7 +2,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Check, X } from "lucide-react";
 import { apiRequest } from "../../lib/api";
-import { PatientCreateInput, Sex } from "@nutriapp/shared";
+import { PatientCreateInput, Sex } from "@salgaapp/shared";
 import { convertDateToString, isDateInFuture } from "../../utils/date";
 
 type FormsNewPlanProps = {

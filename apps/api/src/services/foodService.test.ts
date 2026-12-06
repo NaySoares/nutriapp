@@ -3,7 +3,7 @@ import type {
   FoodCreateInput,
   FoodRecord,
   FoodUpdateInput,
-} from "@nutriapp/shared";
+} from "@salgaapp/shared";
 import type { SessionRepository } from "../repositories/sessionRepository.js";
 import type { FoodRepository } from "../repositories/foodRepository.js";
 import { createFoodService } from "./foodService.js";

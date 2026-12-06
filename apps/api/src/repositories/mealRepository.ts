@@ -1,6 +1,6 @@
 import { Prisma, type PrismaClient } from "@prisma/client";
-import { MealCreate, MealRecord, MealUpdate, MealListData } from "@nutriapp/shared";
-import { DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE } from "@nutriapp/shared";
+import { MealCreate, MealRecord, MealUpdate, MealListData } from "@salgaapp/shared";
+import { DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE } from "@salgaapp/shared";
 import { MealFilters } from "../services/mealService";
 
 type Db = Pick<PrismaClient, "refeicao">;

@@ -3,8 +3,8 @@ import MarketingHeader from "../../components/marketing/MarketingHeader";
 import MarketingFooter from "../../components/marketing/MarketingFooter";
 import PatientAppPreview from "../../components/marketing/PatientAppPreview";
 
-const appStoreUrl = "https://example.com/nutriapp-app-store";
-const googlePlayUrl = "https://example.com/nutriapp-google-play";
+const appStoreUrl = "https://example.com/salgaapp-app-store";
+const googlePlayUrl = "https://example.com/salgaapp-google-play";
 
 function StoreIcon({ kind }: { kind: "apple" | "play" }) {
   if (kind === "apple") return <svg viewBox="0 0 24 24" className="h-6 w-6" fill="currentColor" aria-hidden="true"><path d="M16.7 12.8c0-2.3 1.9-3.4 2-3.5-1.1-1.6-2.8-1.8-3.4-1.8-1.4-.1-2.8.9-3.5.9-.7 0-1.8-.9-3-.8-1.6 0-3.1.9-3.9 2.3-1.7 2.9-.4 7.2 1.2 9.5.8 1.1 1.7 2.3 2.9 2.2 1.2 0 1.7-.7 3.2-.7 1.5 0 1.9.7 3.2.7 1.3 0 2.1-1.1 2.9-2.2.9-1.3 1.3-2.5 1.3-2.6-.1 0-2.9-1.1-2.9-4ZM14.4 6c.6-.8 1-1.8.9-2.9-.9 0-2 .6-2.7 1.4-.6.7-1.1 1.8-.9 2.8 1 .1 2.1-.5 2.7-1.3Z" /></svg>;

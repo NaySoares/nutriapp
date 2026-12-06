@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { TYPE_MEAL, type MealListData, type MealRecord } from "@nutriapp/shared";
+import { TYPE_MEAL, type MealListData, type MealRecord } from "@salgaapp/shared";
 import type { MealRepository } from "../repositories/mealRepository.js";
 import type { SessionRepository } from "../repositories/sessionRepository.js";
 import { createMealService } from "./mealService.js";

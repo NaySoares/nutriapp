@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from "vitest";
-import type { User } from "@nutriapp/shared";
+import type { User } from "@salgaapp/shared";
 import { useAuthStore } from "./auth-store";
 
 const user: User = {

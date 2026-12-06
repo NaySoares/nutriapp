@@ -36,6 +36,11 @@
 - `trustProxy: ["loopback", "uniquelocal"]` no Fastify: a API roda atrás do Caddy, que preenche `X-Forwarded-For`; sem confiar no proxy, `request.ip` seria sempre o Caddy e o limite viraria um balde único. Só endereços de rede privada/loopback são confiáveis como proxy, então um `X-Forwarded-For` forjado por cliente direto é ignorado. Atenção: `trustProxy: <número>` NÃO funciona no Fastify 5.12 — o runtime ignora o número (falha fechada) e os tipos nem o aceitam.
 - `buildApp` virou `async`: o plugin instala um hook `onRoute` que lê o `config.rateLimit` no momento em que cada rota é declarada; sem `await app.register(...)`, o plugin só carregaria no `ready()` — depois das rotas — e o limite seria silenciosamente ignorado. `server.ts` passou a aguardar `buildApp()` dentro de `main()` (sem top-level await, pois o pacote é CommonJS).
 
+## Renomeação NutriApp → SalgaApp (2026-12-06)
+
+- O produto se chama SalgaApp (README e web já usavam "Salga App"), mas o código ainda dizia NutriApp/nutriapp. Renomeado em todo o repo: escopo dos pacotes `@nutriapp/*` → `@salgaapp/*` (package.json, imports, Dockerfile, README), nome raiz `nutriapp` → `salgaapp`, strings visíveis ("NutriApp" → "SalgaApp", assunto do e-mail de redefinição de senha, "do Nutri" → "do SalgaApp" em configurações), banco/usuário/senha de desenvolvimento no `docker-compose.yml` e `.env.example` (`nutriapp` → `salgaapp`), conta de demonstração `demo@nutriapp.local`/`NutriApp123!` → `demo@salgaapp.local`/`SalgaApp123!` (seed e README) e os `idExterno` dos alimentos de demonstração (`nutriapp-demo-*` → `salgaapp-demo-*`). O `pnpm-lock.yaml` foi regenerado.
+- Deliberadamente NÃO renomeado: o repositório no GitHub (`NaySoares/nutriapp` — não muda via PR) e os nomes das tabelas do Prisma (já em português, sem "nutriapp"). Atenção: quem já tem banco local de desenvolvimento precisa recriá-lo ou renomear o banco, pois o nome mudou de `nutriapp` para `salgaapp`.
+
 ## Logout no web (2026-12-06)
 
 - O botão "Sair" fica no rodapé da sidebar (mesmo estilo `nav-item` do "Configurações"). Clicar chama `POST /auth/logout` (API já existente: revoga a sessão pelo access token ou pelo refresh token e limpa os cookies), limpa o usuário da `auth-store` (`clearUser`) e redireciona para `/login`.

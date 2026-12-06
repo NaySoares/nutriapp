@@ -1,5 +1,5 @@
 import { create } from "zustand/react";
-import { PatientRecord } from "@nutriapp/shared";
+import { PatientRecord } from "@salgaapp/shared";
 
  interface PatientStore extends Partial<PatientRecord> {
   patient: PatientRecord | null;

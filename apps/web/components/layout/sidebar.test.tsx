@@ -2,7 +2,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
-import type { User } from "@nutriapp/shared";
+import type { User } from "@salgaapp/shared";
 import { useAuthStore } from "../../stores/auth-store";
 import { SideBar } from "./sidebar";
 

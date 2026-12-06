@@ -4,8 +4,8 @@ import type {
   PatientCreateInput,
   PatientRecord,
   PatientUpdateInput,
-} from "@nutriapp/shared";
-import { DEFAULT_ACTIVITY_FACTORS } from "@nutriapp/shared";
+} from "@salgaapp/shared";
+import { DEFAULT_ACTIVITY_FACTORS } from "@salgaapp/shared";
 import type { SessionRepository } from "../repositories/sessionRepository.js";
 import type { PatientRepository } from "../repositories/patientRepository.js";
 import type { AppointmentRepository } from "../repositories/appointmentRepository.js";
