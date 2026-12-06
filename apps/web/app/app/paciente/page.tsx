@@ -33,7 +33,7 @@ import {
   ChevronRight,
 } from 'lucide-react';
 import Link from 'next/link';
-import { useEffect, useMemo, useState } from 'react';
+import { Suspense, useEffect, useMemo, useState } from 'react';
 import { Button } from '../../../components/ui/button';
 import { useHeaderStore } from '../../../stores/header-store';
 import { toast } from 'sonner';
@@ -230,7 +230,7 @@ const patientData = {
   profession: 'Analista de sistemas',
 }
 
-export default function PatientDetailPage() {
+function PatientDetailPageContent() {
   const [tab, setTab] = useState<Tab>('Resumo');
   const [notice, setNotice] = useState('');
   const [editing, setEditing] = useState(false);
@@ -540,7 +540,7 @@ export default function PatientDetailPage() {
                       <span className="pill">Particular</span>
                     </div>
                     <p className="text-[12px] text-[#7c8b81]">
-                      {patient?.dataNascimento ? calculateAgeByDate(patient.dataNascimento) : 'Idade não informada'} anos · {getSexExtense(patientData.sex)} · Desde 12 mar, 2026
+                      {patient?.dataNascimento ? calculateAgeByDate(new Date(patient.dataNascimento)) : 'Idade não informada'} anos · {getSexExtense(patientData.sex)} · Desde 12 mar, 2026
                     </p>
                     <div className="mt-3 flex flex-wrap gap-x-4 gap-y-2 text-[11px] text-[#65766b]">
                       <span className="inline-flex items-center gap-1.5">
@@ -842,12 +842,12 @@ export default function PatientDetailPage() {
                   />
                   <Field
                     label="E-mail"
-                    value={patient?.email}
+                    value={patient?.email ?? undefined}
                     editable={editing}
                   />
                   <Field
                     label="Telefone"
-                    value={patient?.telefone}
+                    value={patient?.telefone ?? undefined}
                     editable={editing}
                   />
                   <Field
@@ -2301,5 +2301,16 @@ function MacroResult({
         <div className="text-[9px] text-[#849188]">por dia</div>
       </div>
     </div>
+  );
+}
+
+// O `useSearchParams()` da página exige um Suspense boundary para o
+// `next build` com `output: 'export'` conseguir pré-renderizar a página
+// estática (o id do paciente vem por query string, sem valor em build).
+export default function PatientDetailPage() {
+  return (
+    <Suspense>
+      <PatientDetailPageContent />
+    </Suspense>
   );
 }
