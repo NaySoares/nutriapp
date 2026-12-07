@@ -1,7 +1,7 @@
 import { Check } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { FOOD_CATEGORIES, FoodRecord } from "@nutriapp/shared";
+import { FOOD_CATEGORIES, FoodRecord } from "@salgaapp/shared";
 import { apiRequest } from "../../lib/api";
 import { InputNumber, InputSelect, InputText } from "../ui/input";
 

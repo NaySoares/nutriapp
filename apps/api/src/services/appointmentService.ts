@@ -1,4 +1,4 @@
-import type { AppointmentCreateInput, AppointmentUpdateInput, CreateAppointmentResult, ListAppointmentsResult, DeleteAppointmentResult, UpdateAppointmentResult } from "@nutriapp/shared";
+import type { AppointmentCreateInput, AppointmentUpdateInput, CreateAppointmentResult, ListAppointmentsResult, DeleteAppointmentResult, UpdateAppointmentResult } from "@salgaapp/shared";
 import { SessionRepository } from "../repositories/sessionRepository.js";
 import { PatientRepository } from "../repositories/patientRepository.js";
 import { AppointmentRepository } from "../repositories/appointmentRepository.js";

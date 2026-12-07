@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Plus } from "lucide-react";
 import { apiRequest } from "../../lib/api";
-import { ATENDIMENTOS, TIPOS_CONSULTA, LOCAIS, Sex, ATENDIMENTOS_LABELS, TIPOS_CONSULTA_LABELS, LOCAIS_LABELS, AppointmentCreateInput, PatientRecord, PatientPage, DURATION_APPOINTMENT_LABELS, DURATION_APPOINTMENT, AppointmentRecord, Atendimentos } from "@nutriapp/shared";
+import { ATENDIMENTOS, TIPOS_CONSULTA, LOCAIS, Sex, ATENDIMENTOS_LABELS, TIPOS_CONSULTA_LABELS, LOCAIS_LABELS, AppointmentCreateInput, PatientRecord, PatientPage, DURATION_APPOINTMENT_LABELS, DURATION_APPOINTMENT, AppointmentRecord, Atendimentos } from "@salgaapp/shared";
 import { isDateInPast, toISODate } from "../../utils/date";
 import { useAppointmentContext } from "../../stores/appointment-store";
 import { Autocomplete } from "../ui/autocomplete";

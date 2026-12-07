@@ -24,7 +24,7 @@ import { useModalStore } from '../../../stores/modal-store';
 import { FormsNewAppointment } from '../../../components/agenda/forms-appointment';
 import { apiRequest } from '../../../lib/api';
 import { toast } from 'sonner';
-import { AppointmentRecord, AppointmentStatus, STATUS_AGENDAMENTO_LABELS, TIPOS_CONSULTA_LABELS, LOCAIS_LABELS, AppointmentCreateInput } from '@nutriapp/shared';
+import { AppointmentRecord, AppointmentStatus, STATUS_AGENDAMENTO_LABELS, TIPOS_CONSULTA_LABELS, LOCAIS_LABELS, AppointmentCreateInput } from '@salgaapp/shared';
 import { getInitials } from '../../../utils/name';
 import { DAYS } from '../../../utils/date';
 import { Button } from '../../../components/ui/button';

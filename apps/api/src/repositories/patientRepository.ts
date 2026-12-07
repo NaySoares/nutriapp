@@ -1,4 +1,4 @@
-import { PatientCreateInput, PatientUpdateInput, PatientRecord, PatientSelect, PatientRepositoryPage, PatientFilters, DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE} from "@nutriapp/shared";
+import { PatientCreateInput, PatientUpdateInput, PatientRecord, PatientSelect, PatientRepositoryPage, PatientFilters, DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE} from "@salgaapp/shared";
 import type { Prisma, PrismaClient } from "@prisma/client";
 
 type Db = Pick<PrismaClient, "paciente">;

@@ -7,7 +7,7 @@
 //   calculateNutritionalMetrics,
 //   type MeasurementCreateInput,
 //   type MeasurementUpdateInput
-// } from "@nutriapp/shared";
+// } from "@salgaapp/shared";
 // import { SessionRepository } from "../repositories/sessionRepository.js";
 // import { MeasurementRepository } from "../repositories/measurementRepository.js";
 // import { PatientRepository } from "../repositories/patientRepository.js";

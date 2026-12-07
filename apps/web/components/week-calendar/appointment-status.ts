@@ -1,4 +1,4 @@
-import type { AppointmentStatus } from '@nutriapp/shared';
+import type { AppointmentStatus } from '@salgaapp/shared';
 
 const STATUS_COLOR: Record<AppointmentStatus, string> = {
   confirmada: 'sage',

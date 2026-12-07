@@ -1,6 +1,6 @@
 import axios, { AxiosError, type AxiosRequestConfig, type InternalAxiosRequestConfig,} from "axios";
 import type { ZodType } from "zod";
-import { API_BASE_URL, apiErrorSchema } from "@nutriapp/shared";
+import { API_BASE_URL, apiErrorSchema } from "@salgaapp/shared";
 
 export class ApiError extends Error {
   constructor(

@@ -1,4 +1,4 @@
-# NutriApp
+# SalgaApp
 
 O **SalgaApp** é uma plataforma de gestão e atendimento nutricional cuja principal motivação é democratizar o acesso à tecnologia para profissionais de nutrição.
 **Acessibilidade, Simplicidade, Gestão profissional e Atendimento nutricional** são as bases onde o SalgaApp se apoia.
@@ -35,7 +35,7 @@ docker compose up --build
 A API responde em `http://localhost/api/health` quando acessada pelo Caddy e diretamente em `http://localhost:3001/health`.
 
 (Esse caminho é usado em "pnpm web")
-Para desenvolvimento separado, mantenha o Compose com o serviço `api` ativo e execute `pnpm --filter @nutriapp/web dev`. O Next em `http://localhost:3000` encaminha internamente `/api/*` para `http://localhost:3001`; por isso o navegador mostra a origem `3000`, mas a API recebe a requisição na porta `3001`. Não configure uma URL absoluta no cliente, pois isso quebraria os cookies de sessão e a mesma origem usada em produção.
+Para desenvolvimento separado, mantenha o Compose com o serviço `api` ativo e execute `pnpm --filter @salgaapp/web dev`. O Next em `http://localhost:3000` encaminha internamente `/api/*` para `http://localhost:3001`; por isso o navegador mostra a origem `3000`, mas a API recebe a requisição na porta `3001`. Não configure uma URL absoluta no cliente, pois isso quebraria os cookies de sessão e a mesma origem usada em produção.
 
 ## Autenticação
 - `POST /api/auth/register`
@@ -75,7 +75,7 @@ As configurações de cálculo ficam em `/app/configuracoes/`, com edição da f
 Com o PostgreSQL ativo e as migrações aplicadas, popule o banco local com um nutricionista, pacientes, medições calculadas, agendamentos, alimentos, medidas caseiras, refeições e um plano:
 
 ```bash
-pnpm --filter @nutriapp/api seed
+pnpm --filter @salgaapp/api seed
 ```
 
-O comando é idempotente para os registros de demonstração e não apaga os demais dados. A conta de demonstração é `demo@nutriapp.local` com senha `NutriApp123!`. Use somente em desenvolvimento; o script recusa execução quando `NODE_ENV=production`.
+O comando é idempotente para os registros de demonstração e não apaga os demais dados. A conta de demonstração é `demo@salgaapp.local` com senha `SalgaApp123!`. Use somente em desenvolvimento; o script recusa execução quando `NODE_ENV=production`.

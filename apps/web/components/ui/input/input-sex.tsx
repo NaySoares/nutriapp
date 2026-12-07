@@ -1,4 +1,4 @@
-import { Sex, SEX_LABELS } from "@nutriapp/shared";
+import { Sex, SEX_LABELS } from "@salgaapp/shared";
 
 type InputSexProps = Omit<
   React.SelectHTMLAttributes<HTMLSelectElement>,

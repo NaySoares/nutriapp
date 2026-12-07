@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { SessionRepository } from "../repositories/sessionRepository.js";
 import { NutritionistRepository } from "../repositories/nutritionistRepository.js";
 import { SettingsRepository } from "../repositories/settingsRepository.js";
-import { NutritionistUpdate, SettingsUpdate } from "@nutriapp/shared";
+import { NutritionistUpdate, SettingsUpdate } from "@salgaapp/shared";
 
 const MAX_LOGO_BYTES = 5 * 1024 * 1024;
 const allowedTypes = new Map([

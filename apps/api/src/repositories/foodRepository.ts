@@ -1,6 +1,6 @@
 import { Prisma, type FonteAlimento, type PrismaClient } from "@prisma/client";
-import type { FoodCreateInput } from "@nutriapp/shared";
-import { DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE, FoodRecord, FoodPage } from "@nutriapp/shared";
+import type { FoodCreateInput } from "@salgaapp/shared";
+import { DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE, FoodRecord, FoodPage } from "@salgaapp/shared";
 
 type Db = Pick<PrismaClient, "alimento">;
 

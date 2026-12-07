@@ -1,4 +1,4 @@
-import { type CreateMealResult, type ListMealResult, type DeleteMealResult, type MealCreate, type MealUpdate, type UpdateMealResult, TYPE_MEAL, TypeMeal, MealListData, calculateMacronutrients } from "@nutriapp/shared";
+import { type CreateMealResult, type ListMealResult, type DeleteMealResult, type MealCreate, type MealUpdate, type UpdateMealResult, TYPE_MEAL, TypeMeal, MealListData, calculateMacronutrients } from "@salgaapp/shared";
 import type { SessionRepository } from "../repositories/sessionRepository.js";
 import type { MealRepository } from "../repositories/mealRepository.js";
 

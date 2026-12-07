@@ -1,7 +1,7 @@
 import { Readable } from "node:stream";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { S3Client } from "@aws-sdk/client-s3";
-import { DEFAULT_ACTIVITY_FACTORS } from "@nutriapp/shared";
+import { DEFAULT_ACTIVITY_FACTORS } from "@salgaapp/shared";
 import type { SessionRepository } from "../repositories/sessionRepository.js";
 import type { NutritionistRepository } from "../repositories/nutritionistRepository.js";
 import type { SettingsRepository } from "../repositories/settingsRepository.js";

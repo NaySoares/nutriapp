@@ -4,7 +4,7 @@
 // está comentado. Para reativar, descomente o arquivo e religue-o em
 // `repositories/index.ts` e `app.ts`.
 // import type { FastifyReply, FastifyRequest } from "fastify";
-// import { measurementCreateSchema, measurementIdSchema, measurementUpdateSchema, patientIdSchema } from "@nutriapp/shared";
+// import { measurementCreateSchema, measurementIdSchema, measurementUpdateSchema, patientIdSchema } from "@salgaapp/shared";
 // import type { MeasurementService } from "../services/measurementService.js";
 // import { requireSession } from "../middleware/authenticate.js";
 

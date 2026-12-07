@@ -4,7 +4,7 @@ import type {
   AppointmentRecord,
   AppointmentUpdateInput,
   PatientRecord,
-} from "@nutriapp/shared";
+} from "@salgaapp/shared";
 import type { SessionRepository } from "../repositories/sessionRepository.js";
 import type { AppointmentRepository } from "../repositories/appointmentRepository.js";
 import type { PatientRepository } from "../repositories/patientRepository.js";

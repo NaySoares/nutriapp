@@ -7,7 +7,7 @@ import { useModalStore } from "../../../stores/modal-store";
 import { toast } from "sonner";
 import { FormsNewFood } from "../../../components/alimentos/forms-foods";
 import { apiRequest } from "../../../lib/api";
-import { FoodRecord, FOOD_CATEGORIES, type FoodPage } from "@nutriapp/shared";
+import { FoodRecord, FOOD_CATEGORIES, type FoodPage } from "@salgaapp/shared";
 import { convertDateFromApi } from "../../../utils/date";
 import { TablePagination } from "../../../components/ui/table/table-pagination";
 import { useKeyboardShortcut } from "../../../hooks/use-keyboard-shortcut";

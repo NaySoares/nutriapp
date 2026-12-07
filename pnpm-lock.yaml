@@ -42,12 +42,12 @@ importers:
       '@fastify/sensible':
         specifier: ^6.0.1
         version: 6.0.7
-      '@nutriapp/shared':
-        specifier: workspace:*
-        version: link:../../packages/shared
       '@prisma/client':
         specifier: ^6.1.0
         version: 6.19.3(prisma@6.19.3(typescript@5.9.3))(typescript@5.9.3)
+      '@salgaapp/shared':
+        specifier: workspace:*
+        version: link:../../packages/shared
       argon2:
         specifier: ^0.41.1
         version: 0.41.1
@@ -91,7 +91,7 @@ importers:
 
   apps/web:
     dependencies:
-      '@nutriapp/shared':
+      '@salgaapp/shared':
         specifier: workspace:*
         version: link:../../packages/shared
       axios:

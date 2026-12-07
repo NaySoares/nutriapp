@@ -1,5 +1,5 @@
 import type { FastifyReply, FastifyRequest } from "fastify";
-import { forgotPasswordSchema, loginSchema, registerSchema, resetPasswordSchema } from "@nutriapp/shared";
+import { forgotPasswordSchema, loginSchema, registerSchema, resetPasswordSchema } from "@salgaapp/shared";
 import { z } from "zod";
 import type { AuthService } from "../services/authService.js";
 

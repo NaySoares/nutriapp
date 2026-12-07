@@ -23,10 +23,10 @@ import { useModalStore } from '../../../stores/modal-store';
 import { getCurrentDay } from '../../../utils/date';
 import { apiRequest } from '../../../lib/api';
 import { useAuthStore } from '../../../stores/auth-store';
-import { ATENDIMENTOS, ATENDIMENTOS_LABELS, STATUS_AGENDAMENTO_LABELS, TIPOS_CONSULTA_LABELS, User } from '@nutriapp/shared';
+import { ATENDIMENTOS, ATENDIMENTOS_LABELS, STATUS_AGENDAMENTO_LABELS, TIPOS_CONSULTA_LABELS, User } from '@salgaapp/shared';
 import { getInitials } from '../../../utils/name';
 import { FormsNewAppointment } from '../../../components/agenda/forms-appointment';
-import { AppointmentRecord, } from "@nutriapp/shared";
+import { AppointmentRecord, } from "@salgaapp/shared";
 import { convertDateFromApi } from '../../../utils/date';
 import {
   DayStrip,

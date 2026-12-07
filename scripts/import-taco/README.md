@@ -13,15 +13,15 @@ somente para a execução do importador.
 ## Uso
 
 ```bash
-pnpm --filter @nutriapp/import-taco import -- ./dados/taco.csv --dry-run
-pnpm --filter @nutriapp/import-taco import -- ./dados/taco.csv
+pnpm --filter @salgaapp/import-taco import -- ./dados/taco.csv --dry-run
+pnpm --filter @salgaapp/import-taco import -- ./dados/taco.csv
 ```
 
 O importador espera 597 linhas por padrão. Para validar um arquivo de teste
 com outra quantidade:
 
 ```bash
-pnpm --filter @nutriapp/import-taco import -- ./dados/taco.csv --dry-run --expected-count=1
+pnpm --filter @salgaapp/import-taco import -- ./dados/taco.csv --dry-run --expected-count=1
 ```
 
 O arquivo pode usar vírgula ou ponto e vírgula como separador. Valores `Tr`

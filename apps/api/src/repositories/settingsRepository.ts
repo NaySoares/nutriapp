@@ -1,6 +1,6 @@
 
 import type { Prisma, PrismaClient } from "@prisma/client";
-import { DEFAULT_ACTIVITY_FACTORS, SettingsUpdate } from "@nutriapp/shared";
+import { DEFAULT_ACTIVITY_FACTORS, SettingsUpdate } from "@salgaapp/shared";
 
 type Db = Pick<PrismaClient, "configuracaoNutricionista">;
 

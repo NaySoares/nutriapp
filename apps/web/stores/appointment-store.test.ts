@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from "vitest";
-import type { PatientRecord } from "@nutriapp/shared";
+import type { PatientRecord } from "@salgaapp/shared";
 import { useAppointmentContext } from "./appointment-store";
 
 const patient: PatientRecord = {

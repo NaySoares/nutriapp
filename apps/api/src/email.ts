@@ -27,7 +27,7 @@ export async function sendPasswordResetEmail({ to, token }: PasswordResetEmail):
     Destination: { ToAddresses: [to] },
     Content: {
       Simple: {
-        Subject: { Data: "Redefinição de senha — NutriApp", Charset: "UTF-8" },
+        Subject: { Data: "Redefinição de senha — SalgaApp", Charset: "UTF-8" },
         Body: {
           Text: {
             Data: `Solicitamos a redefinição da sua senha. Acesse: ${link}\n\nO link expira em 1 hora. Se você não fez esta solicitação, ignore este e-mail.`,

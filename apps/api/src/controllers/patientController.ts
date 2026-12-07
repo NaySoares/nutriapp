@@ -1,5 +1,5 @@
 import type { FastifyReply, FastifyRequest } from "fastify";
-import { patientCreateSchema, patientIdSchema, patientListQuerySchema, patientUpdateSchema } from "@nutriapp/shared";
+import { patientCreateSchema, patientIdSchema, patientListQuerySchema, patientUpdateSchema } from "@salgaapp/shared";
 import type { PatientService } from "../services/patientService.js";
 import { requireSession } from "../middleware/authenticate.js";
 import { sendErrorReply } from "../utils/errorReply.js";

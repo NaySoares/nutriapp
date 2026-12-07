@@ -1,6 +1,6 @@
 import type { Prisma, PrismaClient } from "@prisma/client";
-import type { AppointmentCreate, AppointmentRecord, AppointmentStatus, AppointmentUpdate } from "@nutriapp/shared";
-import { UPCOMING_STATUSES, PAST_STATUSES } from "@nutriapp/shared";
+import type { AppointmentCreate, AppointmentRecord, AppointmentStatus, AppointmentUpdate } from "@salgaapp/shared";
+import { UPCOMING_STATUSES, PAST_STATUSES } from "@salgaapp/shared";
 
 type Db = Pick<PrismaClient, "agendamento">;
 

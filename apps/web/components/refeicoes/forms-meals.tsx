@@ -2,7 +2,7 @@ import { useCallback, useState, useEffect } from "react";
 import { toast } from "sonner";
 import { apiRequest } from "../../lib/api";
 import { Layers3, X, Utensils, Check, Plus, Calculator } from "lucide-react";
-import { MealRecord, TypeMeal, TYPE_MEAL, MealUpdate, MealCreate, FoodRecord, ItemsMealListData, calculateMacronutrients, FoodPage, MealListData } from "@nutriapp/shared";
+import { MealRecord, TypeMeal, TYPE_MEAL, MealUpdate, MealCreate, FoodRecord, ItemsMealListData, calculateMacronutrients, FoodPage, MealListData } from "@salgaapp/shared";
 import { InputNumber, InputText, LabelInput } from "../ui/input";
 import { useModalStore } from "../../stores/modal-store";
 import { Autocomplete } from "../ui/autocomplete";
