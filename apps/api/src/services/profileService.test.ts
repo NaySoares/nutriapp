@@ -38,6 +38,7 @@ function nutritionistsMock(
       senhaHash: "hash",
       nome: "Maria",
       crn: null,
+      papel: "NUTRICIONISTA",
       criadoEm: new Date(),
       atualizadoEm: new Date(),
     }),

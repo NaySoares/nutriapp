@@ -1,4 +1,4 @@
-import type { PrismaClient } from "@prisma/client";
+import type { Prisma, PrismaClient } from "@prisma/client";
 
 type Db = Pick<PrismaClient, "auditoriaAcesso" | "nutricionista">;
 
@@ -88,20 +88,17 @@ function whereFor(filters: {
   nutricionistaId?: string;
   de?: Date;
   ate?: Date;
-}) {
-  return {
-    ...(filters.acao ? { acao: filters.acao } : {}),
-    ...(filters.sucesso !== undefined ? { sucesso: filters.sucesso } : {}),
-    ...(filters.nutricionistaId
-      ? { nutricionistaId: filters.nutricionistaId }
-      : {}),
-    ...(filters.de || filters.ate
-      ? {
-          ocorridoEm: {
-            ...(filters.de ? { gte: filters.de } : {}),
-            ...(filters.ate ? { lte: filters.ate } : {}),
-          },
-        }
-      : {}),
-  };
+}): Prisma.AuditoriaAcessoWhereInput {
+  const where: Prisma.AuditoriaAcessoWhereInput = {};
+  if (filters.acao) where.acao = filters.acao;
+  if (filters.sucesso !== undefined) where.sucesso = filters.sucesso;
+  if (filters.nutricionistaId)
+    where.nutricionistaId = filters.nutricionistaId;
+  if (filters.de || filters.ate) {
+    const ocorridoEm: Prisma.DateTimeFilter = {};
+    if (filters.de) ocorridoEm.gte = filters.de;
+    if (filters.ate) ocorridoEm.lte = filters.ate;
+    where.ocorridoEm = ocorridoEm;
+  }
+  return where;
 }

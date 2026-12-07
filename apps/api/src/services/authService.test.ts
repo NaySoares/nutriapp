@@ -243,6 +243,7 @@ describe("authService.requestPasswordReset", () => {
             email: EMAIL,
             nome: "Maria",
             senhaHash: "hash",
+            papel: "NUTRICIONISTA",
           }),
         }),
         sessions: sessionsMock(),
