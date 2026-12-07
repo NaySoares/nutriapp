@@ -2,6 +2,8 @@ import Fastify, { type FastifyInstance } from "fastify";
 import cookie from "@fastify/cookie";
 import sensible from "@fastify/sensible";
 import multipart from "@fastify/multipart";
+import rateLimit from "@fastify/rate-limit";
+import { AUTH_RATE_LIMITS, rateLimitOptions } from "./rateLimit.js";
 import { PrismaClient } from "@prisma/client";
 import { apiErrorSchema, healthResponseSchema } from "@nutriapp/shared";
 import { sendPasswordResetEmail, type PasswordResetEmail } from "./email.js";
@@ -25,22 +27,35 @@ import { createRepositories } from "./repositories/index.js";
 import { createMealService } from "./services/mealService.js";
 import { createMealController } from "./controllers/mealController.js";
 
-export function buildApp(
+export async function buildApp(
   prisma = new PrismaClient(),
   sendResetEmail: (email: PasswordResetEmail) => Promise<void> = sendPasswordResetEmail
-): FastifyInstance {
+): Promise<FastifyInstance> {
   const app = Fastify({
     logger: {
       transport: process.env.NODE_ENV === "development"
         ? { target: "pino-pretty", options: { colorize: true } }
         : undefined
-    }
+    },
+    // A API roda atrás de um único reverse proxy (Caddy), que preenche
+    // X-Forwarded-For. Sem confiar no proxy, `request.ip` seria sempre o
+    // endereço do Caddy e o rate limit viraria um balde único para todos
+    // os usuários. Confia-se só em endereços de rede privada/loopback
+    // (o Caddy no Compose e o `localhost` em dev): um cliente direto com
+    // IP público não é confiável como proxy, então um X-Forwarded-For
+    // forjado por ele é ignorado e `request.ip` é o socket.
+    trustProxy: ["loopback", "uniquelocal"]
   });
   app.decorateRequest("authSession", null);
 
   void app.register(sensible);
   void app.register(cookie);
   void app.register(multipart, { limits: { fileSize: 5 * 1024 * 1024, files: 1 } });
+  // O `await` é obrigatório: o plugin instala um hook `onRoute` que lê o
+  // `config.rateLimit` de cada rota no momento em que ela é declarada.
+  // Sem o `await`, o plugin só carregaria no `ready()` — depois das rotas
+  // de auth — e o limite seria silenciosamente ignorado.
+  await app.register(rateLimit, rateLimitOptions);
 
   const repositories = createRepositories(prisma);
 
@@ -92,11 +107,11 @@ export function buildApp(
   // Rotas Públicas
   app.get("/health", async () => healthResponseSchema.parse({ status: "ok", service: "api" }));
 
-  app.post("/auth/register", auth.register);
-  app.post("/auth/login", auth.login);
-  app.post("/auth/forgot-password", auth.forgotPassword);
-  app.post("/auth/reset-password", auth.resetPassword);
-  app.post("/auth/refresh", auth.refresh);
+  app.post("/auth/register", { config: { rateLimit: AUTH_RATE_LIMITS.register } }, auth.register);
+  app.post("/auth/login", { config: { rateLimit: AUTH_RATE_LIMITS.login } }, auth.login);
+  app.post("/auth/forgot-password", { config: { rateLimit: AUTH_RATE_LIMITS.forgotPassword } }, auth.forgotPassword);
+  app.post("/auth/reset-password", { config: { rateLimit: AUTH_RATE_LIMITS.resetPassword } }, auth.resetPassword);
+  app.post("/auth/refresh", { config: { rateLimit: AUTH_RATE_LIMITS.refresh } }, auth.refresh);
   app.post("/auth/logout", auth.logout);
 
   // Rotas Privadas
@@ -137,20 +152,25 @@ export function buildApp(
 
 
   app.setErrorHandler((error, request, reply) => {
-    const details = error as { validation?: unknown; statusCode?: number; message?: string };
+    const details = error as { validation?: unknown; statusCode?: number; message?: string; codigo?: string };
 
     request.log.error(error);
+
+    // Erros que já carregam um `codigo` (ex.: rate limit) mantêm o código
+    // próprio; os demais seguem o mapeamento padrão.
+    const codigo = details.codigo
+      ?? (details.validation
+        ? "VALIDACAO_INVALIDA"
+        : details.statusCode
+        ? "REQUISICAO_INVALIDA"
+        : "ERRO_INTERNO");
 
     return (
       reply.status(details.validation
         ? 400
         : details.statusCode ?? 500)
         .send(apiErrorSchema.parse({
-          codigo: details.validation
-            ? "VALIDACAO_INVALIDA"
-            : details.statusCode
-            ? "REQUISICAO_INVALIDA"
-            : "ERRO_INTERNO",
+          codigo,
           mensagem: details.validation
             ? "Os dados enviados são inválidos."
             : details.statusCode

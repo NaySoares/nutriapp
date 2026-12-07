@@ -28,3 +28,10 @@
 ## Testes unitários da API — PR #2 (2026-12-06)
 
 - Os métodos dos repositórios devolvem `Promise<T>` simples (funções `async`), nunca a promise do Prisma Client (`Prisma__XClient`): a promise do Prisma não aceita um `Promise<T>` simples no lugar, o que impedia mockar os repositórios nos testes com funções `async` comuns. O `createPatient` declara o retorno como `Promise<PatientRecord>`, como já fazia o `findPatient`.
+
+## Rate limit nas rotas de auth (2026-12-06)
+
+- `@fastify/rate-limit` (v10, store em memória — uma única instância, sem Redis) com `global: false`: só as rotas de auth têm `config.rateLimit` — login 10/15min, cadastro 5/1h, recuperação de senha 5/1h, redefinição 10/15min, refresh 60/15min, por IP e por rota (baldes independentes). Logout e demais rotas não são limitados.
+- O 429 segue o formato `{ codigo, mensagem }` com código `LIMITE_REQUISICOES_EXCEDIDO` e header `retry-after`; o handler global de erro passou a respeitar `error.codigo` quando presente (nenhum erro existente carrega `codigo`, então nada muda para os demais fluxos).
+- `trustProxy: ["loopback", "uniquelocal"]` no Fastify: a API roda atrás do Caddy, que preenche `X-Forwarded-For`; sem confiar no proxy, `request.ip` seria sempre o Caddy e o limite viraria um balde único. Só endereços de rede privada/loopback são confiáveis como proxy, então um `X-Forwarded-For` forjado por cliente direto é ignorado. Atenção: `trustProxy: <número>` NÃO funciona no Fastify 5.12 — o runtime ignora o número (falha fechada) e os tipos nem o aceitam.
+- `buildApp` virou `async`: o plugin instala um hook `onRoute` que lê o `config.rateLimit` no momento em que cada rota é declarada; sem `await app.register(...)`, o plugin só carregaria no `ready()` — depois das rotas — e o limite seria silenciosamente ignorado. `server.ts` passou a aguardar `buildApp()` dentro de `main()` (sem top-level await, pois o pacote é CommonJS).

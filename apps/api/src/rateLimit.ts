@@ -1,0 +1,65 @@
+import type { FastifyRequest } from "fastify";
+import type {
+  RateLimitPluginOptions,
+  errorResponseBuilderContext,
+} from "@fastify/rate-limit";
+
+export const RATE_LIMIT_ERROR_CODE = "LIMITE_REQUISICOES_EXCEDIDO";
+
+/**
+ * Limites por IP nas rotas de auth. Cada rota tem seu próprio balde
+ * (o plugin cria um store filho por rota), então tentativas de login não
+ * consomem o limite de recuperação de senha e vice-versa.
+ *
+ * Valores escolhidos para um piloto pequeno (~10 nutricionistas): rígidos
+ * o bastante para travar força bruta e cadastro em massa, folgados o
+ * bastante para não travar uso legítimo.
+ */
+export const AUTH_RATE_LIMITS = {
+  /** Força bruta de senha: 10 tentativas por IP a cada 15 minutos. */
+  login: { max: 10, timeWindow: "15 minutes" },
+  /** Cadastro em massa: 5 contas por IP por hora. */
+  register: { max: 5, timeWindow: "1 hour" },
+  /** Bombardeio de e-mails: 5 pedidos por IP por hora. */
+  forgotPassword: { max: 5, timeWindow: "1 hour" },
+  /** Tentativa de adivinhar token: 10 tentativas por IP a cada 15 minutos. */
+  resetPassword: { max: 10, timeWindow: "15 minutes" },
+  /** Renovação de sessão: limite folgado, só contra cliente com defeito. */
+  refresh: { max: 60, timeWindow: "15 minutes" },
+} as const;
+
+type RateLimitError = Error & { statusCode: number; codigo: string };
+
+function rateLimitMessage(context: errorResponseBuilderContext): string {
+  const segundos = Math.ceil(context.ttl / 1000);
+  if (segundos >= 60) {
+    const minutos = Math.ceil(segundos / 60);
+    return `Muitas tentativas. Tente novamente em ${minutos} ${minutos === 1 ? "minuto" : "minutos"}.`;
+  }
+  return `Muitas tentativas. Tente novamente em ${segundos} ${segundos === 1 ? "segundo" : "segundos"}.`;
+}
+
+/**
+ * O plugin lança o retorno deste builder e o erro cai no handler global
+ * de app.ts, que formata `{ codigo, mensagem }`. Por isso o erro carrega
+ * `statusCode` (429) e `codigo` — sem isso o handler responderia
+ * `REQUISICAO_INVALIDA` com a mensagem padrão em inglês do plugin.
+ */
+export function buildRateLimitError(
+  context: errorResponseBuilderContext
+): RateLimitError {
+  const error = new Error(rateLimitMessage(context)) as RateLimitError;
+  error.statusCode = context.statusCode;
+  error.codigo = RATE_LIMIT_ERROR_CODE;
+  return error;
+}
+
+export const rateLimitOptions: RateLimitPluginOptions = {
+  // Só as rotas com `config.rateLimit` são limitadas (as de auth).
+  global: false,
+  // Store em memória (padrão): uma única instância, sem Redis.
+  errorResponseBuilder: (
+    _request: FastifyRequest,
+    context: errorResponseBuilderContext
+  ) => buildRateLimitError(context),
+};
