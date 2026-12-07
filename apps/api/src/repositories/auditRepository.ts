@@ -1,0 +1,107 @@
+import type { PrismaClient } from "@prisma/client";
+
+type Db = Pick<PrismaClient, "auditoriaAcesso" | "nutricionista">;
+
+export type AuditRecordInput = {
+  nutricionistaId?: string | null;
+  acao: string;
+  entidade: string;
+  entidadeId?: string | null;
+  sucesso?: boolean;
+  detalhes?: string | null;
+};
+
+export type AuditListFilters = {
+  acao?: string;
+  sucesso?: boolean;
+  nutricionistaId?: string;
+  de?: Date;
+  ate?: Date;
+  page: number;
+  pageSize: number;
+};
+
+export type AuditRepository = ReturnType<typeof createAuditRepository>;
+
+export function createAuditRepository(db: Db) {
+  return {
+    async record(data: AuditRecordInput) {
+      return db.auditoriaAcesso.create({
+        data: {
+          nutricionistaId: data.nutricionistaId ?? null,
+          acao: data.acao,
+          entidade: data.entidade,
+          entidadeId: data.entidadeId ?? null,
+          sucesso: data.sucesso ?? true,
+          detalhes: data.detalhes ?? null,
+        },
+      });
+    },
+
+    async list(filters: AuditListFilters) {
+      const where = whereFor(filters);
+      const [items, total] = await Promise.all([
+        db.auditoriaAcesso.findMany({
+          where,
+          include: {
+            nutricionista: { select: { id: true, nome: true, email: true } },
+          },
+          orderBy: { ocorridoEm: "desc" },
+          skip: (filters.page - 1) * filters.pageSize,
+          take: filters.pageSize,
+        }),
+        db.auditoriaAcesso.count({ where }),
+      ]);
+      return { items, total };
+    },
+
+    async count(filters: Omit<AuditListFilters, "page" | "pageSize">) {
+      return db.auditoriaAcesso.count({ where: whereFor(filters) });
+    },
+
+    async listUsers(filters: {
+      de?: Date;
+      ate?: Date;
+      nutricionistaId?: string;
+    }) {
+      const grouped: Array<{ nutricionistaId: string | null }> =
+        await db.auditoriaAcesso.groupBy({
+          by: ["nutricionistaId"],
+          where: whereFor(filters),
+        });
+      const ids = grouped
+        .map((group) => group.nutricionistaId)
+        .filter((id): id is string => id !== null);
+      if (ids.length === 0) return [];
+      return db.nutricionista.findMany({
+        where: { id: { in: ids } },
+        select: { id: true, nome: true, email: true },
+        orderBy: { nome: "asc" },
+      });
+    },
+  };
+}
+
+function whereFor(filters: {
+  acao?: string;
+  sucesso?: boolean;
+  nutricionistaId?: string;
+  de?: Date;
+  ate?: Date;
+}) {
+  return {
+    ...(filters.acao ? { acao: filters.acao } : {}),
+    ...(filters.sucesso !== undefined ? { sucesso: filters.sucesso } : {}),
+    ...(filters.nutricionistaId
+      ? { nutricionistaId: filters.nutricionistaId }
+      : {}),
+    ...(filters.de || filters.ate
+      ? {
+          ocorridoEm: {
+            ...(filters.de ? { gte: filters.de } : {}),
+            ...(filters.ate ? { lte: filters.ate } : {}),
+          },
+        }
+      : {}),
+  };
+}

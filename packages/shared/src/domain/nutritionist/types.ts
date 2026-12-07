@@ -1,4 +1,5 @@
 import type { z } from "zod";
+import type { Papel } from "./constants.js";
 import type {
   nutritionistCreateSchema,
   nutritionistUpdateSchema,
@@ -8,7 +9,7 @@ export type User = {
   id: string;
   nome: string;
   email: string;
-  role: string;
+  role: Papel;
   crn: string | null;
   avatarUrl?: string | null;
   logoPath: string | null;

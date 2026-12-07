@@ -11,6 +11,9 @@ const prisma = new PrismaClient();
 const demoNutritionistId = "10000000-0000-4000-8000-000000000001";
 const nutritionistEmail = "demo@salgaapp.local";
 const demoPassword = "SalgaApp123!";
+const adminId = "10000000-0000-4000-8000-000000000002";
+const adminEmail = "admin@salgaapp.local";
+const adminPassword = "SalgaAppAdmin123!";
 const formula = "mifflin" as const;
 
 const patients = [
@@ -231,6 +234,36 @@ async function seed() {
       crn: "CRN-3 12345",
     },
     update: { senhaHash, nome: "Dra. Ana Nutricionista", crn: "CRN-3 12345" },
+  });
+
+  // Perfil administrador (demonstração): único papel que acessa
+  // GET /admin/auditoria e a tela /app/auditoria. A senha está documentada
+  // no README e na descrição da PR; nunca use em produção.
+  const adminSenhaHash = await argon2.hash(adminPassword, { type: argon2.argon2id });
+  const admin = await prisma.nutricionista.upsert({
+    where: { email: adminEmail },
+    create: {
+      id: adminId,
+      email: adminEmail,
+      senhaHash: adminSenhaHash,
+      nome: "Administrador SalgaApp",
+      crn: null,
+      papel: "ADMINISTRADOR",
+    },
+    update: { senhaHash: adminSenhaHash, nome: "Administrador SalgaApp", crn: null, papel: "ADMINISTRADOR" },
+  });
+
+  await prisma.configuracaoNutricionista.upsert({
+    where: { nutricionistaId: admin.id },
+    create: {
+      nutricionistaId: admin.id,
+      formulaPadrao: formula,
+      fatoresAtividade: { ...DEFAULT_ACTIVITY_FACTORS },
+    },
+    update: {
+      formulaPadrao: formula,
+      fatoresAtividade: { ...DEFAULT_ACTIVITY_FACTORS },
+    },
   });
 
   await prisma.$transaction(async (tx) => {
@@ -538,9 +571,76 @@ async function seed() {
     }
   });
 
+  // Eventos de demonstração para a tela de auditoria não abrir vazia.
+  // Os `ocorridoEm` são relativos ao momento do seed; o upsert é
+  // idempotente como o restante do seed.
+  const hoursAgo = (hours: number) => new Date(Date.now() - hours * 60 * 60 * 1000);
+  const auditSamples = [
+    {
+      id: "80000000-0000-4000-8000-000000000001",
+      nutricionistaId: nutritionist.id,
+      acao: "LOGIN_SUCESSO",
+      entidade: "nutricionista",
+      entidadeId: nutritionist.id,
+      sucesso: true,
+      detalhes: null,
+      ocorridoEm: hoursAgo(2),
+    },
+    {
+      id: "80000000-0000-4000-8000-000000000002",
+      nutricionistaId: null,
+      acao: "LOGIN_FALHA",
+      entidade: "autenticacao",
+      entidadeId: null,
+      sucesso: false,
+      detalhes: "tentativa@exemplo.local",
+      ocorridoEm: hoursAgo(5),
+    },
+    {
+      id: "80000000-0000-4000-8000-000000000003",
+      nutricionistaId: nutritionist.id,
+      acao: "PACIENTE_CRIADO",
+      entidade: "paciente",
+      entidadeId: patients[0]!.id,
+      sucesso: true,
+      detalhes: patients[0]!.nome,
+      ocorridoEm: dateOffset(-3),
+    },
+    {
+      id: "80000000-0000-4000-8000-000000000004",
+      nutricionistaId: nutritionist.id,
+      acao: "LOGOUT",
+      entidade: "sessao",
+      entidadeId: null,
+      sucesso: true,
+      detalhes: null,
+      ocorridoEm: hoursAgo(1),
+    },
+    {
+      id: "80000000-0000-4000-8000-000000000005",
+      nutricionistaId: admin.id,
+      acao: "LOGIN_SUCESSO",
+      entidade: "nutricionista",
+      entidadeId: admin.id,
+      sucesso: true,
+      detalhes: null,
+      ocorridoEm: hoursAgo(0.5),
+    },
+  ];
+  for (const event of auditSamples) {
+    const { id, ...data } = event;
+    await prisma.auditoriaAcesso.upsert({
+      where: { id },
+      create: { id, ...data },
+      update: data,
+    });
+  }
+
   console.info("Seed de demonstração concluído.");
   console.info(`Login: ${nutritionistEmail}`);
   console.info(`Senha: ${demoPassword}`);
+  console.info(`Login do administrador: ${adminEmail}`);
+  console.info(`Senha do administrador: ${adminPassword}`);
   console.info("Use apenas em ambiente local/de desenvolvimento.");
 }
 

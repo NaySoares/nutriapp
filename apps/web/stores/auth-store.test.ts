@@ -6,7 +6,7 @@ const user: User = {
   id: "nutri-1",
   nome: "Ana Souza",
   email: "ana@example.com",
-  role: "nutricionista",
+  role: "NUTRICIONISTA",
   crn: "CRN-123",
   avatarUrl: null,
   logoPath: null,

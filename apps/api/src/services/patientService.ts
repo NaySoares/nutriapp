@@ -4,15 +4,18 @@ import { PatientRepository } from "../repositories/patientRepository.js";
 import { AppointmentRepository } from "../repositories/appointmentRepository.js";
 import { getCurrentDateTimeInTimezone } from "../utils/date.js"
 import { SettingsRepository } from "../repositories/settingsRepository.js";
+import type { AuditRecorder } from "./auditService.js";
 
 type PatientServiceDependencies = {
   sessions: SessionRepository;
   patients: PatientRepository;
   appointments: AppointmentRepository;
   settings: SettingsRepository;
+  // Opcional: sem ele o serviço funciona, só não registra auditoria.
+  audit?: AuditRecorder;
 };
 
-export function createPatientService({ sessions, patients, appointments, settings }: PatientServiceDependencies) {
+export function createPatientService({ sessions, patients, appointments, settings, audit }: PatientServiceDependencies) {
   return {
     async list(sessionId: string, includeArchived = false, filters: PatientFilters): Promise<ListPatientResult> {
       const nutritionistId = await sessions.findSessionOwner(sessionId);
@@ -49,6 +52,13 @@ export function createPatientService({ sessions, patients, appointments, setting
       if (!nutritionistId) return UNAUTHORIZED;
 
       const result = await patients.createPatient(nutritionistId, input);
+      await audit?.record({
+        nutricionistaId: nutritionistId,
+        acao: "PACIENTE_CRIADO",
+        entidade: "paciente",
+        entidadeId: result.id,
+        detalhes: result.nome,
+      });
       return { success: true, data: result };
     },
 
@@ -72,6 +82,13 @@ export function createPatientService({ sessions, patients, appointments, setting
       const result = await patients.findPatient(nutritionistId, patientId);
       if (!result) return { success: false, reason: "NOT_FOUND" };
 
+      await audit?.record({
+        nutricionistaId: nutritionistId,
+        acao: "PACIENTE_ATUALIZADO",
+        entidade: "paciente",
+        entidadeId: result.id,
+        detalhes: result.nome,
+      });
       return { success: true, data: result };
     },
 
@@ -82,6 +99,12 @@ export function createPatientService({ sessions, patients, appointments, setting
       const result = await patients.archivePatient(nutritionistId, patientId);
       if (!result) return { success: false, reason: "NOT_FOUND" };
 
+      await audit?.record({
+        nutricionistaId: nutritionistId,
+        acao: "PACIENTE_ARQUIVADO",
+        entidade: "paciente",
+        entidadeId: patientId,
+      });
       return { success: true };
     }
   };

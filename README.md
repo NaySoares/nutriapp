@@ -78,4 +78,4 @@ Com o PostgreSQL ativo e as migrações aplicadas, popule o banco local com um n
 pnpm --filter @salgaapp/api seed
 ```
 
-O comando é idempotente para os registros de demonstração e não apaga os demais dados. A conta de demonstração é `demo@salgaapp.local` com senha `SalgaApp123!`. Use somente em desenvolvimento; o script recusa execução quando `NODE_ENV=production`.
+O comando é idempotente para os registros de demonstração e não apaga os demais dados. A conta de demonstração é `demo@salgaapp.local` com senha `SalgaApp123!`. A conta de demonstração do administrador é `admin@salgaapp.local` com senha `SalgaAppAdmin123!` — só ela acessa a tela de auditoria. Use somente em desenvolvimento; o script recusa execução quando `NODE_ENV=production`.

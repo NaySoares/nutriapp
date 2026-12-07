@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { SessionRepository } from "../repositories/sessionRepository.js";
 import { NutritionistRepository } from "../repositories/nutritionistRepository.js";
 import { SettingsRepository } from "../repositories/settingsRepository.js";
-import { NutritionistUpdate, SettingsUpdate } from "@salgaapp/shared";
+import { NutritionistUpdate, SettingsUpdate, type User } from "@salgaapp/shared";
 
 const MAX_LOGO_BYTES = 5 * 1024 * 1024;
 const allowedTypes = new Map([
@@ -56,9 +56,11 @@ export function createProfileService({
   storage = createS3LogoStorage(),
 }: ProfileServiceDependencies) {
   return {
-    async getProfile(sessionId: string) {
+    async getProfile(sessionId: string): Promise<User | null> {
       const nutritionistId = await sessions.findSessionOwner(sessionId);
-      return nutritionistId ? nutritionists.findProfile(nutritionistId) : null;
+      if (!nutritionistId) return null;
+      const profile = await nutritionists.findProfile(nutritionistId);
+      return profile ? toUser(profile) : null;
     },
 
     async updateProfile(sessionId: string, data: NutritionistUpdate) {
@@ -66,9 +68,9 @@ export function createProfileService({
 
       if (!nutritionistId) return null;
 
-      const result = nutritionists.updateProfile(nutritionistId, data);
+      const result = await nutritionists.updateProfile(nutritionistId, data);
 
-      return result;
+      return toUser(result);
     },
 
     async uploadLogo(sessionId: string, input: LogoUpload) {
@@ -87,6 +89,26 @@ export function createProfileService({
       const nutritionistId = await sessions.findSessionOwner(sessionId);
       return nutritionistId ? settings.updateSettings(nutritionistId, data) : null;
     }
+  };
+}
+
+// O banco guarda `papel` (enum PapelNutricionista); na API e no web o
+// campo se chama `role` (ver `User` no shared). Não há coluna de logo no
+// banco, então `logoPath` é sempre null até existir persistência de logo.
+function toUser(profile: {
+  id: string;
+  email: string;
+  nome: string;
+  crn: string | null;
+  papel: "NUTRICIONISTA" | "ADMINISTRADOR";
+}): User {
+  return {
+    id: profile.id,
+    nome: profile.nome,
+    email: profile.email,
+    role: profile.papel,
+    crn: profile.crn,
+    logoPath: null,
   };
 }
 

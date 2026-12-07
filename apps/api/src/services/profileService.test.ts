@@ -46,12 +46,14 @@ function nutritionistsMock(
       email: EMAIL,
       nome: "Maria",
       crn: "CRN-1",
+      papel: "NUTRICIONISTA",
     }),
     updateProfile: async () => ({
       id: OWNER_ID,
       email: EMAIL,
       nome: "Maria",
       crn: "CRN-1",
+      papel: "NUTRICIONISTA",
     }),
     ...overrides,
   };
@@ -111,6 +113,8 @@ describe("profileService.getProfile", () => {
       email: EMAIL,
       nome: "Maria",
       crn: "CRN-1",
+      role: "NUTRICIONISTA",
+      logoPath: null,
     });
   });
 });
@@ -138,6 +142,7 @@ describe("profileService.updateProfile", () => {
           email: EMAIL,
           nome: "Maria Souza",
           crn: "CRN-1",
+          papel: "NUTRICIONISTA",
         }),
       }),
       settings: settingsMock(),
@@ -153,6 +158,8 @@ describe("profileService.updateProfile", () => {
       email: EMAIL,
       nome: "Maria Souza",
       crn: "CRN-1",
+      role: "NUTRICIONISTA",
+      logoPath: null,
     });
   });
 });
