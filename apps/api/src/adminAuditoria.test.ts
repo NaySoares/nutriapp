@@ -57,9 +57,11 @@ function prismaStub(): PrismaClient {
       findFirst: async () => null,
     },
     auditoriaAcesso: {
+      // O `listUsers` usa o mesmo `findMany` (com `select` + `distinct`)
+      // para levantar os ids distintos; o stub devolve a linha completa
+      // e o repositório extrai só o `nutricionistaId`.
       findMany: async () => [auditRow],
       count: async () => 5,
-      groupBy: async () => [{ nutricionistaId: ADMIN_ID }],
       create: async (args: { data: Record<string, unknown> }) => ({
         id: "audit-new",
         ...args.data,
