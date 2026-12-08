@@ -1,7 +1,4 @@
-import type {
-  StatusLancamento,
-  StatusLancamentoArmazenado,
-} from "./types.js";
+import type { StatusLancamento } from "./types.js";
 
 /**
  * Status efetivo de um lançamento: "vencido" é derivado — pendente com
@@ -9,11 +6,11 @@ import type {
  * desatualizado. A API devolve sempre o status efetivo.
  */
 export function derivarStatusLancamento(
-  statusArmazenado: StatusLancamentoArmazenado,
+  status: StatusLancamento,
   dataVencimento: string,
   hoje: string,
 ): StatusLancamento {
-  if (statusArmazenado === "pago") return "pago";
+  if (status === "pago") return "pago";
   return dataVencimento < hoje ? "vencido" : "pendente";
 }
 

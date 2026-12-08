@@ -162,7 +162,7 @@ export function createFinanceRepository(db: Db) {
     ): Promise<LancamentoFinanceiroRecord> => {
       const row = await db.lancamentoFinanceiro.create({
         data: {
-          nutricionistaId: nutritionistId,
+          nutricionista: { connect: { id: nutritionistId } },
           tipo: data.tipo,
           descricao: data.descricao,
           valor: data.valor,
