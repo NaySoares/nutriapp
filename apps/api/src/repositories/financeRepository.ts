@@ -1,0 +1,238 @@
+import type { Prisma, PrismaClient } from "@prisma/client";
+import type {
+  FormaPagamento,
+  LancamentoFinanceiroCreate,
+  LancamentoFinanceiroRecord,
+  LancamentoFinanceiroUpdate,
+  StatusLancamento,
+  StatusLancamentoArmazenado,
+  TipoLancamento,
+} from "@salgaapp/shared";
+import {
+  derivarStatusLancamento,
+  intervaloDoMes,
+} from "@salgaapp/shared";
+
+type Db = Pick<PrismaClient, "lancamentoFinanceiro">;
+
+export type FinanceRepository = ReturnType<typeof createFinanceRepository>;
+
+export type FinanceFilters = {
+  mes?: string; // AAAA-MM
+  tipo?: TipoLancamento;
+  status?: StatusLancamento; // efetivo (vencido já considerado)
+  formaPagamento?: FormaPagamento;
+  q?: string;
+};
+
+/** Dados de criação vindos do serviço (vencimento e vínculos resolvidos). */
+export type FinanceCreateInput = Omit<
+  LancamentoFinanceiroCreate,
+  "dataVencimento" | "status"
+> & {
+  dataVencimento: string;
+  status: StatusLancamentoArmazenado;
+  pacienteNome: string | null;
+  agendamentoId: string | null;
+};
+
+/** Dados de atualização vindos do serviço (nome salvo resolvido junto). */
+export type FinanceUpdateInput = LancamentoFinanceiroUpdate & {
+  pacienteNome?: string | null;
+};
+
+const financeSelect = {
+  id: true,
+  nutricionistaId: true,
+  tipo: true,
+  descricao: true,
+  valor: true,
+  data: true,
+  dataVencimento: true,
+  categoria: true,
+  formaPagamento: true,
+  status: true,
+  pacienteNome: true,
+  pacienteId: true,
+  agendamentoId: true,
+  criadoEm: true,
+  atualizadoEm: true,
+  paciente: { select: { nome: true } },
+} satisfies Prisma.LancamentoFinanceiroSelect;
+
+type FinanceRow = Prisma.LancamentoFinanceiroGetPayload<{
+  select: typeof financeSelect;
+}>;
+
+const toRecord = (
+  row: FinanceRow,
+  hoje: string,
+): LancamentoFinanceiroRecord => {
+  const data = row.data.toISOString().slice(0, 10);
+  const dataVencimento = row.dataVencimento.toISOString().slice(0, 10);
+  return {
+    id: row.id,
+    nutricionistaId: row.nutricionistaId,
+    tipo: row.tipo,
+    descricao: row.descricao,
+    valor: row.valor.toNumber(),
+    data,
+    dataVencimento,
+    categoria: row.categoria,
+    formaPagamento: row.formaPagamento,
+    status: derivarStatusLancamento(row.status, dataVencimento, hoje),
+    pacienteId: row.pacienteId,
+    pacienteNome: row.paciente?.nome ?? row.pacienteNome,
+    agendamentoId: row.agendamentoId,
+    criadoEm: row.criadoEm,
+    atualizadoEm: row.atualizadoEm,
+  };
+};
+
+export function createFinanceRepository(db: Db) {
+  const findLancamento = async (
+    nutritionistId: string,
+    lancamentoId: string,
+    hoje: string,
+  ) =>
+    db.lancamentoFinanceiro
+      .findFirst({
+        where: { id: lancamentoId, nutricionistaId: nutritionistId },
+        select: financeSelect,
+      })
+      .then((row) => (row ? toRecord(row, hoje) : null));
+
+  return {
+    listLancamentos: async (
+      nutritionistId: string,
+      filters: FinanceFilters,
+      hoje: string,
+    ): Promise<LancamentoFinanceiroRecord[]> => {
+      const where: Prisma.LancamentoFinanceiroWhereInput = {
+        nutricionistaId: nutritionistId,
+        ...(filters.mes
+          ? (() => {
+              const { inicio, fim } = intervaloDoMes(filters.mes);
+              return {
+                data: {
+                  gte: new Date(`${inicio}T00:00:00.000Z`),
+                  lte: new Date(`${fim}T00:00:00.000Z`),
+                },
+              };
+            })()
+          : {}),
+        ...(filters.tipo ? { tipo: filters.tipo } : {}),
+        ...(filters.formaPagamento
+          ? { formaPagamento: filters.formaPagamento }
+          : {}),
+        ...(filters.q
+          ? {
+              OR: [
+                { descricao: { contains: filters.q, mode: "insensitive" } },
+                {
+                  paciente: { nome: { contains: filters.q, mode: "insensitive" } },
+                },
+                {
+                  pacienteNome: { contains: filters.q, mode: "insensitive" },
+                },
+              ],
+            }
+          : {}),
+      };
+
+      const rows = await db.lancamentoFinanceiro.findMany({
+        where,
+        orderBy: [{ data: "desc" }, { criadoEm: "desc" }],
+        select: financeSelect,
+      });
+
+      const records = rows.map((row) => toRecord(row, hoje));
+
+      // "Vencido" é derivado na leitura, sem coluna no banco: o filtro por
+      // status efetivo acontece em memória, sobre o mês já filtrado.
+      return filters.status
+        ? records.filter((record) => record.status === filters.status)
+        : records;
+    },
+
+    createLancamento: async (
+      nutritionistId: string,
+      data: FinanceCreateInput,
+      hoje: string,
+    ): Promise<LancamentoFinanceiroRecord> => {
+      const row = await db.lancamentoFinanceiro.create({
+        data: {
+          nutricionistaId: nutritionistId,
+          tipo: data.tipo,
+          descricao: data.descricao,
+          valor: data.valor,
+          data: new Date(`${data.data}T00:00:00.000Z`),
+          dataVencimento: new Date(`${data.dataVencimento}T00:00:00.000Z`),
+          categoria: data.categoria,
+          formaPagamento: data.formaPagamento ?? null,
+          status: data.status,
+          pacienteNome: data.pacienteNome,
+          ...(data.pacienteId
+            ? { paciente: { connect: { id: data.pacienteId } } }
+            : {}),
+          ...(data.agendamentoId
+            ? { agendamento: { connect: { id: data.agendamentoId } } }
+            : {}),
+        },
+        select: financeSelect,
+      });
+      return toRecord(row, hoje);
+    },
+
+    findLancamento,
+
+    findLancamentoByAgendamento: async (
+      nutritionistId: string,
+      agendamentoId: string,
+      hoje: string,
+    ) =>
+      db.lancamentoFinanceiro
+        .findFirst({
+          where: {
+            agendamentoId: agendamentoId,
+            nutricionistaId: nutritionistId,
+          },
+          select: financeSelect,
+        })
+        .then((row) => (row ? toRecord(row, hoje) : null)),
+
+    updateLancamento: async (
+      nutritionistId: string,
+      lancamentoId: string,
+      data: FinanceUpdateInput,
+      hoje: string,
+    ): Promise<LancamentoFinanceiroRecord | null> => {
+      const { data: dataLancamento, dataVencimento, ...rest } = data;
+      const result = await db.lancamentoFinanceiro.updateMany({
+        where: { id: lancamentoId, nutricionistaId: nutritionistId },
+        data: {
+          ...rest,
+          ...(dataLancamento
+            ? { data: new Date(`${dataLancamento}T00:00:00.000Z`) }
+            : {}),
+          ...(dataVencimento
+            ? { dataVencimento: new Date(`${dataVencimento}T00:00:00.000Z`) }
+            : {}),
+        },
+      });
+      return result.count === 1
+        ? findLancamento(nutritionistId, lancamentoId, hoje)
+        : null;
+    },
+
+    deleteLancamento: async (
+      nutritionistId: string,
+      lancamentoId: string,
+    ): Promise<boolean> =>
+      (
+        await db.lancamentoFinanceiro.deleteMany({
+          where: { id: lancamentoId, nutricionistaId: nutritionistId },
+        })
+      ).count === 1,
+  };
+}

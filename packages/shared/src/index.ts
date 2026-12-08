@@ -1,6 +1,7 @@
 export * from "./domain/api/index.js";
 export * from "./domain/audit/index.js";
 export * from "./domain/auth/index.js";
+export * from "./domain/finance/index.js";
 export * from "./domain/measurement/index.js";
 export * from "./domain/pagination/index.js";
 export * from "./domain/settings/index.js";

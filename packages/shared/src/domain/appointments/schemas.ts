@@ -5,6 +5,7 @@ import {
   STATUS_AGENDAMENTO,
   TIPOS_CONSULTA,
 } from "./constants.js";
+import { conclusaoFinanceiraSchema } from "../finance/schemas.js";
 
 export const sexSchema = z.enum(["M", "F"]);
 
@@ -55,6 +56,12 @@ export const AppointmentCreateInput = z.object({
 
 const appointmentUpdateBase = appointmentCreateSchema.partial().extend({
   status: z.enum(STATUS_AGENDAMENTO).optional(),
+  /**
+   * Dados do lançamento financeiro criado ao concluir a consulta. Só é
+   * considerado quando o status final é "concluida" e o atendimento é
+   * particular; nos demais casos é ignorado.
+   */
+  financeiro: conclusaoFinanceiraSchema.optional(),
 });
 
 export const appointmentUpdateSchema = appointmentUpdateBase.refine(

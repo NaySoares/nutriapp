@@ -22,9 +22,10 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useHeaderStore } from '../../../stores/header-store';
 import { useModalStore } from '../../../stores/modal-store';
 import { FormsNewAppointment } from '../../../components/agenda/forms-appointment';
+import { CompleteAppointmentForm } from '../../../components/agenda/complete-appointment-form';
 import { apiRequest } from '../../../lib/api';
 import { toast } from 'sonner';
-import { AppointmentRecord, AppointmentStatus, STATUS_AGENDAMENTO_LABELS, TIPOS_CONSULTA_LABELS, LOCAIS_LABELS, AppointmentCreateInput, DEFAULT_SETTINGS, horasAteConsulta } from '@salgaapp/shared';
+import { AppointmentRecord, AppointmentStatus, STATUS_AGENDAMENTO_LABELS, TIPOS_CONSULTA_LABELS, LOCAIS_LABELS, AppointmentCreateInput, DEFAULT_SETTINGS, horasAteConsulta, type ConclusaoFinanceira } from '@salgaapp/shared';
 import { getInitials } from '../../../utils/name';
 import { DAYS } from '../../../utils/date';
 import { Button } from '../../../components/ui/button';
@@ -60,6 +61,8 @@ export default function AgendaPage() {
   const [selectedAppointment, setSelectedAppointment] =
     useState<AppointmentRecord | null>(null);
   const [pendingCancel, setPendingCancel] =
+    useState<AppointmentRecord | null>(null);
+  const [pendingComplete, setPendingComplete] =
     useState<AppointmentRecord | null>(null);
 
   const settings = useSettingsStore((state) => state.settings);
@@ -177,23 +180,35 @@ export default function AgendaPage() {
       }
     }
 
+    // Concluir consulta particular pede valor e forma de pagamento: o
+    // lançamento de receita é criado junto, no Financeiro.
+    if (status === "concluida" && appointment.atendimento === "particular") {
+      setPendingComplete(appointment);
+      return;
+    }
+
     await doUpdateStatus(appointment, status);
   }
 
-  async function doUpdateStatus(appointment: AppointmentRecord, status: AppointmentStatus) {
+  async function doUpdateStatus(appointment: AppointmentRecord, status: AppointmentStatus, financeiro?: ConclusaoFinanceira) {
     setPendingCancel(null);
+    setPendingComplete(null);
     setAppointments((current) =>
       current.map((item) =>
         item.id === appointment.id ? { ...item, status } : item,
       ),
     );
 
-    const payload = { status };
+    const payload = { status, ...(financeiro ? { financeiro } : {}) };
 
     setLoading(true);
     try {
       await apiRequest(`/appointments/${appointment.id}`, { method: "PATCH", data: payload });
-      toast.success("Status atualizado com sucesso.");
+      toast.success(
+        financeiro
+          ? "Consulta concluída e lançamento criado no Financeiro."
+          : "Status atualizado com sucesso."
+      );
     } catch (reason) {
       toast.error(
         reason instanceof Error ? reason.message : "Não foi possível editar o status do atendimento."
@@ -645,6 +660,12 @@ export default function AgendaPage() {
                 Registre faltas com cuidado e revise o contexto antes de decidir
                 sobre o próximo contato.
               </p>
+              {selectedAppointment.atendimento === 'hospitalar' && (
+                <p className="mt-2 text-[10px] leading-4 text-[#87948b]">
+                  Atendimento hospitalar: ao concluir, nenhum lançamento é
+                  criado no Financeiro (faturamento institucional).
+                </p>
+              )}
             </div>
             <div className="mt-5 flex justify-end border-t border-[#edf1ed] pt-4 gap-2">
               <Button
@@ -697,6 +718,32 @@ export default function AgendaPage() {
                 Cancelar consulta
               </button>
             </div>
+          </div>
+        </div>
+      )}
+      {pendingComplete && (
+        <div
+          className="fixed inset-0 z-40 flex items-center justify-center overflow-y-auto bg-[#17251d]/35 p-4"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget)
+              setPendingComplete(null);
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="complete-appointment-title"
+            className="my-auto w-full max-w-[500px] rounded-2xl border border-[#e8eee9] bg-white p-5 shadow-xl sm:p-6"
+          >
+            <CompleteAppointmentForm
+              appointment={pendingComplete}
+              settings={settings}
+              submitting={loading}
+              onConfirm={(financeiro) =>
+                void doUpdateStatus(pendingComplete, "concluida", financeiro)
+              }
+              onCancel={() => setPendingComplete(null)}
+            />
           </div>
         </div>
       )}

@@ -1,13 +1,20 @@
 import { describe, expect, it } from "vitest";
+import {
+  DEFAULT_ACTIVITY_FACTORS,
+  DEFAULT_SETTINGS,
+} from "@salgaapp/shared";
 import type {
   AppointmentCreateInput,
   AppointmentRecord,
   AppointmentUpdateInput,
+  LancamentoFinanceiroRecord,
   PatientRecord,
 } from "@salgaapp/shared";
 import type { SessionRepository } from "../repositories/sessionRepository.js";
 import type { AppointmentRepository } from "../repositories/appointmentRepository.js";
 import type { PatientRepository } from "../repositories/patientRepository.js";
+import type { FinanceRepository } from "../repositories/financeRepository.js";
+import type { SettingsRepository } from "../repositories/settingsRepository.js";
 import { createAppointmentService } from "./appointmentService.js";
 
 const OWNER_ID = "owner-id";
@@ -79,6 +86,58 @@ function appointmentsMock(
   };
 }
 
+function lancamentoRecord(
+  overrides: Partial<LancamentoFinanceiroRecord> = {},
+): LancamentoFinanceiroRecord {
+  return {
+    id: "lancamento-id",
+    nutricionistaId: OWNER_ID,
+    tipo: "receita",
+    descricao: "Primeira consulta",
+    valor: 220,
+    data: "2026-12-10",
+    dataVencimento: "2026-12-10",
+    categoria: "Consulta",
+    formaPagamento: "pix",
+    status: "pago",
+    pacienteId: "patient-id",
+    pacienteNome: "Maria Silva",
+    agendamentoId: "appointment-id",
+    criadoEm: new Date("2026-12-01T10:00:00.000Z"),
+    atualizadoEm: new Date("2026-12-01T10:00:00.000Z"),
+    ...overrides,
+  };
+}
+
+function lancamentosMock(
+  overrides: Partial<FinanceRepository> = {},
+): FinanceRepository {
+  return {
+    listLancamentos: async () => [lancamentoRecord()],
+    createLancamento: async () => lancamentoRecord(),
+    findLancamento: async () => null,
+    findLancamentoByAgendamento: async () => null,
+    updateLancamento: async () => lancamentoRecord(),
+    deleteLancamento: async () => true,
+    ...overrides,
+  };
+}
+
+function settingsMock(
+  overrides: Partial<SettingsRepository> = {},
+): SettingsRepository {
+  return {
+    findNutritionistSettings: async () => ({
+      formulaPadrao: "mifflin",
+      fatoresAtividade: { ...DEFAULT_ACTIVITY_FACTORS },
+      timezone: "America/Sao_Paulo",
+    }),
+    findSettings: async () => ({ ...DEFAULT_SETTINGS }),
+    updateSettings: async () => ({ ...DEFAULT_SETTINGS }),
+    ...overrides,
+  };
+}
+
 function patientRecord(
   overrides: Partial<PatientRecord> = {}
 ): PatientRecord {
@@ -120,6 +179,8 @@ describe("appointmentService.list", () => {
       sessions: sessionsMock(null),
       appointments: appointmentsMock(),
       patients: patientsMock(),
+      lancamentos: lancamentosMock(),
+      settings: settingsMock(),
     });
 
     const result = await service.list(SESSION_ID);
@@ -132,6 +193,8 @@ describe("appointmentService.list", () => {
       sessions: sessionsMock(OWNER_ID),
       appointments: appointmentsMock(),
       patients: patientsMock(),
+      lancamentos: lancamentosMock(),
+      settings: settingsMock(),
     });
 
     const result = await service.list(SESSION_ID);
@@ -149,6 +212,8 @@ describe("appointmentService.create", () => {
       sessions: sessionsMock(null),
       appointments: appointmentsMock(),
       patients: patientsMock(),
+      lancamentos: lancamentosMock(),
+      settings: settingsMock(),
     });
 
     const result = await service.create(SESSION_ID, createInput());
@@ -180,6 +245,8 @@ describe("appointmentService.create", () => {
         ],
       }),
       patients: patientsMock(),
+      lancamentos: lancamentosMock(),
+      settings: settingsMock(),
     });
 
     const result = await service.create(SESSION_ID, createInput());
@@ -192,6 +259,8 @@ describe("appointmentService.create", () => {
       sessions: sessionsMock(OWNER_ID),
       appointments: appointmentsMock(),
       patients: patientsMock({ findPatientOwner: async () => null }),
+      lancamentos: lancamentosMock(),
+      settings: settingsMock(),
     });
 
     const result = await service.create(
@@ -226,6 +295,8 @@ describe("appointmentService.create", () => {
           status: "ativo",
         }),
       }),
+      lancamentos: lancamentosMock(),
+      settings: settingsMock(),
     });
 
     const result = await service.create(
@@ -255,6 +326,8 @@ describe("appointmentService.create", () => {
         },
       }),
       patients: patientsMock(),
+      lancamentos: lancamentosMock(),
+      settings: settingsMock(),
     });
 
     const result = await service.create(SESSION_ID, createInput());
@@ -270,6 +343,8 @@ describe("appointmentService.update", () => {
       sessions: sessionsMock(null),
       appointments: appointmentsMock(),
       patients: patientsMock(),
+      lancamentos: lancamentosMock(),
+      settings: settingsMock(),
     });
 
     const result = await service.update(SESSION_ID, "appointment-id", {});
@@ -282,6 +357,8 @@ describe("appointmentService.update", () => {
       sessions: sessionsMock(OWNER_ID),
       appointments: appointmentsMock({ findAppointment: async () => null }),
       patients: patientsMock(),
+      lancamentos: lancamentosMock(),
+      settings: settingsMock(),
     });
 
     const result = await service.update(SESSION_ID, "appointment-id", {});
@@ -294,6 +371,8 @@ describe("appointmentService.update", () => {
       sessions: sessionsMock(OWNER_ID),
       appointments: appointmentsMock(),
       patients: patientsMock({ findPatientOwner: async () => null }),
+      lancamentos: lancamentosMock(),
+      settings: settingsMock(),
     });
 
     const result = await service.update(SESSION_ID, "appointment-id", {});
@@ -309,6 +388,8 @@ describe("appointmentService.update", () => {
         findAppointment: async () => existing,
       }),
       patients: patientsMock({ findPatientOwner: async () => null }),
+      lancamentos: lancamentosMock(),
+      settings: settingsMock(),
     });
 
     const input: AppointmentUpdateInput = {
@@ -339,6 +420,8 @@ describe("appointmentService.update", () => {
           status: "ativo",
         }),
       }),
+      lancamentos: lancamentosMock(),
+      settings: settingsMock(),
     });
 
     const result = await service.update(SESSION_ID, "appointment-id", {
@@ -369,6 +452,8 @@ describe("appointmentService.update", () => {
           status: "ativo",
         }),
       }),
+      lancamentos: lancamentosMock(),
+      settings: settingsMock(),
     });
 
     const result = await service.update(SESSION_ID, "appointment-id", {
@@ -376,6 +461,216 @@ describe("appointmentService.update", () => {
     });
 
     expect(result).toEqual({ success: false, reason: "NOT_FOUND" });
+  });
+
+  it("cria o lançamento de receita ao concluir uma consulta particular", async () => {
+    const created: Array<unknown> = [];
+    const service = createAppointmentService({
+      sessions: sessionsMock(OWNER_ID),
+      appointments: appointmentsMock({
+        updateAppointment: async () =>
+          appointmentRecord({ status: "concluida" }),
+      }),
+      patients: patientsMock({
+        findPatientOwner: async () => ({
+          id: "patient-id",
+          nome: "Maria Silva",
+          contato: "maria@example.com",
+          dataNascimento: "1990-05-20",
+          sexo: "F",
+          status: "ativo",
+        }),
+      }),
+      lancamentos: lancamentosMock({
+        createLancamento: async (_ownerId, data) => {
+          created.push(data);
+          return lancamentoRecord();
+        },
+      }),
+      settings: settingsMock(),
+    });
+
+    const result = await service.update(SESSION_ID, "appointment-id", {
+      status: "concluida",
+      financeiro: { valor: 220, formaPagamento: "pix", status: "pago" },
+    });
+
+    expect(result.success).toBe(true);
+    if (!result.success) return;
+    expect(result.lancamento?.id).toBe("lancamento-id");
+    expect(created).toHaveLength(1);
+    const sent = created[0] as {
+      tipo: string;
+      descricao: string;
+      valor: number;
+      categoria: string;
+      formaPagamento: string;
+      status: string;
+      pacienteId: string | null;
+      agendamentoId: string | null;
+    };
+    expect(sent.tipo).toBe("receita");
+    expect(sent.descricao).toBe("Primeira consulta");
+    expect(sent.valor).toBe(220);
+    expect(sent.categoria).toBe("Consulta");
+    expect(sent.formaPagamento).toBe("pix");
+    expect(sent.status).toBe("pago");
+    expect(sent.pacienteId).toBe("patient-id");
+    expect(sent.agendamentoId).toBe("appointment-id");
+  });
+
+  it("usa a categoria Retorno para consulta de retorno", async () => {
+    const created: Array<unknown> = [];
+    const service = createAppointmentService({
+      sessions: sessionsMock(OWNER_ID),
+      appointments: appointmentsMock({
+        updateAppointment: async () =>
+          appointmentRecord({
+            status: "concluida",
+            tipoConsulta: "consulta_de_retorno",
+          }),
+      }),
+      patients: patientsMock({
+        findPatientOwner: async () => ({
+          id: "patient-id",
+          nome: "Maria Silva",
+          contato: "maria@example.com",
+          dataNascimento: "1990-05-20",
+          sexo: "F",
+          status: "ativo",
+        }),
+      }),
+      lancamentos: lancamentosMock({
+        createLancamento: async (_ownerId, data) => {
+          created.push(data);
+          return lancamentoRecord();
+        },
+      }),
+      settings: settingsMock(),
+    });
+
+    const result = await service.update(SESSION_ID, "appointment-id", {
+      status: "concluida",
+      financeiro: { valor: 150, formaPagamento: "dinheiro", status: "pendente" },
+    });
+
+    expect(result.success).toBe(true);
+    const sent = created[0] as { descricao: string; categoria: string };
+    expect(sent.descricao).toBe("Consulta de retorno");
+    expect(sent.categoria).toBe("Retorno");
+  });
+
+  it("não cria lançamento ao concluir atendimento hospitalar", async () => {
+    const created: Array<unknown> = [];
+    const service = createAppointmentService({
+      sessions: sessionsMock(OWNER_ID),
+      appointments: appointmentsMock({
+        updateAppointment: async () =>
+          appointmentRecord({
+            status: "concluida",
+            atendimento: "hospitalar",
+          }),
+      }),
+      patients: patientsMock({
+        findPatientOwner: async () => ({
+          id: "patient-id",
+          nome: "Maria Silva",
+          contato: "maria@example.com",
+          dataNascimento: "1990-05-20",
+          sexo: "F",
+          status: "ativo",
+        }),
+      }),
+      lancamentos: lancamentosMock({
+        createLancamento: async (_ownerId, data) => {
+          created.push(data);
+          return lancamentoRecord();
+        },
+      }),
+      settings: settingsMock(),
+    });
+
+    const result = await service.update(SESSION_ID, "appointment-id", {
+      status: "concluida",
+      financeiro: { valor: 220, formaPagamento: "pix", status: "pago" },
+    });
+
+    expect(result.success).toBe(true);
+    expect(created).toHaveLength(0);
+  });
+
+  it("não duplica o lançamento ao reconcluir uma consulta que já tem lançamento", async () => {
+    const created: Array<unknown> = [];
+    const service = createAppointmentService({
+      sessions: sessionsMock(OWNER_ID),
+      appointments: appointmentsMock({
+        updateAppointment: async () =>
+          appointmentRecord({ status: "concluida" }),
+      }),
+      patients: patientsMock({
+        findPatientOwner: async () => ({
+          id: "patient-id",
+          nome: "Maria Silva",
+          contato: "maria@example.com",
+          dataNascimento: "1990-05-20",
+          sexo: "F",
+          status: "ativo",
+        }),
+      }),
+      lancamentos: lancamentosMock({
+        findLancamentoByAgendamento: async () => lancamentoRecord(),
+        createLancamento: async (_ownerId, data) => {
+          created.push(data);
+          return lancamentoRecord();
+        },
+      }),
+      settings: settingsMock(),
+    });
+
+    const result = await service.update(SESSION_ID, "appointment-id", {
+      status: "concluida",
+      financeiro: { valor: 220, formaPagamento: "pix", status: "pago" },
+    });
+
+    expect(result.success).toBe(true);
+    expect(created).toHaveLength(0);
+  });
+
+  it("não cria lançamento quando conclui sem os dados financeiros", async () => {
+    const created: Array<unknown> = [];
+    const service = createAppointmentService({
+      sessions: sessionsMock(OWNER_ID),
+      appointments: appointmentsMock({
+        updateAppointment: async () =>
+          appointmentRecord({ status: "concluida" }),
+      }),
+      patients: patientsMock({
+        findPatientOwner: async () => ({
+          id: "patient-id",
+          nome: "Maria Silva",
+          contato: "maria@example.com",
+          dataNascimento: "1990-05-20",
+          sexo: "F",
+          status: "ativo",
+        }),
+      }),
+      lancamentos: lancamentosMock({
+        createLancamento: async (_ownerId, data) => {
+          created.push(data);
+          return lancamentoRecord();
+        },
+      }),
+      settings: settingsMock(),
+    });
+
+    const result = await service.update(SESSION_ID, "appointment-id", {
+      status: "concluida",
+    });
+
+    expect(result.success).toBe(true);
+    if (!result.success) return;
+    expect(result.lancamento).toBeNull();
+    expect(created).toHaveLength(0);
   });
 });
 
@@ -385,6 +680,8 @@ describe("appointmentService.remove", () => {
       sessions: sessionsMock(null),
       appointments: appointmentsMock(),
       patients: patientsMock(),
+      lancamentos: lancamentosMock(),
+      settings: settingsMock(),
     });
 
     const result = await service.remove(SESSION_ID, "appointment-id");
@@ -397,6 +694,8 @@ describe("appointmentService.remove", () => {
       sessions: sessionsMock(OWNER_ID),
       appointments: appointmentsMock({ deleteAppointment: async () => false }),
       patients: patientsMock(),
+      lancamentos: lancamentosMock(),
+      settings: settingsMock(),
     });
 
     const result = await service.remove(SESSION_ID, "appointment-id");
@@ -409,6 +708,8 @@ describe("appointmentService.remove", () => {
       sessions: sessionsMock(OWNER_ID),
       appointments: appointmentsMock(),
       patients: patientsMock(),
+      lancamentos: lancamentosMock(),
+      settings: settingsMock(),
     });
 
     const result = await service.remove(SESSION_ID, "appointment-id");
