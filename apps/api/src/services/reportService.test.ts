@@ -1,0 +1,438 @@
+import { describe, expect, it, vi } from "vitest";
+import {
+  DEFAULT_ACTIVITY_FACTORS,
+  DEFAULT_SETTINGS,
+  hojeNoFuso,
+} from "@salgaapp/shared";
+import type {
+  AppointmentRecord,
+  LancamentoFinanceiroRecord,
+} from "@salgaapp/shared";
+import type { SessionRepository } from "../repositories/sessionRepository.js";
+import type { AppointmentRepository } from "../repositories/appointmentRepository.js";
+import type { FinanceRepository } from "../repositories/financeRepository.js";
+import type { SettingsRepository } from "../repositories/settingsRepository.js";
+import type {
+  PatientActivity,
+  ReportRepository,
+} from "../repositories/reportRepository.js";
+import { createReportService } from "./reportService.js";
+
+const OWNER_ID = "owner-id";
+const SESSION_ID = "session-id";
+const INICIO = "2026-12-01";
+const FIM = "2026-12-31";
+
+/** Data AAAA-MM-DD `dias` antes de hoje (fuso do consultório). */
+function diasAtras(dias: number): string {
+  const hoje = new Date(`${hojeNoFuso("America/Sao_Paulo")}T00:00:00.000Z`);
+  hoje.setUTCDate(hoje.getUTCDate() - dias);
+  return hoje.toISOString().slice(0, 10);
+}
+
+/** Data AAAA-MM-DD `dias` depois de hoje (fuso do consultório). */
+function diasDepois(dias: number): string {
+  const hoje = new Date(`${hojeNoFuso("America/Sao_Paulo")}T00:00:00.000Z`);
+  hoje.setUTCDate(hoje.getUTCDate() + dias);
+  return hoje.toISOString().slice(0, 10);
+}
+
+function appointmentRecord(
+  overrides: Partial<AppointmentRecord> = {},
+): AppointmentRecord {
+  return {
+    id: "appointment-id",
+    nutricionistaId: OWNER_ID,
+    pacienteId: "patient-1",
+    pacienteNome: "Maria Silva",
+    data: "2026-12-10",
+    horario: "09:00",
+    duracao: 60,
+    atendimento: "particular",
+    tipoConsulta: "primeira_consulta",
+    local: "consultorio",
+    note: null,
+    status: "concluida",
+    criadoEm: new Date("2026-12-01T10:00:00.000Z"),
+    atualizadoEm: new Date("2026-12-01T10:00:00.000Z"),
+    ...overrides,
+  };
+}
+
+function lancamentoRecord(
+  overrides: Partial<LancamentoFinanceiroRecord> = {},
+): LancamentoFinanceiroRecord {
+  return {
+    id: "lancamento-id",
+    nutricionistaId: OWNER_ID,
+    tipo: "receita",
+    descricao: "Consulta",
+    valor: 220,
+    data: "2026-12-05",
+    dataVencimento: "2026-12-05",
+    categoria: "Consulta",
+    formaPagamento: "pix",
+    status: "pago",
+    pacienteId: "patient-1",
+    pacienteNome: "Maria Silva",
+    agendamentoId: "appointment-1",
+    criadoEm: new Date("2026-12-05T10:00:00.000Z"),
+    atualizadoEm: new Date("2026-12-05T10:00:00.000Z"),
+    ...overrides,
+  };
+}
+
+function sessionsMock(ownerId: string | null): SessionRepository {
+  return {
+    createSession: async () => ({ id: SESSION_ID, nutricionistaId: OWNER_ID }),
+    findValidSession: async () => null,
+    findSessionOwner: async () => ownerId,
+    rotateSession: async () => 1,
+    revokeSession: async () => 1,
+    revokeSessions: async () => 1,
+  };
+}
+
+function appointmentsMock(
+  items: AppointmentRecord[],
+): AppointmentRepository {
+  return {
+    createAppointment: async () => appointmentRecord(),
+    listAppointments: async () => items,
+    findAppointment: async () => appointmentRecord(),
+    updateAppointment: async () => appointmentRecord(),
+    deleteAppointment: async () => true,
+    findConflicts: async () => [],
+    findSummaryByPatientIds: async () => new Map(),
+  };
+}
+
+function lancamentosMock(
+  items: LancamentoFinanceiroRecord[],
+  listSpy?: ReturnType<typeof vi.fn>,
+): FinanceRepository {
+  return {
+    listLancamentos: listSpy ?? (async () => items),
+    createLancamento: async () => lancamentoRecord(),
+    findLancamento: async () => lancamentoRecord(),
+    findLancamentoByAgendamento: async () => null,
+    updateLancamento: async () => lancamentoRecord(),
+    deleteLancamento: async () => true,
+  };
+}
+
+function settingsMock(
+  overrides: Partial<typeof DEFAULT_SETTINGS> = {},
+): SettingsRepository {
+  return {
+    findNutritionistSettings: async () => ({
+      formulaPadrao: "mifflin",
+      fatoresAtividade: { ...DEFAULT_ACTIVITY_FACTORS },
+      timezone: "America/Sao_Paulo",
+    }),
+    findSettings: async () => ({ ...DEFAULT_SETTINGS, ...overrides }),
+    updateSettings: async () => ({ ...DEFAULT_SETTINGS, ...overrides }),
+  };
+}
+
+function reportsMock(
+  overrides: Partial<ReportRepository> = {},
+): ReportRepository {
+  return {
+    findCompletedPatientIdsBefore: async () => new Set<string>(),
+    listActivePatients: async () => [],
+    findPatientActivity: async () => new Map<string, PatientActivity>(),
+    ...overrides,
+  };
+}
+
+const appointmentsFixture = [
+  appointmentRecord({
+    id: "a1",
+    pacienteId: "patient-1",
+    data: "2026-12-03",
+    duracao: 60,
+    tipoConsulta: "primeira_consulta",
+    status: "concluida",
+  }),
+  appointmentRecord({
+    id: "a2",
+    pacienteId: "patient-2",
+    pacienteNome: "João Santos",
+    data: "2026-12-10",
+    duracao: 45,
+    tipoConsulta: "consulta_de_retorno",
+    status: "concluida",
+  }),
+  appointmentRecord({
+    id: "a3",
+    pacienteId: "patient-3",
+    pacienteNome: "Ana Souza",
+    data: "2026-12-15",
+    duracao: 60,
+    tipoConsulta: "primeira_consulta",
+    status: "falta",
+  }),
+  appointmentRecord({
+    id: "a4",
+    pacienteId: "patient-1",
+    data: "2026-12-20",
+    duracao: 60,
+    tipoConsulta: "acompanhamento",
+    status: "cancelada",
+  }),
+  appointmentRecord({
+    id: "a5",
+    pacienteId: "patient-2",
+    pacienteNome: "João Santos",
+    data: "2026-12-22",
+    duracao: 45,
+    tipoConsulta: "acompanhamento",
+    status: "confirmada",
+  }),
+];
+
+const entriesFixture = [
+  lancamentoRecord({
+    id: "e1",
+    valor: 220,
+    data: "2026-12-03",
+    formaPagamento: "pix",
+    status: "pago",
+    agendamentoId: "a1",
+  }),
+  lancamentoRecord({
+    id: "e2",
+    valor: 150,
+    data: "2026-12-10",
+    formaPagamento: "dinheiro",
+    status: "pago",
+    pacienteId: "patient-2",
+    pacienteNome: "João Santos",
+    agendamentoId: "a2",
+  }),
+  lancamentoRecord({
+    id: "e3",
+    valor: 200,
+    data: "2026-12-15",
+    formaPagamento: "pix",
+    status: "pendente",
+    agendamentoId: null,
+  }),
+  lancamentoRecord({
+    id: "e4",
+    valor: 100,
+    data: "2026-12-01",
+    formaPagamento: null,
+    status: "vencido",
+    agendamentoId: null,
+  }),
+  lancamentoRecord({
+    id: "e5",
+    tipo: "despesa",
+    descricao: "Aluguel",
+    valor: 120,
+    data: "2026-12-05",
+    categoria: "Aluguel",
+    formaPagamento: "transferencia",
+    status: "pago",
+    pacienteId: null,
+    pacienteNome: null,
+    agendamentoId: null,
+  }),
+];
+
+describe("reportService.overview", () => {
+  it("retorna UNAUTHORIZED sem sessão válida", async () => {
+    const service = createReportService({
+      sessions: sessionsMock(null),
+      appointments: appointmentsMock([]),
+      lancamentos: lancamentosMock([]),
+      settings: settingsMock(),
+      reports: reportsMock(),
+    });
+
+    const result = await service.overview(SESSION_ID, INICIO, FIM);
+    expect(result).toEqual({ success: false, reason: "UNAUTHORIZED" });
+  });
+
+  it("agrega consultório e financeiro do período", async () => {
+    const service = createReportService({
+      sessions: sessionsMock(OWNER_ID),
+      appointments: appointmentsMock(appointmentsFixture),
+      lancamentos: lancamentosMock(entriesFixture),
+      settings: settingsMock(),
+      reports: reportsMock(),
+    });
+
+    const result = await service.overview(SESSION_ID, INICIO, FIM);
+    expect(result.success).toBe(true);
+    if (!result.success) return;
+
+    expect(result.data.inicio).toBe(INICIO);
+    expect(result.data.fim).toBe(FIM);
+    // Consultório: 2 concluídas (1 retorno), 1 falta, 1 cancelamento.
+    expect(result.data.consultorio).toEqual({
+      consultasRealizadas: 2,
+      novosPacientes: 2,
+      retornos: 1,
+      taxaRetorno: 50,
+      // Dezembro/2026 tem 23 dias úteis (seg–sex) × 600 min = 13800 min;
+      // ocupados: 60+45+60+45 = 210 min (cancelada não ocupa).
+      taxaOcupacao: 1.5,
+      // 2 realizadas ÷ 4 agendadas não canceladas.
+      taxaComparecimento: 50,
+      faltas: 1,
+      cancelamentos: 1,
+    });
+    // Financeiro: receitas pagas 220 + 150.
+    expect(result.data.receitaPorMes).toEqual([
+      { mes: "2026-12", receita: 370 },
+    ]);
+    expect(result.data.financeiro).toEqual({
+      receitaPaga: 370,
+      receitaPorFormaPagamento: [
+        { formaPagamento: "pix", total: 220 },
+        { formaPagamento: "dinheiro", total: 150 },
+      ],
+      // Receitas de consultas pagas (220 + 150) ÷ 2 consultas realizadas.
+      ticketMedioConsulta: 185,
+      aReceber: 300,
+      aReceberQuantidade: 2,
+      vencido: 100,
+      vencidoQuantidade: 1,
+    });
+    expect(result.data.pacientesEmRisco).toEqual([]);
+  });
+
+  it("não conta como novo o paciente com consulta concluída antes do período", async () => {
+    const service = createReportService({
+      sessions: sessionsMock(OWNER_ID),
+      appointments: appointmentsMock(appointmentsFixture),
+      lancamentos: lancamentosMock(entriesFixture),
+      settings: settingsMock(),
+      reports: reportsMock({
+        findCompletedPatientIdsBefore: async () =>
+          new Set(["patient-1"]),
+      }),
+    });
+
+    const result = await service.overview(SESSION_ID, INICIO, FIM);
+    expect(result.success).toBe(true);
+    if (!result.success) return;
+    expect(result.data.consultorio.novosPacientes).toBe(1);
+  });
+
+  it("retorna taxas nulas sem base para o cálculo", async () => {
+    const service = createReportService({
+      sessions: sessionsMock(OWNER_ID),
+      appointments: appointmentsMock([]),
+      lancamentos: lancamentosMock([]),
+      settings: settingsMock(),
+      reports: reportsMock(),
+    });
+
+    const result = await service.overview(SESSION_ID, INICIO, FIM);
+    expect(result.success).toBe(true);
+    if (!result.success) return;
+    expect(result.data.consultorio.taxaRetorno).toBeNull();
+    expect(result.data.consultorio.taxaComparecimento).toBeNull();
+    expect(result.data.financeiro.ticketMedioConsulta).toBeNull();
+  });
+
+  it("busca os lançamentos pelo intervalo do período", async () => {
+    const listSpy = vi.fn(async () => entriesFixture);
+    const service = createReportService({
+      sessions: sessionsMock(OWNER_ID),
+      appointments: appointmentsMock(appointmentsFixture),
+      lancamentos: lancamentosMock(entriesFixture, listSpy),
+      settings: settingsMock(),
+      reports: reportsMock(),
+    });
+
+    await service.overview(SESSION_ID, INICIO, FIM);
+    expect(listSpy).toHaveBeenCalledWith(
+      OWNER_ID,
+      { inicio: INICIO, fim: FIM },
+      expect.any(String),
+    );
+  });
+
+  it("lista pacientes em risco pelo intervalo de retorno das configurações", async () => {
+    const activity = new Map<string, PatientActivity>([
+      [
+        "patient-1",
+        {
+          pacienteId: "patient-1",
+          ultimaConcluida: diasAtras(40),
+          proximoAgendamento: null,
+        },
+      ],
+      [
+        "patient-2",
+        {
+          pacienteId: "patient-2",
+          ultimaConcluida: diasAtras(10),
+          proximoAgendamento: diasDepois(5),
+        },
+      ],
+      [
+        "patient-3",
+        {
+          pacienteId: "patient-3",
+          ultimaConcluida: null,
+          proximoAgendamento: null,
+        },
+      ],
+      [
+        "patient-4",
+        {
+          pacienteId: "patient-4",
+          ultimaConcluida: diasAtras(40),
+          proximoAgendamento: diasDepois(1),
+        },
+      ],
+    ]);
+    const service = createReportService({
+      sessions: sessionsMock(OWNER_ID),
+      appointments: appointmentsMock([]),
+      lancamentos: lancamentosMock([]),
+      // Intervalo padrão de retorno: 30 dias.
+      settings: settingsMock({ intervaloRetornoPadraoDias: 30 }),
+      reports: reportsMock({
+        listActivePatients: async () => [
+          { id: "patient-1", nome: "Maria Silva", contato: "maria@example.com" },
+          { id: "patient-2", nome: "João Santos", contato: "joao@example.com" },
+          { id: "patient-3", nome: "Ana Souza", contato: "ana@example.com" },
+          { id: "patient-4", nome: "Carlos Lima", contato: "carlos@example.com" },
+        ],
+        findPatientActivity: async () => activity,
+      }),
+    });
+
+    const result = await service.overview(SESSION_ID, INICIO, FIM);
+    expect(result.success).toBe(true);
+    if (!result.success) return;
+
+    // Em risco: Ana (nunca atendida) e Maria (última há 40 dias, sem retorno).
+    // João tem retorno agendado; Carlos também, mesmo com a última há 40 dias.
+    expect(result.data.pacientesEmRisco).toEqual([
+      {
+        id: "patient-3",
+        nome: "Ana Souza",
+        contato: "ana@example.com",
+        ultimaConsulta: null,
+        diasSemConsulta: null,
+        motivo: "nunca_atendido",
+      },
+      {
+        id: "patient-1",
+        nome: "Maria Silva",
+        contato: "maria@example.com",
+        ultimaConsulta: diasAtras(40),
+        diasSemConsulta: 40,
+        motivo: "sem_retorno",
+      },
+    ]);
+  });
+});

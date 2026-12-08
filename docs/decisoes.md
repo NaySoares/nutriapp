@@ -84,3 +84,20 @@
 - No web, o modal de detalhes da agenda abre o formulário de conclusão (`CompleteAppointmentForm`) para consulta particular: valor pré-preenchido com o valor base da consulta ou do retorno (conforme o tipo), forma de pagamento limitada às aceitas nas Configurações, status inicial "pago". Sem valor base configurado, o campo nasce vazio e o formulário pede o valor.
 - Tela Financeiro reescrita sobre dados reais: seletor de mês com os últimos 12 meses (só no cliente — a página é exportada estática), KPIs (receitas, despesas, saldo e a receber, com o vencido destacado), gráfico semanal de receitas pagas, resumo de recebimentos (recebido/pendente/vencido), filtros por status, tipo, forma de pagamento e busca, e ações por lançamento (dar baixa, editar, excluir com confirmação). Lançamento manual aceita receita/despesa, paciente opcional (lista de até 100), categoria livre com sugestões, vencimento opcional (padrão = data) e forma de pagamento opcional.
 - Fora desta PR (próximos passos): recibo em PDF, despesas recorrentes, gráfico de evolução da receita, exportação CSV/PDF e a tela de Relatórios (que vai consumir estes dados).
+
+## Relatórios essenciais (2026-12-08)
+
+- Novo endpoint `GET /reports/overview?inicio=&fim=` (AAAA-MM-DD, fim >= inicio): agrega consultório, financeiro e pacientes em risco do período, tudo filtrado por `nutricionista_id` da sessão. Serviço novo (`reportService`) + repositório novo (`reportRepository`); sem migration, sem modelo novo.
+- Definições (documentadas aqui para a tela não ser interpretada de outro jeito):
+  - **Novos pacientes**: pacientes cuja primeira consulta concluída cai no período (concluída no período e nenhuma concluída antes dele).
+  - **Taxa de retorno**: retornos (concluídas do tipo `consulta_de_retorno`) ÷ consultas realizadas.
+  - **Taxa de comparecimento**: realizadas ÷ agendadas não canceladas no período.
+  - **Taxa de ocupação**: minutos agendados (não cancelados) ÷ capacidade do expediente (dias de atendimento no período × minutos de expediente, das Configurações). Falta ocupa a agenda; cancelamento libera.
+  - **Ticket médio por consulta**: receitas pagas ligadas a agendamento ÷ consultas realizadas.
+  - Taxas são `null` (tela mostra "—") quando não há base para o cálculo (ex.: nenhuma consulta no período).
+- **Pacientes em risco**: paciente ativo sem retorno agendado E (nunca atendido OU última consulta concluída há mais dias que o intervalo padrão de retorno das Configurações). O limite usa `intervaloRetornoPadraoDias` (padrão 30 dias) em vez de um número fixo, para respeitar o que o nutricionista configurou; a tela avisa isso. Ordenados: nunca atendidos primeiro, depois os com mais dias sem consulta.
+- **Financeiro reaproveitado, sem rota nova**: o bloco financeiro lê os lançamentos pela API existente do Financeiro — `GET /finance/entries` ganhou os filtros opcionais `inicio`/`fim` (têm precedência sobre `mes`), para trimestre e período personalizado não precisarem de uma chamada por mês. Nenhum modelo nem rota financeira nova.
+- **Filtros de período**: "Este mês", "Trimestre atual" (trimestre civil) e "Personalizado" (intervalo de datas). O período inicial é definido só no cliente (a página é exportada estática).
+- **Exportações com dados reais**: CSV com todos os blocos do período selecionado (substitui o CSV de exemplo) e PDF gerado no cliente com **jspdf 4.x** (import dinâmico, fora do bundle inicial; `core-js`, dependência do jspdf cujo postinstall só imprime um banner, teve o build explicitamente negado em `allowBuilds` no `pnpm-workspace.yaml`). A PR paralela do Financeiro "depois" também vai gerar PDF (recibos) — se ela escolher outra lib, vale alinhar depois.
+- O bloco "Perfil clínico" (distribuição por IMC) era dado demonstrativo e saiu da tela: evolução clínica é o "depois" dos Relatórios (outra PR), junto com o relatório por paciente em PDF.
+- Testes: `getByText` do Testing Library normaliza o texto do nó mas NÃO a string buscada — valores em moeda (`R$ 370`, com NBSP do `toLocaleString`) devem ser buscados com espaço comum na asserção.

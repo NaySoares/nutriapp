@@ -50,6 +50,9 @@ export const lancamentoIdSchema = z.string().uuid();
 
 export const lancamentoListQuerySchema = z.object({
   mes: mesSchema.optional(),
+  /** Intervalo de datas (AAAA-MM-DD) — quando informado, tem precedência sobre `mes`. */
+  inicio: dataLancamentoSchema.optional(),
+  fim: dataLancamentoSchema.optional(),
   tipo: tipoLancamentoSchema.optional(),
   /** Filtra pelo status efetivo (vencido já é considerado aqui). */
   status: statusLancamentoSchema.optional(),
