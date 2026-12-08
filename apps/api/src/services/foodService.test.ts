@@ -75,6 +75,7 @@ function sessionsMock(ownerId: string | null): SessionRepository {
 function foodsMock(overrides: Partial<FoodRepository> = {}): FoodRepository {
   return {
     find: async () => foodRecord(),
+    findByNomeBusca: async () => null,
     create: async () => foodRecord(),
     listByIds: async () => [foodRecord()],
     list: async () => ({ items: [foodRecord()], total: 1, page: 1, pageSize: 50 }),
@@ -266,5 +267,130 @@ describe("foodService.remove", () => {
     const result = await service.remove(SESSION_ID, "food-id");
 
     expect(result).toEqual({ success: true });
+  });
+});
+
+describe("foodService.importFoods", () => {
+  const CSV_VALIDO =
+    "nome,categoria,porcao,kcal,proteina,carboidrato,gordura,fibra\n" +
+    "Banana-prata,Frutas,100 g,98,1.3,26,0.1,2\n" +
+    "Aveia em flocos,Cereais e derivados,100 g,394,13.9,66.6,8.5,9.1";
+
+  it("responde UNAUTHORIZED quando a sessão não tem dono", async () => {
+    const service = createFoodService({
+      sessions: sessionsMock(null),
+      foods: foodsMock(),
+    });
+
+    const result = await service.importFoods(SESSION_ID, {
+      csvText: CSV_VALIDO,
+      sobrescrever: false,
+    });
+
+    expect(result).toEqual({ success: false, reason: "UNAUTHORIZED" });
+  });
+
+  it("importa as linhas válidas como alimentos manuais", async () => {
+    const created: Array<{ nome: string; fonte: string }> = [];
+    const service = createFoodService({
+      sessions: sessionsMock(OWNER_ID),
+      foods: foodsMock({
+        create: async (data) => {
+          created.push({ nome: data.nome, fonte: data.fonte });
+          return foodRecord({ nome: data.nome });
+        },
+      }),
+    });
+
+    const result = await service.importFoods(SESSION_ID, {
+      csvText: CSV_VALIDO,
+      sobrescrever: false,
+    });
+
+    expect(result).toEqual({
+      success: true,
+      data: { importados: 2, atualizados: 0, ignorados: 0, erros: [] },
+    });
+    expect(created).toHaveLength(2);
+    expect(created[0]).toEqual({ nome: "Banana-prata", fonte: "manual" });
+  });
+
+  it("ignora linhas inválidas e lista o motivo por linha", async () => {
+    const service = createFoodService({
+      sessions: sessionsMock(OWNER_ID),
+      foods: foodsMock(),
+    });
+
+    const result = await service.importFoods(SESSION_ID, {
+      csvText:
+        "nome,kcal,proteina,carboidrato,gordura\n" +
+        ",100,1,2,3\n" +
+        "Arroz,130,2.7,28,0.2",
+      sobrescrever: false,
+    });
+
+    expect(result).toEqual({
+      success: true,
+      data: {
+        importados: 1,
+        atualizados: 0,
+        ignorados: 1,
+        erros: [{ linha: 2, nome: "(sem nome)", motivo: "nome ausente" }],
+      },
+    });
+  });
+
+  it("ignora alimento existente sem sobrescrever e atualiza com sobrescrever", async () => {
+    const existing = foodRecord({ nome: "Banana-prata", nomeBusca: "banana-prata" });
+    const updated: string[] = [];
+    const created: string[] = [];
+    const service = createFoodService({
+      sessions: sessionsMock(OWNER_ID),
+      foods: foodsMock({
+        findByNomeBusca: async (_fonte, nomeBusca) =>
+          nomeBusca === "banana-prata" ? existing : null,
+        update: async (foodId) => {
+          updated.push(foodId);
+          return existing;
+        },
+        create: async (data) => {
+          created.push(data.nome);
+          return foodRecord({ nome: data.nome });
+        },
+      }),
+    });
+
+    const semSobrescrever = await service.importFoods(SESSION_ID, {
+      csvText:
+        "nome,kcal,proteina,carboidrato,gordura\nBanana-prata,98,1.3,26,0.1",
+      sobrescrever: false,
+    });
+    expect(semSobrescrever).toEqual({
+      success: true,
+      data: {
+        importados: 0,
+        atualizados: 0,
+        ignorados: 1,
+        erros: [
+          {
+            linha: 2,
+            nome: "Banana-prata",
+            motivo: "já existe um alimento com esse nome",
+          },
+        ],
+      },
+    });
+    expect(created).toHaveLength(0);
+
+    const comSobrescrever = await service.importFoods(SESSION_ID, {
+      csvText:
+        "nome,kcal,proteina,carboidrato,gordura\nBanana-prata,98,1.3,26,0.1",
+      sobrescrever: true,
+    });
+    expect(comSobrescrever).toEqual({
+      success: true,
+      data: { importados: 0, atualizados: 1, ignorados: 0, erros: [] },
+    });
+    expect(updated).toEqual(["food-id"]);
   });
 });

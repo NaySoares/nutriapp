@@ -23,6 +23,7 @@ function nutritionistsMock(
   return {
     create: async () => ({ id: OWNER_ID, nome: "Maria", email: "maria@example.com" }),
     findNutritionistByEmail: async () => null,
+    findSenhaHash: async () => null,
     updatePassword: async () => ({
       id: OWNER_ID,
       email: "maria@example.com",

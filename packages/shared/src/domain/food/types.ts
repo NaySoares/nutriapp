@@ -57,3 +57,20 @@ export type DeleteFoodResult =
   | { success: true }
   | { success: false; reason: "UNAUTHORIZED" }
   | { success: false; reason: "NOT_FOUND" };
+
+export type FoodImportError = {
+  linha: number;
+  nome: string;
+  motivo: string;
+};
+
+export type FoodImportSummary = {
+  importados: number;
+  atualizados: number;
+  ignorados: number;
+  erros: FoodImportError[];
+};
+
+export type ImportFoodsResult =
+  | { success: true; data: FoodImportSummary }
+  | { success: false; reason: "UNAUTHORIZED" };

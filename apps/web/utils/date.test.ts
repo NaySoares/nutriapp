@@ -52,6 +52,30 @@ describe("getWeekDates", () => {
     ]);
   });
 
+  it("começa na segunda quando o primeiro dia é segunda-feira", () => {
+    expect(getWeekDates("2026-12-06", "segunda")).toEqual([
+      "2026-11-30",
+      "2026-12-01",
+      "2026-12-02",
+      "2026-12-03",
+      "2026-12-04",
+      "2026-12-05",
+      "2026-12-06",
+    ]);
+  });
+
+  it("usa segunda como primeiro dia mesmo quando a referência é domingo", () => {
+    expect(getWeekDates("2026-12-09", "segunda")).toEqual([
+      "2026-12-07",
+      "2026-12-08",
+      "2026-12-09",
+      "2026-12-10",
+      "2026-12-11",
+      "2026-12-12",
+      "2026-12-13",
+    ]);
+  });
+
   it("atravessa a virada de mês", () => {
     expect(getWeekDates("2026-01-31")).toEqual([
       "2026-01-25",
@@ -112,12 +136,20 @@ describe("isDateInPast", () => {
     expect(isDateInPast("2026-12-05", "00:00")).toBe(true);
   });
 
-  it("retorna false para ontem com horário ainda futuro no dia (23:59)", () => {
-    expect(isDateInPast("2026-12-05", "23:59")).toBe(false);
+  it("retorna true para ontem mesmo com horário ainda futuro no dia (23:59)", () => {
+    expect(isDateInPast("2026-12-05", "23:59")).toBe(true);
   });
 
   it("retorna true para hoje com horário já passado", () => {
     expect(isDateInPast("2026-12-06", "10:00")).toBe(true);
+  });
+
+  it("retorna false para hoje com horário ainda futuro", () => {
+    expect(isDateInPast("2026-12-06", "16:00")).toBe(false);
+  });
+
+  it("retorna false para hoje sem horário", () => {
+    expect(isDateInPast("2026-12-06")).toBe(false);
   });
 });
 

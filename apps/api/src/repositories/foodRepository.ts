@@ -71,6 +71,17 @@ export function createFoodRepository(db: Db) {
       return toRecord(row);
     },
 
+    async findByNomeBusca(
+      fonte: FonteAlimento,
+      nomeBusca: string,
+    ): Promise<FoodRecord | null> {
+      const row = await db.alimento.findFirst({
+        where: { fonte, nomeBusca },
+        select: foodSelect,
+      });
+      return row && toRecord(row);
+    },
+
     async listByIds(ids: string[]): Promise<FoodRecord[]> {
       if (ids.length === 0) return [];
 

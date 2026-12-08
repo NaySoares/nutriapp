@@ -55,6 +55,13 @@ export function createNutritionistRepository(db: Db) {
         },
       }),
 
+    /** Hash da senha (só para verificação na troca de senha; nunca vai para a API). */
+    findSenhaHash: async (id: string) =>
+      db.nutricionista.findUnique({
+        where: { id },
+        select: { id: true, senhaHash: true },
+      }),
+
     updatePassword: async (id: string, senhaHash: string) =>
       db.nutricionista.update({
         where: { id },

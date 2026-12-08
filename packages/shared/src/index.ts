@@ -80,12 +80,18 @@ export type {
   CreateFoodResult,
   UpdateFoodResult,
   DeleteFoodResult,
+  FoodImportError,
+  FoodImportSummary,
+  ImportFoodsResult,
+  CsvImportRow,
 } from "./domain/food/index.js";
 export {
   foodIdSchema,
   foodUpdateSchema,
   foodCreateSchema,
   FOOD_CATEGORIES,
+  parseFoodCsv,
+  normalizeSearchName,
 } from "./domain/food/index.js";
 
 export type {

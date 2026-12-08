@@ -66,6 +66,53 @@ export function createFoodController(service: FoodService) {
       if (!removed) return sendErrorReply({ success: false, reason: "NOT_FOUND" }, reply);
 
       return reply.send({ status: "ok" });
+    },
+
+    /**
+     * Importação em massa por CSV (rota /admin: só administradores passam
+     * pelo requireAdmin). Recebe multipart/form-data com `arquivo` (.csv)
+     * e `sobrescrever` ("true"/"false").
+     */
+    importFoods: async (request: FastifyRequest, reply: FastifyReply) => {
+      const sessionId = requireSession(request);
+
+      let csvText: string | null = null;
+      let sobrescrever = false;
+      for await (const part of request.parts()) {
+        if (part.type === "file") {
+          if (!part.filename.toLowerCase().endsWith(".csv")) {
+            return sendErrorReply(
+              { success: false, reason: "INVALID_INPUT" },
+              reply,
+              { arquivo: "Selecione um arquivo .csv." },
+            );
+          }
+          // BusboyFileStream não tem toBuffer: coleta os chunks manualmente.
+          const chunks: Buffer[] = [];
+          for await (const chunk of part.file) {
+            chunks.push(
+              Buffer.isBuffer(chunk)
+                ? chunk
+                : Buffer.from(chunk as string | Uint8Array),
+            );
+          }
+          csvText = Buffer.concat(chunks).toString("utf-8");
+        } else if (part.fieldname === "sobrescrever") {
+          sobrescrever = part.value === "true";
+        }
+      }
+
+      if (csvText === null) {
+        return sendErrorReply(
+          { success: false, reason: "INVALID_INPUT" },
+          reply,
+          { arquivo: "Selecione um arquivo .csv." },
+        );
+      }
+
+      const result = await service.importFoods(sessionId, { csvText, sobrescrever });
+      if (!result.success) return sendErrorReply(result, reply);
+      return reply.send({ importacao: result.data });
     }
   };
 }

@@ -5,7 +5,7 @@ import type {
   PatientRecord,
   PatientUpdateInput,
 } from "@salgaapp/shared";
-import { DEFAULT_ACTIVITY_FACTORS } from "@salgaapp/shared";
+import { DEFAULT_ACTIVITY_FACTORS, DEFAULT_SETTINGS } from "@salgaapp/shared";
 import type { SessionRepository } from "../repositories/sessionRepository.js";
 import type { PatientRepository } from "../repositories/patientRepository.js";
 import type { AppointmentRepository } from "../repositories/appointmentRepository.js";
@@ -120,14 +120,8 @@ function settingsMock(
       fatoresAtividade: { ...DEFAULT_ACTIVITY_FACTORS },
       timezone: "America/Sao_Paulo",
     }),
-    findSettings: async () => ({
-      formulaPadrao: "mifflin",
-      fatoresAtividade: { ...DEFAULT_ACTIVITY_FACTORS },
-    }),
-    updateSettings: async () => ({
-      formulaPadrao: "mifflin",
-      fatoresAtividade: { ...DEFAULT_ACTIVITY_FACTORS },
-    }),
+    findSettings: async () => ({ ...DEFAULT_SETTINGS }),
+    updateSettings: async () => ({ ...DEFAULT_SETTINGS }),
     ...overrides,
   };
 }

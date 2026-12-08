@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Plus } from "lucide-react";
 import { apiRequest } from "../../lib/api";
-import { ATENDIMENTOS, TIPOS_CONSULTA, LOCAIS, Sex, ATENDIMENTOS_LABELS, TIPOS_CONSULTA_LABELS, LOCAIS_LABELS, AppointmentCreateInput, PatientRecord, PatientPage, DURATION_APPOINTMENT_LABELS, DURATION_APPOINTMENT, AppointmentRecord, Atendimentos } from "@salgaapp/shared";
+import { ATENDIMENTOS, TIPOS_CONSULTA, LOCAIS, Sex, ATENDIMENTOS_LABELS, TIPOS_CONSULTA_LABELS, LOCAIS_LABELS, AppointmentCreateInput, PatientRecord, PatientPage, DURATION_APPOINTMENT_LABELS, DURATION_APPOINTMENT, AppointmentRecord, Atendimentos, DEFAULT_SETTINGS, isForaDoExpediente } from "@salgaapp/shared";
 import { isDateInPast, toISODate } from "../../utils/date";
 import { useAppointmentContext } from "../../stores/appointment-store";
+import { useSettingsStore } from "../../stores/settings-store";
 import { Autocomplete } from "../ui/autocomplete";
 import { InputDate, InputSelect, InputSex, InputText, InputTime } from "../ui/input";
 
@@ -36,7 +37,23 @@ export function FormsNewAppointment( { data, onClose, onCreated }: FormsNewAppoi
   const [newName, setNewName] = useState<string>('');
   const [patientId, setPatientId] = useState<string>('');
   const [newDate, setNewDate] = useState(() => new Date().toLocaleDateString('en-CA')); // YYYY-MM-DD
-  const [newDuration, setNewDuration] = useState<string>('45');
+  const [newDuration, setNewDuration] = useState<string>(String(DEFAULT_SETTINGS.duracaoConsultaPadraoMin));
+  const [outOfHoursWarning, setOutOfHoursWarning] = useState<string | null>(null);
+  const durationTouched = useRef(false);
+
+  const settings = useSettingsStore((state) => state.settings);
+  const loadSettings = useSettingsStore((state) => state.loadSettings);
+  useEffect(() => {
+    void loadSettings();
+  }, [loadSettings]);
+
+  // A duração padrão vem das configurações; só aplica antes de o usuário
+  // tocar no campo, para não desfazer uma escolha dele.
+  useEffect(() => {
+    if (settings && !durationTouched.current) {
+      setNewDuration(String(settings.duracaoConsultaPadraoMin));
+    }
+  }, [settings]);
   const [newType, setNewType] = useState<Atendimentos>(ATENDIMENTOS.PARTICULAR);
   const [newKind, setNewKind] = useState<TipoConsulta>('consulta_de_retorno');
   const [newLocation, setNewLocation] = useState<Local>('consultorio');
@@ -101,6 +118,20 @@ export function FormsNewAppointment( { data, onClose, onCreated }: FormsNewAppoi
     if (isDateInPast(newDate, newTime)) {
       toast.error("Só são permitidos agendamentos para datas futuras.");
       return;
+    }
+
+    // Fora do expediente não bloqueia: pede confirmação e só então agenda.
+    const expediente = settings ?? DEFAULT_SETTINGS;
+    if (!outOfHoursWarning) {
+      const fora = isForaDoExpediente(newDate, newTime, Number(newDuration), expediente);
+      if (fora.fora) {
+        setOutOfHoursWarning(
+          fora.motivo === "fora dos dias de atendimento"
+            ? "Você não atende neste dia da semana, segundo as suas configurações."
+            : `Este horário está fora do seu expediente (${expediente.horaInicioExpediente}–${expediente.horaFimExpediente}).`,
+        );
+        return;
+      }
     }
 
     const payload: NewAppointmentPayload = {
@@ -231,14 +262,20 @@ export function FormsNewAppointment( { data, onClose, onCreated }: FormsNewAppoi
             label="Data"
             required
             value={newDate}
-            onChange={(value) => setNewDate(value)}
+            onChange={(value) => {
+              setNewDate(value);
+              setOutOfHoursWarning(null);
+            }}
           />
           <InputTime
             id="appointment-time-input"
             label="Horário"
             required
             value={newTime}
-            onChange={(value) => setNewTime(value)}
+            onChange={(value) => {
+              setNewTime(value);
+              setOutOfHoursWarning(null);
+            }}
           />
         </div>
         <div className="grid grid-cols-2 gap-3">
@@ -247,7 +284,11 @@ export function FormsNewAppointment( { data, onClose, onCreated }: FormsNewAppoi
             label="Duração"
             required
             value={newDuration}
-            onChange={(value) => setNewDuration(value)}
+            onChange={(value) => {
+              durationTouched.current = true;
+              setNewDuration(value);
+              setOutOfHoursWarning(null);
+            }}
             options={DURATION_APPOINTMENT.map((duration) => ({
               value: duration.toString(),
               label: DURATION_APPOINTMENT_LABELS[duration],
@@ -287,6 +328,34 @@ export function FormsNewAppointment( { data, onClose, onCreated }: FormsNewAppoi
             label: LOCAIS_LABELS[local],
           }))}
         />
+        {outOfHoursWarning && (
+          <div
+            role="alert"
+            className="rounded-xl border border-[#f0d6a0] bg-[#fff8e6] p-3"
+          >
+            <p className="text-[11px] font-semibold text-[#8a6d1a]">
+              Horário fora do expediente
+            </p>
+            <p className="mt-1 text-[11px] leading-5 text-[#7d6a3d]">
+              {outOfHoursWarning} Deseja agendar mesmo assim?
+            </p>
+            <div className="mt-2 flex gap-2">
+              <button
+                type="submit"
+                className="rounded-lg bg-[#8a6d1a] px-3 py-1.5 text-[11px] font-semibold text-white"
+              >
+                Agendar mesmo assim
+              </button>
+              <button
+                type="button"
+                className="rounded-lg border border-[#e4d9b8] px-3 py-1.5 text-[11px] font-semibold text-[#7d6a3d]"
+                onClick={() => setOutOfHoursWarning(null)}
+              >
+                Ajustar horário
+              </button>
+            </div>
+          </div>
+        )}
         <p className="rounded-lg bg-[#f6f9f6] p-3 text-[10px] leading-4 text-[#7d8b83]">
           A consulta ficará como “Aguardando confirmação”. É necessário confirmar a consulta antes do início do atendimento.
         </p>

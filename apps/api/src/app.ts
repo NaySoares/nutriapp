@@ -133,6 +133,7 @@ export async function buildApp(
 
     privateApp.get("/me", profile.get);
     privateApp.patch("/me", profile.update);
+    privateApp.post("/me/password", profile.changePassword);
     privateApp.get("/me/settings", profile.getSettings);
     privateApp.patch("/me/settings", profile.updateSettings);
 
@@ -169,6 +170,7 @@ export async function buildApp(
     adminApp.addHook("preHandler", requireAdmin);
 
     adminApp.get("/admin/auditoria", audit.list);
+    adminApp.post("/admin/foods/import", foods.importFoods);
   });
 
 
