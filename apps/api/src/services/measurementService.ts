@@ -80,6 +80,7 @@ export function createMeasurementService({
           nivelAtividade: input.nivelAtividade,
           circunferencias: input.circunferencias,
           dobrasCutaneas: input.dobrasCutaneas,
+          formulaGordura: input.formulaGordura,
         },
       );
 
@@ -91,6 +92,9 @@ export function createMeasurementService({
         dobrasCutaneas: toJsonValue(input.dobrasCutaneas),
         nivelAtividade: input.nivelAtividade,
         ...metrics,
+        aguaCorporalPct: input.aguaCorporalPct ?? null,
+        gorduraVisceral: input.gorduraVisceral ?? null,
+        massaMuscularKg: input.massaMuscularKg ?? null,
         observacao: input.observacao ?? null,
         consultaId: input.consultaId ?? null,
         registradoPorId: ownerId,
@@ -145,6 +149,15 @@ export function createMeasurementService({
         dobrasCutaneas:
           input.dobrasCutaneas ??
           (existing.dobrasCutaneas as DobrasCutaneasInput | null ?? undefined),
+        formulaGordura:
+          input.formulaGordura ??
+          (existing.formulaGordura as MeasurementCreateInput["formulaGordura"]),
+        aguaCorporalPct:
+          input.aguaCorporalPct ?? existing.aguaCorporalPct?.toNumber() ?? null,
+        gorduraVisceral:
+          input.gorduraVisceral ?? existing.gorduraVisceral?.toNumber() ?? null,
+        massaMuscularKg:
+          input.massaMuscularKg ?? existing.massaMuscularKg?.toNumber() ?? null,
       };
 
       const metrics = await calculateMetrics(
@@ -166,6 +179,9 @@ export function createMeasurementService({
           dobrasCutaneas: toJsonValue(values.dobrasCutaneas),
           nivelAtividade: values.nivelAtividade,
           ...metrics,
+          aguaCorporalPct: values.aguaCorporalPct,
+          gorduraVisceral: values.gorduraVisceral,
+          massaMuscularKg: values.massaMuscularKg,
           observacao:
             input.observacao === undefined
               ? existing.observacao
@@ -204,6 +220,7 @@ async function calculateMetrics(
     nivelAtividade: MeasurementCreateInput["nivelAtividade"];
     circunferencias?: CircunferenciasInput;
     dobrasCutaneas?: DobrasCutaneasInput;
+    formulaGordura?: MeasurementCreateInput["formulaGordura"];
   },
 ) {
   const config = await settings.findNutritionistSettings(ownerId);
@@ -222,6 +239,7 @@ async function calculateMetrics(
     fatorAtividade: fator,
     circunferencias: input.circunferencias,
     dobrasCutaneas: input.dobrasCutaneas,
+    formulaGordura: input.formulaGordura,
   });
 }
 
@@ -265,6 +283,11 @@ function toRecord(row: MeasurementRecord): SharedMeasurementRecord {
     massaGordaKg: row.massaGordaKg?.toNumber() ?? null,
     formulaUsada: row.formulaUsada as SharedMeasurementRecord["formulaUsada"],
     fatorUsado: row.fatorUsado.toNumber(),
+    formulaGordura:
+      row.formulaGordura as SharedMeasurementRecord["formulaGordura"],
+    aguaCorporalPct: row.aguaCorporalPct?.toNumber() ?? null,
+    gorduraVisceral: row.gorduraVisceral?.toNumber() ?? null,
+    massaMuscularKg: row.massaMuscularKg?.toNumber() ?? null,
     observacao: row.observacao,
     consultaId: row.consultaId,
     registradoPorId: row.registradoPorId,

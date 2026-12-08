@@ -1,13 +1,26 @@
 import {
   CLASSIFICACAO_IMC_LABELS,
+  FORMULA_GORDURA_LABELS,
   type ClassificacaoImc,
+  type FormulaGordura,
   type MeasurementCreateInput,
   type MeasurementRecord,
   type MeasurementUpdateInput,
+  type PatientRecord,
 } from "@salgaapp/shared";
 import { apiRequest } from "./api";
 
-export type { MeasurementCreateInput, MeasurementRecord, MeasurementUpdateInput };
+export type {
+  FormulaGordura,
+  MeasurementCreateInput,
+  MeasurementRecord,
+  MeasurementUpdateInput,
+  PatientRecord,
+};
+
+export const FORMULAS_GORDURA = (
+  Object.entries(FORMULA_GORDURA_LABELS) as [FormulaGordura, string][]
+).map(([valor, rotulo]) => ({ valor, rotulo }));
 
 export const NIVEIS_ATIVIDADE = [
   ["sedentario", "Sedentário"],
@@ -73,4 +86,25 @@ export async function atualizarMedicao(
 
 export async function excluirMedicao(medicaoId: string): Promise<void> {
   await apiRequest(`/measurements/${medicaoId}`, { method: "DELETE" });
+}
+
+export async function buscarPaciente(
+  pacienteId: string,
+): Promise<PatientRecord> {
+  const response = await apiRequest<{ paciente: PatientRecord }>(
+    `/patients/${pacienteId}`,
+  );
+  return response.paciente;
+}
+
+/** Atualiza só a meta de peso do paciente (peso-alvo e data-alvo). */
+export async function atualizarMetaPeso(
+  pacienteId: string,
+  meta: { metaPesoKg: number; metaPesoData?: string },
+): Promise<PatientRecord> {
+  const response = await apiRequest<{ paciente: PatientRecord }>(
+    `/patients/${pacienteId}`,
+    { method: "PATCH", data: meta },
+  );
+  return response.paciente;
 }

@@ -14,14 +14,26 @@ export const circunferenciasSchema = z.object({
 
 /**
  * Dobras cutâneas em mm. As 4 são necessárias para o % de gordura
- * (Jackson & Pollock); com menos que isso o cálculo devolve null.
+ * (Jackson & Pollock 4 dobras e Faulkner); Jackson & Pollock 7 dobras
+ * exige também peitoral, axilar média e coxa. Com menos que isso o
+ * cálculo devolve null.
  */
 export const dobrasCutaneasSchema = z.object({
   tricipital: z.number().positive().max(100).optional(),
   subescapular: z.number().positive().max(100).optional(),
   supraIliaca: z.number().positive().max(100).optional(),
   abdominal: z.number().positive().max(100).optional(),
+  peitoral: z.number().positive().max(100).optional(),
+  axilarMedia: z.number().positive().max(100).optional(),
+  coxa: z.number().positive().max(100).optional(),
 });
+
+/** Fórmula de % de gordura corporal a partir das dobras cutâneas. */
+export const formulaGorduraSchema = z.enum([
+  "jackson_pollock_4",
+  "jackson_pollock_7",
+  "faulkner",
+]);
 
 export const classificacaoImcSchema = z.enum([
   "baixo_peso",
@@ -37,6 +49,12 @@ const measurementCreateBaseSchema = z.object({
   circunferencias: circunferenciasSchema.optional(),
   dobrasCutaneas: dobrasCutaneasSchema.optional(),
   nivelAtividade: activityLevelSchema,
+  /** Fórmula de % de gordura. Padrão: Jackson & Pollock, 4 dobras. */
+  formulaGordura: formulaGorduraSchema.optional(),
+  /** Bioimpedância (valores do aparelho, digitados, não calculados). */
+  aguaCorporalPct: z.number().min(20).max(80).optional(),
+  gorduraVisceral: z.number().min(1).max(60).optional(),
+  massaMuscularKg: z.number().min(5).max(200).optional(),
   observacao: z.string().trim().max(500).optional(),
   /** Vínculo opcional com a consulta em que a medição foi feita. */
   consultaId: z.string().uuid().optional(),
@@ -88,6 +106,12 @@ export const measurementRecordSchema = z.object({
   massaGordaKg: z.number().nullable(),
   formulaUsada: z.enum(["mifflin", "harris_benedict"]),
   fatorUsado: z.number(),
+  /** Fórmula de % de gordura usada nesta medição. */
+  formulaGordura: formulaGorduraSchema,
+  /** Bioimpedância (valores do aparelho). null quando não informado. */
+  aguaCorporalPct: z.number().nullable(),
+  gorduraVisceral: z.number().nullable(),
+  massaMuscularKg: z.number().nullable(),
   observacao: z.string().nullable(),
   consultaId: z.string().uuid().nullable(),
   registradoPorId: z.string().uuid().nullable(),

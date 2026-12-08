@@ -128,6 +128,11 @@ function measurementsMock(): MeasurementRepository & {
       massaGordaKg: num(data.massaGordaKg as number | null),
       formulaUsada: data.formulaUsada as string,
       fatorUsado: decimal(data.fatorUsado as number),
+      formulaGordura:
+        (data.formulaGordura as string | undefined) ?? "jackson_pollock_4",
+      aguaCorporalPct: num(data.aguaCorporalPct as number | null),
+      gorduraVisceral: num(data.gorduraVisceral as number | null),
+      massaMuscularKg: num(data.massaMuscularKg as number | null),
       observacao: (data.observacao as string | null) ?? null,
       consultaId: (data.consultaId as string | null) ?? null,
       registradoPorId: (data.registradoPorId as string | null) ?? null,
@@ -250,6 +255,10 @@ describe("measurementService.create", () => {
     expect(medicao.getKcal).toBeCloseTo(2170.39, 2);
     expect(medicao.formulaUsada).toBe("mifflin");
     expect(medicao.fatorUsado).toBe(1.55);
+    expect(medicao.formulaGordura).toBe("jackson_pollock_4");
+    expect(medicao.aguaCorporalPct).toBeNull();
+    expect(medicao.gorduraVisceral).toBeNull();
+    expect(medicao.massaMuscularKg).toBeNull();
     expect(medicao.rcq).toBeCloseTo(0.765, 3);
     expect(medicao.percentualGordura).toBeCloseTo(18.41, 2);
     expect(medicao.massaGordaKg).toBeCloseTo(12.89, 2);
@@ -293,6 +302,63 @@ describe("measurementService.create", () => {
     expect(result.data.massaMagraKg).toBeNull();
     expect(result.data.massaGordaKg).toBeNull();
     expect(result.data.imc).toBeCloseTo(25.71, 2);
+  });
+
+  it("usa a fórmula de gordura escolhida (Faulkner e Pollock 7 dobras)", async () => {
+    const { service } = buildService();
+
+    const faulkner = await service.create(SESSION_ID, PATIENT_ID, {
+      ...createInput,
+      formulaGordura: "faulkner",
+    });
+    expect(faulkner.success).toBe(true);
+    if (!faulkner.success) return;
+    // Faulkner ignora idade e sexo: 0,153 × 85 + 5,783.
+    expect(faulkner.data.formulaGordura).toBe("faulkner");
+    expect(faulkner.data.percentualGordura).toBeCloseTo(18.788, 3);
+
+    const seteDobras = await service.create(SESSION_ID, PATIENT_ID, {
+      ...createInput,
+      dobrasCutaneas: {
+        ...createInput.dobrasCutaneas,
+        peitoral: 15,
+        axilarMedia: 14,
+        coxa: 24,
+      },
+      formulaGordura: "jackson_pollock_7",
+    });
+    expect(seteDobras.success).toBe(true);
+    if (!seteDobras.success) return;
+    // Mulher, 34 anos, soma das 7 dobras 138.
+    expect(seteDobras.data.formulaGordura).toBe("jackson_pollock_7");
+    expect(seteDobras.data.percentualGordura).toBeCloseTo(26.657, 3);
+  });
+
+  it("grava a bioimpedância informada e mantém a fórmula ao editar", async () => {
+    const { service } = buildService();
+    const created = await service.create(SESSION_ID, PATIENT_ID, {
+      ...createInput,
+      formulaGordura: "faulkner",
+      aguaCorporalPct: 52.5,
+      gorduraVisceral: 8,
+      massaMuscularKg: 48.2,
+    });
+    expect(created.success).toBe(true);
+    if (!created.success) return;
+    expect(created.data.aguaCorporalPct).toBe(52.5);
+    expect(created.data.gorduraVisceral).toBe(8);
+    expect(created.data.massaMuscularKg).toBe(48.2);
+
+    // Corrigir o peso não apaga a bioimpedância nem troca a fórmula.
+    const updated = await service.update(SESSION_ID, created.data.id, {
+      pesoKg: 68,
+    });
+    expect(updated.success).toBe(true);
+    if (!updated.success) return;
+    expect(updated.data.formulaGordura).toBe("faulkner");
+    expect(updated.data.aguaCorporalPct).toBe(52.5);
+    expect(updated.data.gorduraVisceral).toBe(8);
+    expect(updated.data.massaMuscularKg).toBe(48.2);
   });
 
   it("aceita vínculo opcional com consulta do mesmo paciente", async () => {

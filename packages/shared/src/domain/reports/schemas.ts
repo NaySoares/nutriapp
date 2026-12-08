@@ -9,6 +9,10 @@ import {
   TIPOS_CONSULTA,
 } from "../appointments/constants.js";
 import { sexSchema } from "../patient/schemas.js";
+import {
+  circunferenciasSchema,
+  formulaGorduraSchema,
+} from "../measurement/schemas.js";
 
 /** Período do relatório: intervalo de datas AAAA-MM-DD (inclusive). */
 export const relatorioPeriodoQuerySchema = z
@@ -92,6 +96,12 @@ export const relatorioOverviewResponseSchema = z.object({
  * Uma medição do paciente, como registrada na tabela `medicoes` (lida
  * direto de lá — o CRUD de medições está desativado, ver docs/decisoes.md).
  */
+/**
+ * Medição no relatório do paciente: valores calculados e bioimpedância,
+ * para a evolução detalhada no PDF. Campos anuláveis quando o dado não
+ * existe na medição (RCQ sem cintura/quadril, % de gordura sem as
+ * dobras exigidas, bioimpedância não informada).
+ */
 export const medicaoRelatorioSchema = z.object({
   data: dataLancamentoSchema,
   pesoKg: z.number(),
@@ -99,6 +109,15 @@ export const medicaoRelatorioSchema = z.object({
   imc: z.number(),
   tmbKcal: z.number(),
   getKcal: z.number(),
+  circunferencias: circunferenciasSchema.nullable(),
+  rcq: z.number().nullable(),
+  percentualGordura: z.number().nullable(),
+  massaMagraKg: z.number().nullable(),
+  massaGordaKg: z.number().nullable(),
+  formulaGordura: formulaGorduraSchema,
+  aguaCorporalPct: z.number().nullable(),
+  gorduraVisceral: z.number().nullable(),
+  massaMuscularKg: z.number().nullable(),
 });
 
 /**

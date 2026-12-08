@@ -37,6 +37,14 @@ export const patientCreateSchema = z.object({
   email: z.string().email("Informe um email válido.").optional(),
   telefone: z.string().max(20).optional(),
   status: patientStatusSchema,
+  /**
+   * Meta de peso do paciente. `metaPesoData` é a data-alvo em AAAA-MM-DD,
+   * guardada como texto (mesma convenção de `dataNascimento`, que usa
+   * DD/MM/AAAA). A meta vive no paciente, não na medição, porque o
+   * progresso é medido entre as medições do paciente.
+   */
+  metaPesoKg: z.number().min(2).max(500).optional(),
+  metaPesoData: z.string().date().optional(),
 });
 
 export const patientUpdateSchema = patientCreateSchema

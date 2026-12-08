@@ -174,6 +174,8 @@ function patientRecord(
     contato: "maria@example.com",
     email: "maria@example.com",
     telefone: null,
+    metaPesoKg: null,
+    metaPesoData: null,
     arquivadoEm: null,
     status: "ativo",
     criadoEm: new Date("2026-12-01T10:00:00.000Z"),

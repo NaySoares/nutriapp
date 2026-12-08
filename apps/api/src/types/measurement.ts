@@ -18,6 +18,10 @@ export type MeasurementSelect = {
   massaGordaKg: true;
   formulaUsada: true;
   fatorUsado: true;
+  formulaGordura: true;
+  aguaCorporalPct: true;
+  gorduraVisceral: true;
+  massaMuscularKg: true;
   observacao: true;
   consultaId: true;
   registradoPorId: true;
@@ -43,6 +47,10 @@ export type MeasurementRecord = {
   massaGordaKg: Prisma.Decimal | null;
   formulaUsada: string;
   fatorUsado: Prisma.Decimal;
+  formulaGordura: string;
+  aguaCorporalPct: Prisma.Decimal | null;
+  gorduraVisceral: Prisma.Decimal | null;
+  massaMuscularKg: Prisma.Decimal | null;
   observacao: string | null;
   consultaId: string | null;
   registradoPorId: string | null;

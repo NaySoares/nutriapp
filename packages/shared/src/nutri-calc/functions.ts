@@ -3,6 +3,7 @@ import type {
   Circunferencias,
   ClassificacaoImc,
   DobrasCutaneas,
+  FormulaGordura,
   GetInput,
   NutriCalcInput,
   NutritionalMetrics,
@@ -14,6 +15,12 @@ export const CLASSIFICACAO_IMC_LABELS: Record<ClassificacaoImc, string> = {
   eutrofico: "Faixa de referência",
   sobrepeso: "Sobrepeso",
   obesidade: "Obesidade",
+};
+
+export const FORMULA_GORDURA_LABELS: Record<FormulaGordura, string> = {
+  jackson_pollock_4: "Jackson & Pollock — 4 dobras",
+  jackson_pollock_7: "Jackson & Pollock — 7 dobras",
+  faulkner: "Faulkner — 4 dobras",
 };
 
 export function calculateTmb(input: NutriCalcInput, formula: TmbFormula): number {
@@ -64,17 +71,28 @@ export function calculateRcq(circunferencias: Circunferencias): number | null {
 }
 
 /**
- * % de gordura corporal pela equação de Jackson & Pollock (4 dobras:
- * tricipital, subescapular, supra-ilíaca e abdominal) com a equação de
- * Siri para converter densidade em % de gordura. Exige as 4 dobras;
- * sem alguma delas, devolve null em vez de estimar com dado incompleto.
+ * % de gordura corporal a partir das dobras cutâneas, pela fórmula
+ * escolhida (padrão: Jackson & Pollock, 4 dobras).
+ *
+ * - Jackson & Pollock (4 ou 7 dobras): densidade corporal pela equação
+ *   generalizada de Jackson & Pollock (1978), com a soma das dobras do
+ *   protocolo, e conversão para % de gordura pela equação de Siri.
+ *   A equação é a mesma forma nos dois protocolos; muda a soma.
+ * - Faulkner (1968): direto da soma das mesmas 4 dobras, sem densidade
+ *   e sem idade/sexo: %G = 0,153 × Σ + 5,783.
+ *
+ * Exige as dobras do protocolo; sem alguma delas, devolve null em vez
+ * de estimar com dado incompleto.
  */
 export function calculatePercentualGordura(input: {
   dobrasCutaneas: DobrasCutaneas;
   idade: number;
   sexo: NutriCalcInput["sexo"];
+  formulaGordura?: FormulaGordura;
 }): number | null {
-  const { tricipital, subescapular, supraIliaca, abdominal } = input.dobrasCutaneas;
+  const formula = input.formulaGordura ?? "jackson_pollock_4";
+  const { tricipital, subescapular, supraIliaca, abdominal } =
+    input.dobrasCutaneas;
   if (
     tricipital === undefined
     || subescapular === undefined
@@ -87,12 +105,33 @@ export function calculatePercentualGordura(input: {
   validateDobra("subescapular", subescapular);
   validateDobra("supraIliaca", supraIliaca);
   validateDobra("abdominal", abdominal);
+
+  if (formula === "faulkner") {
+    const soma = tricipital + subescapular + supraIliaca + abdominal;
+    return 0.153 * soma + 5.783;
+  }
+
   validateRange("idade", input.idade, LIMITS.idade.min, LIMITS.idade.max);
   if (input.sexo !== "M" && input.sexo !== "F") {
     throw new RangeError("Sexo deve ser M ou F.");
   }
 
-  const soma = tricipital + subescapular + supraIliaca + abdominal;
+  let soma = tricipital + subescapular + supraIliaca + abdominal;
+  if (formula === "jackson_pollock_7") {
+    const { peitoral, axilarMedia, coxa } = input.dobrasCutaneas;
+    if (
+      peitoral === undefined
+      || axilarMedia === undefined
+      || coxa === undefined
+    ) {
+      return null;
+    }
+    validateDobra("peitoral", peitoral);
+    validateDobra("axilarMedia", axilarMedia);
+    validateDobra("coxa", coxa);
+    soma += peitoral + axilarMedia + coxa;
+  }
+
   const densidade = input.sexo === "M"
     ? 1.112 - 0.00043499 * soma + 0.00000055 * soma * soma - 0.00028826 * input.idade
     : 1.097 - 0.00046971 * soma + 0.00000056 * soma * soma - 0.00012828 * input.idade;
@@ -100,6 +139,37 @@ export function calculatePercentualGordura(input: {
     throw new RangeError("Não foi possível estimar o percentual de gordura com esses valores.");
   }
   return 495 / densidade - 450;
+}
+
+/**
+ * Progresso da meta de peso: do peso inicial (primeira medição) até a
+ * meta, com o peso atual no meio. Funciona para perder e para ganhar
+ * peso. Devolve o progresso em % (0–100) e o quanto falta em kg.
+ * Sem peso inicial ou sem meta, o progresso é null.
+ */
+export function calcularProgressoMeta(
+  pesoInicialKg: number | null | undefined,
+  pesoAtualKg: number | null | undefined,
+  metaPesoKg: number | null | undefined,
+): { progressoPct: number; restanteKg: number } | null {
+  if (
+    pesoInicialKg === null
+    || pesoInicialKg === undefined
+    || pesoAtualKg === null
+    || pesoAtualKg === undefined
+    || metaPesoKg === null
+    || metaPesoKg === undefined
+  ) {
+    return null;
+  }
+  const total = metaPesoKg - pesoInicialKg;
+  if (total === 0) return { progressoPct: 100, restanteKg: 0 };
+  const avancado = pesoAtualKg - pesoInicialKg;
+  const progresso = (avancado / total) * 100;
+  return {
+    progressoPct: Math.min(100, Math.max(0, progresso)),
+    restanteKg: Math.abs(metaPesoKg - pesoAtualKg),
+  };
 }
 
 /** Idade em anos completos na data de referência (AAAA-MM-DD). */
@@ -118,10 +188,12 @@ export function calculateAge(dataNascimento: string, dataReferencia: string): nu
 }
 
 export function calculateNutritionalMetrics(input: GetInput): NutritionalMetrics {
+  const formulaGordura = input.formulaGordura ?? "jackson_pollock_4";
   const percentualGordura = calculatePercentualGordura({
     dobrasCutaneas: input.dobrasCutaneas ?? {},
     idade: input.idade,
     sexo: input.sexo,
+    formulaGordura,
   });
   return {
     tmbKcal: calculateTmb(input, input.formula),
@@ -129,6 +201,7 @@ export function calculateNutritionalMetrics(input: GetInput): NutritionalMetrics
     imc: calculateImc(input),
     formulaUsada: input.formula,
     fatorUsado: input.fatorAtividade,
+    formulaGordura,
     rcq: calculateRcq(input.circunferencias ?? {}),
     percentualGordura,
     massaMagraKg: percentualGordura === null
