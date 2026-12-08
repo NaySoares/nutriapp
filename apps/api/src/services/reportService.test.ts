@@ -6,6 +6,7 @@ import {
 } from "@salgaapp/shared";
 import type {
   AppointmentRecord,
+  DespesaRecorrenteRecord,
   LancamentoFinanceiroRecord,
 } from "@salgaapp/shared";
 import type { SessionRepository } from "../repositories/sessionRepository.js";
@@ -107,6 +108,24 @@ function appointmentsMock(
   };
 }
 
+function recorrenciaRecord(
+  overrides: Partial<DespesaRecorrenteRecord> = {},
+): DespesaRecorrenteRecord {
+  return {
+    id: "recorrencia-id",
+    nutricionistaId: OWNER_ID,
+    descricao: "Aluguel",
+    valor: 1500,
+    categoria: "Aluguel",
+    formaPagamento: "pix",
+    diaVencimento: 10,
+    ativa: true,
+    criadoEm: new Date("2026-12-01T10:00:00.000Z"),
+    atualizadoEm: new Date("2026-12-01T10:00:00.000Z"),
+    ...overrides,
+  };
+}
+
 function lancamentosMock(
   items: LancamentoFinanceiroRecord[],
   listSpy?: ReturnType<typeof vi.fn>,
@@ -118,6 +137,12 @@ function lancamentosMock(
     findLancamentoByAgendamento: async () => null,
     updateLancamento: async () => lancamentoRecord(),
     deleteLancamento: async () => true,
+    listRecorrencias: async () => [],
+    createRecorrencia: async () => recorrenciaRecord(),
+    findRecorrencia: async () => recorrenciaRecord(),
+    updateRecorrencia: async () => recorrenciaRecord(),
+    deleteRecorrencia: async () => true,
+    garantirLancamentoRecorrente: async () => lancamentoRecord(),
   };
 }
 

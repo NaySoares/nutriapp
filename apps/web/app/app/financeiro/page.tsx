@@ -8,9 +8,14 @@ import {
   CircleAlert,
   Clock3,
   Download,
+  FileText,
   Filter,
+  Pause,
   Pencil,
+  Play,
   Plus,
+  Receipt,
+  Repeat,
   RotateCcw,
   Search,
   SlidersHorizontal,
@@ -19,11 +24,13 @@ import {
   Wallet,
   X,
 } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useHeaderStore } from '../../../stores/header-store';
 import { apiRequest } from '../../../lib/api';
 import { toast } from 'sonner';
 import type {
+  DespesaRecorrenteRecord,
+  EvolucaoMes,
   FormaPagamento,
   LancamentoFinanceiroRecord,
   PatientListRecord,
@@ -38,13 +45,21 @@ import {
 } from '@salgaapp/shared';
 import {
   agruparReceitasPorSemana,
+  baixarArquivo,
   formatarData,
+  gerarCsvLancamentos,
   hojeLocal,
   iniciaisDoNome,
   mesAtualLocal,
   rotuloMes,
+  rotuloMesCurto,
   ultimosMeses,
 } from './financeiro-utils';
+import {
+  gerarExtratoPdf,
+  gerarReciboPdf,
+  type PerfilConsultorio,
+} from './recibo-pdf';
 import { ShortcutLabel } from '../../../components/ui/label/shortcut-label';
 
 const money = (value: number) =>
@@ -80,6 +95,22 @@ const novoFormulario = (): EntryForm => ({
   status: 'pendente',
 });
 
+type RecurringForm = {
+  descricao: string;
+  valor: string;
+  categoria: string;
+  formaPagamento: FormaPagamento | '';
+  diaVencimento: string;
+};
+
+const novoFormularioRecorrencia = (): RecurringForm => ({
+  descricao: '',
+  valor: '',
+  categoria: 'Aluguel',
+  formaPagamento: '',
+  diaVencimento: '10',
+});
+
 export default function FinancePage() {
   const [month, setMonth] = useState('');
   const [monthOptions, setMonthOptions] = useState<
@@ -87,6 +118,9 @@ export default function FinancePage() {
   >([]);
   const [entries, setEntries] = useState<LancamentoFinanceiroRecord[]>([]);
   const [summary, setSummary] = useState<ResumoFinanceiro | null>(null);
+  const [evolution, setEvolution] = useState<EvolucaoMes[]>([]);
+  const [recurring, setRecurring] = useState<DespesaRecorrenteRecord[]>([]);
+  const [recurringRefreshKey, setRecurringRefreshKey] = useState(0);
   const [patients, setPatients] = useState<{ id: string; nome: string }[]>(
     [],
   );
@@ -105,6 +139,7 @@ export default function FinancePage() {
   );
   const [sortByAmount, setSortByAmount] = useState(false);
   const [showFilters, setShowFilters] = useState(false);
+  const [showExportMenu, setShowExportMenu] = useState(false);
 
   const [showAddModal, setShowAddModal] = useState(false);
   const [editing, setEditing] = useState<LancamentoFinanceiroRecord | null>(
@@ -114,6 +149,32 @@ export default function FinancePage() {
     useState<LancamentoFinanceiroRecord | null>(null);
   const [form, setForm] = useState<EntryForm>(novoFormulario);
   const [saving, setSaving] = useState(false);
+
+  const [showRecurringModal, setShowRecurringModal] = useState(false);
+  const [editingRecurring, setEditingRecurring] =
+    useState<DespesaRecorrenteRecord | null>(null);
+  const [deleteRecurringTarget, setDeleteRecurringTarget] =
+    useState<DespesaRecorrenteRecord | null>(null);
+  const [recurringForm, setRecurringForm] = useState<RecurringForm>(
+    novoFormularioRecorrencia,
+  );
+  const [savingRecurring, setSavingRecurring] = useState(false);
+
+  // Perfil do consultório (nome e CRN) para o cabeçalho dos PDFs: buscado
+  // sob demanda, uma vez, e reutilizado nos recibos e no extrato.
+  const profileRef = useRef<PerfilConsultorio | null>(null);
+
+  async function loadProfile(): Promise<PerfilConsultorio> {
+    if (profileRef.current) return profileRef.current;
+    const response = await apiRequest<{
+      nutricionista: { nome: string; crn: string | null };
+    }>('/me');
+    profileRef.current = {
+      nome: response.nutricionista.nome,
+      crn: response.nutricionista.crn,
+    };
+    return profileRef.current;
+  }
 
   const setConfig = useHeaderStore((state) => state.setConfig);
   const reset = useHeaderStore((state) => state.reset);
@@ -172,10 +233,12 @@ export default function FinancePage() {
       apiRequest<{ resumo: ResumoFinanceiro }>(
         `/finance/summary?mes=${month}`,
       ),
+      apiRequest<{ evolucao: EvolucaoMes[] }>('/finance/evolution?meses=12'),
     ])
-      .then(([entriesResponse, summaryResponse]) => {
+      .then(([entriesResponse, summaryResponse, evolutionResponse]) => {
         setEntries(entriesResponse.lancamentos);
         setSummary(summaryResponse.resumo);
+        setEvolution(evolutionResponse.evolucao);
       })
       .catch((reason) => {
         toast.error(
@@ -188,6 +251,14 @@ export default function FinancePage() {
         setLoading(false);
       });
   }, [month, refreshKey]);
+
+  useEffect(() => {
+    apiRequest<{ recorrencias: DespesaRecorrenteRecord[] }>(
+      '/finance/recurring',
+    )
+      .then((response) => setRecurring(response.recorrencias))
+      .catch(() => undefined);
+  }, [recurringRefreshKey]);
 
   const filteredEntries = useMemo(
     () =>
@@ -224,6 +295,10 @@ export default function FinancePage() {
     [entries, month],
   );
   const maxSemana = Math.max(0, ...semanas.map((faixa) => faixa.valor));
+  const maxEvolucao = Math.max(
+    0,
+    ...evolution.flatMap((item) => [item.receitas, item.despesas]),
+  );
 
   const receitas = summary?.receitas ?? 0;
   const despesas = summary?.despesas ?? 0;
@@ -342,6 +417,148 @@ export default function FinancePage() {
         reason instanceof Error
           ? reason.message
           : 'Não foi possível excluir o lançamento.',
+      );
+    }
+  }
+
+  async function downloadReceipt(entry: LancamentoFinanceiroRecord) {
+    try {
+      const perfil = await loadProfile();
+      gerarReciboPdf(entry, perfil);
+    } catch {
+      toast.error('Não foi possível gerar o recibo.');
+    }
+  }
+
+  function exportCsv() {
+    if (filteredEntries.length === 0) {
+      toast.info('Nenhum lançamento para exportar neste filtro.');
+      return;
+    }
+    baixarArquivo(
+      `financeiro-${month}.csv`,
+      gerarCsvLancamentos(filteredEntries),
+      'text/csv',
+    );
+    setShowExportMenu(false);
+  }
+
+  async function exportPdf() {
+    if (!summary || filteredEntries.length === 0) {
+      toast.info('Nenhum lançamento para exportar neste filtro.');
+      return;
+    }
+    try {
+      const perfil = await loadProfile();
+      gerarExtratoPdf(month, summary, filteredEntries, perfil);
+      setShowExportMenu(false);
+    } catch {
+      toast.error('Não foi possível gerar o PDF.');
+    }
+  }
+
+  function openRecurringEdit(recorrencia: DespesaRecorrenteRecord) {
+    setEditingRecurring(recorrencia);
+    setRecurringForm({
+      descricao: recorrencia.descricao,
+      valor: String(recorrencia.valor),
+      categoria: recorrencia.categoria,
+      formaPagamento: recorrencia.formaPagamento ?? '',
+      diaVencimento: String(recorrencia.diaVencimento),
+    });
+    setShowRecurringModal(true);
+  }
+
+  async function saveRecurring(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const valorNumerico = Number(recurringForm.valor);
+    const diaNumerico = Number(recurringForm.diaVencimento);
+    if (
+      !recurringForm.descricao.trim() ||
+      Number.isNaN(valorNumerico) ||
+      valorNumerico <= 0 ||
+      !Number.isInteger(diaNumerico) ||
+      diaNumerico < 1 ||
+      diaNumerico > 31
+    ) {
+      toast.error('Informe a descrição, um valor maior que zero e um dia de 1 a 31.');
+      return;
+    }
+    const payload = {
+      descricao: recurringForm.descricao.trim(),
+      valor: valorNumerico,
+      categoria: recurringForm.categoria.trim() || 'Outros',
+      formaPagamento:
+        recurringForm.formaPagamento === ''
+          ? null
+          : recurringForm.formaPagamento,
+      diaVencimento: diaNumerico,
+    };
+    setSavingRecurring(true);
+    try {
+      if (editingRecurring) {
+        await apiRequest(`/finance/recurring/${editingRecurring.id}`, {
+          method: 'PATCH',
+          data: payload,
+        });
+        toast.success('Despesa recorrente atualizada.');
+      } else {
+        await apiRequest('/finance/recurring', {
+          method: 'POST',
+          data: payload,
+        });
+        toast.success('Despesa recorrente criada.');
+      }
+      setShowRecurringModal(false);
+      setEditingRecurring(null);
+      setRecurringRefreshKey((current) => current + 1);
+    } catch (reason) {
+      toast.error(
+        reason instanceof Error
+          ? reason.message
+          : 'Não foi possível salvar a despesa recorrente.',
+      );
+    } finally {
+      setSavingRecurring(false);
+    }
+  }
+
+  async function toggleRecurring(recorrencia: DespesaRecorrenteRecord) {
+    try {
+      await apiRequest(`/finance/recurring/${recorrencia.id}`, {
+        method: 'PATCH',
+        data: { ativa: !recorrencia.ativa },
+      });
+      toast.success(
+        recorrencia.ativa
+          ? 'Despesa recorrente pausada: os próximos meses não geram mais o lançamento.'
+          : 'Despesa recorrente retomada.',
+      );
+      setRecurringRefreshKey((current) => current + 1);
+    } catch (reason) {
+      toast.error(
+        reason instanceof Error
+          ? reason.message
+          : 'Não foi possível atualizar a despesa recorrente.',
+      );
+    }
+  }
+
+  async function deleteRecurring(recorrencia: DespesaRecorrenteRecord) {
+    try {
+      await apiRequest(`/finance/recurring/${recorrencia.id}`, {
+        method: 'DELETE',
+      });
+      toast.success(
+        'Despesa recorrente excluída. Os lançamentos já gerados foram mantidos.',
+      );
+      setDeleteRecurringTarget(null);
+      setRecurringRefreshKey((current) => current + 1);
+    } catch (reason) {
+      toast.error(
+        reason instanceof Error
+          ? reason.message
+          : 'Não foi possível excluir a despesa recorrente.',
       );
     }
   }
@@ -614,6 +831,63 @@ export default function FinancePage() {
           </div>
         </section>
 
+        <section className="panel mb-5 p-5">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h2 className="section-title">Evolução da receita</h2>
+              <p className="section-subtitle">
+                Receitas e despesas pagas nos últimos 12 meses
+              </p>
+            </div>
+            <div className="flex items-center gap-4 text-[10px] font-semibold text-[#718278]">
+              <span className="flex items-center gap-1.5">
+                <span className="h-2 w-2 rounded-full bg-[#5c9c73]" />
+                Receitas
+              </span>
+              <span className="flex items-center gap-1.5">
+                <span className="h-2 w-2 rounded-full bg-[#c86f64]" />
+                Despesas
+              </span>
+            </div>
+          </div>
+          {evolution.length === 0 ? (
+            <p className="mt-5 text-[11px] text-[#87948b]">
+              {loading
+                ? 'Carregando evolução...'
+                : 'Sem dados de evolução para o período.'}
+            </p>
+          ) : (
+            <div className="mt-5 grid grid-cols-12 items-end gap-1.5 sm:gap-3">
+              {evolution.map((item) => (
+                <div
+                  key={item.mes}
+                  className="flex h-[130px] flex-col items-center justify-end gap-1.5"
+                >
+                  <div className="flex h-[105px] w-full items-end justify-center gap-1">
+                    <div
+                      title={`${rotuloMes(item.mes)} — Receitas: ${money(item.receitas)}`}
+                      className="w-full max-w-[14px] rounded-t-md bg-[#5c9c73]"
+                      style={{
+                        height: `${maxEvolucao ? (item.receitas / maxEvolucao) * 100 : 0}%`,
+                      }}
+                    />
+                    <div
+                      title={`${rotuloMes(item.mes)} — Despesas: ${money(item.despesas)}`}
+                      className="w-full max-w-[14px] rounded-t-md bg-[#c86f64]"
+                      style={{
+                        height: `${maxEvolucao ? (item.despesas / maxEvolucao) * 100 : 0}%`,
+                      }}
+                    />
+                  </div>
+                  <span className="text-[9px] text-[#96a198]">
+                    {rotuloMesCurto(item.mes)}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+
         <section className="panel overflow-hidden">
           <div className="border-b border-[#edf1ed] p-4 sm:p-5">
             <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
@@ -646,17 +920,49 @@ export default function FinancePage() {
                     className={showFilters ? 'rotate-180' : ''}
                   />
                 </button>
-                <button
-                  className="btn-secondary"
-                  onClick={() =>
-                    toast.info(
-                      'A exportação em CSV/PDF chega na próxima etapa (Relatórios).',
-                    )
-                  }
-                >
-                  <Download size={14} />
-                  Exportar
-                </button>
+                <div className="relative">
+                  <button
+                    className="btn-secondary"
+                    aria-haspopup="true"
+                    aria-expanded={showExportMenu}
+                    onClick={() => setShowExportMenu((current) => !current)}
+                  >
+                    <Download size={14} />
+                    Exportar
+                    <ChevronDown
+                      size={13}
+                      className={showExportMenu ? 'rotate-180' : ''}
+                    />
+                  </button>
+                  {showExportMenu && (
+                    <>
+                      <div
+                        className="fixed inset-0 z-20"
+                        onClick={() => setShowExportMenu(false)}
+                      />
+                      <div className="absolute right-0 z-30 mt-2 w-[230px] rounded-xl border border-[#e8eee9] bg-white p-1.5 shadow-xl">
+                        <button
+                          onClick={exportCsv}
+                          className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-[11px] font-semibold text-[#53665a] hover:bg-[#f6f9f6]"
+                        >
+                          <Download size={13} />
+                          Exportar CSV do mês
+                        </button>
+                        <button
+                          onClick={() => void exportPdf()}
+                          className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-[11px] font-semibold text-[#53665a] hover:bg-[#f6f9f6]"
+                        >
+                          <FileText size={13} />
+                          Exportar PDF do mês
+                        </button>
+                        <p className="px-3 pb-1.5 pt-1 text-[9px] leading-4 text-[#9aa59d]">
+                          Exporta os lançamentos do mês com os filtros
+                          aplicados acima.
+                        </p>
+                      </div>
+                    </>
+                  )}
+                </div>
               </div>
             </div>
             <div className="mt-4 flex flex-wrap items-center gap-2">
@@ -810,6 +1116,16 @@ export default function FinancePage() {
                             Marcar pago
                           </button>
                         )}
+                        {entry.tipo === 'receita' && entry.status === 'pago' && (
+                          <button
+                            aria-label={`Recibo de ${entry.pacienteNome ?? entry.descricao}`}
+                            title="Baixar recibo em PDF"
+                            onClick={() => void downloadReceipt(entry)}
+                            className="rounded-lg p-1.5 text-[#718278] hover:bg-[#f5f8f5]"
+                          >
+                            <Receipt size={13} />
+                          </button>
+                        )}
                         <button
                           aria-label={`Editar lançamento de ${entry.pacienteNome ?? entry.descricao}`}
                           onClick={() => openEdit(entry)}
@@ -872,14 +1188,102 @@ export default function FinancePage() {
           </div>
         </section>
 
+        <section className="panel mb-5 mt-5 overflow-hidden">
+          <div className="flex flex-col gap-3 border-b border-[#edf1ed] p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
+            <div>
+              <h2 className="section-title">Despesas recorrentes</h2>
+              <p className="section-subtitle">
+                Despesas que se repetem todo mês, como o aluguel — o
+                lançamento é gerado automaticamente quando o mês é consultado
+              </p>
+            </div>
+            <button
+              className="btn-secondary"
+              onClick={() => {
+                setEditingRecurring(null);
+                setRecurringForm(novoFormularioRecorrencia());
+                setShowRecurringModal(true);
+              }}
+            >
+              <Repeat size={14} />
+              Nova despesa recorrente
+            </button>
+          </div>
+          {recurring.length === 0 ? (
+            <p className="px-5 py-6 text-[11px] text-[#87948b]">
+              Nenhuma despesa recorrente cadastrada. Ex.: aluguel, software
+              ou plano de internet do consultório.
+            </p>
+          ) : (
+            <ul className="divide-y divide-[#f0f3f0]">
+              {recurring.map((item) => (
+                <li
+                  key={item.id}
+                  className="flex flex-wrap items-center gap-3 px-5 py-3.5"
+                >
+                  <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-[#edf4ee] text-[#4e8060]">
+                    <Repeat size={15} />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-[11px] font-semibold text-[#304638]">
+                      {item.descricao}
+                      {!item.ativa && (
+                        <span className="ml-2 rounded-full bg-[#f3f0ec] px-2 py-0.5 text-[9px] font-bold text-[#8a7a68]">
+                          Pausada
+                        </span>
+                      )}
+                    </span>
+                    <span className="mt-1 block text-[10px] text-[#8a978f]">
+                      {money(item.valor)} por mês · vence dia{' '}
+                      {item.diaVencimento} · {item.categoria}
+                      {item.formaPagamento
+                        ? ` · ${FORMAS_PAGAMENTO_LABELS[item.formaPagamento]}`
+                        : ''}
+                    </span>
+                  </span>
+                  <span className="flex items-center gap-1.5">
+                    <button
+                      aria-label={`${item.ativa ? 'Pausar' : 'Retomar'} ${item.descricao}`}
+                      title={
+                        item.ativa
+                          ? 'Pausar: os próximos meses não geram mais o lançamento'
+                          : 'Retomar a geração mensal'
+                      }
+                      onClick={() => void toggleRecurring(item)}
+                      className="rounded-lg p-1.5 text-[#718278] hover:bg-[#f5f8f5]"
+                    >
+                      {item.ativa ? <Pause size={13} /> : <Play size={13} />}
+                    </button>
+                    <button
+                      aria-label={`Editar ${item.descricao}`}
+                      onClick={() => openRecurringEdit(item)}
+                      className="rounded-lg p-1.5 text-[#718278] hover:bg-[#f5f8f5]"
+                    >
+                      <Pencil size={13} />
+                    </button>
+                    <button
+                      aria-label={`Excluir ${item.descricao}`}
+                      onClick={() => setDeleteRecurringTarget(item)}
+                      className="rounded-lg p-1.5 text-[#b65c50] hover:bg-[#fff5f2]"
+                    >
+                      <Trash2 size={13} />
+                    </button>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+
         <div className="mt-4 flex items-start gap-2 rounded-xl border border-[#e8eee9] bg-white p-3.5">
           <CircleAlert size={15} className="mt-0.5 shrink-0 text-[#819087]" />
           <p className="text-[10px] leading-5 text-[#87948b]">
             Lançamentos pendentes com vencimento passado aparecem como
             vencidos. Ao concluir uma consulta particular na agenda, o
             lançamento de receita é criado automaticamente com o valor base
-            das Configurações. A exportação em CSV/PDF e o gráfico de evolução
-            da receita chegam nas próximas etapas.
+            das Configurações. Receitas pagas têm recibo em PDF, e o mês pode
+            ser exportado em CSV ou PDF. Uma despesa recorrente pausada ou
+            excluída não apaga os lançamentos já gerados.
           </p>
         </div>
       </div>
@@ -1155,6 +1559,218 @@ export default function FinancePage() {
                 onClick={() => void deleteEntry(deleteTarget)}
               >
                 Excluir lançamento
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {showRecurringModal && (
+        <div
+          className="fixed inset-0 z-40 flex items-center justify-center overflow-y-auto bg-[#17251d]/35 p-4"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget)
+              setShowRecurringModal(false);
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="recurring-form-title"
+            className="my-auto w-full max-w-[500px] rounded-2xl border border-[#e8eee9] bg-white p-5 shadow-xl sm:p-6"
+          >
+            <div className="mb-5 flex items-start justify-between">
+              <div>
+                <div className="mb-1 text-[10px] font-bold uppercase tracking-[1px] text-[#7c8c81]">
+                  FINANCEIRO
+                </div>
+                <h2
+                  id="recurring-form-title"
+                  className="text-[20px] font-bold tracking-[-.5px] text-[#20352c]"
+                >
+                  {editingRecurring
+                    ? 'Editar despesa recorrente'
+                    : 'Nova despesa recorrente'}
+                </h2>
+                <p className="mt-1 text-[11px] text-[#87948b]">
+                  Todo mês, no dia escolhido, um lançamento de despesa é
+                  gerado automaticamente. Em meses mais curtos, o dia 31 vira
+                  o último dia do mês.
+                </p>
+              </div>
+              <button
+                aria-label="Fechar"
+                onClick={() => setShowRecurringModal(false)}
+                className="rounded-lg p-2 text-[#87948b] hover:bg-[#f5f8f5]"
+              >
+                <X size={17} />
+              </button>
+            </div>
+            <form
+              onSubmit={(event) => void saveRecurring(event)}
+              className="space-y-4"
+            >
+              <label className="block">
+                <span className="mb-1.5 block text-[11px] font-semibold text-[#53665a]">
+                  Descrição <span className="text-[#b65c50]">*</span>
+                </span>
+                <input
+                  required
+                  autoFocus
+                  value={recurringForm.descricao}
+                  onChange={(event) =>
+                    setRecurringForm((current) => ({
+                      ...current,
+                      descricao: event.target.value,
+                    }))
+                  }
+                  placeholder="Ex.: Aluguel do consultório"
+                  className="w-full rounded-lg border border-[#e3eae4] px-3 py-2.5 text-[12px] outline-none focus:border-[#7fb18e]"
+                />
+              </label>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <label className="block">
+                  <span className="mb-1.5 block text-[11px] font-semibold text-[#53665a]">
+                    Valor mensal (R$) <span className="text-[#b65c50]">*</span>
+                  </span>
+                  <input
+                    required
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={recurringForm.valor}
+                    onChange={(event) =>
+                      setRecurringForm((current) => ({
+                        ...current,
+                        valor: event.target.value,
+                      }))
+                    }
+                    className="w-full rounded-lg border border-[#e3eae4] px-3 py-2.5 text-[12px] outline-none focus:border-[#7fb18e]"
+                  />
+                </label>
+                <label className="block">
+                  <span className="mb-1.5 block text-[11px] font-semibold text-[#53665a]">
+                    Dia do vencimento <span className="text-[#b65c50]">*</span>
+                  </span>
+                  <input
+                    required
+                    type="number"
+                    min="1"
+                    max="31"
+                    value={recurringForm.diaVencimento}
+                    onChange={(event) =>
+                      setRecurringForm((current) => ({
+                        ...current,
+                        diaVencimento: event.target.value,
+                      }))
+                    }
+                    className="w-full rounded-lg border border-[#e3eae4] px-3 py-2.5 text-[12px] outline-none focus:border-[#7fb18e]"
+                  />
+                </label>
+              </div>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <label className="block">
+                  <span className="mb-1.5 block text-[11px] font-semibold text-[#53665a]">
+                    Categoria
+                  </span>
+                  <input
+                    value={recurringForm.categoria}
+                    onChange={(event) =>
+                      setRecurringForm((current) => ({
+                        ...current,
+                        categoria: event.target.value,
+                      }))
+                    }
+                    list="categorias-recorrencia"
+                    placeholder="Ex.: Aluguel"
+                    className="w-full rounded-lg border border-[#e3eae4] px-3 py-2.5 text-[12px] outline-none focus:border-[#7fb18e]"
+                  />
+                  <datalist id="categorias-recorrencia">
+                    {CATEGORIAS_LANCAMENTO_SUGERIDAS.map((categoria) => (
+                      <option key={categoria} value={categoria} />
+                    ))}
+                  </datalist>
+                </label>
+                <label className="block">
+                  <span className="mb-1.5 block text-[11px] font-semibold text-[#53665a]">
+                    Forma de pagamento
+                  </span>
+                  <select
+                    value={recurringForm.formaPagamento}
+                    onChange={(event) =>
+                      setRecurringForm((current) => ({
+                        ...current,
+                        formaPagamento: event.target.value as
+                          | FormaPagamento
+                          | '',
+                      }))
+                    }
+                    className="w-full rounded-lg border border-[#e3eae4] bg-white px-3 py-2.5 text-[12px] outline-none focus:border-[#7fb18e]"
+                  >
+                    <option value="">Não informado</option>
+                    {Object.entries(FORMAS_PAGAMENTO_LABELS).map(
+                      ([value, label]) => (
+                        <option key={value} value={value}>
+                          {label}
+                        </option>
+                      ),
+                    )}
+                  </select>
+                </label>
+              </div>
+              <div className="flex justify-end gap-2 border-t border-[#edf1ed] pt-4">
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  onClick={() => setShowRecurringModal(false)}
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  className="btn-primary"
+                  disabled={savingRecurring}
+                >
+                  <Repeat size={14} />
+                  {editingRecurring ? 'Salvar alterações' : 'Criar recorrência'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {deleteRecurringTarget && (
+        <div className="fixed inset-0 z-40 flex items-center justify-center bg-[#17251d]/35 p-4">
+          <div
+            role="dialog"
+            aria-modal="true"
+            className="w-full max-w-[420px] rounded-2xl bg-white p-5 shadow-xl"
+          >
+            <div className="mb-3 grid h-10 w-10 place-items-center rounded-xl bg-[#fbeceb] text-[#b85c52]">
+              <Trash2 size={19} />
+            </div>
+            <h2 className="text-[16px] font-bold text-[#20352c]">
+              Excluir despesa recorrente?
+            </h2>
+            <p className="mt-2 text-[11px] leading-5 text-[#7d8b83]">
+              {deleteRecurringTarget.descricao} ·{' '}
+              {money(deleteRecurringTarget.valor)} por mês. Os lançamentos já
+              gerados serão mantidos; só os próximos meses deixam de gerar o
+              lançamento.
+            </p>
+            <div className="mt-5 flex justify-end gap-2">
+              <button
+                className="btn-secondary"
+                onClick={() => setDeleteRecurringTarget(null)}
+              >
+                Cancelar
+              </button>
+              <button
+                className="rounded-lg bg-[#b65c50] px-4 py-2 text-[12px] font-semibold text-white"
+                onClick={() => void deleteRecurring(deleteRecurringTarget)}
+              >
+                Excluir recorrência
               </button>
             </div>
           </div>

@@ -15,6 +15,15 @@ export function rotuloMes(mes: string): string {
   return rotulo.charAt(0).toUpperCase() + rotulo.slice(1);
 }
 
+/** Rótulo curto em pt-BR, ex.: "dez/26". */
+export function rotuloMesCurto(mes: string): string {
+  const [ano, mesNum] = mes.split("-").map(Number);
+  const curto = new Date(ano!, mesNum! - 1, 1).toLocaleDateString("pt-BR", {
+    month: "short",
+  });
+  return `${curto.replace(".", "")}/${String(ano).slice(2)}`;
+}
+
 /** Últimos N meses a partir da referência (o mais recente primeiro). */
 export function ultimosMeses(
   quantidade: number,
@@ -94,4 +103,57 @@ export function formatarData(dataISO: string): string {
 /** Data de hoje (AAAA-MM-DD) no relógio local do navegador. */
 export function hojeLocal(agora: Date = new Date()): string {
   return `${agora.getFullYear()}-${String(agora.getMonth() + 1).padStart(2, "0")}-${String(agora.getDate()).padStart(2, "0")}`;
+}
+
+const escaparCsv = (valor: string): string =>
+  /[";\n]/.test(valor) ? `"${valor.replace(/"/g, '""')}"` : valor;
+
+/**
+ * Lançamentos em CSV (separador `;`, decimal com vírgula, BOM para o
+ * Excel abrir com os acentos certos). Uma linha por lançamento, na
+ * mesma ordem recebida.
+ */
+export function gerarCsvLancamentos(
+  lancamentos: LancamentoFinanceiroRecord[],
+): string {
+  const linhas = [
+    "Data;Vencimento;Descrição;Paciente;Categoria;Tipo;Forma de pagamento;Status;Valor (R$)",
+    ...lancamentos.map((lancamento) =>
+      [
+        formatarData(lancamento.data),
+        formatarData(lancamento.dataVencimento),
+        lancamento.descricao,
+        lancamento.pacienteNome ?? "",
+        lancamento.categoria,
+        lancamento.tipo === "receita" ? "Receita" : "Despesa",
+        lancamento.formaPagamento ?? "",
+        lancamento.status === "pago"
+          ? "Pago"
+          : lancamento.status === "pendente"
+            ? "Pendente"
+            : "Vencido",
+        lancamento.valor
+          .toFixed(2)
+          .replace(".", ","),
+      ]
+        .map(escaparCsv)
+        .join(";"),
+    ),
+  ];
+  return "\uFEFF" + linhas.join("\n") + "\n";
+}
+
+/** Baixa um arquivo de texto no navegador (CSV, por exemplo). */
+export function baixarArquivo(
+  nome: string,
+  conteudo: string,
+  tipo: string,
+): void {
+  const blob = new Blob([conteudo], { type: `${tipo};charset=utf-8` });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = nome;
+  link.click();
+  URL.revokeObjectURL(url);
 }

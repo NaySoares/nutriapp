@@ -1,5 +1,8 @@
 import type { Prisma, PrismaClient } from "@prisma/client";
 import type {
+  DespesaRecorrenteCreate,
+  DespesaRecorrenteRecord,
+  DespesaRecorrenteUpdate,
   FormaPagamento,
   LancamentoFinanceiroCreate,
   LancamentoFinanceiroRecord,
@@ -13,7 +16,7 @@ import {
   intervaloDoMes,
 } from "@salgaapp/shared";
 
-type Db = Pick<PrismaClient, "lancamentoFinanceiro">;
+type Db = Pick<PrismaClient, "lancamentoFinanceiro" | "despesaRecorrente">;
 
 export type FinanceRepository = ReturnType<typeof createFinanceRepository>;
 
@@ -91,6 +94,38 @@ const toRecord = (
     atualizadoEm: row.atualizadoEm,
   };
 };
+
+const recorrenciaSelect = {
+  id: true,
+  nutricionistaId: true,
+  descricao: true,
+  valor: true,
+  categoria: true,
+  formaPagamento: true,
+  diaVencimento: true,
+  ativa: true,
+  criadoEm: true,
+  atualizadoEm: true,
+} satisfies Prisma.DespesaRecorrenteSelect;
+
+type RecorrenciaRow = Prisma.DespesaRecorrenteGetPayload<{
+  select: typeof recorrenciaSelect;
+}>;
+
+const toRecorrenciaRecord = (
+  row: RecorrenciaRow,
+): DespesaRecorrenteRecord => ({
+  id: row.id,
+  nutricionistaId: row.nutricionistaId,
+  descricao: row.descricao,
+  valor: row.valor.toNumber(),
+  categoria: row.categoria,
+  formaPagamento: row.formaPagamento,
+  diaVencimento: row.diaVencimento,
+  ativa: row.ativa,
+  criadoEm: row.criadoEm,
+  atualizadoEm: row.atualizadoEm,
+});
 
 export function createFinanceRepository(db: Db) {
   const findLancamento = async (
@@ -248,5 +283,125 @@ export function createFinanceRepository(db: Db) {
           where: { id: lancamentoId, nutricionistaId: nutritionistId },
         })
       ).count === 1,
+
+    listRecorrencias: async (
+      nutritionistId: string,
+    ): Promise<DespesaRecorrenteRecord[]> => {
+      const rows = await db.despesaRecorrente.findMany({
+        where: { nutricionistaId: nutritionistId },
+        orderBy: [{ ativa: "desc" }, { descricao: "asc" }],
+        select: recorrenciaSelect,
+      });
+      return rows.map(toRecorrenciaRecord);
+    },
+
+    createRecorrencia: async (
+      nutritionistId: string,
+      data: DespesaRecorrenteCreate,
+    ): Promise<DespesaRecorrenteRecord> => {
+      const row = await db.despesaRecorrente.create({
+        data: {
+          nutricionista: { connect: { id: nutritionistId } },
+          descricao: data.descricao,
+          valor: data.valor,
+          categoria: data.categoria,
+          formaPagamento: data.formaPagamento ?? null,
+          diaVencimento: data.diaVencimento,
+        },
+        select: recorrenciaSelect,
+      });
+      return toRecorrenciaRecord(row);
+    },
+
+    findRecorrencia: async (
+      nutritionistId: string,
+      recorrenciaId: string,
+    ): Promise<DespesaRecorrenteRecord | null> => {
+      const row = await db.despesaRecorrente.findFirst({
+        where: { id: recorrenciaId, nutricionistaId: nutritionistId },
+        select: recorrenciaSelect,
+      });
+      return row ? toRecorrenciaRecord(row) : null;
+    },
+
+    updateRecorrencia: async (
+      nutritionistId: string,
+      recorrenciaId: string,
+      data: DespesaRecorrenteUpdate,
+    ): Promise<DespesaRecorrenteRecord | null> => {
+      const result = await db.despesaRecorrente.updateMany({
+        where: { id: recorrenciaId, nutricionistaId: nutritionistId },
+        data: {
+          ...(data.descricao !== undefined
+            ? { descricao: data.descricao }
+            : {}),
+          ...(data.valor !== undefined ? { valor: data.valor } : {}),
+          ...(data.categoria !== undefined
+            ? { categoria: data.categoria }
+            : {}),
+          ...(data.formaPagamento !== undefined
+            ? { formaPagamento: data.formaPagamento }
+            : {}),
+          ...(data.diaVencimento !== undefined
+            ? { diaVencimento: data.diaVencimento }
+            : {}),
+          ...(data.ativa !== undefined ? { ativa: data.ativa } : {}),
+        },
+      });
+      if (result.count !== 1) return null;
+      const row = await db.despesaRecorrente.findFirst({
+        where: { id: recorrenciaId, nutricionistaId: nutritionistId },
+        select: recorrenciaSelect,
+      });
+      return row ? toRecorrenciaRecord(row) : null;
+    },
+
+    deleteRecorrencia: async (
+      nutritionistId: string,
+      recorrenciaId: string,
+    ): Promise<boolean> =>
+      (
+        await db.despesaRecorrente.deleteMany({
+          where: { id: recorrenciaId, nutricionistaId: nutritionistId },
+        })
+      ).count === 1,
+
+    /**
+     * Garante o lançamento da recorrência na data informada (um por
+     * recorrência e mês): cria se não existir, devolve o existente se
+     * já houver. O `upsert` sobre a chave única (recorrencia_id, data)
+     * torna a operação segura contra geração duplicada.
+     */
+    garantirLancamentoRecorrente: async (
+      nutritionistId: string,
+      recorrencia: DespesaRecorrenteRecord,
+      data: string,
+      hoje: string,
+    ): Promise<LancamentoFinanceiroRecord> => {
+      const row = await db.lancamentoFinanceiro.upsert({
+        where: {
+          recorrenciaId_data: {
+            recorrenciaId: recorrencia.id,
+            data: new Date(`${data}T00:00:00.000Z`),
+          },
+        },
+        update: {},
+        create: {
+          nutricionista: { connect: { id: nutritionistId } },
+          tipo: "despesa",
+          descricao: recorrencia.descricao,
+          valor: recorrencia.valor,
+          data: new Date(`${data}T00:00:00.000Z`),
+          dataVencimento: new Date(`${data}T00:00:00.000Z`),
+          categoria: recorrencia.categoria,
+          formaPagamento: recorrencia.formaPagamento ?? null,
+          status: "pendente",
+          pacienteNome: null,
+          recorrencia: { connect: { id: recorrencia.id } },
+        },
+        select: financeSelect,
+      });
+      return toRecord(row, hoje);
+    },
   };
 }

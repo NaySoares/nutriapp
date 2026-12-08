@@ -2,6 +2,11 @@ import type { z } from "zod";
 import type { formaPagamentoSchema } from "../settings/schemas.js";
 import type {
   conclusaoFinanceiraSchema,
+  despesaRecorrenteCreateSchema,
+  despesaRecorrenteRecordSchema,
+  despesaRecorrenteUpdateSchema,
+  evolucaoFinanceiraQuerySchema,
+  evolucaoMesSchema,
   lancamentoCreateSchema,
   lancamentoListQuerySchema,
   lancamentoRecordSchema,
@@ -59,4 +64,40 @@ export type DeleteLancamentoResult =
 
 export type ResumoFinanceiroResult =
   | { success: true; data: ResumoFinanceiro }
+  | { success: false; reason: "UNAUTHORIZED" };
+
+export type DespesaRecorrenteCreate = z.infer<
+  typeof despesaRecorrenteCreateSchema
+>;
+export type DespesaRecorrenteUpdate = z.infer<
+  typeof despesaRecorrenteUpdateSchema
+>;
+export type DespesaRecorrenteRecord = z.infer<
+  typeof despesaRecorrenteRecordSchema
+>;
+export type EvolucaoFinanceiraQuery = z.infer<
+  typeof evolucaoFinanceiraQuerySchema
+>;
+export type EvolucaoMes = z.infer<typeof evolucaoMesSchema>;
+
+export type ListRecorrenciasResult =
+  | { success: true; data: DespesaRecorrenteRecord[] }
+  | { success: false; reason: "UNAUTHORIZED" };
+
+export type CreateRecorrenciaResult =
+  | { success: true; data: DespesaRecorrenteRecord }
+  | { success: false; reason: "UNAUTHORIZED" };
+
+export type UpdateRecorrenciaResult =
+  | { success: true; data: DespesaRecorrenteRecord }
+  | { success: false; reason: "UNAUTHORIZED" }
+  | { success: false; reason: "NOT_FOUND" };
+
+export type DeleteRecorrenciaResult =
+  | { success: true }
+  | { success: false; reason: "UNAUTHORIZED" }
+  | { success: false; reason: "NOT_FOUND" };
+
+export type EvolucaoFinanceiraResult =
+  | { success: true; data: EvolucaoMes[] }
   | { success: false; reason: "UNAUTHORIZED" };

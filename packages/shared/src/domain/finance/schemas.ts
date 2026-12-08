@@ -113,3 +113,63 @@ export const resumoFinanceiroSchema = z.object({
 export const resumoFinanceiroResponseSchema = z.object({
   resumo: resumoFinanceiroSchema,
 });
+
+/** Quantidade de meses da evolução (1 a 12). */
+export const evolucaoFinanceiraQuerySchema = z.object({
+  meses: z.coerce.number().int().min(1).max(12).default(12),
+});
+
+export const evolucaoMesSchema = z.object({
+  mes: mesSchema,
+  /** Receitas com status pago no mês. */
+  receitas: z.number(),
+  /** Despesas com status pago no mês. */
+  despesas: z.number(),
+});
+
+export const evolucaoFinanceiraResponseSchema = z.object({
+  evolucao: z.array(evolucaoMesSchema),
+});
+
+/** Dia do mês em que a despesa recorrente vence (1 a 31). */
+export const diaVencimentoSchema = z
+  .number()
+  .int("O dia do vencimento deve ser um número inteiro.")
+  .min(1, "O dia do vencimento deve ser entre 1 e 31.")
+  .max(31, "O dia do vencimento deve ser entre 1 e 31.");
+
+export const despesaRecorrenteCreateSchema = z.object({
+  descricao: z.string().trim().min(1, "Informe a descrição.").max(200),
+  valor: z.number().positive("O valor deve ser maior que zero.").max(100000),
+  categoria: z.string().trim().min(1, "Informe a categoria.").max(80),
+  /** Forma de pagamento pode ficar sem informar. */
+  formaPagamento: formaPagamentoSchema.nullable().optional(),
+  diaVencimento: diaVencimentoSchema,
+});
+
+export const despesaRecorrenteUpdateSchema =
+  despesaRecorrenteCreateSchema.partial().extend({
+    /** Pausar/retomar a recorrência sem excluí-la. */
+    ativa: z.boolean().optional(),
+  }).refine((value) => Object.values(value).some((field) => field !== undefined),
+    { message: "Informe ao menos um campo para atualizar." },
+  );
+
+export const despesaRecorrenteIdSchema = z.string().uuid();
+
+export const despesaRecorrenteRecordSchema = z.object({
+  id: z.string().uuid(),
+  nutricionistaId: z.string().uuid(),
+  descricao: z.string(),
+  valor: z.number(),
+  categoria: z.string(),
+  formaPagamento: formaPagamentoSchema.nullable(),
+  diaVencimento: z.number().int(),
+  ativa: z.boolean(),
+  criadoEm: z.coerce.date(),
+  atualizadoEm: z.coerce.date(),
+});
+
+export const despesaRecorrenteListResponseSchema = z.object({
+  recorrencias: z.array(despesaRecorrenteRecordSchema),
+});
