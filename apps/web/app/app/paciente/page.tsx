@@ -45,6 +45,7 @@ import { usePatientStore } from '../../../stores/patient-store';
 import { useSearchParams } from 'next/navigation';
 import { PatientRecord } from '@salgaapp/shared';
 import { calculateAgeByDate } from '../../../utils/date';
+import MedicoesTab from '../../../components/paciente/medicoes';
 
 type Tab = 'Resumo' | 'Anamnese' | 'Antropometria' | 'Plano alimentar';
 const tabs: Tab[] =[
@@ -262,24 +263,12 @@ function PatientDetailPageContent() {
   const [precautions, setPrecautions] = useState(
     'Investigar desconforto gastrointestinal em consultas de retorno.',
   );
-  const [weight, setWeight] = useState(68.4);
-  const [height, setHeight] = useState(172);
-  const [waist, setWaist] = useState(82);
-  const [hip, setHip] = useState(96);
-  const [neck, setNeck] = useState(35);
-  const [bodyFat, setBodyFat] = useState(22.4);
-  const [skinfolds, setSkinfolds] = useState({
-    triceps: 14,
-    biceps: 7,
-    subscapular: 16,
-    suprailiac: 18,
-    abdominal: 20,
-    thigh: 22,
-    calf: 13,
-  });
+  // Valores de demonstração da aba Resumo (ainda não ligados a medições reais).
+  const [weight] = useState(68.4);
+  const [height] = useState(172);
+  const [waist] = useState(82);
   const [sleep, setSleep] = useState(7);
   const [water, setWater] = useState(2.0);
-  const [boneDiameter, setBoneDiameter] = useState({ wrist: 5.8, femur: 9.4 });
   const [patient, setPatient] = useState<PatientRecord>();
   const setConfig = useHeaderStore((state) => state.setConfig);
   const reset = useHeaderStore((state) => state.reset);
@@ -1064,241 +1053,7 @@ function PatientDetailPageContent() {
           )}
 
           {tab === 'Antropometria' && (
-            <div className="space-y-5">
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-                <Metric
-                  icon={Weight}
-                  label="Peso"
-                  value={`${fmt(weight, 1)} kg`}
-                  detail="Última medição"
-                  trend="neutral"
-                />
-                <Metric
-                  icon={Ruler}
-                  label="Altura"
-                  value={`${fmt(height)} cm`}
-                  detail="Altura registrada"
-                  trend="neutral"
-                />
-                <Metric
-                  icon={Activity}
-                  label="IMC calculado"
-                  value={fmt(bmi, 1)}
-                  detail={
-                    bmi < 18.5
-                      ? 'Baixo peso'
-                      : bmi < 25
-                        ? 'Faixa de referência'
-                        : bmi < 30
-                          ? 'Sobrepeso'
-                          : 'Obesidade'
-                  }
-                  trend={bmi >= 18.5 && bmi < 25 ? 'good' : 'warning'}
-                />
-                <Metric
-                  icon={HeartPulse}
-                  label="Cintura / altura"
-                  value={fmt(waistHeightRatio, 2)}
-                  detail="Indicador de triagem, não diagnóstico"
-                  trend={waistHeightRatio < 0.5 ? 'good' : 'warning'}
-                />
-              </div>
-              <div className="grid grid-cols-1 gap-5 xl:grid-cols-[1fr_1fr]">
-                <section className="panel p-4">
-                  <SectionHeading
-                    icon={Ruler}
-                    title="Medidas corporais"
-                    description="Atualize os valores da avaliação antropométrica"
-                  />
-                  <div className="grid grid-cols-2 gap-4">
-                    <NumberField
-                      label="Peso atual"
-                      unit="kg"
-                      value={weight}
-                      onChange={setWeight}
-                      step="0.1"
-                    />
-                    <NumberField
-                      label="Altura"
-                      unit="cm"
-                      value={height}
-                      onChange={setHeight}
-                    />
-                    <NumberField
-                      label="Circunferência da cintura"
-                      unit="cm"
-                      value={waist}
-                      onChange={setWaist}
-                    />
-                    <NumberField
-                      label="Circunferência do quadril"
-                      unit="cm"
-                      value={hip}
-                      onChange={setHip}
-                    />
-                    <NumberField
-                      label="Circunferência do pescoço"
-                      unit="cm"
-                      value={neck}
-                      onChange={setNeck}
-                    />
-                    <NumberField
-                      label="Percentual de gordura estimado"
-                      unit="%"
-                      value={bodyFat}
-                      onChange={setBodyFat}
-                      step="0.1"
-                    />
-                  </div>
-                  <div className="mt-5 rounded-xl bg-[#f6f9f6] p-4">
-                    <div className="mb-3 text-[11px] font-bold">
-                      Indicadores derivados
-                    </div>
-                    <div className="grid grid-cols-2 gap-3">
-                      <Derived label="IMC" value={`${fmt(bmi, 1)} kg/m²`} />
-                      <Derived
-                        label="Cintura / altura"
-                        value={fmt(waistHeightRatio, 2)}
-                      />
-                      <Derived
-                        label="Cintura / quadril"
-                        value={fmt(waist / Math.max(hip, 1), 2)}
-                      />
-                      <Derived
-                        label="Massa de gordura estimada"
-                        value={`${fmt((weight * bodyFat) / 100, 1)} kg`}
-                      />
-                    </div>
-                    <p className="mt-3 text-[10px] leading-5 text-[#849188]">
-                      Os indicadores são estimativas de apoio. A interpretação
-                      clínica depende de idade, sexo, histórico, método de
-                      medida e diretrizes profissionais.
-                    </p>
-                  </div>
-                </section>
-
-                <div className="space-y-5">
-                  <section className="panel p-4">
-                    <SectionHeading
-                      icon={Activity}
-                      title="Dobras cutâneas"
-                      description="Registre cada ponto em milímetros"
-                    />
-                    <div className="grid grid-cols-2 gap-3">
-                      {Object.entries(skinfolds).map(([key, value]) => (
-                        <NumberField
-                          key={key}
-                          label={
-                            key === 'triceps'
-                              ? 'Tricipital'
-                              : key === 'biceps'
-                                ? 'Bicipital'
-                                : key === 'subscapular'
-                                  ? 'Subescapular'
-                                  : key === 'suprailiac'
-                                    ? 'Supra-ilíaca'
-                                    : key === 'abdominal'
-                                      ? 'Abdominal'
-                                      : key === 'thigh'
-                                        ? 'Coxa'
-                                        : 'Panturrilha'
-                          }
-                          unit="mm"
-                          value={value}
-                          onChange={(next) =>
-                            setSkinfolds((current) => ({
-                              ...current,
-                              [key]: next,
-                            }))
-                          }
-                        />
-                      ))}
-                    </div>
-
-                    <div className="mt-3 flex items-center justify-between rounded-lg border border-[#e8eee8] p-3">
-                      <span className="text-[11px] text-[#78877d]">
-                        Soma das dobras registradas
-                      </span>
-                      <span className="text-[13px] font-bold">
-                        {fmt(
-                          Object.values(skinfolds).reduce(
-                            (sum, value) => sum + value,
-                            0,
-                          ),
-                        )}{' '}
-                        mm
-                      </span>
-                    </div>
-                  </section>
-
-                  <section className="panel p-4">
-                    <SectionHeading
-                      icon={Ruler}
-                      title="Diâmetros ósseos"
-                      description="Para avaliação de composição e estrutura corporal"
-                    />
-                    <div className="grid grid-cols-2 gap-3">
-                      <NumberField
-                        label="Punho / biestilóide"
-                        unit="cm"
-                        value={boneDiameter.wrist}
-                        onChange={(value) =>
-                          setBoneDiameter((current) => ({
-                            ...current,
-                            wrist: value,
-                          }))
-                        }
-                        step="0.1"
-                      />
-                      <NumberField
-                        label="Fêmur / biepicondilar"
-                        unit="cm"
-                        value={boneDiameter.femur}
-                        onChange={(value) =>
-                          setBoneDiameter((current) => ({
-                            ...current,
-                            femur: value,
-                          }))
-                        }
-                        step="0.1"
-                      />
-                    </div>
-                  </section>
-
-                  <section className="rounded-xl border border-[#e3ece4] bg-[#f2f8f3] p-4">
-                    <div className="flex gap-2">
-                      <Info
-                        size={15}
-                        className="mt-0.5 shrink-0 text-[#4b8961]"
-                      />
-                      <div>
-                        <div className="text-[11px] font-bold text-[#38664a]">
-                          Risco cardiovascular
-                        </div>
-                        <p className="mt-1 text-[10px] leading-5 text-[#6f8274]">
-                          Circunferência da cintura e relação cintura/altura
-                          podem apoiar a triagem de risco cardiometabólico. Não
-                          classifique risco individual apenas com esses dados;
-                          considere referências adequadas à população e
-                          avaliação clínica.
-                        </p>
-                      </div>
-                    </div>
-                  </section>
-                </div>
-              </div>
-              <div className="flex justify-end print:hidden">
-                <button
-                  onClick={() =>
-                    notify('Avaliação antropométrica salva nesta demonstração.')
-                  }
-                  className="btn-primary"
-                >
-                  <Save size={14} />
-                  Salvar avaliação
-                </button>
-              </div>
-            </div>
+            <MedicoesTab pacienteId={patientId ?? ''} />
           )}
 
           {tab === 'Plano alimentar' && (
