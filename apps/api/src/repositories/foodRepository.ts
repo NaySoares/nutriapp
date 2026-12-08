@@ -1,8 +1,10 @@
 import { Prisma, type FonteAlimento, type PrismaClient } from "@prisma/client";
 import type { FoodCreateInput } from "@salgaapp/shared";
-import { DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE, FoodRecord, FoodPage } from "@salgaapp/shared";
+import { DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE, FoodRecord, FoodPage, FoodUsage } from "@salgaapp/shared";
 
-type Db = Pick<PrismaClient, "alimento">;
+type Db = Pick<PrismaClient, "alimento" | "itemRefeicao" | "itemRefeicaoPlano" | "medidaCaseira"> & {
+  $transaction: PrismaClient["$transaction"];
+};
 
 // Catálogo: sem medidaId/planoId (medidas e planos se ligam ao alimento depois)
 export type FoodCreateData = Omit<
@@ -19,12 +21,14 @@ export type FoodFilters = {
   grupo?: string;
   page?: number; // começa em 1
   pageSize?: number; // padrão 50, máximo 100
+  /** Quando true, inclui arquivados (curadoria do catálogo). Padrão: só ativos. */
+  incluirArquivados?: boolean;
 };
 
 const foodSelect = {
   id: true, fonte: true, idExterno: true, nome: true, nomeBusca: true, grupo: true, porcaoReferencia: true,
   energiaKcal: true, proteinaG: true, lipidiosG: true, carboidratoG: true,
-  fibraG: true, sodioMg: true, outros: true, criadoEm: true, atualizadoEm: true,
+  fibraG: true, sodioMg: true, outros: true, criadoPor: true, arquivadoEm: true, criadoEm: true, atualizadoEm: true,
 } satisfies Prisma.AlimentoSelect;
 
 type Row = Prisma.AlimentoGetPayload<{ select: typeof foodSelect }>;
@@ -98,6 +102,7 @@ export function createFoodRepository(db: Db) {
       const page = Math.max(filters.page ?? 1, 1);
 
       const where: Prisma.AlimentoWhereInput = {
+        ...(filters.incluirArquivados ? {} : { arquivadoEm: null }),
         ...(filters.q ? { nomeBusca: { contains: filters.q, mode: "insensitive" } } : {}),
         ...(filters.fonte ? { fonte: filters.fonte } : {}),
         ...(filters.grupo ? { grupo: filters.grupo } : {}),
@@ -129,6 +134,112 @@ export function createFoodRepository(db: Db) {
     async remove(foodId: string): Promise<boolean> {
       const { count } = await db.alimento.deleteMany({ where: { id: foodId } });
       return count === 1;
+    },
+
+    async archive(foodId: string): Promise<FoodRecord> {
+      const row = await db.alimento.update({
+        where: { id: foodId },
+        data: { arquivadoEm: new Date() },
+        select: foodSelect,
+      });
+      return toRecord(row);
+    },
+
+    async restore(foodId: string): Promise<FoodRecord> {
+      const row = await db.alimento.update({
+        where: { id: foodId },
+        data: { arquivadoEm: null },
+        select: foodSelect,
+      });
+      return toRecord(row);
+    },
+
+    /**
+     * Candidatos a duplicado: alimentos ativos cujo nome contém a palavra-chave
+     * do nome novo. O serviço filtra com `buscarSimilares` (shared).
+     */
+    async findSimilarCandidates(palavra: string): Promise<FoodRecord[]> {
+      const rows = await db.alimento.findMany({
+        where: {
+          arquivadoEm: null,
+          nomeBusca: { contains: palavra, mode: "insensitive" },
+        },
+        orderBy: [{ nomeBusca: "asc" }],
+        take: 20,
+        select: foodSelect,
+      });
+      return rows.map(toRecord);
+    },
+
+    /**
+     * Onde o alimento está em uso: receitas e planos MODELO que o
+     * referenciam. Planos de paciente não entram: eles guardam um snapshot
+     * (nome + valores nutricionais) do alimento, então apagar o alimento
+     * não os quebra — só o vínculo vira null.
+     */
+    async findUso(foodId: string): Promise<FoodUsage> {
+      const [itensReceita, totalReceitas, itensPlano, totalPlanos] = await Promise.all([
+        db.itemRefeicao.findMany({
+          where: { alimentoId: foodId },
+          select: { refeicao: { select: { id: true, nome: true } } },
+          take: 5,
+        }),
+        db.itemRefeicao.count({ where: { alimentoId: foodId } }),
+        db.itemRefeicaoPlano.findMany({
+          where: { alimentoId: foodId, refeicaoPlano: { plano: { modelo: true } } },
+          select: {
+            refeicaoPlano: {
+              select: {
+                plano: { select: { id: true, nome: true } },
+              },
+            },
+          },
+          take: 5,
+        }),
+        db.itemRefeicaoPlano.count({
+          where: { alimentoId: foodId, refeicaoPlano: { plano: { modelo: true } } },
+        }),
+      ]);
+
+      const receitas = [...new Map(itensReceita.map((item) => [item.refeicao.id, item.refeicao])).values()];
+      const planos = [...new Map(itensPlano.map((item) => [item.refeicaoPlano.plano.id, item.refeicaoPlano.plano])).values()];
+      return { receitas, totalReceitas, planos, totalPlanos };
+    },
+
+    /**
+     * Mescla um duplicado no canônico: reatribui receitas, itens de plano e
+     * medidas caseiras para o canônico e arquiva o duplicado — tudo numa
+     * única transação, para não deixar referências pela metade.
+     */
+    async mergeInto(duplicadoId: string, canonicoId: string): Promise<{
+      receitasAtualizadas: number;
+      itensPlanoAtualizados: number;
+      medidasAtualizadas: number;
+    }> {
+      const [receitas, itensPlano, medidas] = await db.$transaction([
+        db.itemRefeicao.updateMany({
+          where: { alimentoId: duplicadoId },
+          data: { alimentoId: canonicoId },
+        }),
+        db.itemRefeicaoPlano.updateMany({
+          where: { alimentoId: duplicadoId },
+          data: { alimentoId: canonicoId },
+        }),
+        db.medidaCaseira.updateMany({
+          where: { alimentoId: duplicadoId },
+          data: { alimentoId: canonicoId },
+        }),
+        db.alimento.update({
+          where: { id: duplicadoId },
+          data: { arquivadoEm: new Date() },
+          select: { id: true },
+        }),
+      ]);
+      return {
+        receitasAtualizadas: receitas.count,
+        itensPlanoAtualizados: itensPlano.count,
+        medidasAtualizadas: medidas.count,
+      };
     },
   };
 }

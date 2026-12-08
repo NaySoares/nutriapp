@@ -3,7 +3,7 @@ import { MealCreate, MealRecord, MealUpdate, MealListData } from "@salgaapp/shar
 import { DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE } from "@salgaapp/shared";
 import { MealFilters } from "../services/mealService";
 
-type Db = Pick<PrismaClient, "refeicao">;
+type Db = Pick<PrismaClient, "refeicao" | "refeicaoPlano">;
 
 export type MealRepositoryList = {
   items: MealListData[];
@@ -15,7 +15,7 @@ export type MealRepositoryList = {
 const mealSelect = {
   id: true, nome: true, descricao: true, tipo: true, porcaoGramas: true,
   energiaKcal: true, proteinaG: true, lipidiosG: true, carboidratoG: true,
-  fibraG: true, sodioMg: true, itens: true, criadoEm: true, atualizadoEm: true,
+  fibraG: true, sodioMg: true, itens: true, criadoPor: true, arquivadoEm: true, criadoEm: true, atualizadoEm: true,
 } satisfies Prisma.RefeicaoSelect;
 
 const mealListSelect = {
@@ -115,6 +115,7 @@ export function createMealRepository(db: Db) {
       const page = Math.max(filters.page ?? 1, 1);
 
       const where: Prisma.RefeicaoWhereInput = {
+        ...(filters.incluirArquivados ? {} : { arquivadoEm: null }),
         ...(filters.q ? { nome: { contains: filters.q, mode: "insensitive" } } : {}),
         ...(filters.tipo ? { tipo: filters.tipo } : {}),
       };
@@ -130,8 +131,26 @@ export function createMealRepository(db: Db) {
         db.refeicao.count({ where }),
       ]);
 
+      // Usos em planos modelo (a refeição some da lista de planos quando
+      // arquivada, mas o plano mantém a cópia — o contador é só informativo).
+      const usosPorRefeicao = new Map<string, number>();
+      if (rows.length > 0) {
+        const usos = await db.refeicaoPlano.groupBy({
+          by: ["refeicaoId"],
+          where: {
+            refeicaoId: { in: rows.map((row) => row.id) },
+            plano: { modelo: true },
+          },
+          _count: { _all: true },
+        });
+        for (const uso of usos) {
+          if (uso.refeicaoId) usosPorRefeicao.set(uso.refeicaoId, uso._count._all);
+        }
+      }
+
       const items = rows.map((row): MealListData => ({
         ...toRecord(row),
+        usos: usosPorRefeicao.get(row.id) ?? 0,
         itens: row.itens.map((item) => ({
           id: item.id,
           alimentoId: item.alimentoId,
@@ -185,6 +204,82 @@ export function createMealRepository(db: Db) {
     async remove(mealId: string): Promise<boolean> {
       const { count } = await db.refeicao.deleteMany({ where: { id: mealId } });
       return count === 1;
+    },
+
+    async archive(mealId: string): Promise<MealRecord> {
+      const row = await db.refeicao.update({
+        where: { id: mealId },
+        data: { arquivadoEm: new Date() },
+        select: mealSelect,
+      });
+      return toRecord(row);
+    },
+
+    async restore(mealId: string): Promise<MealRecord> {
+      const row = await db.refeicao.update({
+        where: { id: mealId },
+        data: { arquivadoEm: null },
+        select: mealSelect,
+      });
+      return toRecord(row);
+    },
+
+    /**
+     * Planos MODELO que usam a receita. Planos de paciente não entram: eles
+     * guardam um snapshot da receita, então apagar a receita não os quebra.
+     */
+    async findUso(mealId: string): Promise<{ planos: { id: string; nome: string }[]; totalPlanos: number }> {
+      const [usos, total] = await Promise.all([
+        db.refeicaoPlano.findMany({
+          where: { refeicaoId: mealId, plano: { modelo: true } },
+          select: { plano: { select: { id: true, nome: true } } },
+          take: 5,
+        }),
+        db.refeicaoPlano.count({
+          where: { refeicaoId: mealId, plano: { modelo: true } },
+        }),
+      ]);
+      const planos = [...new Map(usos.map((uso) => [uso.plano.id, uso.plano])).values()];
+      return { planos, totalPlanos: total };
+    },
+
+    /** Cópia da receita (com os itens), com o nutricionista atual como criador. */
+    async duplicate(mealId: string, ownerId: string): Promise<MealRecord | null> {
+      const original = await db.refeicao.findUnique({
+        where: { id: mealId },
+        select: mealSelect,
+      });
+      if (!original) return null;
+
+      const row = await db.refeicao.create({
+        data: {
+          nome: `${original.nome.trim()} (cópia)`,
+          descricao: original.descricao,
+          tipo: original.tipo,
+          porcaoGramas: original.porcaoGramas,
+          energiaKcal: original.energiaKcal,
+          proteinaG: original.proteinaG,
+          lipidiosG: original.lipidiosG,
+          carboidratoG: original.carboidratoG,
+          fibraG: original.fibraG,
+          sodioMg: original.sodioMg,
+          criadoPor: ownerId,
+          itens: original.itens.length > 0
+            ? {
+                create: original.itens.map((item) => ({
+                  alimentoId: item.alimentoId,
+                  nome: item.nome,
+                  gramas: item.gramas,
+                  medidaId: item.medidaId,
+                  quantidadeMedida: item.quantidadeMedida,
+                  ordem: item.ordem,
+                })),
+              }
+            : undefined,
+        },
+        select: mealSelect,
+      });
+      return toRecord(row);
     },
   };
 }

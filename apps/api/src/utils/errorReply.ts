@@ -3,6 +3,8 @@ import type { FastifyReply } from "fastify";
 type ServiceError = {
   success: false;
   reason: string;
+  mensagem?: string;
+  uso?: unknown;
 };
 
 function unauthorized(reply: FastifyReply) {
@@ -60,6 +62,24 @@ function conflict(reply: FastifyReply) {
   return reply.status(409).send({ codigo: "CONFLITO_AGENDAMENTO", mensagem: "Já existe um agendamento para o mesmo horário." });
 }
 
+function forbidden(result: ServiceError, reply: FastifyReply) {
+  return reply.status(403).send({
+    codigo: "SEM_PERMISSAO",
+    mensagem:
+      result.mensagem ??
+      "Somente quem criou este item ou um administrador pode alterá-lo.",
+  });
+}
+
+function inUse(result: ServiceError, reply: FastifyReply) {
+  return reply.status(409).send({
+    codigo: "EM_USO",
+    mensagem:
+      result.mensagem ?? "Este item está em uso e não pode ser excluído.",
+    detalhes: result.uso ?? undefined,
+  });
+}
+
 export function sendErrorReply(
   result: ServiceError,
   reply: FastifyReply,
@@ -91,6 +111,12 @@ export function sendErrorReply(
 
     case "SCHEDULE_CONFLICT":
       return conflict(reply);
+
+    case "FORBIDDEN":
+      return forbidden(result, reply);
+
+    case "EM_USO":
+      return inUse(result, reply);
 
     default:
       return unknownError(reply);

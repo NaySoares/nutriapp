@@ -10,6 +10,61 @@ type Macronutrients = Pick<
   | "sodioMg"
 >;
 
+export type NutrientesPorcao = Macronutrients;
+
+const arredondar2 = (valor: number) => Math.round(valor * 100) / 100;
+
+/**
+ * Valores nutricionais de `gramas` de um alimento cujos valores são dados
+ * por `porcaoReferencia` gramas. Nutriente ausente (null) continua null —
+ * nunca vira zero, para o plano saber que o dado não existe.
+ */
+export function nutrientesParaGramas(
+  valores: NutrientesPorcao,
+  porcaoReferencia: number,
+  gramas: number,
+): NutrientesPorcao {
+  const fator = gramas / porcaoReferencia;
+  const converter = (valor: number | null) =>
+    valor === null ? null : arredondar2(valor * fator);
+  return {
+    energiaKcal: converter(valores.energiaKcal),
+    proteinaG: converter(valores.proteinaG),
+    carboidratoG: converter(valores.carboidratoG),
+    lipidiosG: converter(valores.lipidiosG),
+    fibraG: converter(valores.fibraG),
+    sodioMg: converter(valores.sodioMg),
+  };
+}
+
+/** Soma os nutrientes de uma lista (null soma como 0, como em calculateMacronutrients). */
+export function somarNutrientes(valores: NutrientesPorcao[]): {
+  energiaKcal: number;
+  proteinaG: number;
+  carboidratoG: number;
+  lipidiosG: number;
+  fibraG: number;
+  sodioMg: number;
+} {
+  const total = {
+    energiaKcal: 0,
+    proteinaG: 0,
+    carboidratoG: 0,
+    lipidiosG: 0,
+    fibraG: 0,
+    sodioMg: 0,
+  };
+  for (const item of valores) {
+    total.energiaKcal = arredondar2(total.energiaKcal + (item.energiaKcal ?? 0));
+    total.proteinaG = arredondar2(total.proteinaG + (item.proteinaG ?? 0));
+    total.carboidratoG = arredondar2(total.carboidratoG + (item.carboidratoG ?? 0));
+    total.lipidiosG = arredondar2(total.lipidiosG + (item.lipidiosG ?? 0));
+    total.fibraG = arredondar2(total.fibraG + (item.fibraG ?? 0));
+    total.sodioMg = arredondar2(total.sodioMg + (item.sodioMg ?? 0));
+  }
+  return total;
+}
+
 type MacronutrientInput = Pick<
   MealListData["itens"][number],
   "gramas" | "alimento"

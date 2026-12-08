@@ -7,7 +7,9 @@ import {
   calculatePercentualGordura,
   calculateRcq,
   calculateTmb,
-  classificarImc
+  classificarImc,
+  nutrientesParaGramas,
+  somarNutrientes,
 } from "./index.js";
 
 describe("nutri-calc", () => {
@@ -139,5 +141,92 @@ describe("nutri-calc", () => {
 
   it("rejeita fator de atividade inválido", () => {
     expect(() => calculateGet({ ...male, formula: "mifflin", fatorAtividade: 0 })).toThrow(RangeError);
+  });
+});
+
+describe("nutrientesParaGramas", () => {
+  const arroz100g = {
+    energiaKcal: 130,
+    proteinaG: 2.7,
+    carboidratoG: 28,
+    lipidiosG: 0.3,
+    fibraG: 0.4,
+    sodioMg: 1,
+  };
+
+  it("converte os valores da porção de referência para as gramas pedidas", () => {
+    expect(nutrientesParaGramas(arroz100g, 100, 200)).toEqual({
+      energiaKcal: 260,
+      proteinaG: 5.4,
+      carboidratoG: 56,
+      lipidiosG: 0.6,
+      fibraG: 0.8,
+      sodioMg: 2,
+    });
+  });
+
+  it("usa a porção de referência do alimento, não só 100 g", () => {
+    expect(nutrientesParaGramas(arroz100g, 50, 150)).toEqual({
+      energiaKcal: 390,
+      proteinaG: 8.1,
+      carboidratoG: 84,
+      lipidiosG: 0.9,
+      fibraG: 1.2,
+      sodioMg: 3,
+    });
+  });
+
+  it("mantém null quando o nutriente é desconhecido (nunca vira zero)", () => {
+    const resultado = nutrientesParaGramas(
+      { ...arroz100g, proteinaG: null, fibraG: null },
+      100,
+      200
+    );
+    expect(resultado.proteinaG).toBeNull();
+    expect(resultado.fibraG).toBeNull();
+    expect(resultado.energiaKcal).toBe(260);
+  });
+});
+
+describe("somarNutrientes", () => {
+  it("soma os nutrientes tratando null como zero", () => {
+    expect(
+      somarNutrientes([
+        {
+          energiaKcal: 130,
+          proteinaG: 2.7,
+          carboidratoG: 28,
+          lipidiosG: 0.3,
+          fibraG: 0.4,
+          sodioMg: 1,
+        },
+        {
+          energiaKcal: 98,
+          proteinaG: null,
+          carboidratoG: 26,
+          lipidiosG: 0.1,
+          fibraG: 2,
+          sodioMg: null,
+        },
+      ])
+    ).toEqual({
+      energiaKcal: 228,
+      proteinaG: 2.7,
+      carboidratoG: 54,
+      lipidiosG: 0.4,
+      fibraG: 2.4,
+      sodioMg: 1,
+    });
+  });
+
+  it("devolve zeros para a lista vazia", () => {
+    expect(somarNutrientes([])).toEqual({
+      energiaKcal: 0,
+      proteinaG: 0,
+      carboidratoG: 0,
+      lipidiosG: 0,
+      fibraG: 0,
+      sodioMg: 0,
+    });
   });
 });

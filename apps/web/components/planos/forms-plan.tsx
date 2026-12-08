@@ -1,568 +1,844 @@
-import { useState } from "react";
+import { Check, Plus, Search, Trash2, X } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
-import { Check, X } from "lucide-react";
+import {
+  CATEGORIA_REFEICAO,
+  CATEGORIAS_PLANO_MODELO,
+  OBJETIVOS_PLANO_MODELO,
+  nutrientesParaGramas,
+  somarNutrientes,
+  type FoodPage,
+  type FoodRecord,
+  type MealListData,
+  type MealListPage,
+  type PlanoModeloCreateInput,
+  type PlanoModeloRecord,
+} from "@salgaapp/shared";
 import { apiRequest } from "../../lib/api";
-import { PatientCreateInput, Sex } from "@salgaapp/shared";
-import { convertDateToString, isDateInFuture } from "../../utils/date";
+import { InputNumber, InputSelect, InputText } from "../ui/input";
 
-type FormsNewPlanProps = {
-  data: any;
-  onClose: () => void;
-  onCreated?: () => void;
-}
+type CategoriaRefeicao = (typeof CATEGORIA_REFEICAO)[number];
 
-interface Meal {
-  name: string;
-  time: string;
-  items: string[];
-}
-interface FoodPlanTemplate {
-  id: number;
-  name: string;
-  description: string;
-  goal: string;
-  category: string;
-  calories: number;
-  protein: number;
-  carbs: number;
-  fat: number;
-  meals: Meal[];
-  restrictions: string[];
-  tags: string[];
-  status: 'Publicado' | 'Rascunho';
-  uses: number;
-  updated: string;
-}
-
-const initialTemplates: FoodPlanTemplate[] = [
-  {
-    id: 1,
-    name: 'Ganho de massa — rotina equilibrada',
-    description:
-      'Estrutura inicial para adultos com foco em aumento de massa muscular e refeições distribuídas ao longo do dia.',
-    goal: 'Ganho de massa',
-    category: 'Hipertrofia',
-    calories: 2600,
-    protein: 150,
-    carbs: 320,
-    fat: 75,
-    meals: [
-      {
-        name: 'Café da manhã',
-        time: '07:00',
-        items: ['Ovos mexidos', 'Pão integral', 'Banana'],
-      },
-      {
-        name: 'Lanche da manhã',
-        time: '10:00',
-        items: ['Iogurte natural', 'Aveia'],
-      },
-      {
-        name: 'Almoço',
-        time: '12:30',
-        items: ['Arroz integral', 'Feijão', 'Frango grelhado', 'Salada'],
-      },
-      {
-        name: 'Lanche da tarde',
-        time: '16:00',
-        items: ['Vitamina de banana', 'Pasta de amendoim'],
-      },
-      {
-        name: 'Jantar',
-        time: '19:30',
-        items: ['Batata-doce', 'Peixe grelhado', 'Legumes'],
-      },
-      { name: 'Ceia', time: '21:30', items: ['Queijo branco', 'Fruta'] },
-    ],
-    restrictions: [],
-    tags: ['6 refeições', 'Alta proteína'],
-    status: 'Publicado',
-    uses: 18,
-    updated: '18 out, 2026',
-  },
-  {
-    id: 2,
-    name: 'Ganho de massa — sem leite',
-    description:
-      'Modelo de referência para hipertrofia com alternativas sem leite e derivados lácteos.',
-    goal: 'Ganho de massa',
-    category: 'Hipertrofia',
-    calories: 2450,
-    protein: 145,
-    carbs: 300,
-    fat: 70,
-    meals: [
-      {
-        name: 'Café da manhã',
-        time: '07:00',
-        items: ['Ovos mexidos', 'Pão integral', 'Mamão'],
-      },
-      {
-        name: 'Lanche da manhã',
-        time: '10:00',
-        items: ['Banana', 'Aveia', 'Bebida vegetal'],
-      },
-      {
-        name: 'Almoço',
-        time: '12:30',
-        items: ['Arroz', 'Feijão', 'Frango grelhado', 'Legumes'],
-      },
-      {
-        name: 'Lanche da tarde',
-        time: '16:00',
-        items: ['Sanduíche de atum', 'Fruta'],
-      },
-      {
-        name: 'Jantar',
-        time: '19:30',
-        items: ['Mandioca', 'Carne magra', 'Salada'],
-      },
-    ],
-    restrictions: ['Sem leite e derivados'],
-    tags: ['5 refeições', 'Sem lácteos'],
-    status: 'Publicado',
-    uses: 11,
-    updated: '16 out, 2026',
-  },
-  {
-    id: 3,
-    name: 'Reeducação alimentar — rotina prática',
-    description:
-      'Base flexível para organizar refeições simples e favorecer consistência na rotina alimentar.',
-    goal: 'Reeducação alimentar',
-    category: 'Hábitos',
-    calories: 1900,
-    protein: 105,
-    carbs: 220,
-    fat: 60,
-    meals: [
-      {
-        name: 'Café da manhã',
-        time: '07:30',
-        items: ['Pão integral', 'Ovo', 'Fruta'],
-      },
-      {
-        name: 'Almoço',
-        time: '12:00',
-        items: ['Arroz', 'Feijão', 'Proteína magra', 'Salada'],
-      },
-      {
-        name: 'Lanche da tarde',
-        time: '15:30',
-        items: ['Iogurte natural', 'Fruta'],
-      },
-      { name: 'Jantar', time: '19:00', items: ['Sopa de legumes com frango'] },
-    ],
-    restrictions: [],
-    tags: ['4 refeições', 'Rotina prática'],
-    status: 'Publicado',
-    uses: 24,
-    updated: '14 out, 2026',
-  },
-  {
-    id: 4,
-    name: 'Manutenção — rotina vegetariana',
-    description:
-      'Modelo vegetariano para manutenção de peso, com variedade de fontes de proteína vegetal.',
-    goal: 'Manutenção',
-    category: 'Vegetariano',
-    calories: 2100,
-    protein: 95,
-    carbs: 275,
-    fat: 65,
-    meals: [
-      {
-        name: 'Café da manhã',
-        time: '07:30',
-        items: ['Aveia', 'Bebida vegetal', 'Fruta'],
-      },
-      {
-        name: 'Almoço',
-        time: '12:30',
-        items: ['Arroz integral', 'Lentilha', 'Tofu', 'Salada'],
-      },
-      { name: 'Lanche da tarde', time: '16:00', items: ['Castanhas', 'Fruta'] },
-      {
-        name: 'Jantar',
-        time: '19:30',
-        items: ['Grão-de-bico', 'Legumes assados', 'Quinoa'],
-      },
-    ],
-    restrictions: ['Vegetariano'],
-    tags: ['4 refeições', 'Vegetariano'],
-    status: 'Rascunho',
-    uses: 3,
-    updated: '12 out, 2026',
-  },
-  {
-    id: 5,
-    name: 'Rotina esportiva — treino à tarde',
-    description:
-      'Distribuição de refeições para rotina com treino no período da tarde; ajustar horários e porções individualmente.',
-    goal: 'Performance esportiva',
-    category: 'Esportivo',
-    calories: 2800,
-    protein: 160,
-    carbs: 360,
-    fat: 75,
-    meals: [
-      { name: 'Café da manhã', time: '07:00', items: ['Ovos', 'Pão', 'Fruta'] },
-      {
-        name: 'Almoço',
-        time: '12:00',
-        items: ['Arroz', 'Feijão', 'Frango', 'Legumes'],
-      },
-      { name: 'Pré-treino', time: '15:30', items: ['Banana', 'Aveia'] },
-      {
-        name: 'Pós-treino',
-        time: '18:00',
-        items: ['Sanduíche de frango', 'Suco natural'],
-      },
-      { name: 'Jantar', time: '20:00', items: ['Batata', 'Peixe', 'Salada'] },
-    ],
-    restrictions: [],
-    tags: ['5 refeições', 'Treino à tarde'],
-    status: 'Publicado',
-    uses: 9,
-    updated: '10 out, 2026',
-  },
-];
-
-const goals = [
-  'Todos os objetivos',
-  'Ganho de massa',
-  'Reeducação alimentar',
-  'Manutenção',
-  'Performance esportiva',
-];
-const blankTemplate = {
-  name: '',
-  description: '',
-  goal: 'Ganho de massa',
-  category: 'Hipertrofia',
-  calories: '2000',
-  protein: '120',
-  carbs: '250',
-  fat: '65',
-  status: 'Rascunho' as FoodPlanTemplate['status'],
-  restrictions: '',
-  mealsText:
-    'Café da manhã | 07:00 | Ovos, pão e fruta\nAlmoço | 12:30 | Arroz, feijão, proteína e salada\nJantar | 19:30 | Proteína, carboidrato e legumes',
+const CATEGORIA_LABELS: Record<CategoriaRefeicao, string> = {
+  cafe_da_manha: "Café da manhã",
+  lanche: "Lanche",
+  almoco: "Almoço",
+  jantar: "Jantar",
+  ceia: "Ceia",
+  outro: "Outro",
 };
 
-const fieldClass =
-  'w-full rounded-lg border border-[#e3eae4] bg-white px-3 py-2.5 text-[12px] text-[#304638] outline-none focus:border-[#7fb18e]';
-const labelClass = 'mb-1.5 block text-[11px] font-semibold text-[#53665a]';
+type ItemEditor = {
+  key: string;
+  alimentoId: string | null;
+  alimentoNome: string;
+  alimento?: FoodRecord;
+  gramas: number;
+  ordem: number;
+};
 
-export function FormsNewPlan( { data, onClose, onCreated }: FormsNewPlanProps ) {
-  const [form, setForm] = useState(blankTemplate);
-  const [selected, setSelected] = useState<FoodPlanTemplate | null>(null);
-  const [templates, setTemplates] = useState(initialTemplates);
+type Macros = {
+  energiaKcal: number | null;
+  proteinaG: number | null;
+  lipidiosG: number | null;
+  carboidratoG: number | null;
+  fibraG: number | null;
+  sodioMg: number | null;
+};
 
-  const isEditing = data !== null || data !== undefined;
+type RefeicaoEditor = {
+  key: string;
+  origem: "receita" | "livre";
+  refeicaoId: string | null;
+  /** Receita escolhida (macros para exibir). */
+  receita?: MealListData;
+  /** Macros do snapshot (edição de modelo existente). */
+  macrosSnapshot?: Macros;
+  nome: string;
+  descricao: string;
+  tipo: "preparada" | "composta";
+  categoria: CategoriaRefeicao;
+  horario: string;
+  ordem: number;
+  itens: ItemEditor[];
+};
 
-  async function saveTemplate(e: React.FormEvent<HTMLFormElement>) {
-  e.preventDefault();
-  const meals: Meal[] = form.mealsText
-    .split('\n')
-    .map((line) => line.trim())
-    .filter(Boolean)
-    .map((line, index) => {
-      const parts = line.split('|').map((part) => part.trim());
+type FormsNewPlanProps = {
+  data?: PlanoModeloRecord;
+  onClose: () => void;
+  onCreated?: (modelo: PlanoModeloRecord) => void;
+};
+
+let keyCounter = 0;
+function nextKey() {
+  keyCounter += 1;
+  return `key-${Date.now()}-${keyCounter}`;
+}
+
+function blankRefeicao(ordem: number): RefeicaoEditor {
+  return {
+    key: nextKey(),
+    origem: "livre",
+    refeicaoId: null,
+    nome: "",
+    descricao: "",
+    tipo: "composta",
+    categoria: "almoco",
+    horario: "",
+    ordem,
+    itens: [],
+  };
+}
+
+function macrosOf(meal: RefeicaoEditor): Macros {
+  if (meal.origem === "receita") {
+    if (meal.receita) {
       return {
-        name: parts[0] || `Refeição ${index + 1}`,
-        time: parts[1] || 'A definir',
-        items: (parts[2] || 'Itens a definir')
-          .split(',')
-          .map((item) => item.trim())
-          .filter(Boolean),
+        energiaKcal: meal.receita.energiaKcal,
+        proteinaG: meal.receita.proteinaG,
+        lipidiosG: meal.receita.lipidiosG,
+        carboidratoG: meal.receita.carboidratoG,
+        fibraG: meal.receita.fibraG,
+        sodioMg: meal.receita.sodioMg,
+      };
+    }
+    return (
+      meal.macrosSnapshot ?? {
+        energiaKcal: null,
+        proteinaG: null,
+        lipidiosG: null,
+        carboidratoG: null,
+        fibraG: null,
+        sodioMg: null,
+      }
+    );
+  }
+  const nutrientes = meal.itens.map((item) =>
+    item.alimento
+      ? nutrientesParaGramas(
+          {
+            energiaKcal: item.alimento.energiaKcal,
+            proteinaG: item.alimento.proteinaG,
+            lipidiosG: item.alimento.lipidiosG,
+            carboidratoG: item.alimento.carboidratoG,
+            fibraG: item.alimento.fibraG,
+            sodioMg: item.alimento.sodioMg,
+          },
+          item.alimento.porcaoReferencia ?? 100,
+          item.gramas
+        )
+      : {
+          energiaKcal: null,
+          proteinaG: null,
+          lipidiosG: null,
+          carboidratoG: null,
+          fibraG: null,
+          sodioMg: null,
+        }
+  );
+  return somarNutrientes(nutrientes);
+}
+
+export function FormsNewPlan({ data, onClose, onCreated }: FormsNewPlanProps) {
+  const isEditing = data !== null && data !== undefined;
+  const [nome, setNome] = useState(data?.nome ?? "");
+  const [descricao, setDescricao] = useState(data?.descricao ?? "");
+  const [objetivo, setObjetivo] = useState(
+    data?.objetivo ?? OBJETIVOS_PLANO_MODELO[0]
+  );
+  const [categoria, setCategoria] = useState(
+    data?.categoria ?? CATEGORIAS_PLANO_MODELO[0]
+  );
+  const [metaKcal, setMetaKcal] = useState<number | undefined>(
+    data?.metaKcal ?? undefined
+  );
+  const [publicado, setPublicado] = useState(data?.publicado ?? false);
+  const [restricoes, setRestricoes] = useState((data?.restricoes ?? []).join(", "));
+  const [refeicoes, setRefeicoes] = useState<RefeicaoEditor[]>([]);
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (!data) {
+      setRefeicoes([blankRefeicao(0)]);
+      return;
+    }
+    const editors: RefeicaoEditor[] = data.refeicoes.map((refeicao, index) => {
+      const base = {
+        key: nextKey(),
+        refeicaoId: refeicao.refeicaoId,
+        nome: refeicao.nome,
+        descricao: refeicao.descricao ?? "",
+        tipo: (refeicao.tipo === "preparada" ? "preparada" : "composta") as
+          | "preparada"
+          | "composta",
+        categoria: (CATEGORIA_REFEICAO as readonly string[]).includes(
+          refeicao.categoria
+        )
+          ? (refeicao.categoria as CategoriaRefeicao)
+          : "outro",
+        horario: refeicao.horario ?? "",
+        ordem: refeicao.ordem ?? index,
+        macrosSnapshot: {
+          energiaKcal: refeicao.energiaKcal,
+          proteinaG: refeicao.proteinaG,
+          lipidiosG: refeicao.lipidiosG,
+          carboidratoG: refeicao.carboidratoG,
+          fibraG: refeicao.fibraG,
+          sodioMg: refeicao.sodioMg,
+        },
+      };
+      if (refeicao.refeicaoId) {
+        return { ...base, origem: "receita" as const, itens: [] };
+      }
+      return {
+        ...base,
+        origem: "livre" as const,
+        itens: refeicao.itens.map((item, itemIndex) => ({
+          key: nextKey(),
+          alimentoId: item.alimentoId,
+          alimentoNome: item.alimentoNome,
+          gramas: item.gramas,
+          ordem: item.ordem ?? itemIndex,
+        })),
       };
     });
-  const next: FoodPlanTemplate = {
-    id: selected?.id ?? Math.max(0, ...templates.map((item) => item.id)) + 1,
-    name: form.name.trim(),
-    description: form.description.trim(),
-    goal: form.goal,
-    category: form.category,
-    calories: Number(form.calories) || 0,
-    protein: Number(form.protein) || 0,
-    carbs: Number(form.carbs) || 0,
-    fat: Number(form.fat) || 0,
-    meals,
-    restrictions: form.restrictions
-      .split(',')
-      .map((item) => item.trim())
-      .filter(Boolean),
-    tags: [`${meals.length} refeições`, form.goal],
-    status: form.status,
-    uses: selected?.uses ?? 0,
-    updated: 'Hoje',
-  };
-  setTemplates((current) =>
-    selected
-      ? current.map((item) => (item.id === selected.id ? next : item))
-      : [next, ...current],
-  );
-  onClose();
-  toast(
-    selected
-      ? 'Modelo atualizado nesta demonstração.'
-      : 'Modelo criado nesta demonstração.',
-  );
-  //   e.preventDefault();
-  //   if (!newName.trim() || loading) return;
+    setRefeicoes(editors.length > 0 ? editors : [blankRefeicao(0)]);
 
-  //   if (isDateInFuture(newBirthDate)) {
-  //     toast.error("A data de nascimento não pode ser no futuro.");
-  //     return;
-  //   }
+    // Refeições livres: busca os alimentos atuais para recalcular ao editar gramas.
+    const ids = editors.flatMap((editor) =>
+      editor.itens
+        .map((item) => item.alimentoId)
+        .filter((id): id is string => id !== null)
+    );
+    if (ids.length > 0) {
+      apiRequest<FoodRecord[]>(`/foods?ids=${[...new Set(ids)].join(",")}`)
+        .then((alimentos) => {
+          const porId = new Map(alimentos.map((alimento) => [alimento.id, alimento]));
+          setRefeicoes((current) =>
+            current.map((editor) => ({
+              ...editor,
+              itens: editor.itens.map((item) => ({
+                ...item,
+                alimento: item.alimentoId ? porId.get(item.alimentoId) : undefined,
+              })),
+            }))
+          );
+        })
+        .catch(() => undefined);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data]);
 
-  //   const payload: PatientCreateInput = {
-  //     nome: newName.trim(),
-  //     dataNascimento: convertDateToString(newBirthDate),
-  //     sexo: newSex,
-  //     contato: newContact.trim(),
-  //     status: "ativo"
-  //   };
+  const totais = useMemo(() => {
+    return somarNutrientes(refeicoes.map((refeicao) => macrosOf(refeicao)));
+  }, [refeicoes]);
 
-  //   setLoading(true);
-  //   try {
-  //     await apiRequest("/patients", { method: "POST", data: payload });
-  //     toast.success("Paciente cadastrado com sucesso.");
-  //     onCreated?.();
-  //     onClose();
-  //   } catch (reason) {
-  //     toast.error(
-  //       reason instanceof Error ? reason.message : "Não foi possível cadastrar o paciente."
-  //     );
-  //   } finally {
-  //     setLoading(false);
-  //   }
+  function updateRefeicao(key: string, patch: Partial<RefeicaoEditor>) {
+    setRefeicoes((current) =>
+      current.map((refeicao) =>
+        refeicao.key === key ? { ...refeicao, ...patch } : refeicao
+      )
+    );
+  }
+
+  function addRefeicao() {
+    setRefeicoes((current) => [...current, blankRefeicao(current.length)]);
+  }
+
+  function removeRefeicao(key: string) {
+    setRefeicoes((current) => current.filter((refeicao) => refeicao.key !== key));
+  }
+
+  function addItem(refeicaoKey: string, alimento: FoodRecord) {
+    setRefeicoes((current) =>
+      current.map((refeicao) => {
+        if (refeicao.key !== refeicaoKey) return refeicao;
+        return {
+          ...refeicao,
+          itens: [
+            ...refeicao.itens,
+            {
+              key: nextKey(),
+              alimentoId: alimento.id,
+              alimentoNome: alimento.nome,
+              alimento,
+              gramas: 100,
+              ordem: refeicao.itens.length,
+            },
+          ],
+        };
+      })
+    );
+  }
+
+  function updateItem(refeicaoKey: string, itemKey: string, gramas: number) {
+    setRefeicoes((current) =>
+      current.map((refeicao) => {
+        if (refeicao.key !== refeicaoKey) return refeicao;
+        return {
+          ...refeicao,
+          itens: refeicao.itens.map((item) =>
+            item.key === itemKey ? { ...item, gramas } : item
+          ),
+        };
+      })
+    );
+  }
+
+  function removeItem(refeicaoKey: string, itemKey: string) {
+    setRefeicoes((current) =>
+      current.map((refeicao) => {
+        if (refeicao.key !== refeicaoKey) return refeicao;
+        return {
+          ...refeicao,
+          itens: refeicao.itens.filter((item) => item.key !== itemKey),
+        };
+      })
+    );
+  }
+
+  async function save(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (!nome.trim()) {
+      toast.error("Informe o nome do modelo.");
+      return;
+    }
+    if (refeicoes.length === 0) {
+      toast.error("O modelo precisa de ao menos uma refeição.");
+      return;
+    }
+    for (const refeicao of refeicoes) {
+      if (refeicao.origem === "receita" && !refeicao.refeicaoId) {
+        toast.error("Escolha uma receita para cada refeição de receita.");
+        return;
+      }
+      if (refeicao.origem === "livre") {
+        if (!refeicao.nome.trim()) {
+          toast.error("Informe o nome de cada refeição livre.");
+          return;
+        }
+        if (refeicao.itens.length === 0) {
+          toast.error(`A refeição "${refeicao.nome}" precisa de ao menos um item.`);
+          return;
+        }
+      }
+    }
+
+    const payload: PlanoModeloCreateInput = {
+      nome: nome.trim(),
+      descricao: descricao.trim() || null,
+      objetivo: objetivo || null,
+      categoria: categoria || null,
+      metaKcal: metaKcal ?? null,
+      publicado,
+      restricoes: restricoes
+        .split(",")
+        .map((item) => item.trim())
+        .filter(Boolean),
+      refeicoes: refeicoes.map((refeicao, index) => {
+        const base = {
+          nome:
+            refeicao.origem === "receita"
+              ? (refeicao.receita?.nome ?? refeicao.nome)
+              : refeicao.nome.trim(),
+          descricao: refeicao.descricao.trim() || null,
+          tipo: refeicao.tipo,
+          categoria: refeicao.categoria,
+          horario: refeicao.horario.trim() || null,
+          ordem: index,
+        };
+        if (refeicao.origem === "receita") {
+          return { ...base, refeicaoId: refeicao.refeicaoId };
+        }
+        return {
+          ...base,
+          porcaoGramas: refeicao.itens.reduce(
+            (total, item) => total + item.gramas,
+            0
+          ),
+          itens: refeicao.itens.map((item, itemIndex) => ({
+            alimentoId: item.alimentoId,
+            alimentoNome: item.alimentoNome,
+            gramas: item.gramas,
+            ordem: itemIndex,
+          })),
+        };
+      }),
+    };
+
+    setSaving(true);
+    try {
+      const response = isEditing
+        ? await apiRequest<{ modelo: PlanoModeloRecord }>(
+            `/plan-templates/${data!.id}`,
+            { method: "PATCH", data: payload }
+          )
+        : await apiRequest<{ modelo: PlanoModeloRecord }>("/plan-templates", {
+            method: "POST",
+            data: payload,
+          });
+      onCreated?.(response.modelo);
+      toast.success(
+        isEditing ? "Modelo atualizado com sucesso." : "Modelo criado com sucesso."
+      );
+      onClose();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Erro ao salvar modelo.");
+    } finally {
+      setSaving(false);
+    }
   }
 
   return (
     <div
       role="dialog"
       aria-modal="true"
-      aria-labelledby="new-plan-title"
-      className="my-auto max-h-[92vh] w-full max-w-[760px] overflow-y-auto rounded-2xl border border-[#e8eee9] bg-white p-5 shadow-xl sm:p-6"
+      className="my-auto w-full max-w-[720px] rounded-2xl border border-[#e8eee9] bg-white p-5 shadow-xl sm:p-6"
     >
       <div className="mb-5 flex items-start justify-between">
         <div>
           <div className="mb-1 text-[10px] font-bold uppercase tracking-[1px] text-[#7c8c81]">
-            BIBLIOTECA DE MODELOS
+            PLANOS ALIMENTARES
           </div>
-          <h2
-            id="template-modal-title"
-            className="text-[20px] font-bold text-[#20352c]"
-          >
-            {isEditing ? 'Editar modelo' : 'Novo modelo alimentar'}
+          <h2 className="text-[20px] font-bold text-[#20352c]">
+            {isEditing ? "Editar modelo" : "Novo modelo de plano"}
           </h2>
           <p className="mt-1 text-[11px] text-[#87948b]">
-            Defina uma estrutura que possa ser adaptada antes de ser
-            atribuída a um paciente.
+            Modelos são compartilhados entre todos os nutricionistas. Ao
+            salvar, o conteúdo das receitas é copiado para o modelo — editar
+            ou apagar a receita depois não quebra os planos.
           </p>
         </div>
-        <button
-          onClick={onClose}
-          aria-label="Fechar"
-          className="p-2 text-[#87948b]"
-        >
-          <X size={17} />
-        </button>
       </div>
-      <form onSubmit={saveTemplate} className="space-y-4">
-        <label className="block">
-          <span className={labelClass}>Nome do modelo *</span>
-          <input
-            required
-            value={form.name}
-            onChange={(event) =>
-              setForm({ ...form, name: event.target.value })
-            }
-            placeholder="Ex.: Ganho de massa — sem lactose"
-            className={fieldClass}
-          />
-        </label>
-        <label className="block">
-          <span className={labelClass}>Descrição</span>
-          <textarea
-            rows={2}
-            value={form.description}
-            onChange={(event) =>
-              setForm({ ...form, description: event.target.value })
-            }
-            placeholder="Para que tipo de rotina este modelo serve?"
-            className={fieldClass}
-          />
-        </label>
+
+      <form onSubmit={save} className="space-y-4">
+        <InputText
+          label="Nome do modelo"
+          required
+          autoFocus
+          value={nome}
+          onChange={setNome}
+          placeholder="Ex.: Emagrecimento — rotina prática"
+        />
+        <InputText
+          label="Descrição"
+          value={descricao}
+          onChange={setDescricao}
+          placeholder="Para quem é este modelo e como usá-lo"
+        />
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <label>
-            <span className={labelClass}>Objetivo principal</span>
-            <select
-              value={form.goal}
-              onChange={(event) =>
-                setForm({ ...form, goal: event.target.value })
-              }
-              className={fieldClass}
-            >
-              {goals.slice(1).map((item) => (
-                <option key={item}>{item}</option>
-              ))}
-              <option>Emagrecimento</option>
-              <option>Saúde e bem-estar</option>
-            </select>
-          </label>
-          <label>
-            <span className={labelClass}>Categoria</span>
-            <select
-              value={form.category}
-              onChange={(event) =>
-                setForm({ ...form, category: event.target.value })
-              }
-              className={fieldClass}
-            >
-              {[
-                'Hipertrofia',
-                'Hábitos',
-                'Vegetariano',
-                'Esportivo',
-                'Clínico',
-                'Rotina prática',
-                'Outro',
-              ].map((item) => (
-                <option key={item}>{item}</option>
-              ))}
-            </select>
-          </label>
+          <InputSelect
+            label="Objetivo"
+            value={objetivo}
+            onChange={setObjetivo}
+            options={OBJETIVOS_PLANO_MODELO.map((item) => ({
+              value: item,
+              label: item,
+            }))}
+          />
+          <InputSelect
+            label="Categoria"
+            value={categoria}
+            onChange={setCategoria}
+            options={CATEGORIAS_PLANO_MODELO.map((item) => ({
+              value: item,
+              label: item,
+            }))}
+          />
         </div>
-        <div>
-          <div className={labelClass}>
-            Valores nutricionais de referência por dia
-          </div>
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-            <label>
-              <span className="mb-1 block text-[10px] text-[#87948b]">
-                Energia (kcal)
-              </span>
-              <input
-                type="number"
-                min="0"
-                value={form.calories}
-                onChange={(event) =>
-                  setForm({ ...form, calories: event.target.value })
-                }
-                className={fieldClass}
-              />
-            </label>
-            <label>
-              <span className="mb-1 block text-[10px] text-[#87948b]">
-                Proteínas (g)
-              </span>
-              <input
-                type="number"
-                min="0"
-                value={form.protein}
-                onChange={(event) =>
-                  setForm({ ...form, protein: event.target.value })
-                }
-                className={fieldClass}
-              />
-            </label>
-            <label>
-              <span className="mb-1 block text-[10px] text-[#87948b]">
-                Carboidratos (g)
-              </span>
-              <input
-                type="number"
-                min="0"
-                value={form.carbs}
-                onChange={(event) =>
-                  setForm({ ...form, carbs: event.target.value })
-                }
-                className={fieldClass}
-              />
-            </label>
-            <label>
-              <span className="mb-1 block text-[10px] text-[#87948b]">
-                Gorduras (g)
-              </span>
-              <input
-                type="number"
-                min="0"
-                value={form.fat}
-                onChange={(event) =>
-                  setForm({ ...form, fat: event.target.value })
-                }
-                className={fieldClass}
-              />
-            </label>
-          </div>
-          <p className="mt-2 text-[10px] text-[#87948b]">
-            Valores informativos do modelo; devem ser recalculados e
-            individualizados no plano do paciente.
-          </p>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <InputNumber
+            label="Meta de calorias (opcional)"
+            value={metaKcal ?? 0}
+            onChange={(value) => setMetaKcal(value || undefined)}
+            placeholder="1800"
+            step={10}
+            unit="kcal"
+          />
+          <InputText
+            label="Restrições (separadas por vírgula)"
+            value={restricoes}
+            onChange={setRestricoes}
+            placeholder="Ex.: sem lactose, sem glúten"
+          />
         </div>
-        <label className="block">
-          <span className={labelClass}>
-            Restrições ou marcadores (separados por vírgula)
-          </span>
+        <label className="flex items-center gap-2 text-[12px] text-[#53665a]">
           <input
-            value={form.restrictions}
-            onChange={(event) =>
-              setForm({ ...form, restrictions: event.target.value })
-            }
-            placeholder="Ex.: sem leite, vegetariano"
-            className={fieldClass}
+            type="checkbox"
+            checked={publicado}
+            onChange={(e) => setPublicado(e.target.checked)}
           />
+          Publicado (visível para todos os nutricionistas)
         </label>
-        <label className="block">
-          <span className={labelClass}>Estrutura de refeições *</span>
-          <span className="mb-2 block text-[10px] leading-4 text-[#87948b]">
-            Uma por linha no formato: Nome da refeição | horário |
-            alimentos separados por vírgula. Você poderá detalhar porções
-            na edição individual do plano.
-          </span>
-          <textarea
-            required
-            rows={5}
-            value={form.mealsText}
-            onChange={(event) =>
-              setForm({ ...form, mealsText: event.target.value })
-            }
-            className={`${fieldClass} font-mono text-[11px] leading-5`}
-          />
-        </label>
-        <label className="block">
-          <span className={labelClass}>Status do modelo</span>
-          <select
-            value={form.status}
-            onChange={(event) =>
-              setForm({
-                ...form,
-                status: event.target.value as FoodPlanTemplate['status'],
-              })
-            }
-            className={fieldClass}
-          >
-            <option>Rascunho</option>
-            <option>Publicado</option>
-          </select>
-        </label>
+
+        <div>
+          <div className="mb-2 flex items-center justify-between">
+            <span className="text-[11px] font-semibold text-[#53665a]">
+              Refeições do modelo
+            </span>
+            <button type="button" onClick={addRefeicao} className="btn-secondary">
+              <Plus size={14} />
+              Adicionar refeição
+            </button>
+          </div>
+
+          <div className="space-y-3">
+            {refeicoes.map((refeicao) => {
+              const macros = macrosOf(refeicao);
+              return (
+                <RefeicaoEditorCard
+                  key={refeicao.key}
+                  refeicao={refeicao}
+                  macros={macros}
+                  onChange={(patch) => updateRefeicao(refeicao.key, patch)}
+                  onRemove={() => removeRefeicao(refeicao.key)}
+                  onAddItem={(alimento) => addItem(refeicao.key, alimento)}
+                  onUpdateItem={(itemKey, gramas) =>
+                    updateItem(refeicao.key, itemKey, gramas)
+                  }
+                  onRemoveItem={(itemKey) => removeItem(refeicao.key, itemKey)}
+                />
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="rounded-xl bg-[#f6f9f6] p-3">
+          <div className="text-[11px] font-semibold text-[#355743]">
+            Total do modelo
+          </div>
+          <div className="mt-1 text-[12px] text-[#53665a]">
+            {Math.round(totais.energiaKcal)} kcal · {totais.proteinaG.toFixed(1)} g
+            proteína · {totais.carboidratoG.toFixed(1)} g carboidrato ·{" "}
+            {totais.lipidiosG.toFixed(1)} g gordura
+            {metaKcal ? ` · meta ${metaKcal} kcal` : ""}
+          </div>
+        </div>
+
         <div className="flex justify-end gap-2 border-t border-[#edf1ed] pt-4">
-          <button
-            type="button"
-            className="btn-secondary"
-            onClick={onClose}
-          >
+          <button type="button" className="btn-secondary" onClick={onClose}>
             Cancelar
           </button>
-          <button type="submit" className="btn-primary">
+          <button type="submit" className="btn-primary" disabled={saving}>
             <Check size={14} />
-            {isEditing ? 'Salvar alterações' : 'Salvar modelo'}
+            {isEditing ? "Salvar alterações" : "Criar modelo"}
           </button>
         </div>
       </form>
+    </div>
+  );
+}
+
+function RefeicaoEditorCard({
+  refeicao,
+  macros,
+  onChange,
+  onRemove,
+  onAddItem,
+  onUpdateItem,
+  onRemoveItem,
+}: {
+  refeicao: RefeicaoEditor;
+  macros: Macros;
+  onChange: (patch: Partial<RefeicaoEditor>) => void;
+  onRemove: () => void;
+  onAddItem: (alimento: FoodRecord) => void;
+  onUpdateItem: (itemKey: string, gramas: number) => void;
+  onRemoveItem: (itemKey: string) => void;
+}) {
+  return (
+    <div className="rounded-xl border border-[#e5ebe6] p-3">
+      <div className="flex items-start justify-between gap-2">
+        <div className="flex gap-2">
+          <button
+            type="button"
+            onClick={() =>
+              onChange({ origem: "receita", refeicaoId: null, receita: undefined })
+            }
+            className={`rounded-lg px-3 py-1.5 text-[11px] font-semibold ${refeicao.origem === "receita" ? "bg-[#287653] text-white" : "bg-[#f0f3f0] text-[#53665a]"}`}
+          >
+            Receita existente
+          </button>
+          <button
+            type="button"
+            onClick={() => onChange({ origem: "livre", refeicaoId: null })}
+            className={`rounded-lg px-3 py-1.5 text-[11px] font-semibold ${refeicao.origem === "livre" ? "bg-[#287653] text-white" : "bg-[#f0f3f0] text-[#53665a]"}`}
+          >
+            Refeição livre
+          </button>
+        </div>
+        <button
+          type="button"
+          aria-label="Remover refeição"
+          onClick={onRemove}
+          className="rounded-lg p-1.5 text-[#a0aaa2] hover:bg-white hover:text-[#b65c50]"
+        >
+          <Trash2 size={14} />
+        </button>
+      </div>
+
+      {refeicao.origem === "receita" ? (
+        <div className="mt-3">
+          <RecipePicker
+            selected={refeicao.receita}
+            selectedName={refeicao.nome}
+            onSelect={(receita) =>
+              onChange({
+                refeicaoId: receita.id,
+                receita,
+                nome: receita.nome,
+                tipo: receita.tipo,
+              })
+            }
+            onClear={() =>
+              onChange({ receita: undefined, refeicaoId: null, nome: "" })
+            }
+          />
+          {refeicao.refeicaoId && (
+            <p className="mt-2 text-[11px] text-[#87948b]">
+              Ao salvar, o conteúdo atual da receita é copiado para o modelo.
+            </p>
+          )}
+        </div>
+      ) : (
+        <div className="mt-3 space-y-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <InputText
+              label="Nome da refeição"
+              value={refeicao.nome}
+              onChange={(value) => onChange({ nome: value })}
+              placeholder="Ex.: Café da manhã"
+            />
+            <InputSelect
+              label="Categoria"
+              value={refeicao.categoria}
+              onChange={(value) => onChange({ categoria: value as CategoriaRefeicao })}
+              options={CATEGORIA_REFEICAO.map((item) => ({
+                value: item,
+                label: CATEGORIA_LABELS[item],
+              }))}
+            />
+            <InputText
+              label="Horário (opcional)"
+              value={refeicao.horario}
+              onChange={(value) => onChange({ horario: value })}
+              placeholder="07:00"
+            />
+          </div>
+          <FoodPicker onAdd={onAddItem} />
+          {refeicao.itens.length > 0 && (
+            <ul className="divide-y divide-[#f0f3f0]">
+              {refeicao.itens.map((item) => {
+                const kcal = item.alimento
+                  ? nutrientesParaGramas(
+                      {
+                        energiaKcal: item.alimento.energiaKcal,
+                        proteinaG: item.alimento.proteinaG,
+                        lipidiosG: item.alimento.lipidiosG,
+                        carboidratoG: item.alimento.carboidratoG,
+                        fibraG: item.alimento.fibraG,
+                        sodioMg: item.alimento.sodioMg,
+                      },
+                      item.alimento.porcaoReferencia ?? 100,
+                      item.gramas
+                    ).energiaKcal
+                  : null;
+                return (
+                  <li
+                    key={item.key}
+                    className="flex items-center gap-2 py-2 text-[12px]"
+                  >
+                    <span className="flex-1 text-[#304638]">{item.alimentoNome}</span>
+                    <input
+                      aria-label={`Gramas de ${item.alimentoNome}`}
+                      type="number"
+                      min={1}
+                      step={1}
+                      value={item.gramas}
+                      onChange={(e) =>
+                        onUpdateItem(item.key, Number(e.target.value) || 0)
+                      }
+                      className="w-[70px] rounded-lg border border-[#e3eae4] px-2 py-1.5 text-[12px] outline-none"
+                    />
+                    <span className="w-[36px] text-[11px] text-[#87948b]">g</span>
+                    <span className="w-[70px] text-right text-[11px] text-[#53665a]">
+                      {kcal === null ? "—" : `${Math.round(kcal)} kcal`}
+                    </span>
+                    <button
+                      type="button"
+                      aria-label={`Remover ${item.alimentoNome}`}
+                      onClick={() => onRemoveItem(item.key)}
+                      className="rounded-lg p-1 text-[#a0aaa2] hover:text-[#b65c50]"
+                    >
+                      <X size={13} />
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
+      )}
+
+      <p className="mt-3 text-[11px] text-[#53665a]">
+        {macros.energiaKcal === null
+          ? "Sem valores nutricionais"
+          : `${Math.round(macros.energiaKcal)} kcal · ${macros.proteinaG?.toFixed(1) ?? "—"} g proteína · ${macros.carboidratoG?.toFixed(1) ?? "—"} g carboidrato · ${macros.lipidiosG?.toFixed(1) ?? "—"} g gordura`}
+      </p>
+    </div>
+  );
+}
+
+function RecipePicker({
+  selected,
+  selectedName,
+  onSelect,
+  onClear,
+}: {
+  selected?: MealListData;
+  selectedName: string;
+  onSelect: (receita: MealListData) => void;
+  onClear: () => void;
+}) {
+  const [busca, setBusca] = useState("");
+  const [resultados, setResultados] = useState<MealListData[]>([]);
+
+  useEffect(() => {
+    if (busca.trim().length < 2) {
+      setResultados([]);
+      return;
+    }
+    const timer = setTimeout(() => {
+      apiRequest<{ refeicoes: MealListPage }>(
+        `/meals?q=${encodeURIComponent(busca)}&pageSize=5`
+      )
+        .then((response) => setResultados(response.refeicoes.items))
+        .catch(() => setResultados([]));
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [busca]);
+
+  return (
+    <div>
+      {selected ? (
+        <div className="flex items-center justify-between rounded-lg bg-[#f6f9f6] px-3 py-2">
+          <span className="text-[12px] font-semibold text-[#304638]">
+            {selected.nome}
+            <span className="ml-2 text-[11px] font-normal text-[#87948b]">
+              {Math.round(selected.energiaKcal ?? 0)} kcal · {selected.tipo}
+            </span>
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              setBusca("");
+              setResultados([]);
+              onClear();
+            }}
+            className="text-[11px] font-semibold text-[#287653]"
+          >
+            Trocar
+          </button>
+        </div>
+      ) : (
+        <label className="block">
+          <span className="mb-1.5 block text-[11px] font-semibold text-[#53665a]">
+            Buscar receita
+          </span>
+          <span className="flex items-center gap-2 rounded-lg border border-[#e7ece7] bg-[#fbfcfb] px-3 py-2.5 text-[#98a39b]">
+            <Search size={15} />
+            <input
+              aria-label="Buscar receita"
+              value={busca}
+              onChange={(e) => setBusca(e.target.value)}
+              placeholder={selectedName || "Buscar receita..."}
+              className="w-full bg-transparent text-[12px] outline-none placeholder:text-[#9ba69e]"
+            />
+          </span>
+        </label>
+      )}
+      {!selected && resultados.length > 0 && (
+        <ul className="mt-2 divide-y divide-[#f0f3f0] rounded-xl border border-[#e5ebe6]">
+          {resultados.map((receita) => (
+            <li key={receita.id}>
+              <button
+                type="button"
+                onClick={() => {
+                  onSelect(receita);
+                  setBusca("");
+                  setResultados([]);
+                }}
+                className="w-full px-3 py-2 text-left text-[12px] text-[#304638] hover:bg-[#fbfdfb]"
+              >
+                {receita.nome}
+                <span className="ml-2 text-[10px] text-[#87948b]">
+                  {Math.round(receita.energiaKcal ?? 0)} kcal · {receita.tipo}
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+function FoodPicker({ onAdd }: { onAdd: (alimento: FoodRecord) => void }) {
+  const [busca, setBusca] = useState("");
+  const [resultados, setResultados] = useState<FoodRecord[]>([]);
+
+  useEffect(() => {
+    if (busca.trim().length < 2) {
+      setResultados([]);
+      return;
+    }
+    const timer = setTimeout(() => {
+      apiRequest<FoodPage>(`/foods?q=${encodeURIComponent(busca)}&pageSize=5`)
+        .then((response) => setResultados(response.items))
+        .catch(() => setResultados([]));
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [busca]);
+
+  return (
+    <div>
+      <label className="block">
+        <span className="mb-1.5 block text-[11px] font-semibold text-[#53665a]">
+          Adicionar alimento
+        </span>
+        <span className="flex items-center gap-2 rounded-lg border border-[#e7ece7] bg-[#fbfcfb] px-3 py-2.5 text-[#98a39b]">
+          <Search size={15} />
+          <input
+            aria-label="Buscar alimento"
+            value={busca}
+            onChange={(e) => setBusca(e.target.value)}
+            placeholder="Buscar alimento..."
+            className="w-full bg-transparent text-[12px] outline-none placeholder:text-[#9ba69e]"
+          />
+        </span>
+      </label>
+      {resultados.length > 0 && (
+        <ul className="mt-2 divide-y divide-[#f0f3f0] rounded-xl border border-[#e5ebe6]">
+          {resultados.map((alimento) => (
+            <li key={alimento.id}>
+              <button
+                type="button"
+                onClick={() => {
+                  onAdd(alimento);
+                  setBusca("");
+                  setResultados([]);
+                }}
+                className="w-full px-3 py-2 text-left text-[12px] text-[#304638] hover:bg-[#fbfdfb]"
+              >
+                {alimento.nome}
+                <span className="ml-2 text-[10px] text-[#87948b]">
+                  {alimento.energiaKcal} kcal / {alimento.porcaoReferencia} g
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }

@@ -21,6 +21,10 @@ export type FoodRecord = {
   outros: Record<string, unknown> | null;
   criadoEm: Date;
   atualizadoEm: Date;
+  /** Nutricionista que criou (null = importado/base: só o admin gerencia). */
+  criadoPor?: string | null;
+  /** Arquivado (soft delete): some da busca/criação, segue nas receitas e planos. */
+  arquivadoEm?: Date | null;
   planoId?: string | undefined;
   medidaId?: string | undefined;
 };
@@ -36,6 +40,14 @@ export type FoodCreateInput = z.infer<typeof foodCreateSchema>;
 export type FoodUpdateInput = z.infer<typeof foodUpdateSchema>;
 export type foodUpdate = FoodUpdateInput;
 
+/** Onde um alimento está em uso (para bloquear a exclusão e mostrar onde). */
+export type FoodUsage = {
+  receitas: { id: string; nome: string }[];
+  totalReceitas: number;
+  planos: { id: string; nome: string }[];
+  totalPlanos: number;
+};
+
 export type ListFoodResult =
   | { success: true; data: FoodPage }
   | { success: false; reason: "UNAUTHORIZED" };
@@ -45,18 +57,43 @@ export type ListFoodByIdsResult =
   | { success: false; reason: "UNAUTHORIZED" };
 
 export type CreateFoodResult =
-  | { success: true; data: FoodRecord }
+  | { success: true; data: FoodRecord; avisos?: FoodRecord[] }
   | { success: false; reason: "UNAUTHORIZED" };
 
 export type UpdateFoodResult =
   | { success: true; data: FoodRecord }
   | { success: false; reason: "UNAUTHORIZED" }
-  | { success: false; reason: "NOT_FOUND" };
+  | { success: false; reason: "NOT_FOUND" }
+  | { success: false; reason: "FORBIDDEN" };
 
 export type DeleteFoodResult =
   | { success: true }
   | { success: false; reason: "UNAUTHORIZED" }
-  | { success: false; reason: "NOT_FOUND" };
+  | { success: false; reason: "NOT_FOUND" }
+  | { success: false; reason: "FORBIDDEN" }
+  | { success: false; reason: "EM_USO"; uso: FoodUsage; mensagem: string };
+
+export type ArchiveFoodResult =
+  | { success: true; data: FoodRecord }
+  | { success: false; reason: "UNAUTHORIZED" }
+  | { success: false; reason: "NOT_FOUND" }
+  | { success: false; reason: "FORBIDDEN" };
+
+export type MergeFoodsResult =
+  | {
+      success: true;
+      data: {
+        canonico: FoodRecord;
+        duplicadoId: string;
+        receitasAtualizadas: number;
+        itensPlanoAtualizados: number;
+        medidasAtualizadas: number;
+      };
+    }
+  | { success: false; reason: "UNAUTHORIZED" }
+  | { success: false; reason: "NOT_FOUND" }
+  | { success: false; reason: "FORBIDDEN" }
+  | { success: false; reason: "INVALID_INPUT"; mensagem: string };
 
 export type FoodImportError = {
   linha: number;

@@ -1,7 +1,14 @@
-import { Check } from "lucide-react";
+import { AlertTriangle, Check } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { FOOD_CATEGORIES, FoodRecord } from "@salgaapp/shared";
+import {
+  FOOD_CATEGORIES,
+  buscarSimilares,
+  normalizeSearchName,
+  palavraChave,
+  type FoodPage,
+  type FoodRecord,
+} from "@salgaapp/shared";
 import { apiRequest } from "../../lib/api";
 import { InputNumber, InputSelect, InputText } from "../ui/input";
 
@@ -36,6 +43,29 @@ type FormsNewFoodProps = {
 export function FormsNewFood({ data, onClose, onCreated }: FormsNewFoodProps) {
   const [form, setForm] = useState<Partial<FoodRecord>>(blankFood);
   const isEditing = data !== null && data !== undefined;
+  const [similares, setSimilares] = useState<FoodRecord[]>([]);
+  const [checkingSimilar, setCheckingSimilar] = useState(false);
+
+  /** Aviso de duplicado ao sair do campo nome (não bloqueia a criação). */
+  async function checkSimilares(nome: string) {
+    if (isEditing) return;
+    const palavra = palavraChave(nome);
+    if (!palavra) {
+      setSimilares([]);
+      return;
+    }
+    setCheckingSimilar(true);
+    try {
+      const page = await apiRequest<FoodPage>(
+        `/foods?q=${encodeURIComponent(palavra)}&pageSize=10`
+      );
+      setSimilares(buscarSimilares(normalizeSearchName(nome), page.items));
+    } catch {
+      setSimilares([]);
+    } finally {
+      setCheckingSimilar(false);
+    }
+  }
 
   useEffect(() => {
     if (!data) {
@@ -97,10 +127,19 @@ export function FormsNewFood({ data, onClose, onCreated }: FormsNewFoodProps) {
 
     if (!isEditing) {
       try {
-        const response = await apiRequest<{alimento?: FoodRecord}>("/foods", { method: "POST", data: food });
+        const response = await apiRequest<{
+          alimento?: FoodRecord;
+          similares?: FoodRecord[];
+        }>("/foods", { method: "POST", data: food });
 
         onCreated?.(response.alimento!);
-        toast.success("Alimento cadastrado com sucesso.");
+        if (response.similares?.length) {
+          toast.warning(
+            `Já existe um alimento parecido: ${response.similares.map((item) => item.nome).join(", ")}.`
+          );
+        } else {
+          toast.success("Alimento cadastrado com sucesso.");
+        }
         onClose();
         return;
       } catch (error) {
@@ -132,8 +171,28 @@ export function FormsNewFood({ data, onClose, onCreated }: FormsNewFoodProps) {
           autoFocus
           value={form.nome}
           onChange={(value) => setForm({...form, nome:value})}
+          onBlur={() => checkSimilares(form.nome ?? "")}
           placeholder="Ex.: Batata-doce cozida"
         />
+        {similares.length > 0 && (
+          <div
+            role="alert"
+            className="flex items-start gap-2 rounded-xl border border-[#f3ddb0] bg-[#fff8e6] px-3 py-2.5"
+          >
+            <AlertTriangle size={15} className="mt-0.5 shrink-0 text-[#a8752c]" />
+            <p className="text-[11px] leading-5 text-[#7a5c22]">
+              Já existe um alimento parecido no catálogo:{" "}
+              <strong>{similares.map((item) => item.nome).join(", ")}</strong>.
+              Considere usá-lo em vez de criar outro — o catálogo é
+              compartilhado entre todos os nutricionistas.
+            </p>
+          </div>
+        )}
+        {checkingSimilar && (
+          <p className="text-[11px] text-[#87948b]">
+            Verificando alimentos parecidos…
+          </p>
+        )}
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <InputSelect

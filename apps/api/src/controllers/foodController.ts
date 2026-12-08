@@ -40,7 +40,10 @@ export function createFoodController(service: FoodService) {
       const result = await service.create(sessionId, input.data);
 
       if (!result.success) return sendErrorReply(result, reply);
-      return reply.status(201).send({ alimento: result.data });
+      return reply.status(201).send({
+        alimento: result.data,
+        ...(result.avisos && result.avisos.length > 0 ? { similares: result.avisos } : {}),
+      });
     },
 
     update: async (request: FastifyRequest, reply: FastifyReply) => {
@@ -62,10 +65,56 @@ export function createFoodController(service: FoodService) {
       const id = foodIdSchema.safeParse((request.params as { id?: string }).id);
 
       if (!id.success) return sendErrorReply({ success: false, reason: "NOT_FOUND" }, reply);
-      const removed = await service.remove(sessionId, id.data);
-      if (!removed) return sendErrorReply({ success: false, reason: "NOT_FOUND" }, reply);
+      const result = await service.remove(sessionId, id.data);
+      if (!result.success) return sendErrorReply(result, reply);
 
       return reply.send({ status: "ok" });
+    },
+
+    archive: async (request: FastifyRequest, reply: FastifyReply) => {
+      const sessionId = requireSession(request);
+      const id = foodIdSchema.safeParse((request.params as { id?: string }).id);
+
+      if (!id.success) return sendErrorReply({ success: false, reason: "NOT_FOUND" }, reply);
+      const result = await service.archive(sessionId, id.data);
+      if (!result.success) return sendErrorReply(result, reply);
+
+      return reply.send({ alimento: result.data });
+    },
+
+    restore: async (request: FastifyRequest, reply: FastifyReply) => {
+      const sessionId = requireSession(request);
+      const id = foodIdSchema.safeParse((request.params as { id?: string }).id);
+
+      if (!id.success) return sendErrorReply({ success: false, reason: "NOT_FOUND" }, reply);
+      const result = await service.restore(sessionId, id.data);
+      if (!result.success) return sendErrorReply(result, reply);
+
+      return reply.send({ alimento: result.data });
+    },
+
+    /**
+     * Mescla um duplicado no canônico (rota /admin: só administradores
+     * passam pelo requireAdmin). Body: { paraId } — o alimento canônico.
+     */
+    merge: async (request: FastifyRequest, reply: FastifyReply) => {
+      const sessionId = requireSession(request);
+      const id = foodIdSchema.safeParse((request.params as { id?: string }).id);
+      const body = request.body as { paraId?: string };
+      const paraId = typeof body?.paraId === "string"
+        ? foodIdSchema.safeParse(body.paraId)
+        : { success: false as const };
+
+      if (!id.success || !paraId.success) {
+        return sendErrorReply({ success: false, reason: "INVALID_INPUT" }, reply, {
+          paraId: "Informe o alimento canônico para a mesclagem.",
+        });
+      }
+
+      const result = await service.merge(sessionId, id.data, paraId.data);
+      if (!result.success) return sendErrorReply(result, reply);
+
+      return reply.send({ mesclagem: result.data });
     },
 
     /**
@@ -126,6 +175,7 @@ function toFilter(filters: unknown): FoodFilters {
   if (typeof f.grupo === "string") result.grupo = f.grupo;
   if (typeof f.page === "string" && !isNaN(parseInt(f.page))) result.page = parseInt(f.page);
   if (typeof f.pageSize === "string" && !isNaN(parseInt(f.pageSize))) result.pageSize = parseInt(f.pageSize);
+  if (f.incluirArquivados === "true") result.incluirArquivados = true;
   return result;
 }
 
