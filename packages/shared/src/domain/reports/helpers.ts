@@ -76,3 +76,63 @@ export function mesesNoPeriodo(inicio: string, fim: string): string[] {
   }
   return meses;
 }
+
+/** Uma medição para o cálculo da evolução clínica. */
+export type MedicaoParaEvolucao = {
+  pacienteId: string;
+  /** AAAA-MM-DD. */
+  data: string;
+  pesoKg: number;
+  imc: number;
+};
+
+/**
+ * Evolução clínica média: para cada paciente, a variação entre a primeira
+ * e a última medição do período; a média é calculada só sobre os pacientes
+ * com ao menos duas medições. Médias com 2 casas decimais, ou null quando
+ * nenhum paciente tem evolução calculável.
+ */
+export function calcularEvolucaoClinica(
+  medicoes: MedicaoParaEvolucao[],
+): {
+  pacientesComMedicoes: number;
+  pacientesComEvolucao: number;
+  variacaoMediaPesoKg: number | null;
+  variacaoMediaImc: number | null;
+} {
+  const porPaciente = new Map<string, MedicaoParaEvolucao[]>();
+  for (const medicao of medicoes) {
+    const lista = porPaciente.get(medicao.pacienteId) ?? [];
+    lista.push(medicao);
+    porPaciente.set(medicao.pacienteId, lista);
+  }
+
+  const variacoesPeso: number[] = [];
+  const variacoesImc: number[] = [];
+  for (const lista of porPaciente.values()) {
+    const ordenadas = [...lista].sort((a, b) =>
+      a.data.localeCompare(b.data),
+    );
+    if (ordenadas.length < 2) continue;
+    const primeira = ordenadas[0]!;
+    const ultima = ordenadas[ordenadas.length - 1]!;
+    variacoesPeso.push(ultima.pesoKg - primeira.pesoKg);
+    variacoesImc.push(ultima.imc - primeira.imc);
+  }
+
+  const media = (valores: number[]): number | null =>
+    valores.length === 0
+      ? null
+      : Math.round(
+          (valores.reduce((total, valor) => total + valor, 0) /
+            valores.length) *
+            100,
+        ) / 100;
+
+  return {
+    pacientesComMedicoes: porPaciente.size,
+    pacientesComEvolucao: variacoesPeso.length,
+    variacaoMediaPesoKg: media(variacoesPeso),
+    variacaoMediaImc: media(variacoesImc),
+  };
+}

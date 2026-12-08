@@ -16,23 +16,31 @@ import {
   Wallet,
   X,
 } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { useHeaderStore } from '../../../stores/header-store';
 import { apiRequest } from '../../../lib/api';
 import {
+  evolucaoClinicaResponseSchema,
   relatorioOverviewResponseSchema,
+  relatorioPacienteResponseSchema,
+  type EvolucaoClinica,
+  type PatientListRecord,
+  type PatientPage,
   type VisaoGeralRelatorio,
 } from '@salgaapp/shared';
+import type { PerfilConsultorio } from '../../../lib/pdf-cabecalho';
 import {
   construirCsv,
   formatarDataBr,
   formatarMoeda,
   formatarTaxa,
+  formatarVariacao,
   hojeLocal,
   intervaloDoPeriodo,
   nomeArquivoCsv,
   nomeArquivoPdf,
+  nomeArquivoRelatorioPaciente,
   rotuloFormaPagamento,
   rotuloMes,
   rotuloPeriodo,
@@ -40,6 +48,7 @@ import {
   type PeriodoPreset,
 } from './relatorios-utils';
 import { gerarRelatorioPdf } from './relatorio-pdf';
+import { gerarRelatorioPacientePdf } from './relatorio-paciente-pdf';
 
 type ReportTab = 'Visão geral' | 'Atendimentos' | 'Pacientes' | 'Financeiro';
 
@@ -68,6 +77,12 @@ export default function ReportsPage() {
   const [relatorio, setRelatorio] = useState<VisaoGeralRelatorio | null>(null);
   const [loading, setLoading] = useState(false);
   const [erro, setErro] = useState('');
+  const [evolucao, setEvolucao] = useState<EvolucaoClinica | null>(null);
+  const [erroEvolucao, setErroEvolucao] = useState('');
+  const [pacientes, setPacientes] = useState<PatientListRecord[]>([]);
+  const [pacienteSelecionado, setPacienteSelecionado] = useState('');
+  const [gerandoPdfPaciente, setGerandoPdfPaciente] = useState(false);
+  const profileRef = useRef<PerfilConsultorio | null>(null);
 
   const setConfig = useHeaderStore((state) => state.setConfig);
   const reset = useHeaderStore((state) => state.reset);
@@ -96,7 +111,57 @@ export default function ReportsPage() {
         setRelatorio(null);
       })
       .finally(() => setLoading(false));
+    setErroEvolucao('');
+    apiRequest(`/reports/clinical-evolution?inicio=${inicio}&fim=${fim}`, {
+      schema: evolucaoClinicaResponseSchema,
+    })
+      .then((response) => setEvolucao(response.evolucao))
+      .catch(() => {
+        setErroEvolucao('Não foi possível carregar a evolução clínica.');
+        setEvolucao(null);
+      });
   }, [inicio, fim]);
+
+  // Lista de pacientes para o seletor do relatório por paciente.
+  useEffect(() => {
+    apiRequest<{ pacientes: PatientPage }>('/patients?pageSize=100')
+      .then((response) => setPacientes(response.pacientes.items))
+      .catch(() => setPacientes([]));
+  }, []);
+
+  async function loadProfile(): Promise<PerfilConsultorio> {
+    if (profileRef.current) return profileRef.current;
+    const response = await apiRequest<{
+      nutricionista: { nome: string; crn: string | null };
+    }>('/me');
+    profileRef.current = {
+      nome: response.nutricionista.nome,
+      crn: response.nutricionista.crn,
+    };
+    return profileRef.current;
+  }
+
+  async function gerarPdfPaciente() {
+    if (!pacienteSelecionado || !inicio || !fim) return;
+    setGerandoPdfPaciente(true);
+    try {
+      const response = await apiRequest(
+        `/reports/patients/${pacienteSelecionado}?inicio=${inicio}&fim=${fim}`,
+        { schema: relatorioPacienteResponseSchema },
+      );
+      const perfil = await loadProfile();
+      const blob = await gerarRelatorioPacientePdf(
+        response.relatorio,
+        perfil,
+      );
+      baixarArquivo(blob, nomeArquivoRelatorioPaciente(response.relatorio));
+      setNotice('Relatório do paciente gerado em PDF.');
+    } catch {
+      setNotice('Não foi possível gerar o relatório do paciente.');
+    }
+    window.setTimeout(() => setNotice(''), 4000);
+    setGerandoPdfPaciente(false);
+  }
 
   function aplicarPreset(item: PeriodoPreset) {
     setPreset(item);
@@ -623,6 +688,7 @@ export default function ReportsPage() {
               )}
 
               {(tab === 'Visão geral' || tab === 'Pacientes') && (
+                <>
                 <section className="mb-5 grid grid-cols-1 gap-4 xl:grid-cols-[1.1fr_1fr]">
                   <div className="panel p-4 sm:p-5">
                     <div className="mb-4">
@@ -753,6 +819,133 @@ export default function ReportsPage() {
                     </div>
                   </div>
                 </section>
+
+                {tab === 'Pacientes' && (
+                  <>
+                    <section className="panel mb-5 p-4 sm:p-5">
+                      <div className="mb-4">
+                        <h2 className="section-title">
+                          Evolução clínica média
+                        </h2>
+                        <p className="section-subtitle">
+                          Variação média entre a primeira e a última medição
+                          de cada paciente no período
+                        </p>
+                      </div>
+                      {erroEvolucao ? (
+                        <p className="text-[11px] text-[#b85c52]">
+                          {erroEvolucao}
+                        </p>
+                      ) : !evolucao ? (
+                        <p className="text-[11px] text-[#87948b]">
+                          Carregando evolução clínica...
+                        </p>
+                      ) : evolucao.pacientesComMedicoes === 0 ? (
+                        <p className="text-[11px] leading-5 text-[#87948b]">
+                          Nenhuma medição registrada no período. Quando houver
+                          medições registradas, a variação média de peso e IMC
+                          aparece aqui.
+                        </p>
+                      ) : (
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                          <div className="rounded-xl bg-[#f6f9f6] p-4">
+                            <div className="text-[11px] text-[#7d8b83]">
+                              Pacientes com medições
+                            </div>
+                            <div className="mt-2 text-[20px] font-bold text-[#20352c]">
+                              {evolucao.pacientesComMedicoes}
+                            </div>
+                          </div>
+                          <div className="rounded-xl bg-[#f6f9f6] p-4">
+                            <div className="text-[11px] text-[#7d8b83]">
+                              Pacientes com evolução
+                            </div>
+                            <div className="mt-2 text-[20px] font-bold text-[#20352c]">
+                              {evolucao.pacientesComEvolucao}
+                            </div>
+                            <div className="mt-1 text-[10px] text-[#87948b]">
+                              Com ao menos duas medições no período
+                            </div>
+                          </div>
+                          <div className="rounded-xl bg-[#f6f9f6] p-4">
+                            <div className="text-[11px] text-[#7d8b83]">
+                              Variação média de peso
+                            </div>
+                            <div className="mt-2 text-[20px] font-bold text-[#20352c]">
+                              {formatarVariacao(
+                                evolucao.variacaoMediaPesoKg,
+                                'kg',
+                              )}
+                            </div>
+                          </div>
+                          <div className="rounded-xl bg-[#f6f9f6] p-4">
+                            <div className="text-[11px] text-[#7d8b83]">
+                              Variação média de IMC
+                            </div>
+                            <div className="mt-2 text-[20px] font-bold text-[#20352c]">
+                              {formatarVariacao(
+                                evolucao.variacaoMediaImc,
+                                '',
+                                2,
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                      )}
+                    </section>
+
+                    <section className="panel mb-5 p-4 sm:p-5">
+                      <div className="mb-4">
+                        <h2 className="section-title">
+                          Relatório por paciente
+                        </h2>
+                        <p className="section-subtitle">
+                          Gere um PDF com os dados de um paciente no período
+                          selecionado, para entregar a ele
+                        </p>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-3">
+                        <select
+                          value={pacienteSelecionado}
+                          onChange={(event) =>
+                            setPacienteSelecionado(event.target.value)
+                          }
+                          aria-label="Paciente do relatório"
+                          className="min-w-[220px] flex-1 rounded-lg border border-[#e7ece7] bg-white px-3 py-2 text-[12px] text-[#304638] outline-none"
+                        >
+                          <option value="">Selecione um paciente</option>
+                          {pacientes.map((paciente) => (
+                            <option key={paciente.id} value={paciente.id}>
+                              {paciente.nome}
+                            </option>
+                          ))}
+                        </select>
+                        <button
+                          className="btn-primary"
+                          onClick={gerarPdfPaciente}
+                          disabled={
+                            !pacienteSelecionado ||
+                            gerandoPdfPaciente ||
+                            !inicio ||
+                            !fim
+                          }
+                        >
+                          <FileText size={14} />
+                          {gerandoPdfPaciente
+                            ? 'Gerando PDF...'
+                            : 'Gerar PDF'}
+                        </button>
+                      </div>
+                      <p className="mt-4 rounded-lg bg-[#f6f9f6] p-3 text-[10px] leading-4 text-[#7d8b83]">
+                        O relatório inclui os dados do paciente, as consultas
+                        do período e as medições registradas (quando houver).
+                        Planos alimentares não entram neste relatório por
+                        enquanto.
+                      </p>
+                    </section>
+                  </>
+                )}
+                </>
               )}
 
               {tab === 'Financeiro' && (

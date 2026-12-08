@@ -2,14 +2,19 @@ import { describe, expect, it } from "vitest";
 import {
   construirCsv,
   formatarDataBr,
+  formatarVariacao,
   intervaloDoMes,
   intervaloDoPeriodo,
   intervaloDoTrimestre,
+  nomeArquivoRelatorioPaciente,
   rotuloFormaPagamento,
   rotuloMes,
   rotuloPeriodo,
 } from "./relatorios-utils";
-import type { VisaoGeralRelatorio } from "@salgaapp/shared";
+import type {
+  RelatorioPaciente,
+  VisaoGeralRelatorio,
+} from "@salgaapp/shared";
 
 describe("intervaloDoMes", () => {
   it("retorna o mês inteiro de hoje", () => {
@@ -62,6 +67,35 @@ describe("formatação", () => {
     expect(rotuloMes("2026-01")).toBe("jan/26");
     expect(rotuloFormaPagamento(null)).toBe("Não informada");
     expect(rotuloFormaPagamento("pix")).toBe("Pix");
+  });
+
+  it("formata variações com sinal ou traço sem valor", () => {
+    expect(formatarVariacao(1.2, "kg")).toBe("+1,2 kg");
+    expect(formatarVariacao(-0.8, "kg")).toBe("-0,8 kg");
+    expect(formatarVariacao(0, "kg")).toBe("+0,0 kg");
+    expect(formatarVariacao(-0.25, "", 2)).toBe("-0,25");
+    expect(formatarVariacao(null, "kg")).toBe("—");
+  });
+
+  it("monta o nome do arquivo do relatório por paciente", () => {
+    const relatorio: RelatorioPaciente = {
+      inicio: "2026-12-01",
+      fim: "2026-12-31",
+      paciente: {
+        id: "11111111-1111-4111-8111-111111111111",
+        nome: "Maria da Silva",
+        dataNascimento: "15/03/1990",
+        sexo: "F",
+        contato: "maria@example.com",
+        email: null,
+        telefone: null,
+      },
+      consultas: [],
+      medicoes: [],
+    };
+    expect(nomeArquivoRelatorioPaciente(relatorio)).toBe(
+      "relatorio-paciente-maria-da-silva-2026-12-01-a-2026-12-31.pdf",
+    );
   });
 });
 
