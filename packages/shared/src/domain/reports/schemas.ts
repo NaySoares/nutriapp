@@ -1,6 +1,14 @@
 import { z } from "zod";
 import { dataLancamentoSchema, mesSchema } from "../finance/schemas.js";
 import { formaPagamentoSchema } from "../settings/schemas.js";
+import {
+  atendimentosSchema,
+} from "../appointments/schemas.js";
+import {
+  STATUS_AGENDAMENTO,
+  TIPOS_CONSULTA,
+} from "../appointments/constants.js";
+import { sexSchema } from "../patient/schemas.js";
 
 /** Período do relatório: intervalo de datas AAAA-MM-DD (inclusive). */
 export const relatorioPeriodoQuerySchema = z
@@ -78,4 +86,74 @@ export const visaoGeralSchema = z.object({
 
 export const relatorioOverviewResponseSchema = z.object({
   relatorio: visaoGeralSchema,
+});
+
+/**
+ * Uma medição do paciente, como registrada na tabela `medicoes` (lida
+ * direto de lá — o CRUD de medições está desativado, ver docs/decisoes.md).
+ */
+export const medicaoRelatorioSchema = z.object({
+  data: dataLancamentoSchema,
+  pesoKg: z.number(),
+  alturaCm: z.number(),
+  imc: z.number(),
+  tmbKcal: z.number(),
+  getKcal: z.number(),
+});
+
+/**
+ * Evolução clínica média do período: variação média (última − primeira
+ * medição do período) de peso e IMC, calculada só sobre os pacientes com
+ * ao menos duas medições no período.
+ */
+export const evolucaoClinicaSchema = z.object({
+  inicio: dataLancamentoSchema,
+  fim: dataLancamentoSchema,
+  /** Pacientes com ao menos uma medição no período. */
+  pacientesComMedicoes: z.number().int(),
+  /** Pacientes com ao menos duas medições no período (evolução calculável). */
+  pacientesComEvolucao: z.number().int(),
+  /** Média das variações de peso em kg (null sem paciente com evolução). */
+  variacaoMediaPesoKg: z.number().nullable(),
+  /** Média das variações de IMC (null sem paciente com evolução). */
+  variacaoMediaImc: z.number().nullable(),
+});
+
+export const evolucaoClinicaResponseSchema = z.object({
+  evolucao: evolucaoClinicaSchema,
+});
+
+export const consultaRelatorioPacienteSchema = z.object({
+  data: dataLancamentoSchema,
+  horario: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
+  tipoConsulta: z.enum(TIPOS_CONSULTA),
+  atendimento: atendimentosSchema,
+  status: z.enum(STATUS_AGENDAMENTO),
+});
+
+export const pacienteRelatorioSchema = z.object({
+  id: z.string().uuid(),
+  nome: z.string(),
+  /** DD/MM/AAAA, como no cadastro do paciente. */
+  dataNascimento: z.string(),
+  sexo: sexSchema,
+  contato: z.string(),
+  email: z.string().nullable(),
+  telefone: z.string().nullable(),
+});
+
+/**
+ * Relatório de um paciente no período. Planos alimentares não entram: não
+ * há API de planos (o modelo existe, mas sem rotas) — ver docs/decisoes.md.
+ */
+export const relatorioPacienteSchema = z.object({
+  inicio: dataLancamentoSchema,
+  fim: dataLancamentoSchema,
+  paciente: pacienteRelatorioSchema,
+  consultas: z.array(consultaRelatorioPacienteSchema),
+  medicoes: z.array(medicaoRelatorioSchema),
+});
+
+export const relatorioPacienteResponseSchema = z.object({
+  relatorio: relatorioPacienteSchema,
 });

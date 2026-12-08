@@ -17,6 +17,9 @@ import type {
   PatientActivity,
   ReportRepository,
 } from "../repositories/reportRepository.js";
+import type { PatientRepository } from "../repositories/patientRepository.js";
+import type { PatientRecord } from "@salgaapp/shared";
+import type { Prisma } from "@prisma/client";
 import { createReportService } from "./reportService.js";
 
 const OWNER_ID = "owner-id";
@@ -167,6 +170,82 @@ function reportsMock(
     findCompletedPatientIdsBefore: async () => new Set<string>(),
     listActivePatients: async () => [],
     findPatientActivity: async () => new Map<string, PatientActivity>(),
+    findMeasurementsInPeriod: async () => [],
+    ...overrides,
+  };
+}
+
+function patientRecord(
+  overrides: Partial<PatientRecord> = {},
+): PatientRecord {
+  return {
+    id: "patient-1",
+    cpf: null,
+    nutricionistaId: OWNER_ID,
+    nome: "Maria Silva",
+    dataNascimento: "15/03/1990",
+    sexo: "F",
+    contato: "maria@example.com",
+    email: "maria@example.com",
+    telefone: null,
+    arquivadoEm: null,
+    status: "ativo",
+    criadoEm: new Date("2026-12-01T10:00:00.000Z"),
+    atualizadoEm: new Date("2026-12-01T10:00:00.000Z"),
+    ...overrides,
+  };
+}
+
+function patientsMock(
+  patient: PatientRecord | null = patientRecord(),
+): PatientRepository {
+  return {
+    findPatientOwner: async () => null,
+    createPatient: async () => patientRecord(),
+    findPatient: async () => patient,
+    updatePatient: async () => patientRecord(),
+    archivePatient: async () => true,
+    listPatients: async () => ({
+      items: patient ? [patient] : [],
+      total: patient ? 1 : 0,
+      page: 1,
+      pageSize: 100,
+    }),
+  };
+}
+
+/** Linha de medição como devolvida pelo Prisma (Decimal com toNumber). */
+type MeasurementRowOverrides = Partial<{
+  pacienteId: string;
+  data: Date;
+  pesoKg: Prisma.Decimal;
+  alturaCm: Prisma.Decimal;
+  imc: Prisma.Decimal;
+  tmbKcal: Prisma.Decimal;
+  getKcal: Prisma.Decimal;
+}>;
+
+function measurementRow(
+  overrides: MeasurementRowOverrides = {},
+): {
+  pacienteId: string;
+  data: Date;
+  pesoKg: Prisma.Decimal;
+  alturaCm: Prisma.Decimal;
+  imc: Prisma.Decimal;
+  tmbKcal: Prisma.Decimal;
+  getKcal: Prisma.Decimal;
+} {
+  const decimal = (value: number) =>
+    ({ toNumber: () => value }) as unknown as Prisma.Decimal;
+  return {
+    pacienteId: "patient-1",
+    data: new Date("2026-12-05T00:00:00.000Z"),
+    pesoKg: decimal(80),
+    alturaCm: decimal(170),
+    imc: decimal(27.7),
+    tmbKcal: decimal(1500),
+    getKcal: decimal(1800),
     ...overrides,
   };
 }
@@ -275,6 +354,7 @@ describe("reportService.overview", () => {
       lancamentos: lancamentosMock([]),
       settings: settingsMock(),
       reports: reportsMock(),
+      patients: patientsMock(),
     });
 
     const result = await service.overview(SESSION_ID, INICIO, FIM);
@@ -288,6 +368,7 @@ describe("reportService.overview", () => {
       lancamentos: lancamentosMock(entriesFixture),
       settings: settingsMock(),
       reports: reportsMock(),
+      patients: patientsMock(),
     });
 
     const result = await service.overview(SESSION_ID, INICIO, FIM);
@@ -340,6 +421,7 @@ describe("reportService.overview", () => {
         findCompletedPatientIdsBefore: async () =>
           new Set(["patient-1"]),
       }),
+      patients: patientsMock(),
     });
 
     const result = await service.overview(SESSION_ID, INICIO, FIM);
@@ -355,6 +437,7 @@ describe("reportService.overview", () => {
       lancamentos: lancamentosMock([]),
       settings: settingsMock(),
       reports: reportsMock(),
+      patients: patientsMock(),
     });
 
     const result = await service.overview(SESSION_ID, INICIO, FIM);
@@ -373,6 +456,7 @@ describe("reportService.overview", () => {
       lancamentos: lancamentosMock(entriesFixture, listSpy),
       settings: settingsMock(),
       reports: reportsMock(),
+      patients: patientsMock(),
     });
 
     await service.overview(SESSION_ID, INICIO, FIM);
@@ -433,6 +517,7 @@ describe("reportService.overview", () => {
         ],
         findPatientActivity: async () => activity,
       }),
+      patients: patientsMock(),
     });
 
     const result = await service.overview(SESSION_ID, INICIO, FIM);
@@ -457,6 +542,179 @@ describe("reportService.overview", () => {
         ultimaConsulta: diasAtras(40),
         diasSemConsulta: 40,
         motivo: "sem_retorno",
+      },
+    ]);
+  });
+});
+
+describe("reportService.clinicalEvolution", () => {
+  it("retorna UNAUTHORIZED sem sessão", async () => {
+    const service = createReportService({
+      sessions: sessionsMock(null),
+      appointments: appointmentsMock([]),
+      lancamentos: lancamentosMock([]),
+      settings: settingsMock(),
+      reports: reportsMock(),
+      patients: patientsMock(),
+    });
+
+    const result = await service.clinicalEvolution(SESSION_ID, INICIO, FIM);
+    expect(result).toEqual({ success: false, reason: "UNAUTHORIZED" });
+  });
+
+  it("retorna zeros e null sem medições no período", async () => {
+    const service = createReportService({
+      sessions: sessionsMock(OWNER_ID),
+      appointments: appointmentsMock([]),
+      lancamentos: lancamentosMock([]),
+      settings: settingsMock(),
+      reports: reportsMock(),
+      patients: patientsMock(),
+    });
+
+    const result = await service.clinicalEvolution(SESSION_ID, INICIO, FIM);
+    expect(result).toEqual({
+      success: true,
+      data: {
+        inicio: INICIO,
+        fim: FIM,
+        pacientesComMedicoes: 0,
+        pacientesComEvolucao: 0,
+        variacaoMediaPesoKg: null,
+        variacaoMediaImc: null,
+      },
+    });
+  });
+
+  it("agrega a variação média entre a primeira e a última medição", async () => {
+    const service = createReportService({
+      sessions: sessionsMock(OWNER_ID),
+      appointments: appointmentsMock([]),
+      lancamentos: lancamentosMock([]),
+      settings: settingsMock(),
+      reports: reportsMock({
+        findMeasurementsInPeriod: async () => [
+          measurementRow({
+            pacienteId: "patient-1",
+            data: new Date("2026-12-05T00:00:00.000Z"),
+          }),
+          measurementRow({
+            pacienteId: "patient-1",
+            data: new Date("2026-12-20T00:00:00.000Z"),
+            pesoKg: { toNumber: () => 78.5 } as unknown as Prisma.Decimal,
+            imc: { toNumber: () => 27.2 } as unknown as Prisma.Decimal,
+          }),
+          measurementRow({
+            pacienteId: "patient-2",
+            data: new Date("2026-12-10T00:00:00.000Z"),
+          }),
+        ],
+      }),
+      patients: patientsMock(),
+    });
+
+    const result = await service.clinicalEvolution(SESSION_ID, INICIO, FIM);
+    expect(result).toEqual({
+      success: true,
+      data: {
+        inicio: INICIO,
+        fim: FIM,
+        pacientesComMedicoes: 2,
+        pacientesComEvolucao: 1,
+        variacaoMediaPesoKg: -1.5,
+        variacaoMediaImc: -0.5,
+      },
+    });
+  });
+});
+
+describe("reportService.patientReport", () => {
+  it("retorna UNAUTHORIZED sem sessão", async () => {
+    const service = createReportService({
+      sessions: sessionsMock(null),
+      appointments: appointmentsMock([]),
+      lancamentos: lancamentosMock([]),
+      settings: settingsMock(),
+      reports: reportsMock(),
+      patients: patientsMock(),
+    });
+
+    const result = await service.patientReport(
+      SESSION_ID,
+      "patient-1",
+      INICIO,
+      FIM,
+    );
+    expect(result).toEqual({ success: false, reason: "UNAUTHORIZED" });
+  });
+
+  it("retorna PATIENT_NOT_FOUND para paciente de outro nutricionista", async () => {
+    const service = createReportService({
+      sessions: sessionsMock(OWNER_ID),
+      appointments: appointmentsMock([]),
+      lancamentos: lancamentosMock([]),
+      settings: settingsMock(),
+      reports: reportsMock(),
+      patients: patientsMock(null),
+    });
+
+    const result = await service.patientReport(
+      SESSION_ID,
+      "patient-1",
+      INICIO,
+      FIM,
+    );
+    expect(result).toEqual({ success: false, reason: "PATIENT_NOT_FOUND" });
+  });
+
+  it("devolve dados, consultas do período e medições do paciente", async () => {
+    const service = createReportService({
+      sessions: sessionsMock(OWNER_ID),
+      appointments: appointmentsMock(appointmentsFixture),
+      lancamentos: lancamentosMock([]),
+      settings: settingsMock(),
+      reports: reportsMock({
+        findMeasurementsInPeriod: async () => [
+          measurementRow({
+            data: new Date("2026-12-05T00:00:00.000Z"),
+          }),
+        ],
+      }),
+      patients: patientsMock(),
+    });
+
+    const result = await service.patientReport(
+      SESSION_ID,
+      "patient-1",
+      INICIO,
+      FIM,
+    );
+    expect(result.success).toBe(true);
+    if (!result.success) return;
+    expect(result.data.inicio).toBe(INICIO);
+    expect(result.data.fim).toBe(FIM);
+    expect(result.data.paciente).toEqual({
+      id: "patient-1",
+      nome: "Maria Silva",
+      dataNascimento: "15/03/1990",
+      sexo: "F",
+      contato: "maria@example.com",
+      email: "maria@example.com",
+      telefone: null,
+    });
+    // Só as consultas do paciente (a1 concluída e a4 cancelada, ambas de patient-1).
+    expect(result.data.consultas.map((item) => item.data)).toEqual([
+      "2026-12-03",
+      "2026-12-20",
+    ]);
+    expect(result.data.medicoes).toEqual([
+      {
+        data: "2026-12-05",
+        pesoKg: 80,
+        alturaCm: 170,
+        imc: 27.7,
+        tmbKcal: 1500,
+        getKcal: 1800,
       },
     ]);
   });

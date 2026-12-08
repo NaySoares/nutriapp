@@ -5,19 +5,22 @@ import type {
   ResumoFinanceiro,
 } from "@salgaapp/shared";
 import { FORMAS_PAGAMENTO_LABELS } from "@salgaapp/shared";
+import {
+  LARGURA_UTIL_PDF,
+  MARGEM_PDF,
+  cabecalhoConsultorio,
+  type PerfilConsultorio,
+} from "../../../lib/pdf-cabecalho";
 import { formatarData } from "./financeiro-utils";
 
-/** Dados do consultório usados no cabeçalho dos PDFs (nome e CRN). */
-export type PerfilConsultorio = {
-  nome: string;
-  crn: string | null;
-};
+/** Reexportado para quem já importava o tipo daqui. */
+export type { PerfilConsultorio } from "../../../lib/pdf-cabecalho";
+
+const MARGEM = MARGEM_PDF;
+const LARGURA_UTIL = LARGURA_UTIL_PDF;
 
 const money = (value: number) =>
   value.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
-
-const MARGEM = 20;
-const LARGURA_UTIL = 210 - MARGEM * 2;
 
 /** Texto do corpo do recibo (puro, para teste). */
 export function montarTextoRecibo(
@@ -41,30 +44,6 @@ export function montarTextoRecibo(
     perfil.nome,
     perfil.crn ? `CRN ${perfil.crn}` : "",
   ];
-}
-
-/** Cabeçalho comum dos PDFs: nome do consultório, CRN e título. */
-function cabecalhoConsultorio(
-  doc: jsPDF,
-  perfil: PerfilConsultorio,
-  titulo: string,
-): number {
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(14);
-  doc.text(perfil.nome, MARGEM, MARGEM);
-  doc.setFont("helvetica", "normal");
-  doc.setFontSize(10);
-  doc.text(
-    perfil.crn ? `Nutricionista — CRN ${perfil.crn}` : "Nutricionista",
-    MARGEM,
-    MARGEM + 6,
-  );
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(16);
-  doc.text(titulo, MARGEM, MARGEM + 18);
-  doc.setDrawColor(180, 180, 180);
-  doc.line(MARGEM, MARGEM + 22, MARGEM + LARGURA_UTIL, MARGEM + 22);
-  return MARGEM + 32;
 }
 
 /** Gera e baixa o recibo em PDF de uma receita paga. */

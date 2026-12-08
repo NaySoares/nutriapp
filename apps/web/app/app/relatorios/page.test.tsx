@@ -18,6 +18,69 @@ vi.mock("./relatorio-pdf", () => ({
   gerarRelatorioPdf: vi.fn(async () => new Blob(["pdf"], { type: "application/pdf" })),
 }));
 
+vi.mock("./relatorio-paciente-pdf", () => ({
+  gerarRelatorioPacientePdf: vi.fn(async () => new Blob(["pdf"], { type: "application/pdf" })),
+}));
+
+import { gerarRelatorioPacientePdf } from "./relatorio-paciente-pdf";
+
+function evolucaoExemplo() {
+  return {
+    inicio: "2026-12-01",
+    fim: "2026-12-31",
+    pacientesComMedicoes: 3,
+    pacientesComEvolucao: 2,
+    variacaoMediaPesoKg: -1.2,
+    variacaoMediaImc: -0.4,
+  };
+}
+
+function relatorioPacienteExemplo() {
+  return {
+    inicio: "2026-12-01",
+    fim: "2026-12-31",
+    paciente: {
+      id: "11111111-1111-4111-8111-111111111111",
+      nome: "Maria Silva",
+      dataNascimento: "15/03/1990",
+      sexo: "F",
+      contato: "maria@example.com",
+      email: "maria@example.com",
+      telefone: null,
+    },
+    consultas: [
+      {
+        data: "2026-12-03",
+        horario: "09:00",
+        tipoConsulta: "primeira_consulta",
+        atendimento: "particular",
+        status: "concluida",
+      },
+    ],
+    medicoes: [],
+  };
+}
+
+function pacientesExemplo() {
+  return {
+    items: [
+      {
+        id: "11111111-1111-4111-8111-111111111111",
+        nome: "Maria Silva",
+        contato: "maria@example.com",
+      },
+      {
+        id: "22222222-2222-4222-8222-222222222222",
+        nome: "João Santos",
+        contato: "joao@example.com",
+      },
+    ],
+    total: 2,
+    page: 1,
+    pageSize: 100,
+  };
+}
+
 function relatorioExemplo(): VisaoGeralRelatorio {
   return {
     inicio: "2026-12-01",
@@ -72,6 +135,18 @@ beforeEach(() => {
   apiMock.apiRequest.mockImplementation(async (url: string) => {
     if (url.startsWith("/reports/overview")) {
       return { relatorio: relatorioExemplo() };
+    }
+    if (url.startsWith("/reports/clinical-evolution")) {
+      return { evolucao: evolucaoExemplo() };
+    }
+    if (url.startsWith("/reports/patients/")) {
+      return { relatorio: relatorioPacienteExemplo() };
+    }
+    if (url.startsWith("/patients")) {
+      return { pacientes: pacientesExemplo() };
+    }
+    if (url === "/me") {
+      return { nutricionista: { nome: "Dra. Ana Nutri", crn: "123456" } };
     }
     throw new Error(`URL não mockada: ${url}`);
   });
@@ -158,12 +233,102 @@ describe("ReportsPage", () => {
   });
 
   it("mostra erro quando a API falha", async () => {
-    apiMock.apiRequest.mockRejectedValueOnce(new Error("falha"));
+    apiMock.apiRequest.mockImplementation(async (url: string) => {
+      if (url.startsWith("/reports/overview")) {
+        throw new Error("falha");
+      }
+      if (url.startsWith("/reports/clinical-evolution")) {
+        return { evolucao: evolucaoExemplo() };
+      }
+      if (url.startsWith("/patients")) {
+        return { pacientes: pacientesExemplo() };
+      }
+      throw new Error(`URL não mockada: ${url}`);
+    });
     render(<ReportsPage />);
 
     await waitFor(() => {
       expect(
         screen.getByText("Não foi possível carregar o relatório. Tente novamente."),
+      ).toBeInTheDocument();
+    });
+  });
+
+  it("mostra a evolução clínica média na aba Pacientes", async () => {
+    render(<ReportsPage />);
+    fireEvent.click(screen.getByRole("button", { name: "Pacientes" }));
+
+    await waitFor(() => {
+      expect(screen.getByText("Evolução clínica média")).toBeInTheDocument();
+    });
+    expect(screen.getByText("Pacientes com medições")).toBeInTheDocument();
+    expect(screen.getByText("Pacientes com evolução")).toBeInTheDocument();
+    expect(screen.getByText("Variação média de peso")).toBeInTheDocument();
+    expect(screen.getByText("Variação média de IMC")).toBeInTheDocument();
+    expect(screen.getByText(/1,2 kg/)).toBeInTheDocument();
+    expect(screen.getByText(/0,40/)).toBeInTheDocument();
+  });
+
+  it("mostra o estado vazio da evolução clínica sem medições", async () => {
+    apiMock.apiRequest.mockImplementation(async (url: string) => {
+      if (url.startsWith("/reports/overview")) {
+        return { relatorio: relatorioExemplo() };
+      }
+      if (url.startsWith("/reports/clinical-evolution")) {
+        return {
+          evolucao: {
+            inicio: "2026-12-01",
+            fim: "2026-12-31",
+            pacientesComMedicoes: 0,
+            pacientesComEvolucao: 0,
+            variacaoMediaPesoKg: null,
+            variacaoMediaImc: null,
+          },
+        };
+      }
+      if (url.startsWith("/patients")) {
+        return { pacientes: pacientesExemplo() };
+      }
+      throw new Error(`URL não mockada: ${url}`);
+    });
+    render(<ReportsPage />);
+    fireEvent.click(screen.getByRole("button", { name: "Pacientes" }));
+
+    await waitFor(() => {
+      expect(
+        screen.getByText(/Nenhuma medição registrada no período\./),
+      ).toBeInTheDocument();
+    });
+  });
+
+  it("gera o PDF do relatório por paciente", async () => {
+    global.URL.createObjectURL = vi.fn(() => "blob:pdf");
+    global.URL.revokeObjectURL = vi.fn();
+
+    render(<ReportsPage />);
+    fireEvent.click(screen.getByRole("button", { name: "Pacientes" }));
+
+    await waitFor(() => {
+      expect(
+        screen.getByLabelText("Paciente do relatório"),
+      ).toBeInTheDocument();
+    });
+    fireEvent.change(screen.getByLabelText("Paciente do relatório"), {
+      target: { value: "11111111-1111-4111-8111-111111111111" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Gerar PDF" }));
+
+    await waitFor(() => {
+      expect(gerarRelatorioPacientePdf).toHaveBeenCalledWith(
+        expect.objectContaining({
+          paciente: expect.objectContaining({ nome: "Maria Silva" }),
+        }),
+        { nome: "Dra. Ana Nutri", crn: "123456" },
+      );
+    });
+    await waitFor(() => {
+      expect(
+        screen.getByText("Relatório do paciente gerado em PDF."),
       ).toBeInTheDocument();
     });
   });

@@ -1,4 +1,4 @@
-import type { VisaoGeralRelatorio } from "@salgaapp/shared";
+import type { VisaoGeralRelatorio, RelatorioPaciente } from "@salgaapp/shared";
 import { FORMAS_PAGAMENTO_LABELS } from "@salgaapp/shared";
 
 export type PeriodoPreset = "Este mês" | "Trimestre atual" | "Personalizado";
@@ -89,6 +89,24 @@ export function formatarMoeda(valor: number): string {
     currency: "BRL",
     maximumFractionDigits: 0,
   });
+}
+
+/**
+ * Variação com sinal ("+1,2 kg", "−0,8 kg") ou "—" sem valor. A unidade
+ * vai colada ao número, como nas demais formatações da tela.
+ */
+export function formatarVariacao(
+  valor: number | null,
+  unidade: string,
+  casasDecimais = 1,
+): string {
+  if (valor === null) return "—";
+  const numero = valor.toLocaleString("pt-BR", {
+    signDisplay: "always",
+    minimumFractionDigits: casasDecimais,
+    maximumFractionDigits: casasDecimais,
+  });
+  return unidade ? `${numero} ${unidade}` : numero;
 }
 
 function linhaCsv(celulas: (string | number)[]): string {
@@ -184,4 +202,17 @@ export function nomeArquivoCsv(relatorio: VisaoGeralRelatorio): string {
 
 export function nomeArquivoPdf(relatorio: VisaoGeralRelatorio): string {
   return `relatorio-${relatorio.inicio}-a-${relatorio.fim}.pdf`;
+}
+
+/** "relatorio-paciente-maria-silva-2026-12-01-a-2026-12-31.pdf". */
+export function nomeArquivoRelatorioPaciente(
+  relatorio: RelatorioPaciente,
+): string {
+  const nome = relatorio.paciente.nome
+    .normalize("NFD")
+    .replaceAll(/[\u0300-\u036f]/g, "")
+    .toLocaleLowerCase("pt-BR")
+    .replaceAll(/[^a-z0-9]+/g, "-")
+    .replaceAll(/^-+|-+$/g, "");
+  return `relatorio-paciente-${nome}-${relatorio.inicio}-a-${relatorio.fim}.pdf`;
 }
