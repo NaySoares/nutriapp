@@ -1,15 +1,20 @@
-import type { AppointmentCreateInput, AppointmentUpdateInput, CreateAppointmentResult, ListAppointmentsResult, DeleteAppointmentResult, UpdateAppointmentResult } from "@salgaapp/shared";
+import type { AppointmentCreateInput, AppointmentUpdateInput, CreateAppointmentResult, LancamentoFinanceiroRecord, ListAppointmentsResult, DeleteAppointmentResult, UpdateAppointmentResult } from "@salgaapp/shared";
+import { hojeNoFuso, TIPOS_CONSULTA_LABELS } from "@salgaapp/shared";
 import { SessionRepository } from "../repositories/sessionRepository.js";
 import { PatientRepository } from "../repositories/patientRepository.js";
 import { AppointmentRepository } from "../repositories/appointmentRepository.js";
+import { FinanceRepository } from "../repositories/financeRepository.js";
+import { SettingsRepository } from "../repositories/settingsRepository.js";
 
 type AppointmentServiceDependencies = {
   sessions: SessionRepository;
   appointments: AppointmentRepository;
   patients: PatientRepository;
+  lancamentos: FinanceRepository;
+  settings: SettingsRepository;
 };
 
-export function createAppointmentService({sessions, appointments, patients}: AppointmentServiceDependencies) {
+export function createAppointmentService({sessions, appointments, patients, lancamentos, settings}: AppointmentServiceDependencies) {
   return {
     async list(sessionId: string): Promise<ListAppointmentsResult> {
       const ownerId = await sessions.findSessionOwner(sessionId);
@@ -121,7 +126,49 @@ export function createAppointmentService({sessions, appointments, patients}: App
 
       if (!result) return { success: false, reason: "NOT_FOUND" };
 
-      return { success: true, data: result };
+      // Concluir uma consulta particular cria o lançamento de receita, no
+      // mesmo fluxo (valor e forma de pagamento vêm do modal de conclusão).
+      // Atendimento hospitalar não gera lançamento: o faturamento é
+      // institucional, não uma receita direta do paciente. Um agendamento
+      // gera no máximo um lançamento (idempotente ao reconcluir).
+      let lancamento: LancamentoFinanceiroRecord | null = null;
+      if (
+        input.financeiro &&
+        result.status === "concluida" &&
+        result.atendimento === "particular"
+      ) {
+        const config = await settings.findSettings(ownerId).catch(() => null);
+        const hoje = hojeNoFuso(config?.timezone ?? "America/Sao_Paulo");
+        const existente = await lancamentos.findLancamentoByAgendamento(
+          ownerId,
+          appointmentId,
+          hoje,
+        );
+        if (!existente) {
+          lancamento = await lancamentos.createLancamento(
+            ownerId,
+            {
+              tipo: "receita",
+              descricao: TIPOS_CONSULTA_LABELS[result.tipoConsulta],
+              valor: input.financeiro.valor,
+              data: result.data,
+              dataVencimento: result.data,
+              categoria:
+                result.tipoConsulta === "consulta_de_retorno"
+                  ? "Retorno"
+                  : "Consulta",
+              formaPagamento: input.financeiro.formaPagamento,
+              status: input.financeiro.status,
+              pacienteId: result.pacienteId,
+              pacienteNome: result.pacienteNome,
+              agendamentoId: result.id,
+            },
+            hoje,
+          );
+        }
+      }
+
+      return { success: true, data: result, lancamento };
     },
 
     async remove(sessionId: string, appointmentId: string): Promise<DeleteAppointmentResult> {

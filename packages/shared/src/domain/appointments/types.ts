@@ -6,6 +6,7 @@ import type {
   atendimentosSchema,
 } from "./schemas.js";
 import type { STATUS_AGENDAMENTO } from "./constants.js";
+import type { LancamentoFinanceiroRecord } from "../finance/types.js";
 
 export type Atendimentos = z.infer<typeof atendimentosSchema>;
 export type AppointmentStatus = (typeof STATUS_AGENDAMENTO)[number];
@@ -43,7 +44,12 @@ export type ListAppointmentsResult =
   | { success: false; reason: "UNAUTHORIZED" };
 
 export type UpdateAppointmentResult =
-  | { success: true; data: AppointmentRecord }
+  | {
+      success: true;
+      data: AppointmentRecord;
+      /** Lançamento criado ao concluir a consulta (só quando há financeiro). */
+      lancamento?: LancamentoFinanceiroRecord | null;
+    }
   | { success: false; reason: "UNAUTHORIZED" }
   | { success: false; reason: "NOT_FOUND" }
   | { success: false; reason: "PATIENT_NOT_FOUND" };

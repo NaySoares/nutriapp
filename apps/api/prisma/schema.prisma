@@ -75,6 +75,26 @@ enum StatusPaciente {
   inativo
 }
 
+enum TipoLancamento {
+  receita
+  despesa
+}
+
+enum StatusLancamento {
+  pago
+  pendente
+  vencido
+}
+
+enum FormaPagamento {
+  pix
+  dinheiro
+  cartao_credito
+  cartao_debito
+  boleto
+  transferencia
+}
+
 model Nutricionista {
   id           String             @id @default(uuid()) @db.Uuid
   email        String             @unique
@@ -95,6 +115,8 @@ model Nutricionista {
   refeicoes      Refeicao[]
 
   configuracaoNutricionista ConfiguracaoNutricionista?
+
+  lancamentosFinanceiros LancamentoFinanceiro[]
 
   @@map("nutricionistas")
 }
@@ -145,6 +167,7 @@ model Paciente {
   medicoes        Medicao[]
   planos          Plano[]
   agendamentos    Agendamento[]
+  lancamentosFinanceiros LancamentoFinanceiro[]
 
   @@unique([nutricionistaId, cpf])
   @@map("pacientes")
@@ -406,6 +429,7 @@ model Agendamento {
   atualizadoEm  DateTime          @updatedAt @map("atualizado_em")
   nutricionista Nutricionista     @relation(fields: [nutricionistaId], references: [id])
   paciente      Paciente?         @relation(fields: [pacienteId], references: [id])
+  lancamentoFinanceiro LancamentoFinanceiro?
 
   @@index([nutricionistaId, data])
   @@index([pacienteId])
@@ -447,4 +471,33 @@ model ConfiguracaoNutricionista {
   nutricionista Nutricionista @relation(fields: [nutricionistaId], references: [id], onDelete: Cascade)
 
   @@map("configuracoes_nutricionistas")
+}
+
+model LancamentoFinanceiro {
+  id              String           @id @default(uuid()) @db.Uuid
+  nutricionistaId String           @map("nutricionista_id") @db.Uuid
+  tipo            TipoLancamento
+  descricao       String           @db.VarChar(200)
+  valor           Decimal          @db.Decimal(10, 2)
+  data            DateTime         @db.Date
+  dataVencimento  DateTime         @map("data_vencimento") @db.Date
+  categoria       String           @db.VarChar(80)
+  formaPagamento  FormaPagamento?  @map("forma_pagamento")
+  status          StatusLancamento @default(pendente)
+  // Nome do paciente no momento do lançamento (snapshot): agendamentos
+  // podem existir sem paciente cadastrado, como em Agendamento.pacienteNome.
+  pacienteNome    String?          @map("paciente_nome") @db.VarChar(120)
+  pacienteId      String?          @map("paciente_id") @db.Uuid
+  // Um agendamento gera no máximo um lançamento (conclusão da consulta).
+  agendamentoId   String?          @unique @map("agendamento_id") @db.Uuid
+  criadoEm        DateTime         @default(now()) @map("criado_em")
+  atualizadoEm    DateTime         @updatedAt @map("atualizado_em")
+
+  nutricionista Nutricionista @relation(fields: [nutricionistaId], references: [id])
+  paciente      Paciente?     @relation(fields: [pacienteId], references: [id], onDelete: SetNull)
+  agendamento   Agendamento?  @relation(fields: [agendamentoId], references: [id], onDelete: SetNull)
+
+  @@index([nutricionistaId, data])
+  @@index([pacienteId])
+  @@map("lancamentos_financeiros")
 }

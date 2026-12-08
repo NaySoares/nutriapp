@@ -45,7 +45,10 @@ export function createAppointmentController(service: AppointmentService) {
       const result = await service.update(sessionId, id.data, input.data);
       if (!result.success) return sendErrorReply(result, reply);
 
-      return reply.send({ agendamento: result.data });
+      return reply.send({
+        agendamento: result.data,
+        ...(result.lancamento ? { lancamento: result.lancamento } : {}),
+      });
     },
 
     remove: async (request: FastifyRequest, reply: FastifyReply) => {

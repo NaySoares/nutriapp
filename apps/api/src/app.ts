@@ -23,6 +23,8 @@ import { createPatientService } from "./services/patientService.js";
 // import { createMeasurementService } from "./services/measurementService.js";
 import { createAppointmentService } from "./services/appointmentService.js";
 import { createAppointmentController } from "./controllers/appointmentController.js";
+import { createFinanceService } from "./services/financeService.js";
+import { createFinanceController } from "./controllers/financeController.js";
 import { createFoodService } from "./services/foodService.js";
 import { createFoodController } from "./controllers/foodController.js";
 import { authenticate } from "./middleware/authenticate.js";
@@ -105,6 +107,15 @@ export async function buildApp(
     sessions: repositories.sessions,
     appointments: repositories.appointments,
     patients: repositories.patients,
+    lancamentos: repositories.lancamentos,
+    settings: repositories.settings,
+  }));
+
+  const finance = createFinanceController(createFinanceService({
+    sessions: repositories.sessions,
+    lancamentos: repositories.lancamentos,
+    patients: repositories.patients,
+    settings: repositories.settings,
   }));
 
   const foods = createFoodController(createFoodService({
@@ -152,6 +163,12 @@ export async function buildApp(
     privateApp.get("/appointments", appointments.list);
     privateApp.post("/appointments", appointments.create);
     privateApp.patch("/appointments/:id", appointments.update);
+
+    privateApp.get("/finance/entries", finance.list);
+    privateApp.post("/finance/entries", finance.create);
+    privateApp.get("/finance/summary", finance.summary);
+    privateApp.patch("/finance/entries/:id", finance.update);
+    privateApp.delete("/finance/entries/:id", finance.remove);
 
     privateApp.get("/foods", foods.list);
     privateApp.post("/foods", foods.create);

@@ -2,216 +2,192 @@
 
 import {
   ArrowUpRight,
-  Bell,
   CalendarDays,
   CheckCircle2,
   ChevronDown,
+  CircleAlert,
   Clock3,
   Download,
   Filter,
+  Pencil,
   Plus,
+  RotateCcw,
   Search,
   SlidersHorizontal,
+  Trash2,
+  TrendingUp,
   Wallet,
   X,
-  TrendingUp,
-  CircleAlert,
-  RotateCcw,
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useHeaderStore } from '../../../stores/header-store';
-import { useModalStore } from '../../../stores/modal-store';
-import { FormsNewAppointment } from '../../../components/agenda/forms-appointment';
+import { apiRequest } from '../../../lib/api';
+import { toast } from 'sonner';
+import type {
+  FormaPagamento,
+  LancamentoFinanceiroRecord,
+  PatientListRecord,
+  ResumoFinanceiro,
+  StatusLancamento,
+  TipoLancamento,
+} from '@salgaapp/shared';
+import {
+  CATEGORIAS_LANCAMENTO_SUGERIDAS,
+  FORMAS_PAGAMENTO_LABELS,
+  STATUS_LANCAMENTO_LABELS,
+} from '@salgaapp/shared';
+import {
+  agruparReceitasPorSemana,
+  formatarData,
+  hojeLocal,
+  iniciaisDoNome,
+  mesAtualLocal,
+  rotuloMes,
+  ultimosMeses,
+} from './financeiro-utils';
 import { ShortcutLabel } from '../../../components/ui/label/shortcut-label';
-
-type EntryStatus = 'Recebido' | 'Pendente' | 'Atrasado';
-type EntryType = 'Consulta' | 'Plano alimentar' | 'Retorno';
-interface Entry {
-  id: number;
-  patient: string;
-  initials: string;
-  description: EntryType;
-  date: string;
-  dueDate: string;
-  amount: number;
-  status: EntryStatus;
-  method: string;
-  kind: 'Particular' | 'Hospitalar';
-}
-
-const initialEntries: Entry[] = [
-  {
-    id: 1,
-    patient: 'Mariana Costa',
-    initials: 'MC',
-    description: 'Consulta',
-    date: '19/10/2026',
-    dueDate: '19/10/2026',
-    amount: 220,
-    status: 'Recebido',
-    method: 'Pix',
-    kind: 'Particular',
-  },
-  {
-    id: 2,
-    patient: 'Rafael Almeida',
-    initials: 'RA',
-    description: 'Retorno',
-    date: '19/10/2026',
-    dueDate: '19/10/2026',
-    amount: 0,
-    status: 'Recebido',
-    method: 'Incluso no pacote',
-    kind: 'Particular',
-  },
-  {
-    id: 3,
-    patient: 'João Pedro Lima',
-    initials: 'JL',
-    description: 'Consulta',
-    date: '17/10/2026',
-    dueDate: '17/10/2026',
-    amount: 220,
-    status: 'Atrasado',
-    method: '—',
-    kind: 'Particular',
-  },
-  {
-    id: 4,
-    patient: 'Beatriz Santos',
-    initials: 'BS',
-    description: 'Plano alimentar',
-    date: '16/10/2026',
-    dueDate: '23/10/2026',
-    amount: 180,
-    status: 'Pendente',
-    method: 'A combinar',
-    kind: 'Particular',
-  },
-  {
-    id: 5,
-    patient: 'Camila Ferreira',
-    initials: 'CF',
-    description: 'Consulta',
-    date: '15/10/2026',
-    dueDate: '15/10/2026',
-    amount: 250,
-    status: 'Recebido',
-    method: 'Cartão',
-    kind: 'Particular',
-  },
-  {
-    id: 6,
-    patient: 'Lucas Martins',
-    initials: 'LM',
-    description: 'Consulta',
-    date: '14/10/2026',
-    dueDate: '—',
-    amount: 0,
-    status: 'Recebido',
-    method: 'Faturamento institucional',
-    kind: 'Hospitalar',
-  },
-  {
-    id: 7,
-    patient: 'Pedro Henrique Silva',
-    initials: 'PS',
-    description: 'Consulta',
-    date: '12/10/2026',
-    dueDate: '20/10/2026',
-    amount: 200,
-    status: 'Pendente',
-    method: 'Pix',
-    kind: 'Particular',
-  },
-  {
-    id: 8,
-    patient: 'Fernanda Oliveira',
-    initials: 'FO',
-    description: 'Retorno',
-    date: '08/10/2026',
-    dueDate: '08/10/2026',
-    amount: 160,
-    status: 'Atrasado',
-    method: '—',
-    kind: 'Particular',
-  },
-  {
-    id: 9,
-    patient: 'Gabriel Nunes',
-    initials: 'GN',
-    description: 'Consulta',
-    date: '06/10/2026',
-    dueDate: '06/10/2026',
-    amount: 220,
-    status: 'Recebido',
-    method: 'Pix',
-    kind: 'Particular',
-  },
-  {
-    id: 10,
-    patient: 'Isabela Rocha',
-    initials: 'IR',
-    description: 'Plano alimentar',
-    date: '02/10/2026',
-    dueDate: '25/10/2026',
-    amount: 180,
-    status: 'Pendente',
-    method: 'A combinar',
-    kind: 'Particular',
-  },
-];
 
 const money = (value: number) =>
   value.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 
+const statusPill: Record<StatusLancamento, string> = {
+  pago: 'bg-[#e9f5ed] text-[#287653]',
+  pendente: 'bg-[#fff5e6] text-[#a8752c]',
+  vencido: 'bg-[#fbeceb] text-[#b85c52]',
+};
+
+type EntryForm = {
+  tipo: TipoLancamento;
+  descricao: string;
+  pacienteId: string;
+  valor: string;
+  data: string;
+  dataVencimento: string;
+  categoria: string;
+  formaPagamento: FormaPagamento | '';
+  status: 'pago' | 'pendente';
+};
+
+const novoFormulario = (): EntryForm => ({
+  tipo: 'receita',
+  descricao: '',
+  pacienteId: '',
+  valor: '',
+  data: hojeLocal(),
+  dataVencimento: '',
+  categoria: 'Consulta',
+  formaPagamento: 'pix',
+  status: 'pendente',
+});
+
 export default function FinancePage() {
-  const [entries, setEntries] = useState<Entry[]>(initialEntries);
+  const [month, setMonth] = useState('');
+  const [monthOptions, setMonthOptions] = useState<
+    { value: string; label: string }[]
+  >([]);
+  const [entries, setEntries] = useState<LancamentoFinanceiroRecord[]>([]);
+  const [summary, setSummary] = useState<ResumoFinanceiro | null>(null);
+  const [patients, setPatients] = useState<{ id: string; nome: string }[]>(
+    [],
+  );
+  const [loading, setLoading] = useState(false);
+  const [refreshKey, setRefreshKey] = useState(0);
+
   const [query, setQuery] = useState('');
-  const [statusFilter, setStatusFilter] = useState('Todos os status');
-  const [typeFilter, setTypeFilter] = useState('Todos os atendimentos');
-  const [month, setMonth] = useState('2026-10');
+  const [statusFilter, setStatusFilter] = useState<'todos' | StatusLancamento>(
+    'todos',
+  );
+  const [typeFilter, setTypeFilter] = useState<'todos' | TipoLancamento>(
+    'todos',
+  );
+  const [paymentFilter, setPaymentFilter] = useState<'todos' | FormaPagamento>(
+    'todos',
+  );
   const [sortByAmount, setSortByAmount] = useState(false);
   const [showFilters, setShowFilters] = useState(false);
+
   const [showAddModal, setShowAddModal] = useState(false);
-  const [notice, setNotice] = useState('');
-  const [mobileNavOpen, setMobileNavOpen] = useState(false);
-  const [newPatient, setNewPatient] = useState('');
-  const [newAmount, setNewAmount] = useState('220');
-  const [newDate, setNewDate] = useState('2026-10-19');
-  const [newType, setNewType] = useState<EntryType>('Consulta');
-  const [newKind, setNewKind] = useState<'Particular' | 'Hospitalar'>(
-    'Particular',
+  const [editing, setEditing] = useState<LancamentoFinanceiroRecord | null>(
+    null,
   );
-  const [newStatus, setNewStatus] = useState<EntryStatus>('Pendente');
+  const [deleteTarget, setDeleteTarget] =
+    useState<LancamentoFinanceiroRecord | null>(null);
+  const [form, setForm] = useState<EntryForm>(novoFormulario);
+  const [saving, setSaving] = useState(false);
 
   const setConfig = useHeaderStore((state) => state.setConfig);
   const reset = useHeaderStore((state) => state.reset);
-  const openModal = useModalStore((state) => state.openModal);
-  const closeModal = useModalStore((state) => state.closeModal);
+
+  // Mês corrente e opções só no cliente (a página é exportada estática:
+  // avaliar `new Date()` no render gravaria o mês do build).
+  useEffect(() => {
+    setMonth(mesAtualLocal());
+    setMonthOptions(ultimosMeses(12));
+  }, []);
 
   useEffect(() => {
-      setConfig({
-        title: "Financeiro",
-        subtitle: 'Acompanhe os lançamentos e pagamentos do consultório',
-        actions: (
-          <button
-            className="btn-primary"
-            onClick={() => openModal(
-              <FormsNewAppointment
-                onClose={() => { closeModal(); }}
-              />)}
-          >
-            <Plus size={15} />
-            Novo lançamento
-            <ShortcutLabel label="Ctrl N" />
-          </button>
-        )
-      });
+    apiRequest<{ pacientes: PatientListRecord[] }>('/patients?pageSize=100')
+      .then((response) =>
+        setPatients(
+          response.pacientes.map((patient) => ({
+            id: patient.id,
+            nome: patient.nome,
+          })),
+        ),
+      )
+      .catch(() => undefined);
+  }, []);
 
-      return reset;
+  useEffect(() => {
+    setConfig({
+      title: 'Financeiro',
+      subtitle: 'Acompanhe os lançamentos e pagamentos do consultório',
+      actions: (
+        <button
+          className="btn-primary"
+          onClick={() => {
+            setEditing(null);
+            setForm(novoFormulario());
+            setShowAddModal(true);
+          }}
+        >
+          <Plus size={15} />
+          Novo lançamento
+          <ShortcutLabel label="Ctrl N" />
+        </button>
+      ),
+    });
+
+    return reset;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [setConfig, reset]);
+  }, [setConfig, reset]);
+
+  useEffect(() => {
+    if (!month) return;
+    setLoading(true);
+    Promise.all([
+      apiRequest<{ lancamentos: LancamentoFinanceiroRecord[] }>(
+        `/finance/entries?mes=${month}`,
+      ),
+      apiRequest<{ resumo: ResumoFinanceiro }>(
+        `/finance/summary?mes=${month}`,
+      ),
+    ])
+      .then(([entriesResponse, summaryResponse]) => {
+        setEntries(entriesResponse.lancamentos);
+        setSummary(summaryResponse.resumo);
+      })
+      .catch((reason) => {
+        toast.error(
+          reason instanceof Error
+            ? reason.message
+            : 'Não foi possível carregar o financeiro.',
+        );
+      })
+      .finally(() => {
+        setLoading(false);
+      });
+  }, [month, refreshKey]);
 
   const filteredEntries = useMemo(
     () =>
@@ -219,113 +195,155 @@ export default function FinancePage() {
         .filter(
           (entry) =>
             !query.trim() ||
-            entry.patient
+            entry.descricao
+              .toLocaleLowerCase('pt-BR')
+              .includes(query.trim().toLocaleLowerCase('pt-BR')) ||
+            (entry.pacienteNome ?? '')
               .toLocaleLowerCase('pt-BR')
               .includes(query.trim().toLocaleLowerCase('pt-BR')),
         )
         .filter(
-          (entry) =>
-            statusFilter === 'Todos os status' || entry.status === statusFilter,
+          (entry) => statusFilter === 'todos' || entry.status === statusFilter,
+        )
+        .filter(
+          (entry) => typeFilter === 'todos' || entry.tipo === typeFilter,
         )
         .filter(
           (entry) =>
-            typeFilter === 'Todos os atendimentos' || entry.kind === typeFilter,
+            paymentFilter === 'todos' ||
+            entry.formaPagamento === paymentFilter,
         )
-        .sort((a, b) => (sortByAmount ? b.amount - a.amount : b.id - a.id)),
-    [entries, query, statusFilter, typeFilter, sortByAmount],
+        .sort((a, b) =>
+          sortByAmount ? b.valor - a.valor : b.data.localeCompare(a.data),
+        ),
+    [entries, query, statusFilter, typeFilter, paymentFilter, sortByAmount],
   );
 
-  const received = entries
-    .filter(
-      (entry) => entry.status === 'Recebido' && entry.kind === 'Particular',
-    )
-    .reduce((sum, entry) => sum + entry.amount, 0);
-  const pending = entries
-    .filter(
-      (entry) => entry.status === 'Pendente' && entry.kind === 'Particular',
-    )
-    .reduce((sum, entry) => sum + entry.amount, 0);
-  const overdue = entries
-    .filter(
-      (entry) => entry.status === 'Atrasado' && entry.kind === 'Particular',
-    )
-    .reduce((sum, entry) => sum + entry.amount, 0);
-  const expected = received + pending;
-  const receivedCount = entries.filter(
-    (entry) =>
-      entry.status === 'Recebido' &&
-      entry.kind === 'Particular' &&
-      entry.amount > 0,
-  ).length;
-  const pendingCount = entries.filter(
-    (entry) => entry.status === 'Pendente' && entry.kind === 'Particular',
-  ).length;
-  const overdueCount = entries.filter(
-    (entry) => entry.status === 'Atrasado' && entry.kind === 'Particular',
-  ).length;
+  const semanas = useMemo(
+    () => (month ? agruparReceitasPorSemana(entries, month) : []),
+    [entries, month],
+  );
+  const maxSemana = Math.max(0, ...semanas.map((faixa) => faixa.valor));
+
+  const receitas = summary?.receitas ?? 0;
+  const despesas = summary?.despesas ?? 0;
+  const saldo = summary?.saldo ?? 0;
+  const aReceber = summary?.aReceber ?? 0;
+  const aReceberQuantidade = summary?.aReceberQuantidade ?? 0;
+  const vencido = summary?.vencido ?? 0;
+  const vencidoQuantidade = summary?.vencidoQuantidade ?? 0;
+  const pendente = Math.max(0, aReceber - vencido);
+  const totalRecebimentos = receitas + aReceber;
   const hasFilters =
     query.trim() !== '' ||
-    statusFilter !== 'Todos os status' ||
-    typeFilter !== 'Todos os atendimentos';
+    statusFilter !== 'todos' ||
+    typeFilter !== 'todos' ||
+    paymentFilter !== 'todos';
 
   function clearFilters() {
     setQuery('');
-    setStatusFilter('Todos os status');
-    setTypeFilter('Todos os atendimentos');
+    setStatusFilter('todos');
+    setTypeFilter('todos');
+    setPaymentFilter('todos');
   }
-  function showToast(message: string) {
-    setNotice(message);
-    window.setTimeout(() => setNotice(''), 3500);
+
+  function openEdit(entry: LancamentoFinanceiroRecord) {
+    setEditing(entry);
+    setForm({
+      tipo: entry.tipo,
+      descricao: entry.descricao,
+      pacienteId: entry.pacienteId ?? '',
+      valor: String(entry.valor),
+      data: entry.data,
+      dataVencimento: entry.dataVencimento,
+      categoria: entry.categoria,
+      formaPagamento: entry.formaPagamento ?? '',
+      status: entry.status === 'pago' ? 'pago' : 'pendente',
+    });
+    setShowAddModal(true);
   }
-  function markReceived(entry: Entry) {
-    setEntries((current) =>
-      current.map((item) =>
-        item.id === entry.id
-          ? {
-              ...item,
-              status: 'Recebido',
-              method:
-                item.method === '—' || item.method === 'A combinar'
-                  ? 'Pix'
-                  : item.method,
-            }
-          : item,
-      ),
-    );
-    showToast(`${entry.patient}: lançamento marcado como recebido.`);
-  }
-  function addEntry(event: React.FormEvent<HTMLFormElement>) {
+
+  async function saveEntry(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!newPatient.trim() || Number(newAmount) < 0) return;
-    const initials = newPatient
-      .trim()
-      .split(/\s+/)
-      .slice(0, 2)
-      .map((part) => part[0])
-      .join('')
-      .toUpperCase();
-    const dateParts = newDate.split('-');
-    const formattedDate = `${dateParts[2]}/${dateParts[1]}/${dateParts[0]}`;
-    setEntries((current) => [
-      {
-        id: Date.now(),
-        patient: newPatient.trim(),
-        initials,
-        description: newType,
-        date: formattedDate,
-        dueDate: formattedDate,
-        amount: Number(newAmount),
-        status: newStatus,
-        method: newStatus === 'Recebido' ? 'Pix' : 'A combinar',
-        kind: newKind,
-      },
-      ...current,
-    ]);
-    setQuery(newPatient.trim());
-    setShowAddModal(false);
-    setNewPatient('');
-    setNewAmount('220');
-    showToast('Lançamento adicionado à demonstração.');
+    const valorNumerico = Number(form.valor);
+    if (!form.descricao.trim() || Number.isNaN(valorNumerico) || valorNumerico <= 0) {
+      toast.error('Informe a descrição e um valor maior que zero.');
+      return;
+    }
+    const payload = {
+      tipo: form.tipo,
+      descricao: form.descricao.trim(),
+      valor: valorNumerico,
+      data: form.data,
+      ...(form.dataVencimento
+        ? { dataVencimento: form.dataVencimento }
+        : {}),
+      categoria: form.categoria.trim() || 'Outros',
+      formaPagamento: form.formaPagamento === '' ? null : form.formaPagamento,
+      status: form.status,
+      pacienteId: form.pacienteId === '' ? null : form.pacienteId,
+    };
+    setSaving(true);
+    try {
+      if (editing) {
+        await apiRequest(`/finance/entries/${editing.id}`, {
+          method: 'PATCH',
+          data: payload,
+        });
+        toast.success('Lançamento atualizado.');
+      } else {
+        await apiRequest('/finance/entries', {
+          method: 'POST',
+          data: payload,
+        });
+        toast.success('Lançamento criado.');
+      }
+      setShowAddModal(false);
+      setEditing(null);
+      setRefreshKey((current) => current + 1);
+    } catch (reason) {
+      toast.error(
+        reason instanceof Error
+          ? reason.message
+          : 'Não foi possível salvar o lançamento.',
+      );
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function markPaid(entry: LancamentoFinanceiroRecord) {
+    try {
+      await apiRequest(`/finance/entries/${entry.id}`, {
+        method: 'PATCH',
+        data: { status: 'pago' },
+      });
+      toast.success(`${entry.descricao}: lançamento marcado como pago.`);
+      setRefreshKey((current) => current + 1);
+    } catch (reason) {
+      toast.error(
+        reason instanceof Error
+          ? reason.message
+          : 'Não foi possível dar baixa no lançamento.',
+      );
+    }
+  }
+
+  async function deleteEntry(entry: LancamentoFinanceiroRecord) {
+    try {
+      await apiRequest(`/finance/entries/${entry.id}`, {
+        method: 'DELETE',
+      });
+      toast.success('Lançamento excluído.');
+      setDeleteTarget(null);
+      setRefreshKey((current) => current + 1);
+    } catch (reason) {
+      toast.error(
+        reason instanceof Error
+          ? reason.message
+          : 'Não foi possível excluir o lançamento.',
+      );
+    }
   }
 
   return (
@@ -349,17 +367,14 @@ export default function FinancePage() {
             <select
               aria-label="Selecionar mês"
               value={month}
-              onChange={(event) => {
-                setMonth(event.target.value);
-                showToast(
-                  'O seletor de mês está demonstrativo; os dados de exemplo permanecem no mesmo período.',
-                );
-              }}
+              onChange={(event) => setMonth(event.target.value)}
               className="bg-transparent outline-none"
             >
-              <option value="2026-10">Outubro de 2026</option>
-              <option value="2026-09">Setembro de 2026</option>
-              <option value="2026-08">Agosto de 2026</option>
+              {monthOptions.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
             </select>
             <ChevronDown size={13} />
           </label>
@@ -369,34 +384,59 @@ export default function FinancePage() {
           <div className="panel p-4">
             <div className="flex items-center justify-between">
               <div className="text-[11px] font-medium text-[#7d8b83]">
-                Recebido no mês
+                Receitas no mês
               </div>
               <div className="grid h-8 w-8 place-items-center rounded-lg bg-[#e9f5ed] text-[#287653]">
                 <Wallet size={16} />
               </div>
             </div>
-            <div className="mt-3 text-[25px] font-bold tracking-[-1px] text-[#20352c]">
-              {money(received)}
+            <div
+              data-testid="kpi-receitas"
+              className="mt-3 text-[25px] font-bold tracking-[-1px] text-[#20352c]"
+            >
+              {money(receitas)}
             </div>
             <div className="mt-2 flex items-center gap-1.5 text-[10px] text-[#287653]">
               <ArrowUpRight size={13} />
-              Valores particulares recebidos
+              Valores recebidos no mês
             </div>
           </div>
           <div className="panel p-4">
             <div className="flex items-center justify-between">
               <div className="text-[11px] font-medium text-[#7d8b83]">
-                Previsão de recebimento
+                Despesas no mês
               </div>
-              <div className="grid h-8 w-8 place-items-center rounded-lg bg-[#edf2fa] text-[#5576a3]">
+              <div className="grid h-8 w-8 place-items-center rounded-lg bg-[#fbeceb] text-[#b85c52]">
                 <TrendingUp size={16} />
               </div>
             </div>
-            <div className="mt-3 text-[25px] font-bold tracking-[-1px] text-[#20352c]">
-              {money(expected)}
+            <div
+              data-testid="kpi-despesas"
+              className="mt-3 text-[25px] font-bold tracking-[-1px] text-[#20352c]"
+            >
+              {money(despesas)}
             </div>
             <div className="mt-2 text-[10px] text-[#7d8b83]">
-              Recebido + pagamentos pendentes
+              Valores pagos no mês
+            </div>
+          </div>
+          <div className="panel p-4">
+            <div className="flex items-center justify-between">
+              <div className="text-[11px] font-medium text-[#7d8b83]">
+                Saldo do mês
+              </div>
+              <div className="grid h-8 w-8 place-items-center rounded-lg bg-[#edf2fa] text-[#5576a3]">
+                <Wallet size={16} />
+              </div>
+            </div>
+            <div
+              data-testid="kpi-saldo"
+              className="mt-3 text-[25px] font-bold tracking-[-1px] text-[#20352c]"
+            >
+              {money(saldo)}
+            </div>
+            <div className="mt-2 text-[10px] text-[#7d8b83]">
+              Receitas menos despesas pagas
             </div>
           </div>
           <div className="panel p-4">
@@ -408,33 +448,24 @@ export default function FinancePage() {
                 <Clock3 size={16} />
               </div>
             </div>
-            <div className="mt-3 text-[25px] font-bold tracking-[-1px] text-[#20352c]">
-              {money(pending)}
+            <div
+              data-testid="kpi-a-receber"
+              className="mt-3 text-[25px] font-bold tracking-[-1px] text-[#20352c]"
+            >
+              {money(aReceber)}
             </div>
             <div className="mt-2 text-[10px] text-[#7d8b83]">
-              {pendingCount}{' '}
-              {pendingCount === 1
+              {aReceberQuantidade}{' '}
+              {aReceberQuantidade === 1
                 ? 'lançamento pendente'
                 : 'lançamentos pendentes'}
-            </div>
-          </div>
-          <div className="panel p-4">
-            <div className="flex items-center justify-between">
-              <div className="text-[11px] font-medium text-[#7d8b83]">
-                Pagamentos atrasados
-              </div>
-              <div className="grid h-8 w-8 place-items-center rounded-lg bg-[#fbeceb] text-[#b85c52]">
-                <CircleAlert size={16} />
-              </div>
-            </div>
-            <div className="mt-3 text-[25px] font-bold tracking-[-1px] text-[#20352c]">
-              {money(overdue)}
-            </div>
-            <div className="mt-2 text-[10px] text-[#b85c52]">
-              {overdueCount}{' '}
-              {overdueCount === 1
-                ? 'lançamento para revisar'
-                : 'lançamentos para revisar'}
+              {vencidoQuantidade > 0 && (
+                <span className="text-[#b85c52]">
+                  {' '}
+                  · {money(vencido)} vencido
+                  {vencidoQuantidade === 1 ? '' : 's'}
+                </span>
+              )}
             </div>
           </div>
         </section>
@@ -445,20 +476,20 @@ export default function FinancePage() {
               <div>
                 <h2 className="section-title">Entradas do mês</h2>
                 <p className="section-subtitle">
-                  Valores recebidos por atendimento particular
+                  Valores recebidos por semana do mês
                 </p>
               </div>
               <span className="rounded-lg bg-[#f3f7f3] px-2.5 py-1.5 text-[10px] font-semibold text-[#64806d]">
-                Outubro · 2026
+                {month ? rotuloMes(month) : '—'}
               </span>
             </div>
             <div className="mt-5 flex items-end justify-between gap-4">
               <div>
                 <div className="text-[25px] font-bold tracking-[-1px]">
-                  {money(received)}
+                  {money(receitas)}
                 </div>
                 <div className="mt-1 text-[10px] text-[#87948b]">
-                  Total recebido no período de demonstração
+                  Total recebido no período
                 </div>
               </div>
               <div className="flex items-center gap-1 text-[10px] font-semibold text-[#287653]">
@@ -466,41 +497,33 @@ export default function FinancePage() {
                 Entradas registradas
               </div>
             </div>
-            <div className="mt-5 grid h-[105px] grid-cols-7 items-end gap-2 sm:gap-4">
-              {[
-                { day: '01–04', v: 34 },
-                { day: '05–08', v: 62 },
-                { day: '09–12', v: 48 },
-                { day: '13–16', v: 82 },
-                { day: '17–20', v: 100 },
-                { day: '21–24', v: 15 },
-                { day: '25–31', v: 8 },
-              ].map((bar) => (
+            <div className="mt-5 grid h-[105px] grid-cols-4 items-end gap-2 sm:gap-4">
+              {semanas.map((faixa) => (
                 <div
-                  key={bar.day}
+                  key={faixa.rotulo}
                   className="flex h-full flex-col items-center justify-end gap-2"
                 >
                   <div className="flex h-[82px] w-full items-end overflow-hidden rounded-t-md bg-[#f0f5f0]">
                     <div
-                      title={`${bar.day}: indicador ilustrativo`}
+                      title={`${faixa.rotulo}: ${money(faixa.valor)}`}
                       className="w-full rounded-t-md bg-[#76aa88] transition-all"
-                      style={{ height: `${bar.v}%` }}
+                      style={{
+                        height: `${maxSemana ? (faixa.valor / maxSemana) * 100 : 0}%`,
+                      }}
                     />
                   </div>
-                  <span className="text-[9px] text-[#96a198]">{bar.day}</span>
+                  <span className="text-[9px] text-[#96a198]">
+                    {faixa.rotulo}
+                  </span>
                 </div>
               ))}
             </div>
-            <p className="mt-3 text-[9px] text-[#9aa59d]">
-              Visualização ilustrativa; não representa uma série contábil
-              real.
-            </p>
           </div>
           <div className="panel p-5">
             <div>
               <h2 className="section-title">Resumo de recebimentos</h2>
               <p className="section-subtitle">
-                Situação dos lançamentos particulares
+                Situação das receitas do mês
               </p>
             </div>
             <div className="mt-5 space-y-4">
@@ -511,14 +534,14 @@ export default function FinancePage() {
                     Recebido
                   </span>
                   <span className="font-semibold text-[#304638]">
-                    {money(received)}
+                    {money(receitas)}
                   </span>
                 </div>
                 <div className="h-2 overflow-hidden rounded-full bg-[#edf2ed]">
                   <div
                     className="h-full rounded-full bg-[#5c9c73]"
                     style={{
-                      width: `${expected ? (received / expected) * 100 : 0}%`,
+                      width: `${totalRecebimentos ? (receitas / totalRecebimentos) * 100 : 0}%`,
                     }}
                   />
                 </div>
@@ -530,14 +553,14 @@ export default function FinancePage() {
                     Pendente
                   </span>
                   <span className="font-semibold text-[#304638]">
-                    {money(pending)}
+                    {money(pendente)}
                   </span>
                 </div>
                 <div className="h-2 overflow-hidden rounded-full bg-[#edf2ed]">
                   <div
                     className="h-full rounded-full bg-[#d6a452]"
                     style={{
-                      width: `${expected ? (pending / expected) * 100 : 0}%`,
+                      width: `${totalRecebimentos ? (pendente / totalRecebimentos) * 100 : 0}%`,
                     }}
                   />
                 </div>
@@ -546,17 +569,17 @@ export default function FinancePage() {
                 <div className="mb-2 flex items-center justify-between text-[11px]">
                   <span className="flex items-center gap-2 text-[#607168]">
                     <span className="h-2 w-2 rounded-full bg-[#c86f64]" />
-                    Atrasado
+                    Vencido
                   </span>
                   <span className="font-semibold text-[#304638]">
-                    {money(overdue)}
+                    {money(vencido)}
                   </span>
                 </div>
                 <div className="h-2 overflow-hidden rounded-full bg-[#edf2ed]">
                   <div
                     className="h-full rounded-full bg-[#c86f64]"
                     style={{
-                      width: `${expected + overdue ? (overdue / (expected + overdue)) * 100 : 0}%`,
+                      width: `${totalRecebimentos ? (vencido / totalRecebimentos) * 100 : 0}%`,
                     }}
                   />
                 </div>
@@ -573,17 +596,17 @@ export default function FinancePage() {
                     Próxima ação recomendada
                   </div>
                   <p className="mt-1 text-[10px] leading-4 text-[#87948b]">
-                    Revise os pagamentos atrasados e confirme o contexto antes
+                    Revise os pagamentos vencidos e confirme o contexto antes
                     de enviar lembretes.
                   </p>
                   <button
                     onClick={() => {
-                      setStatusFilter('Atrasado');
+                      setStatusFilter('vencido');
                       setShowFilters(true);
                     }}
                     className="mt-2 text-[10px] font-bold text-[#287653]"
                   >
-                    Revisar atrasos →
+                    Revisar vencidos →
                   </button>
                 </div>
               </div>
@@ -605,10 +628,10 @@ export default function FinancePage() {
                 <label className="flex min-w-0 items-center gap-2 rounded-lg border border-[#e7ece7] bg-[#fbfcfb] px-3 py-2.5 text-[#98a39b] sm:w-[240px]">
                   <Search size={15} />
                   <input
-                    aria-label="Buscar por paciente"
+                    aria-label="Buscar por paciente ou descrição"
                     value={query}
                     onChange={(event) => setQuery(event.target.value)}
-                    placeholder="Buscar paciente..."
+                    placeholder="Buscar paciente ou descrição..."
                     className="w-full bg-transparent text-[12px] text-[#304638] outline-none placeholder:text-[#9ba69e]"
                   />
                 </label>
@@ -626,8 +649,8 @@ export default function FinancePage() {
                 <button
                   className="btn-secondary"
                   onClick={() =>
-                    showToast(
-                      'Exportação disponível na versão integrada com dados reais.',
+                    toast.info(
+                      'A exportação em CSV/PDF chega na próxima etapa (Relatórios).',
                     )
                   }
                 >
@@ -641,14 +664,16 @@ export default function FinancePage() {
                 <Filter size={13} />
                 Status:
               </span>
-              {['Todos os status', 'Recebido', 'Pendente', 'Atrasado'].map(
+              {(['todos', 'pago', 'pendente', 'vencido'] as const).map(
                 (status) => (
                   <button
                     key={status}
                     onClick={() => setStatusFilter(status)}
                     className={`rounded-lg px-3 py-2 text-[10px] font-semibold transition-colors ${statusFilter === status ? 'bg-[#e7f2e9] text-[#287653]' : 'border border-[#e7ece7] bg-white text-[#718278] hover:bg-[#f7f9f6]'}`}
                   >
-                    {status}
+                    {status === 'todos'
+                      ? 'Todos os status'
+                      : STATUS_LANCAMENTO_LABELS[status]}
                   </button>
                 ),
               )}
@@ -665,15 +690,40 @@ export default function FinancePage() {
             {showFilters && (
               <div className="mt-3 flex flex-wrap items-center gap-3 rounded-xl bg-[#f6f9f6] p-3">
                 <label className="text-[10px] text-[#718278]">
-                  Tipo de atendimento{' '}
+                  Tipo{' '}
                   <select
                     value={typeFilter}
-                    onChange={(event) => setTypeFilter(event.target.value)}
+                    onChange={(event) =>
+                      setTypeFilter(
+                        event.target.value as 'todos' | TipoLancamento,
+                      )
+                    }
                     className="ml-2 rounded-lg border border-[#e3eae4] bg-white px-2.5 py-2 text-[11px] text-[#53665a] outline-none"
                   >
-                    <option>Todos os atendimentos</option>
-                    <option>Particular</option>
-                    <option>Hospitalar</option>
+                    <option value="todos">Receitas e despesas</option>
+                    <option value="receita">Receitas</option>
+                    <option value="despesa">Despesas</option>
+                  </select>
+                </label>
+                <label className="text-[10px] text-[#718278]">
+                  Pagamento{' '}
+                  <select
+                    value={paymentFilter}
+                    onChange={(event) =>
+                      setPaymentFilter(
+                        event.target.value as 'todos' | FormaPagamento,
+                      )
+                    }
+                    className="ml-2 rounded-lg border border-[#e3eae4] bg-white px-2.5 py-2 text-[11px] text-[#53665a] outline-none"
+                  >
+                    <option value="todos">Todas as formas</option>
+                    {Object.entries(FORMAS_PAGAMENTO_LABELS).map(
+                      ([value, label]) => (
+                        <option key={value} value={value}>
+                          {label}
+                        </option>
+                      ),
+                    )}
                   </select>
                 </label>
                 <button
@@ -707,58 +757,74 @@ export default function FinancePage() {
                     <td className="px-5 py-3.5">
                       <div className="flex items-center gap-3">
                         <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-[#edf4ee] text-[10px] font-bold text-[#4e8060]">
-                          {entry.initials}
+                          {iniciaisDoNome(entry.pacienteNome)}
                         </span>
                         <span>
                           <span className="block whitespace-nowrap text-[11px] font-semibold text-[#304638]">
-                            {entry.patient}
+                            {entry.pacienteNome ?? entry.descricao}
                           </span>
                           <span className="mt-1 block text-[10px] text-[#8a978f]">
-                            {entry.description}
+                            {entry.descricao}
                             <span className="mx-1.5 text-[#c3ccc5]">·</span>
-                            {entry.kind}
+                            {entry.categoria}
+                            <span className="mx-1.5 text-[#c3ccc5]">·</span>
+                            {entry.tipo === 'receita' ? 'Receita' : 'Despesa'}
                           </span>
                         </span>
                       </div>
                     </td>
                     <td className="whitespace-nowrap px-4 py-3.5 text-[11px] text-[#718278]">
-                      {entry.date}
+                      {formatarData(entry.data)}
                     </td>
                     <td className="whitespace-nowrap px-4 py-3.5 text-[11px] text-[#718278]">
-                      {entry.dueDate}
+                      {formatarData(entry.dataVencimento)}
                     </td>
                     <td className="whitespace-nowrap px-4 py-3.5 text-[11px] font-semibold text-[#304638]">
-                      {money(entry.amount)}
+                      {entry.tipo === 'despesa' ? '− ' : ''}
+                      {money(entry.valor)}
                     </td>
                     <td className="px-4 py-3.5 text-[11px] text-[#718278]">
-                      {entry.method}
+                      {entry.formaPagamento
+                        ? FORMAS_PAGAMENTO_LABELS[entry.formaPagamento]
+                        : '—'}
                     </td>
                     <td className="px-4 py-3.5">
-                      <span
-                        className={`pill ${entry.status === 'Recebido' ? 'bg-[#e9f5ed] text-[#287653]' : entry.status === 'Pendente' ? 'bg-[#fff5e6] text-[#a8752c]' : 'bg-[#fbeceb] text-[#b85c52]'}`}
-                      >
-                        {entry.status === 'Recebido' ? (
+                      <span className={`pill ${statusPill[entry.status]}`}>
+                        {entry.status === 'pago' ? (
                           <CheckCircle2 size={11} />
-                        ) : entry.status === 'Pendente' ? (
+                        ) : entry.status === 'pendente' ? (
                           <Clock3 size={11} />
                         ) : (
                           <CircleAlert size={11} />
                         )}
-                        {entry.status}
+                        {STATUS_LANCAMENTO_LABELS[entry.status]}
                       </span>
                     </td>
                     <td className="px-4 py-3.5">
-                      {entry.status !== 'Recebido' &&
-                      entry.kind === 'Particular' ? (
+                      <div className="flex items-center gap-1.5">
+                        {entry.status !== 'pago' && (
+                          <button
+                            onClick={() => void markPaid(entry)}
+                            className="whitespace-nowrap rounded-lg border border-[#dce9df] bg-white px-2.5 py-1.5 text-[10px] font-semibold text-[#287653] hover:bg-[#edf7ef]"
+                          >
+                            Marcar pago
+                          </button>
+                        )}
                         <button
-                          onClick={() => markReceived(entry)}
-                          className="whitespace-nowrap rounded-lg border border-[#dce9df] bg-white px-2.5 py-1.5 text-[10px] font-semibold text-[#287653] hover:bg-[#edf7ef]"
+                          aria-label={`Editar lançamento de ${entry.pacienteNome ?? entry.descricao}`}
+                          onClick={() => openEdit(entry)}
+                          className="rounded-lg p-1.5 text-[#718278] hover:bg-[#f5f8f5]"
                         >
-                          Marcar recebido
+                          <Pencil size={13} />
                         </button>
-                      ) : (
-                        <span className="text-[10px] text-[#a1aca5]">—</span>
-                      )}
+                        <button
+                          aria-label={`Excluir lançamento de ${entry.pacienteNome ?? entry.descricao}`}
+                          onClick={() => setDeleteTarget(entry)}
+                          className="rounded-lg p-1.5 text-[#b65c50] hover:bg-[#fff5f2]"
+                        >
+                          <Trash2 size={13} />
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -773,14 +839,18 @@ export default function FinancePage() {
                   Nenhum lançamento encontrado
                 </h3>
                 <p className="mt-1 text-[12px] text-[#87948b]">
-                  Tente outro nome ou ajuste os filtros.
+                  {loading
+                    ? 'Carregando lançamentos...'
+                    : 'Tente outro nome ou ajuste os filtros.'}
                 </p>
-                <button
-                  onClick={clearFilters}
-                  className="mt-4 text-[12px] font-semibold text-[#287653]"
-                >
-                  Limpar filtros
-                </button>
+                {!loading && (
+                  <button
+                    onClick={clearFilters}
+                    className="mt-4 text-[12px] font-semibold text-[#287653]"
+                  >
+                    Limpar filtros
+                  </button>
+                )}
               </div>
             )}
           </div>
@@ -797,8 +867,7 @@ export default function FinancePage() {
               lançamentos
             </p>
             <p className="text-[10px] text-[#9aa59d]">
-              Dados fictícios para prototipação; não representam um extrato
-              contábil.
+              {month ? rotuloMes(month) : '—'}
             </p>
           </div>
         </section>
@@ -806,31 +875,14 @@ export default function FinancePage() {
         <div className="mt-4 flex items-start gap-2 rounded-xl border border-[#e8eee9] bg-white p-3.5">
           <CircleAlert size={15} className="mt-0.5 shrink-0 text-[#819087]" />
           <p className="text-[10px] leading-5 text-[#87948b]">
-            Os atendimentos hospitalares aparecem na lista para contexto
-            operacional, mas não entram nos totais de receita particular. Em
-            produção, configure separadamente faturamento institucional,
-            taxas, estornos, impostos e conciliação para que a previsão
-            financeira seja confiável.
+            Lançamentos pendentes com vencimento passado aparecem como
+            vencidos. Ao concluir uma consulta particular na agenda, o
+            lançamento de receita é criado automaticamente com o valor base
+            das Configurações. A exportação em CSV/PDF e o gráfico de evolução
+            da receita chegam nas próximas etapas.
           </p>
         </div>
       </div>
-
-      {notice && (
-        <div
-          role="status"
-          className="fixed bottom-5 right-5 z-50 flex max-w-[calc(100vw-2rem)] items-start gap-2 rounded-xl border border-[#dce9df] bg-white px-4 py-3 text-[12px] text-[#355743] shadow-lg"
-        >
-          <CheckCircle2 size={16} className="mt-0.5 shrink-0 text-[#287653]" />
-          <span>{notice}</span>
-          <button
-            aria-label="Fechar aviso"
-            onClick={() => setNotice('')}
-            className="ml-2 text-[#87948b]"
-          >
-            <X size={14} />
-          </button>
-        </div>
-      )}
 
       {showAddModal && (
         <div
@@ -842,7 +894,7 @@ export default function FinancePage() {
           <div
             role="dialog"
             aria-modal="true"
-            aria-labelledby="new-entry-title"
+            aria-labelledby="entry-form-title"
             className="my-auto w-full max-w-[500px] rounded-2xl border border-[#e8eee9] bg-white p-5 shadow-xl sm:p-6"
           >
             <div className="mb-5 flex items-start justify-between">
@@ -851,13 +903,15 @@ export default function FinancePage() {
                   FINANCEIRO
                 </div>
                 <h2
-                  id="new-entry-title"
+                  id="entry-form-title"
                   className="text-[20px] font-bold tracking-[-.5px] text-[#20352c]"
                 >
-                  Novo lançamento
+                  {editing ? 'Editar lançamento' : 'Novo lançamento'}
                 </h2>
                 <p className="mt-1 text-[11px] text-[#87948b]">
-                  Registre um valor para acompanhar na demonstração.
+                  {editing
+                    ? 'Atualize os dados do lançamento.'
+                    : 'Registre uma receita ou despesa do consultório.'}
                 </p>
               </div>
               <button
@@ -868,36 +922,111 @@ export default function FinancePage() {
                 <X size={17} />
               </button>
             </div>
-            <form onSubmit={addEntry} className="space-y-4">
+            <form onSubmit={(event) => void saveEntry(event)} className="space-y-4">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <label className="block">
+                  <span className="mb-1.5 block text-[11px] font-semibold text-[#53665a]">
+                    Tipo
+                  </span>
+                  <select
+                    value={form.tipo}
+                    onChange={(event) =>
+                      setForm((current) => ({
+                        ...current,
+                        tipo: event.target.value as TipoLancamento,
+                      }))
+                    }
+                    className="w-full rounded-lg border border-[#e3eae4] bg-white px-3 py-2.5 text-[12px] outline-none focus:border-[#7fb18e]"
+                  >
+                    <option value="receita">Receita</option>
+                    <option value="despesa">Despesa</option>
+                  </select>
+                </label>
+                <label className="block">
+                  <span className="mb-1.5 block text-[11px] font-semibold text-[#53665a]">
+                    Paciente (opcional)
+                  </span>
+                  <select
+                    value={form.pacienteId}
+                    onChange={(event) =>
+                      setForm((current) => ({
+                        ...current,
+                        pacienteId: event.target.value,
+                      }))
+                    }
+                    className="w-full rounded-lg border border-[#e3eae4] bg-white px-3 py-2.5 text-[12px] outline-none focus:border-[#7fb18e]"
+                  >
+                    <option value="">Sem paciente</option>
+                    {patients.map((patient) => (
+                      <option key={patient.id} value={patient.id}>
+                        {patient.nome}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
               <label className="block">
                 <span className="mb-1.5 block text-[11px] font-semibold text-[#53665a]">
-                  Nome do paciente / referência{' '}
-                  <span className="text-[#b65c50]">*</span>
+                  Descrição <span className="text-[#b65c50]">*</span>
                 </span>
                 <input
                   required
                   autoFocus
-                  value={newPatient}
-                  onChange={(event) => setNewPatient(event.target.value)}
-                  placeholder="Ex.: Ana Carolina Souza"
+                  value={form.descricao}
+                  onChange={(event) =>
+                    setForm((current) => ({
+                      ...current,
+                      descricao: event.target.value,
+                    }))
+                  }
+                  placeholder="Ex.: Consulta, Aluguel do consultório"
                   className="w-full rounded-lg border border-[#e3eae4] px-3 py-2.5 text-[12px] outline-none focus:border-[#7fb18e]"
                 />
               </label>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <label className="block">
                   <span className="mb-1.5 block text-[11px] font-semibold text-[#53665a]">
-                    Valor (R$)
+                    Valor (R$) <span className="text-[#b65c50]">*</span>
                   </span>
                   <input
                     required
                     type="number"
                     min="0"
                     step="0.01"
-                    value={newAmount}
-                    onChange={(event) => setNewAmount(event.target.value)}
+                    value={form.valor}
+                    onChange={(event) =>
+                      setForm((current) => ({
+                        ...current,
+                        valor: event.target.value,
+                      }))
+                    }
                     className="w-full rounded-lg border border-[#e3eae4] px-3 py-2.5 text-[12px] outline-none focus:border-[#7fb18e]"
                   />
                 </label>
+                <label className="block">
+                  <span className="mb-1.5 block text-[11px] font-semibold text-[#53665a]">
+                    Categoria
+                  </span>
+                  <input
+                    value={form.categoria}
+                    onChange={(event) =>
+                      setForm((current) => ({
+                        ...current,
+                        categoria: event.target.value,
+                      }))
+                    }
+                    list="categorias-lancamento"
+                    placeholder="Ex.: Consulta"
+                    className="w-full rounded-lg border border-[#e3eae4] px-3 py-2.5 text-[12px] outline-none focus:border-[#7fb18e]"
+                  />
+                  <datalist id="categorias-lancamento">
+                    {CATEGORIAS_LANCAMENTO_SUGERIDAS.map((categoria) => (
+                      <option key={categoria} value={categoria} />
+                    ))}
+                  </datalist>
+                </label>
+              </div>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <label className="block">
                   <span className="mb-1.5 block text-[11px] font-semibold text-[#53665a]">
                     Data do lançamento
@@ -905,8 +1034,29 @@ export default function FinancePage() {
                   <input
                     required
                     type="date"
-                    value={newDate}
-                    onChange={(event) => setNewDate(event.target.value)}
+                    value={form.data}
+                    onChange={(event) =>
+                      setForm((current) => ({
+                        ...current,
+                        data: event.target.value,
+                      }))
+                    }
+                    className="w-full rounded-lg border border-[#e3eae4] px-3 py-2.5 text-[12px] outline-none focus:border-[#7fb18e]"
+                  />
+                </label>
+                <label className="block">
+                  <span className="mb-1.5 block text-[11px] font-semibold text-[#53665a]">
+                    Vencimento (opcional)
+                  </span>
+                  <input
+                    type="date"
+                    value={form.dataVencimento}
+                    onChange={(event) =>
+                      setForm((current) => ({
+                        ...current,
+                        dataVencimento: event.target.value,
+                      }))
+                    }
                     className="w-full rounded-lg border border-[#e3eae4] px-3 py-2.5 text-[12px] outline-none focus:border-[#7fb18e]"
                   />
                 </label>
@@ -914,58 +1064,49 @@ export default function FinancePage() {
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <label className="block">
                   <span className="mb-1.5 block text-[11px] font-semibold text-[#53665a]">
-                    Descrição
+                    Forma de pagamento
                   </span>
                   <select
-                    value={newType}
+                    value={form.formaPagamento}
                     onChange={(event) =>
-                      setNewType(event.target.value as EntryType)
+                      setForm((current) => ({
+                        ...current,
+                        formaPagamento: event.target.value as
+                          | FormaPagamento
+                          | '',
+                      }))
                     }
                     className="w-full rounded-lg border border-[#e3eae4] bg-white px-3 py-2.5 text-[12px] outline-none focus:border-[#7fb18e]"
                   >
-                    <option>Consulta</option>
-                    <option>Retorno</option>
-                    <option>Plano alimentar</option>
+                    <option value="">Não informado</option>
+                    {Object.entries(FORMAS_PAGAMENTO_LABELS).map(
+                      ([value, label]) => (
+                        <option key={value} value={value}>
+                          {label}
+                        </option>
+                      ),
+                    )}
                   </select>
                 </label>
                 <label className="block">
                   <span className="mb-1.5 block text-[11px] font-semibold text-[#53665a]">
-                    Tipo de atendimento
+                    Status inicial
                   </span>
                   <select
-                    value={newKind}
+                    value={form.status}
                     onChange={(event) =>
-                      setNewKind(
-                        event.target.value as 'Particular' | 'Hospitalar',
-                      )
+                      setForm((current) => ({
+                        ...current,
+                        status: event.target.value as 'pago' | 'pendente',
+                      }))
                     }
                     className="w-full rounded-lg border border-[#e3eae4] bg-white px-3 py-2.5 text-[12px] outline-none focus:border-[#7fb18e]"
                   >
-                    <option>Particular</option>
-                    <option>Hospitalar</option>
+                    <option value="pendente">Pendente</option>
+                    <option value="pago">Pago</option>
                   </select>
                 </label>
               </div>
-              <label className="block">
-                <span className="mb-1.5 block text-[11px] font-semibold text-[#53665a]">
-                  Status inicial
-                </span>
-                <select
-                  value={newStatus}
-                  onChange={(event) =>
-                    setNewStatus(event.target.value as EntryStatus)
-                  }
-                  className="w-full rounded-lg border border-[#e3eae4] bg-white px-3 py-2.5 text-[12px] outline-none focus:border-[#7fb18e]"
-                >
-                  <option>Recebido</option>
-                  <option>Pendente</option>
-                  <option>Atrasado</option>
-                </select>
-              </label>
-              <p className="rounded-lg bg-[#f6f9f6] p-3 text-[10px] leading-4 text-[#7d8b83]">
-                Este protótipo guarda alterações apenas no estado da página.
-                Totais são calculados a partir dos lançamentos demonstrativos.
-              </p>
               <div className="flex justify-end gap-2 border-t border-[#edf1ed] pt-4">
                 <button
                   type="button"
@@ -974,12 +1115,48 @@ export default function FinancePage() {
                 >
                   Cancelar
                 </button>
-                <button type="submit" className="btn-primary">
+                <button type="submit" className="btn-primary" disabled={saving}>
                   <Plus size={14} />
-                  Adicionar lançamento
+                  {editing ? 'Salvar alterações' : 'Adicionar lançamento'}
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {deleteTarget && (
+        <div className="fixed inset-0 z-40 flex items-center justify-center bg-[#17251d]/35 p-4">
+          <div
+            role="dialog"
+            aria-modal="true"
+            className="w-full max-w-[420px] rounded-2xl bg-white p-5 shadow-xl"
+          >
+            <div className="mb-3 grid h-10 w-10 place-items-center rounded-xl bg-[#fbeceb] text-[#b85c52]">
+              <Trash2 size={19} />
+            </div>
+            <h2 className="text-[16px] font-bold text-[#20352c]">
+              Excluir lançamento?
+            </h2>
+            <p className="mt-2 text-[11px] leading-5 text-[#7d8b83]">
+              {deleteTarget.descricao} · {money(deleteTarget.valor)} ·{' '}
+              {formatarData(deleteTarget.data)}. Esta ação não pode ser
+              desfeita.
+            </p>
+            <div className="mt-5 flex justify-end gap-2">
+              <button
+                className="btn-secondary"
+                onClick={() => setDeleteTarget(null)}
+              >
+                Cancelar
+              </button>
+              <button
+                className="rounded-lg bg-[#b65c50] px-4 py-2 text-[12px] font-semibold text-white"
+                onClick={() => void deleteEntry(deleteTarget)}
+              >
+                Excluir lançamento
+              </button>
+            </div>
           </div>
         </div>
       )}
