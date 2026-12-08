@@ -41,3 +41,39 @@ export function intervaloDoMes(mes: string): { inicio: string; fim: string } {
     fim: `${mes}-${String(ultimoDia).padStart(2, "0")}`,
   };
 }
+
+/** Último dia do mês AAAA-MM (28 a 31). */
+export function ultimoDiaDoMes(mes: string): number {
+  const [ano, mesNum] = mes.split("-").map(Number);
+  return new Date(Date.UTC(ano!, mesNum!, 0)).getUTCDate();
+}
+
+/**
+ * Data de vencimento de uma despesa recorrente no mês AAAA-MM: o dia
+ * configurado, limitado ao último dia do mês (dia 31 vira 28/29/30 em
+ * meses mais curtos).
+ */
+export function dataVencimentoRecorrencia(mes: string, dia: number): string {
+  const diaEfetivo = Math.min(dia, ultimoDiaDoMes(mes));
+  return `${mes}-${String(diaEfetivo).padStart(2, "0")}`;
+}
+
+/** Mês AAAA-MM imediatamente anterior ao informado. */
+export function mesAnterior(mes: string): string {
+  const [ano, mesNum] = mes.split("-").map(Number);
+  const anterior = mesNum === 1 ? { ano: ano! - 1, mes: 12 } : { ano: ano!, mes: mesNum! - 1 };
+  return `${anterior.ano}-${String(anterior.mes).padStart(2, "0")}`;
+}
+
+/**
+ * Últimos N meses terminando no mês informado (do mais antigo ao mais
+ * recente), no formato AAAA-MM. Ex.: listarMeses("2026-12", 3) devolve
+ * ["2026-10", "2026-11", "2026-12"].
+ */
+export function listarMeses(ateMes: string, quantidade: number): string[] {
+  const meses = [ateMes];
+  for (let i = 1; i < quantidade; i++) {
+    meses.unshift(mesAnterior(meses[0]!));
+  }
+  return meses;
+}

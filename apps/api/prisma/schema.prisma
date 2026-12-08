@@ -117,6 +117,7 @@ model Nutricionista {
   configuracaoNutricionista ConfiguracaoNutricionista?
 
   lancamentosFinanceiros LancamentoFinanceiro[]
+  despesasRecorrentes    DespesaRecorrente[]
 
   @@map("nutricionistas")
 }
@@ -490,14 +491,47 @@ model LancamentoFinanceiro {
   pacienteId      String?          @map("paciente_id") @db.Uuid
   // Um agendamento gera no máximo um lançamento (conclusão da consulta).
   agendamentoId   String?          @unique @map("agendamento_id") @db.Uuid
+  // Despesa recorrente que gerou este lançamento (nulo nos manuais e nas
+  // receitas). Junto com `data`, garante no máximo um lançamento por
+  // recorrência e mês.
+  recorrenciaId   String?          @map("recorrencia_id") @db.Uuid
   criadoEm        DateTime         @default(now()) @map("criado_em")
   atualizadoEm    DateTime         @updatedAt @map("atualizado_em")
 
   nutricionista Nutricionista @relation(fields: [nutricionistaId], references: [id])
   paciente      Paciente?     @relation(fields: [pacienteId], references: [id], onDelete: SetNull)
   agendamento   Agendamento?  @relation(fields: [agendamentoId], references: [id], onDelete: SetNull)
+  recorrencia   DespesaRecorrente? @relation(fields: [recorrenciaId], references: [id], onDelete: SetNull)
 
   @@index([nutricionistaId, data])
   @@index([pacienteId])
+  @@unique([recorrenciaId, data])
   @@map("lancamentos_financeiros")
+}
+
+/**
+ * Definição de uma despesa que se repete todo mês (ex.: aluguel). O
+ * lançamento do mês é gerado sob demanda, quando o mês é consultado
+ * (ver `garantirRecorrencias` no serviço financeiro): não há agendador
+ * no projeto. Pausar (`ativa = false`) interrompe as próximas gerações
+ * sem apagar os lançamentos já gerados; excluir a definição também não
+ * apaga os lançamentos (a relação usa `SetNull`).
+ */
+model DespesaRecorrente {
+  id              String          @id @default(uuid()) @db.Uuid
+  nutricionistaId String          @map("nutricionista_id") @db.Uuid
+  descricao       String          @db.VarChar(200)
+  valor           Decimal         @db.Decimal(10, 2)
+  categoria       String          @db.VarChar(80)
+  formaPagamento  FormaPagamento? @map("forma_pagamento")
+  diaVencimento   Int             @map("dia_vencimento")
+  ativa           Boolean         @default(true)
+  criadoEm        DateTime        @default(now()) @map("criado_em")
+  atualizadoEm    DateTime        @updatedAt @map("atualizado_em")
+
+  nutricionista Nutricionista          @relation(fields: [nutricionistaId], references: [id])
+  lancamentos   LancamentoFinanceiro[]
+
+  @@index([nutricionistaId])
+  @@map("despesas_recorrentes")
 }

@@ -7,6 +7,7 @@ import type {
   AppointmentCreateInput,
   AppointmentRecord,
   AppointmentUpdateInput,
+  DespesaRecorrenteRecord,
   LancamentoFinanceiroRecord,
   PatientRecord,
 } from "@salgaapp/shared";
@@ -119,7 +120,29 @@ function lancamentosMock(
     findLancamentoByAgendamento: async () => null,
     updateLancamento: async () => lancamentoRecord(),
     deleteLancamento: async () => true,
+    listRecorrencias: async () => [],
+    createRecorrencia: async () =>
+      recorrenciaRecordForAppointmentTests(),
+    findRecorrencia: async () => recorrenciaRecordForAppointmentTests(),
+    updateRecorrencia: async () => recorrenciaRecordForAppointmentTests(),
+    deleteRecorrencia: async () => true,
+    garantirLancamentoRecorrente: async () => lancamentoRecord(),
     ...overrides,
+  };
+}
+
+function recorrenciaRecordForAppointmentTests(): DespesaRecorrenteRecord {
+  return {
+    id: "recorrencia-id",
+    nutricionistaId: OWNER_ID,
+    descricao: "Aluguel",
+    valor: 1500,
+    categoria: "Aluguel",
+    formaPagamento: null,
+    diaVencimento: 10,
+    ativa: true,
+    criadoEm: new Date("2026-11-01T10:00:00.000Z"),
+    atualizadoEm: new Date("2026-11-01T10:00:00.000Z"),
   };
 }
 

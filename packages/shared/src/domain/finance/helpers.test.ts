@@ -1,9 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
+  dataVencimentoRecorrencia,
   derivarStatusLancamento,
   hojeNoFuso,
   intervaloDoMes,
+  listarMeses,
+  mesAnterior,
   mesAtual,
+  ultimoDiaDoMes,
 } from "./helpers.js";
 
 describe("derivarStatusLancamento", () => {
@@ -61,5 +65,45 @@ describe("hojeNoFuso e mesAtual", () => {
     const agora = new Date("2026-12-08T01:00:00.000Z");
     expect(hojeNoFuso("America/Sao_Paulo", agora)).toBe("2026-12-07");
     expect(mesAtual("America/Sao_Paulo", agora)).toBe("2026-12");
+  });
+});
+
+describe("dataVencimentoRecorrencia", () => {
+  it("usa o dia configurado quando o mês tem o dia", () => {
+    expect(dataVencimentoRecorrencia("2026-12", 10)).toBe("2026-12-10");
+    expect(dataVencimentoRecorrencia("2026-12", 31)).toBe("2026-12-31");
+  });
+
+  it("limita ao último dia em meses mais curtos", () => {
+    expect(dataVencimentoRecorrencia("2026-02", 31)).toBe("2026-02-28");
+    expect(dataVencimentoRecorrencia("2028-02", 31)).toBe("2028-02-29");
+    expect(dataVencimentoRecorrencia("2026-04", 31)).toBe("2026-04-30");
+  });
+
+  it("ultimoDiaDoMes cobre fevereiro bissexto e comum", () => {
+    expect(ultimoDiaDoMes("2028-02")).toBe(29);
+    expect(ultimoDiaDoMes("2026-02")).toBe(28);
+    expect(ultimoDiaDoMes("2026-12")).toBe(31);
+  });
+});
+
+describe("mesAnterior e listarMeses", () => {
+  it("volta um mês, virando o ano", () => {
+    expect(mesAnterior("2026-12")).toBe("2026-11");
+    expect(mesAnterior("2026-01")).toBe("2025-12");
+  });
+
+  it("lista os últimos N meses do mais antigo ao mais recente", () => {
+    expect(listarMeses("2026-12", 3)).toEqual([
+      "2026-10",
+      "2026-11",
+      "2026-12",
+    ]);
+    expect(listarMeses("2026-01", 3)).toEqual([
+      "2025-11",
+      "2025-12",
+      "2026-01",
+    ]);
+    expect(listarMeses("2026-12", 1)).toEqual(["2026-12"]);
   });
 });

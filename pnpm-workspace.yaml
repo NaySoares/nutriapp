@@ -10,3 +10,4 @@ allowBuilds:
   argon2: true
   prisma: true
   unrs-resolver: true
+  core-js: true
