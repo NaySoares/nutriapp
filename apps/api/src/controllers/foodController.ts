@@ -87,7 +87,16 @@ export function createFoodController(service: FoodService) {
               { arquivo: "Selecione um arquivo .csv." },
             );
           }
-          csvText = await part.file.toBuffer().then((buffer) => buffer.toString("utf-8"));
+          // BusboyFileStream não tem toBuffer: coleta os chunks manualmente.
+          const chunks: Buffer[] = [];
+          for await (const chunk of part.file) {
+            chunks.push(
+              Buffer.isBuffer(chunk)
+                ? chunk
+                : Buffer.from(chunk as string | Uint8Array),
+            );
+          }
+          csvText = Buffer.concat(chunks).toString("utf-8");
         } else if (part.fieldname === "sobrescrever") {
           sobrescrever = part.value === "true";
         }

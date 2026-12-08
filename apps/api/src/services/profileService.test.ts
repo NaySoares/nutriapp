@@ -2,7 +2,7 @@ import { Readable } from "node:stream";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import argon2 from "argon2";
 import type { S3Client } from "@aws-sdk/client-s3";
-import { DEFAULT_SETTINGS } from "@salgaapp/shared";
+import { DEFAULT_ACTIVITY_FACTORS, DEFAULT_SETTINGS } from "@salgaapp/shared";
 import type { SessionRepository } from "../repositories/sessionRepository.js";
 import type { NutritionistRepository } from "../repositories/nutritionistRepository.js";
 import type { SettingsRepository } from "../repositories/settingsRepository.js";
@@ -297,7 +297,9 @@ describe("profileService.changePassword", () => {
 
   it("responde false quando a senha atual está incorreta", async () => {
     const senhaHash = await hashAtual();
-    const updatePassword = vi.fn(async () => undefined);
+    const updatePassword = vi.fn<
+      (id: string, senhaHash: string) => Promise<undefined>
+    >();
     const service = createProfileService({
       sessions: sessionsMock(OWNER_ID),
       nutritionists: nutritionistsMock({
@@ -319,7 +321,9 @@ describe("profileService.changePassword", () => {
 
   it("troca a senha, grava o hash novo e revoga as outras sessões", async () => {
     const senhaHash = await hashAtual();
-    const updatePassword = vi.fn(async () => undefined);
+    const updatePassword = vi.fn<
+      (id: string, senhaHash: string) => Promise<undefined>
+    >();
     const revokeSession = vi.fn(async () => 1);
     const serviceWithSpy = createProfileService({
       sessions: {

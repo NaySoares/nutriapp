@@ -1,5 +1,10 @@
 import type { Prisma, PrismaClient } from "@prisma/client";
-import { DEFAULT_SETTINGS, Settings, SettingsUpdate } from "@salgaapp/shared";
+import {
+  DEFAULT_SETTINGS,
+  formaPagamentoSchema,
+  Settings,
+  SettingsUpdate,
+} from "@salgaapp/shared";
 
 type Db = Pick<PrismaClient, "configuracaoNutricionista">;
 
@@ -39,6 +44,13 @@ function toSettings(row: SettingsRow): Settings {
   const fatores = row.fatoresAtividade as Record<string, number> | null;
   const dias = row.diasAtendimento as number[] | null;
   const formas = row.formasPagamento as string[] | null;
+  // O JSON do banco pode conter qualquer string; só aceita valores do enum.
+  const formasPagamento = (
+    formas ?? DEFAULT_SETTINGS.formasPagamento
+  ).filter(
+    (forma): forma is Settings["formasPagamento"][number] =>
+      formaPagamentoSchema.safeParse(forma).success,
+  );
   const lembretes = row.lembretes as Settings["lembretes"] | null;
   return {
     ...DEFAULT_SETTINGS,
@@ -57,7 +69,7 @@ function toSettings(row: SettingsRow): Settings {
     diasAtendimento: dias ?? DEFAULT_SETTINGS.diasAtendimento,
     duracaoConsultaPadraoMin: row.duracaoConsultaPadraoMin,
     intervaloEntreConsultasMin: row.intervaloEntreConsultasMin,
-    formasPagamento: formas ?? DEFAULT_SETTINGS.formasPagamento,
+    formasPagamento,
     primeiroDiaSemana: row
       .primeiroDiaSemana as Settings["primeiroDiaSemana"],
     lembretes: {
