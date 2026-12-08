@@ -90,6 +90,8 @@ export const settingsSchema = z.object({
   timezone: z.string(),
   valorConsultaBase: z.number().positive().max(100000).nullable(),
   valorRetornoBase: z.number().positive().max(100000).nullable(),
+  /** Quando true, o valor do retorno espelha o valor base da consulta. */
+  valorRetornoUsaBase: z.boolean(),
   horaInicioExpediente: horaSchema,
   horaFimExpediente: horaSchema,
   diasAtendimento: diasAtendimentoSchema,
@@ -119,6 +121,7 @@ export const settingsCreateSchema = z.object({
   fatoresAtividade: z.record(z.unknown()).nullable().default(null),
   valorConsultaBase: z.number().positive().max(100000).nullable().optional(),
   valorRetornoBase: z.number().positive().max(100000).nullable().optional(),
+  valorRetornoUsaBase: z.boolean().optional(),
   horaInicioExpediente: horaSchema.optional(),
   horaFimExpediente: horaSchema.optional(),
   diasAtendimento: diasAtendimentoSchema.optional(),

@@ -52,3 +52,27 @@ export function horasAteConsulta(
   const consulta = new Date(ano!, mes! - 1, dia!, hora ?? 0, minuto ?? 0);
   return (consulta.getTime() - agora.getTime()) / 3_600_000;
 }
+
+/**
+ * Texto curto com o total de horas do expediente, ex.: "8 horas de
+ * expediente". Devolve `valido: false` quando o fim não é depois do início.
+ */
+export function formatarExpediente(
+  inicio: string,
+  fim: string,
+): { valido: boolean; texto: string } {
+  const totalMin = paraMinutos(fim) - paraMinutos(inicio);
+  if (totalMin <= 0) {
+    return {
+      valido: false,
+      texto: "Horário inválido: o fim precisa ser depois do início.",
+    };
+  }
+  const horas = Math.floor(totalMin / 60);
+  const minutos = totalMin % 60;
+  const partes: string[] = [];
+  if (horas > 0) partes.push(`${horas} ${horas === 1 ? "hora" : "horas"}`);
+  if (minutos > 0)
+    partes.push(`${minutos} ${minutos === 1 ? "minuto" : "minutos"}`);
+  return { valido: true, texto: `${partes.join(" e ")} de expediente` };
+}

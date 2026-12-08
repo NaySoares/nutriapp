@@ -47,6 +47,7 @@ export const DEFAULT_SETTINGS: Settings = {
   timezone: "America/Sao_Paulo",
   valorConsultaBase: null,
   valorRetornoBase: null,
+  valorRetornoUsaBase: false,
   horaInicioExpediente: "08:00",
   horaFimExpediente: "18:00",
   diasAtendimento: [1, 2, 3, 4, 5],

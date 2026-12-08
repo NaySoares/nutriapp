@@ -424,6 +424,8 @@ model ConfiguracaoNutricionista {
   // Consultório
   valorConsultaBase        Decimal? @map("valor_consulta_base") @db.Decimal(10, 2)
   valorRetornoBase         Decimal? @map("valor_retorno_base") @db.Decimal(10, 2)
+  // Quando true, o valor do retorno espelha o valor base da consulta.
+  valorRetornoUsaBase      Boolean  @default(false) @map("valor_retorno_usa_base")
   horaInicioExpediente     String   @default("08:00") @map("hora_inicio_expediente")
   horaFimExpediente        String   @default("18:00") @map("hora_fim_expediente")
   diasAtendimento          Json     @default("[1, 2, 3, 4, 5]") @map("dias_atendimento")

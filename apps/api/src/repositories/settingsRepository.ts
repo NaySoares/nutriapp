@@ -16,6 +16,7 @@ const settingsSelect = {
   timezone: true,
   valorConsultaBase: true,
   valorRetornoBase: true,
+  valorRetornoUsaBase: true,
   horaInicioExpediente: true,
   horaFimExpediente: true,
   diasAtendimento: true,
@@ -64,6 +65,7 @@ function toSettings(row: SettingsRow): Settings {
       row.valorConsultaBase === null ? null : row.valorConsultaBase.toNumber(),
     valorRetornoBase:
       row.valorRetornoBase === null ? null : row.valorRetornoBase.toNumber(),
+    valorRetornoUsaBase: row.valorRetornoUsaBase,
     horaInicioExpediente: row.horaInicioExpediente,
     horaFimExpediente: row.horaFimExpediente,
     diasAtendimento: dias ?? DEFAULT_SETTINGS.diasAtendimento,
