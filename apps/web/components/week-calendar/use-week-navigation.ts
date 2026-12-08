@@ -1,5 +1,6 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { getWeekDates } from '../../utils/date';
+import { useSettingsStore } from '../../stores/settings-store';
 
 /** Soma dias a uma data YYYY-MM-DD usando UTC, sem depender de fuso nem de horário de verão. */
 export function addDays(date: string, days: number): string {
@@ -22,10 +23,19 @@ export function useWeekNavigation() {
   const [weekOffset, setWeekOffset] = useState(0);
   const [selectedDate, setSelectedDate] = useState(today);
 
+  // O primeiro dia da semana vem das configurações; sem elas, domingo.
+  const primeiroDiaSemana = useSettingsStore(
+    (state) => state.settings?.primeiroDiaSemana ?? 'domingo',
+  );
+  const loadSettings = useSettingsStore((state) => state.loadSettings);
+  useEffect(() => {
+    void loadSettings();
+  }, [loadSettings]);
+
   // Estável entre renders: só muda quando a semana muda
   const weekDates = useMemo(
-    () => getWeekDates(addDays(today, weekOffset * 7)),
-    [today, weekOffset],
+    () => getWeekDates(addDays(today, weekOffset * 7), primeiroDiaSemana),
+    [today, weekOffset, primeiroDiaSemana],
   );
 
   const rangeLabel = useMemo(() => {

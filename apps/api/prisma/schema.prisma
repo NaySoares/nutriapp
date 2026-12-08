@@ -421,6 +421,24 @@ model ConfiguracaoNutricionista {
   formulaPadrao    FormulaPadrao @default(mifflin) @map("formula_padrao")
   fatoresAtividade Json          @map("fatores_atividade")
 
+  // Consultório
+  valorConsultaBase        Decimal? @map("valor_consulta_base") @db.Decimal(10, 2)
+  valorRetornoBase         Decimal? @map("valor_retorno_base") @db.Decimal(10, 2)
+  horaInicioExpediente     String   @default("08:00") @map("hora_inicio_expediente")
+  horaFimExpediente        String   @default("18:00") @map("hora_fim_expediente")
+  diasAtendimento          Json     @default("[1, 2, 3, 4, 5]") @map("dias_atendimento")
+  duracaoConsultaPadraoMin Int      @default(45) @map("duracao_consulta_padrao_min")
+  intervaloEntreConsultasMin Int    @default(10) @map("intervalo_entre_consultas_min")
+  formasPagamento          Json     @default("[\"pix\", \"dinheiro\", \"cartao_credito\", \"cartao_debito\"]") @map("formas_pagamento")
+  primeiroDiaSemana        String   @default("segunda") @map("primeiro_dia_semana")
+
+  // Lembretes (JSON: { consulta: { ativo, canal, antecedenciaHoras }, retorno: {...}, fechamentoMes: { ativo, canal } })
+  // Canal "email" só guarda a preferência: o disparo por e-mail ainda não existe (só SES de recuperação de senha, sem agendador).
+  lembretes                Json     @default("{\"consulta\": {\"ativo\": true, \"canal\": \"sistema\", \"antecedenciaHoras\": 24}, \"retorno\": {\"ativo\": true, \"canal\": \"sistema\", \"antecedenciaHoras\": 24}, \"fechamentoMes\": {\"ativo\": true, \"canal\": \"sistema\"}}") @map("lembretes")
+  intervaloRetornoPadraoDias Int    @default(30) @map("intervalo_retorno_padrao_dias")
+  // Horas antes da consulta a partir das quais o cancelamento pede confirmação (0 = sem aviso).
+  avisoCancelamentoHoras   Int      @default(24) @map("aviso_cancelamento_horas")
+
   criadoEm     DateTime @default(now()) @map("criado_em")
   atualizadoEm DateTime @updatedAt @map("atualizado_em")
 

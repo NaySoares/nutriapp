@@ -7,9 +7,18 @@ export const nutritionistCreateSchema = z.object({
   crn: z.string().trim().optional(),
 });
 
-export const nutritionistUpdateSchema = nutritionistCreateSchema
+/**
+ * Atualização de perfil (PATCH /me): só nome e CRN. E-mail e senha têm
+ * fluxos próprios — a troca de e-mail não existe (decisão de produto) e a
+ * senha muda por POST /me/password com a senha atual. Aceitar `email` ou
+ * `senhaHash` aqui seria uma brecha (troca de identidade / hash cru).
+ */
+export const nutritionistUpdateSchema = z
+  .object({
+    nome: z.string().trim().min(1, "Informe o nome.").max(120),
+    crn: z.string().trim().max(60).nullable().optional(),
+  })
   .partial()
-  .refine(
-    (value) => Object.keys(value).length > 0,
-    { message: "Informe ao menos um campo para atualizar." }
-  );
+  .refine((value) => Object.keys(value).length > 0, {
+    message: "Informe ao menos um campo para atualizar.",
+  });

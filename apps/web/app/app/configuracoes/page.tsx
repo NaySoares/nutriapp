@@ -2,203 +2,340 @@
 
 import {
   Bell,
+  Calculator,
   Check,
   CheckCircle2,
   ChevronRight,
   CircleAlert,
   Database,
+  Download,
+  FileSpreadsheet,
+  Info,
   LockKeyhole,
   Save,
+  ShieldAlert,
   ShieldCheck,
   SlidersHorizontal,
   UploadCloud,
   X,
-  Download,
-  FileSpreadsheet,
-  Info,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useHeaderStore } from '../../../stores/header-store';
+import { useAuthStore } from '../../../stores/auth-store';
+import { useSettingsStore } from '../../../stores/settings-store';
+import { ApiError, apiRequest } from '../../../lib/api';
+import { toast } from 'sonner';
+import {
+  DEFAULT_SETTINGS,
+  DIAS_SEMANA_LABELS,
+  FORMAS_PAGAMENTO_LABELS,
+  FUSOS_HORARIOS_BRASIL,
+  parseFoodCsv,
+  settingsResponseSchema,
+  type CsvImportRow,
+  type FoodImportSummary,
+  type LembreteCanal,
+  type Settings,
+  type User,
+} from '@salgaapp/shared';
 
-interface ImportRow {
-  name: string;
-  category: string;
-  portion: string;
-  kcal: number;
-  protein: number;
-  carbs: number;
-  fat: number;
-  fiber: number;
-  valid: boolean;
-  error?: string;
+type TabName =
+  | 'Consultório'
+  | 'Cálculos'
+  | 'Conta'
+  | 'Lembretes'
+  | 'Importação de dados';
+
+const TABS_MINHAS: { name: TabName; icon: typeof SlidersHorizontal; desc: string }[] = [
+  { name: 'Consultório', icon: SlidersHorizontal, desc: 'Valores, expediente e agenda' },
+  { name: 'Cálculos', icon: Calculator, desc: 'Fórmula e fatores de atividade' },
+  { name: 'Conta', icon: LockKeyhole, desc: 'Nome, CRN e senha' },
+  { name: 'Lembretes', icon: Bell, desc: 'Avisos de consulta, retorno e fechamento' },
+];
+
+const TAB_IMPORTACAO: { name: TabName; icon: typeof Database; desc: string } = {
+  name: 'Importação de dados',
+  icon: Database,
+  desc: 'Importar alimentos por CSV',
+};
+
+const LEMBRETE_TIPOS = [
+  {
+    key: 'consulta' as const,
+    title: 'Lembrete de consulta',
+    desc: 'Aviso antes de cada atendimento da agenda.',
+    comAntecedencia: true,
+  },
+  {
+    key: 'retorno' as const,
+    title: 'Lembrete de retorno',
+    desc: 'Aviso para revisar pacientes sem novo agendamento.',
+    comAntecedencia: true,
+  },
+  {
+    key: 'fechamentoMes' as const,
+    title: 'Fechamento do mês',
+    desc: 'Aviso no fim do mês para fechar as contas do consultório.',
+    comAntecedencia: false,
+  },
+];
+
+function Toggle({
+  value,
+  onChange,
+  label,
+}: {
+  value: boolean;
+  onChange: (value: boolean) => void;
+  label: string;
+}) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={value}
+      aria-label={label}
+      onClick={() => onChange(!value)}
+      className={`relative h-6 w-11 shrink-0 rounded-full transition ${value ? 'bg-[#39865b]' : 'bg-[#d6ded7]'}`}
+    >
+      <span
+        className={`absolute top-1 h-4 w-4 rounded-full bg-white shadow-sm transition-all ${value ? 'left-6' : 'left-1'}`}
+      />
+    </button>
+  );
 }
 
-// function parseCsv(text: string): ImportRow[] {
-//   const lines = text
-//     .replace(/^\uFEFF/, '')
-//     .split(/\r?\n/)
-//     .filter((line) => line.trim());
-//   if (lines.length < 2) return [];
-//   const parseLine = (line: string) => {
-//     const result: string[] = [];
-//     let current = '',
-//       quoted = false;
-//     for (let i = 0; i < line.length; i++) {
-//       const ch = line[i];
-//       if (ch === '"' && line[i + 1] === '"' && quoted) {
-//         current += '"';
-//         i++;
-//       } else if (ch === '"') quoted = !quoted;
-//       else if ((ch === ',' || ch === ';' || ch === '\t') && !quoted) {
-//         result.push(current.trim());
-//         current = '';
-//       } else current += ch;
-//     }
-//     result.push(current.trim());
-//     return result;
-//   };
-//   const headers = parseLine(lines[0]).map((h) =>
-//     h
-//       .toLocaleLowerCase('pt-BR')
-//       .normalize('NFD')
-//       .replace(/[\u0300-\u036f]/g, '')
-//       .replace(/[^a-z0-9]/g, ''),
-//   );
-//   const aliases: Record<string, string[]> = {
-//     name: ['nome', 'alimento', 'name', 'food'],
-//     category: ['categoria', 'category', 'grupo'],
-//     portion: ['porcao', 'porcaoreferencia', 'medida', 'serving'],
-//     kcal: ['kcal', 'energia', 'calorias', 'energy'],
-//     protein: ['proteina', 'proteinas', 'protein'],
-//     carbs: ['carboidrato', 'carboidratos', 'carbs', 'carbohydrate'],
-//     fat: ['gordura', 'gorduras', 'fat', 'lipidios'],
-//     fiber: ['fibra', 'fibras', 'fiber'],
-//   };
-//   const index: Record<string, number> = {};
-//   for (const [field, names] of Object.entries(aliases)) {
-//     index[field] = headers.findIndex((h) => names.includes(h));
-//   }
-//   return lines.slice(1).map((line) => {
-//     const cells = parseLine(line);
-//     const get = (field: string) =>
-//       index[field] >= 0 ? (cells[index[field]] ?? '') : '';
-//     const num = (field: string) =>
-//       Number((get(field) || '0').replace(',', '.'));
-//     const name = get('name');
-//     const missing = [];
-//     if (!name) missing.push('nome ausente');
-//     if (index.kcal < 0) missing.push('coluna kcal ausente');
-//     if (index.protein < 0) missing.push('coluna proteína ausente');
-//     if (index.carbs < 0) missing.push('coluna carboidrato ausente');
-//     if (index.fat < 0) missing.push('coluna gordura ausente');
-//     return {
-//       name,
-//       category: get('category') || 'Outros',
-//       portion: get('portion') || '100 g',
-//       kcal: num('kcal'),
-//       protein: num('protein'),
-//       carbs: num('carbs'),
-//       fat: num('fat'),
-//       fiber: num('fiber'),
-//       valid:
-//         missing.length === 0 &&
-//         [num('kcal'), num('protein'), num('carbs'), num('fat')].every(
-//           (n) => Number.isFinite(n) && n >= 0,
-//         ),
-//       error: missing.length ? missing.join(', ') : undefined,
-//     };
-//   });
-// }
 export default function SettingsPage() {
-  const [menuOpen, setMenuOpen] = useState(false);
-  const [notice, setNotice] = useState('');
-  const [activeTab, setActiveTab] = useState('Geral');
-  const [language, setLanguage] = useState('Português (Brasil)');
-  const [units, setUnits] = useState('Métrico (g, kg, ml)');
-  const [weekStart, setWeekStart] = useState('Segunda-feira');
-  const [emailNotifications, setEmailNotifications] = useState(true);
-  const [appointmentReminders, setAppointmentReminders] = useState(true);
-  const [followupReminders, setFollowupReminders] = useState(true);
-  const [twoFactor, setTwoFactor] = useState(false);
-  const [csvRows, setCsvRows] = useState<ImportRow[]>([]);
+  const [activeTab, setActiveTab] = useState<TabName>('Consultório');
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+
+  const [user, setUser] = useState<User | null>(null);
+  const [form, setForm] = useState<Settings>(DEFAULT_SETTINGS);
+
+  const [nome, setNome] = useState('');
+  const [crn, setCrn] = useState('');
+  const [senhaAtual, setSenhaAtual] = useState('');
+  const [senhaNova, setSenhaNova] = useState('');
+  const [senhaConfirmacao, setSenhaConfirmacao] = useState('');
+  const [changingPassword, setChangingPassword] = useState(false);
+
+  const [csvRows, setCsvRows] = useState<CsvImportRow[]>([]);
   const [fileName, setFileName] = useState('');
+  const [file, setFile] = useState<File | null>(null);
   const [importMessage, setImportMessage] = useState('');
+  const [importResult, setImportResult] = useState<FoodImportSummary | null>(null);
   const [importing, setImporting] = useState(false);
   const [overwrite, setOverwrite] = useState(false);
-  const [backupFrequency, setBackupFrequency] = useState('Semanal');
-  const [confirmReset, setConfirmReset] = useState(false);
-  const validRows = csvRows.filter((r) => r.valid);
-  const invalidRows = csvRows.filter((r) => !r.valid);
-  const tabs = [
-    { name: 'Geral', icon: SlidersHorizontal, desc: 'Preferências do sistema' },
-    { name: 'Notificações', icon: Bell, desc: 'Lembretes e avisos' },
-    {
-      name: 'Importação de dados',
-      icon: Database,
-      desc: 'Importar alimentos por CSV',
-    },
-    {
-      name: 'Privacidade e segurança',
-      icon: ShieldCheck,
-      desc: 'Proteção e acesso',
-    },
-  ];
 
   const setConfig = useHeaderStore((state) => state.setConfig);
   const reset = useHeaderStore((state) => state.reset);
+  const storeUser = useAuthStore((state) => state.user);
+  const setStoreUser = useAuthStore((state) => state.setUser);
+  const updateStoreUser = useAuthStore((state) => state.updateUser);
+  const setStoreSettings = useSettingsStore((state) => state.setSettings);
+
+  const isAdmin = user?.role === 'ADMINISTRADOR';
+  const validRows = csvRows.filter((r) => r.valid);
+  const invalidRows = csvRows.filter((r) => !r.valid);
 
   useEffect(() => {
-      setConfig({
-        title: "Configurações",
-        subtitle: 'Preferências da conta',
-      });
-
-      return reset;
+    setConfig({
+      title: 'Configurações',
+      subtitle: 'Preferências da conta',
+    });
+    return reset;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [setConfig, reset]);
+  }, [setConfig, reset]);
 
-  // async function handleFile(file?: File) {
-  //   if (!file) return;
-  //   setFileName(file.name);
-  //   setImportMessage('');
-  //   if (!file.name.toLowerCase().endsWith('.csv')) {
-  //     setCsvRows([]);
-  //     setImportMessage('Selecione um arquivo .csv para continuar.');
-  //     return;
-  //   }
-  //   try {
-  //     const text = await file.text();
-  //     const rows = parseCsv(text);
-  //     setCsvRows(rows);
-  //     setImportMessage(
-  //       rows.length
-  //         ? `${rows.length} linhas lidas. Confira a prévia antes de confirmar.`
-  //         : 'O arquivo não contém linhas de dados para importar.',
-  //     );
-  //   } catch {
-  //     setCsvRows([]);
-  //     setImportMessage(
-  //       'Não foi possível ler o arquivo. Confira o formato e tente novamente.',
-  //     );
-  //   }
-  // }
+  useEffect(() => {
+    let ignore = false;
+    setLoading(true);
+    Promise.all([
+      storeUser
+        ? Promise.resolve(storeUser)
+        : apiRequest<{ nutricionista: User }>('/me').then(
+            ({ nutricionista }) => {
+              if (!ignore) setStoreUser(nutricionista);
+              return nutricionista;
+            },
+          ),
+      apiRequest<{ configuracoes: Settings }>('/me/settings', {
+        schema: settingsResponseSchema,
+      }).then(({ configuracoes }) => configuracoes),
+    ])
+      .then(([nutricionista, configuracoes]) => {
+        if (ignore) return;
+        setUser(nutricionista);
+        setNome(nutricionista.nome);
+        setCrn(nutricionista.crn ?? '');
+        setForm(configuracoes);
+        setStoreSettings(configuracoes);
+      })
+      .catch((reason) => {
+        if (ignore) return;
+        toast.error(
+          reason instanceof Error
+            ? reason.message
+            : 'Não foi possível carregar as configurações.',
+        );
+      })
+      .finally(() => {
+        if (!ignore) setLoading(false);
+      });
+    return () => {
+      ignore = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
-  function applyImport() {
-    if (!validRows.length) return;
-    setImporting(true);
-    window.setTimeout(() => {
-      setImporting(false);
+  const set = <K extends keyof Settings>(key: K, value: Settings[K]) =>
+    setForm((current) => ({ ...current, [key]: value }));
+
+  async function saveSettings() {
+    setSaving(true);
+    try {
+      const response = await apiRequest<{ configuracoes: Settings }>(
+        '/me/settings',
+        { method: 'PATCH', data: form, schema: settingsResponseSchema },
+      );
+      setForm(response.configuracoes);
+      setStoreSettings(response.configuracoes);
+      toast.success('Configurações salvas.');
+    } catch (reason) {
+      toast.error(
+        reason instanceof Error
+          ? reason.message
+          : 'Não foi possível salvar as configurações.',
+      );
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function saveProfile() {
+    if (!nome.trim()) {
+      toast.error('Informe o seu nome.');
+      return;
+    }
+    setSaving(true);
+    try {
+      const response = await apiRequest<{ nutricionista: User }>('/me', {
+        method: 'PATCH',
+        data: { nome: nome.trim(), crn: crn.trim() || null },
+      });
+      setUser(response.nutricionista);
+      updateStoreUser({
+        nome: response.nutricionista.nome,
+        crn: response.nutricionista.crn,
+      });
+      toast.success('Dados da conta atualizados.');
+    } catch (reason) {
+      toast.error(
+        reason instanceof Error
+          ? reason.message
+          : 'Não foi possível atualizar os dados da conta.',
+      );
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function changePassword() {
+    if (senhaNova.length < 12) {
+      toast.error('A senha nova precisa ter ao menos 12 caracteres.');
+      return;
+    }
+    if (senhaNova !== senhaConfirmacao) {
+      toast.error('A confirmação não confere com a senha nova.');
+      return;
+    }
+    setChangingPassword(true);
+    try {
+      await apiRequest('/me/password', {
+        method: 'POST',
+        data: { senhaAtual, senhaNova },
+      });
+      setSenhaAtual('');
+      setSenhaNova('');
+      setSenhaConfirmacao('');
+      toast.success(
+        'Senha alterada. Suas outras sessões foram encerradas por segurança.',
+      );
+    } catch (reason) {
+      toast.error(
+        reason instanceof ApiError && reason.status === 401
+          ? 'A senha atual está incorreta.'
+          : reason instanceof Error
+            ? reason.message
+            : 'Não foi possível alterar a senha.',
+      );
+    } finally {
+      setChangingPassword(false);
+    }
+  }
+
+  async function handleFile(selected?: File) {
+    if (!selected) return;
+    setFile(selected);
+    setFileName(selected.name);
+    setImportMessage('');
+    setImportResult(null);
+    if (!selected.name.toLowerCase().endsWith('.csv')) {
+      setCsvRows([]);
+      setImportMessage('Selecione um arquivo .csv para continuar.');
+      return;
+    }
+    try {
+      const text = await selected.text();
+      const rows = parseFoodCsv(text);
+      setCsvRows(rows);
       setImportMessage(
-        `${validRows.length} alimentos validados nesta demonstração. Nenhum dado foi enviado a um servidor.`,
+        rows.length
+          ? `${rows.length} linhas lidas. Confira a prévia antes de confirmar.`
+          : 'O arquivo não contém linhas de dados para importar.',
+      );
+    } catch {
+      setCsvRows([]);
+      setImportMessage(
+        'Não foi possível ler o arquivo. Confira o formato e tente novamente.',
+      );
+    }
+  }
+
+  async function applyImport() {
+    if (!file || !validRows.length) return;
+    setImporting(true);
+    try {
+      const formData = new FormData();
+      formData.append('arquivo', file);
+      formData.append('sobrescrever', String(overwrite));
+      const response = await apiRequest<{ importacao: FoodImportSummary }>(
+        '/admin/foods/import',
+        { method: 'POST', data: formData },
+      );
+      setImportResult(response.importacao);
+      setImportMessage(
+        `${response.importacao.importados} importados, ` +
+          `${response.importacao.atualizados} atualizados e ` +
+          `${response.importacao.ignorados} ignorados.`,
       );
       setCsvRows([]);
       setFileName('');
-    }, 700);
+      setFile(null);
+    } catch (reason) {
+      toast.error(
+        reason instanceof Error
+          ? reason.message
+          : 'Não foi possível importar o arquivo.',
+      );
+    } finally {
+      setImporting(false);
+    }
   }
-  function saveSettings() {
-    setNotice('Preferências salvas nesta demonstração.');
-    window.setTimeout(() => setNotice(''), 3000);
-  }
+
+  const tabs = isAdmin ? [...TABS_MINHAS, TAB_IMPORTACAO] : TABS_MINHAS;
+
   return (
     <div className="min-h-screen main">
       <div className="content">
@@ -210,16 +347,16 @@ export default function SettingsPage() {
             Configurações
           </h1>
           <p className="mt-1 max-w-[650px] text-[12px] leading-5 text-[#7d8b83]">
-            Personalize o funcionamento do Nutri e gerencie a importação da
-            sua base de alimentos.
+            Personalize o funcionamento do consultório e gerencie a
+            importação da sua base de alimentos.
           </p>
         </div>
         <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[250px_minmax(0,1fr)]">
           <aside className="panel p-2">
             <div className="px-3 py-2 text-[9px] font-bold tracking-[1.1px] text-[#a1aca5]">
-              PREFERÊNCIAS
+              MINHAS CONFIGURAÇÕES
             </div>
-            {tabs.map(({ name, icon: Icon, desc }) => (
+            {TABS_MINHAS.map(({ name, icon: Icon, desc }) => (
               <button
                 key={name}
                 onClick={() => setActiveTab(name)}
@@ -241,6 +378,32 @@ export default function SettingsPage() {
                 )}
               </button>
             ))}
+            {isAdmin && (
+              <>
+                <div className="px-3 py-2 text-[9px] font-bold tracking-[1.1px] text-[#a1aca5]">
+                  ADMINISTRAÇÃO
+                </div>
+                <button
+                  onClick={() => setActiveTab(TAB_IMPORTACAO.name)}
+                  className={`flex w-full items-start gap-3 rounded-xl px-3 py-3 text-left transition ${activeTab === TAB_IMPORTACAO.name ? 'bg-[#eef6ef] text-[#287653]' : 'text-[#718278] hover:bg-[#f8faf8]'}`}
+                >
+                  <Database size={17} className="mt-0.5 shrink-0" />
+                  <span className="min-w-0 flex-1">
+                    <span
+                      className={`block text-[12px] font-semibold ${activeTab === TAB_IMPORTACAO.name ? 'text-[#355743]' : 'text-[#53665a]'}`}
+                    >
+                      {TAB_IMPORTACAO.name}
+                    </span>
+                    <span className="mt-1 block text-[10px] leading-4 text-[#87948b]">
+                      {TAB_IMPORTACAO.desc}
+                    </span>
+                  </span>
+                  {activeTab === TAB_IMPORTACAO.name && (
+                    <ChevronRight size={14} className="mt-1" />
+                  )}
+                </button>
+              </>
+            )}
             <div className="mx-2 mt-3 rounded-xl bg-[#f6f9f6] p-3">
               <div className="flex items-center gap-2 text-[11px] font-semibold text-[#355743]">
                 <ShieldCheck size={14} />
@@ -253,505 +416,948 @@ export default function SettingsPage() {
             </div>
           </aside>
           <section className="panel min-w-0 overflow-hidden">
-            {activeTab === 'Geral' && (
+            {loading ? (
+              <div className="p-8 text-center text-[12px] text-[#87948b]">
+                Carregando configurações...
+              </div>
+            ) : (
               <>
-                <div className="border-b border-[#edf1ed] p-5">
-                  <h2 className="section-title">Preferências gerais</h2>
-                  <p className="section-subtitle">
-                    Ajuste a forma como as informações são exibidas no
-                    sistema.
-                  </p>
-                </div>
-                <div className="divide-y divide-[#edf1ed] px-5">
-                  {' '}
-                  <div className="flex flex-col gap-3 py-5 sm:flex-row sm:items-center sm:justify-between">
-                    <div>
-                      <div className="text-[12px] font-semibold text-[#304638]">
-                        Idioma da interface
-                      </div>
-                      <div className="mt-1 text-[11px] text-[#87948b]">
-                        Idioma usado nos menus, datas e mensagens.
-                      </div>
-                    </div>
-                    <select
-                      value={language}
-                      onChange={(e) => setLanguage(e.target.value)}
-                      className="rounded-lg border border-[#e3eae4] bg-white px-3 py-2.5 text-[11px] text-[#53665a] sm:w-[220px]"
-                    >
-                      <option>Português (Brasil)</option>
-                      <option>English</option>
-                      <option>Español</option>
-                    </select>
-                  </div>
-                  <div className="flex flex-col gap-3 py-5 sm:flex-row sm:items-center sm:justify-between">
-                    <div>
-                      <div className="text-[12px] font-semibold text-[#304638]">
-                        Unidades de medida
-                      </div>
-                      <div className="mt-1 text-[11px] text-[#87948b]">
-                        Padrão usado para alimentos e medidas corporais.
-                      </div>
-                    </div>
-                    <select
-                      value={units}
-                      onChange={(e) => setUnits(e.target.value)}
-                      className="rounded-lg border border-[#e3eae4] bg-white px-3 py-2.5 text-[11px] text-[#53665a] sm:w-[220px]"
-                    >
-                      <option>Métrico (g, kg, ml)</option>
-                      <option>Imperial (oz, lb, fl oz)</option>
-                    </select>
-                  </div>
-                  <div className="flex flex-col gap-3 py-5 sm:flex-row sm:items-center sm:justify-between">
-                    <div>
-                      <div className="text-[12px] font-semibold text-[#304638]">
-                        Primeiro dia da semana
-                      </div>
-                      <div className="mt-1 text-[11px] text-[#87948b]">
-                        Define a organização padrão da agenda.
-                      </div>
-                    </div>
-                    <select
-                      value={weekStart}
-                      onChange={(e) => setWeekStart(e.target.value)}
-                      className="rounded-lg border border-[#e3eae4] bg-white px-3 py-2.5 text-[11px] text-[#53665a] sm:w-[220px]"
-                    >
-                      <option>Segunda-feira</option>
-                      <option>Domingo</option>
-                    </select>
-                  </div>
-                  <div className="flex flex-col gap-3 py-5 sm:flex-row sm:items-center sm:justify-between">
-                    <div>
-                      <div className="text-[12px] font-semibold text-[#304638]">
-                        Frequência de backup
-                      </div>
-                      <div className="mt-1 text-[11px] text-[#87948b]">
-                        Preferência demonstrativa para cópias de segurança.
-                      </div>
-                    </div>
-                    <select
-                      value={backupFrequency}
-                      onChange={(e) => setBackupFrequency(e.target.value)}
-                      className="rounded-lg border border-[#e3eae4] bg-white px-3 py-2.5 text-[11px] text-[#53665a] sm:w-[220px]"
-                    >
-                      <option>Diário</option>
-                      <option>Semanal</option>
-                      <option>Mensal</option>
-                    </select>
-                  </div>
-                </div>
-                <div className="flex justify-end border-t border-[#edf1ed] bg-[#fcfdfc] px-5 py-4">
-                  <button className="btn-primary" onClick={saveSettings}>
-                    <Save size={14} />
-                    Salvar preferências
-                  </button>
-                </div>
-              </>
-            )}
-            {activeTab === 'Notificações' && (
-              <>
-                <div className="border-b border-[#edf1ed] p-5">
-                  <h2 className="section-title">Notificações e lembretes</h2>
-                  <p className="section-subtitle">
-                    Escolha quais avisos gostaria de receber.
-                  </p>
-                </div>
-                <div className="divide-y divide-[#edf1ed] px-5">
-                  {[
-                    {
-                      title: 'Notificações por e-mail',
-                      desc: 'Receba avisos importantes da sua conta.',
-                      value: emailNotifications,
-                      set: setEmailNotifications,
-                    },
-                    {
-                      title: 'Lembretes de consultas',
-                      desc: 'Avisos sobre atendimentos próximos da agenda.',
-                      value: appointmentReminders,
-                      set: setAppointmentReminders,
-                    },
-                    {
-                      title: 'Retornos pendentes',
-                      desc: 'Lembretes para revisar pacientes sem novo agendamento.',
-                      value: followupReminders,
-                      set: setFollowupReminders,
-                    },
-                  ].map((item) => (
-                    <div
-                      key={item.title}
-                      className="flex items-center justify-between gap-4 py-5"
-                    >
-                      <div>
-                        <div className="text-[12px] font-semibold text-[#304638]">
-                          {item.title}
-                        </div>
-                        <div className="mt-1 text-[11px] text-[#87948b]">
-                          {item.desc}
-                        </div>
-                      </div>
-                      <button
-                        role="switch"
-                        aria-checked={item.value}
-                        onClick={() => item.set(!item.value)}
-                        className={`relative h-6 w-11 shrink-0 rounded-full transition ${item.value ? 'bg-[#39865b]' : 'bg-[#d6ded7]'}`}
-                      >
-                        <span
-                          className={`absolute top-1 h-4 w-4 rounded-full bg-white shadow-sm transition-all ${item.value ? 'left-6' : 'left-1'}`}
-                        />
-                      </button>
-                    </div>
-                  ))}
-                </div>
-                <div className="flex justify-end border-t border-[#edf1ed] bg-[#fcfdfc] px-5 py-4">
-                  <button className="btn-primary" onClick={saveSettings}>
-                    <Save size={14} />
-                    Salvar preferências
-                  </button>
-                </div>
-              </>
-            )}
-            {activeTab === 'Importação de dados' && (
-              <>
-                <div className="border-b border-[#edf1ed] p-5">
-                  <div className="flex items-center gap-3">
-                    <div className="grid h-10 w-10 place-items-center rounded-xl bg-[#e9f5ed] text-[#287653]">
-                      <Database size={19} />
-                    </div>
-                    <div>
-                      <h2 className="section-title">
-                        Importar alimentos por CSV
-                      </h2>
+                {activeTab === 'Consultório' && (
+                  <>
+                    <div className="border-b border-[#edf1ed] p-5">
+                      <h2 className="section-title">Consultório</h2>
                       <p className="section-subtitle">
-                        Adicione vários alimentos de uma vez à sua biblioteca.
+                        Valores, expediente e organização da agenda.
                       </p>
                     </div>
-                  </div>
-                </div>
-                <div className="space-y-5 p-5">
-                  <div className="rounded-xl border border-[#e3ebe4] bg-[#f8fbf8] p-4">
-                    <div className="flex items-start gap-3">
-                      <Info
-                        size={16}
-                        className="mt-0.5 shrink-0 text-[#71927b]"
-                      />
-                      <div>
-                        <div className="text-[11px] font-semibold text-[#355743]">
-                          Formato esperado do arquivo
-                        </div>
-                        <p className="mt-1 text-[10px] leading-5 text-[#7d8b83]">
-                          O CSV deve conter cabeçalhos para nome, kcal,
-                          proteína, carboidrato e gordura. Categoria, porção e
-                          fibra são opcionais. São aceitos separadores
-                          vírgula, ponto e vírgula ou tabulação.
-                        </p>
-                        <button
-                          onClick={() => {
-                            const csv =
-                              'nome,categoria,porcao,kcal,proteina,carboidrato,gordura,fibra\nBanana-prata,Frutas,100 g,98,1.3,26,0.1,2\nAveia em flocos,Cereais e derivados,100 g,394,13.9,66.6,8.5,9.1';
-                            const url = URL.createObjectURL(
-                              new Blob([csv], {
-                                type: 'text/csv;charset=utf-8',
-                              }),
-                            );
-                            const a = document.createElement('a');
-                            a.href = url;
-                            a.download = 'modelo-alimentos.csv';
-                            a.click();
-                            URL.revokeObjectURL(url);
-                          }}
-                          className="mt-2 inline-flex items-center gap-1.5 text-[10px] font-semibold text-[#287653]"
-                        >
-                          <Download size={12} />
-                          Baixar modelo CSV
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                  <label className="flex cursor-pointer flex-col items-center rounded-2xl border-2 border-dashed border-[#dce7dd] bg-white px-5 py-8 text-center transition hover:border-[#91b99b] hover:bg-[#fbfdfb]">
-                    <div className="mb-3 grid h-11 w-11 place-items-center rounded-xl bg-[#e9f5ed] text-[#287653]">
-                      <UploadCloud size={21} />
-                    </div>
-                    <span className="text-[13px] font-semibold text-[#304638]">
-                      Selecione seu arquivo CSV
-                    </span>
-                    <span className="mt-1 text-[11px] text-[#87948b]">
-                      ou arraste e solte aqui · máximo recomendado: 10 MB
-                    </span>
-                    <span className="mt-3 rounded-lg border border-[#e3eae4] px-3 py-2 text-[11px] font-semibold text-[#53665a]">
-                      Escolher arquivo
-                    </span>
-                    <input
-                      type="file"
-                      accept=".csv,text/csv"
-                      className="sr-only"
-                      // onChange={(e) => handleFile(e.target.files?.[0])}
-                      onChange={(e) => {alert('Função de importação desativada nesta demonstração.'); e.target.value = '';}}
-                    />
-                  </label>
-                  {fileName && (
-                    <div className="flex items-center gap-3 rounded-xl border border-[#e5ece5] p-3">
-                      <div className="grid h-9 w-9 place-items-center rounded-lg bg-[#edf2fa] text-[#5576a3]">
-                        <FileSpreadsheet size={17} />
-                      </div>
-                      <div className="min-w-0 flex-1">
-                        <div className="truncate text-[11px] font-semibold text-[#304638]">
-                          {fileName}
-                        </div>
-                        <div className="mt-1 text-[10px] text-[#87948b]">
-                          {csvRows.length} linhas identificadas ·{' '}
-                          {validRows.length} válidas · {invalidRows.length}{' '}
-                          com problema
-                        </div>
-                      </div>
-                      <button
-                        onClick={() => {
-                          setFileName('');
-                          setCsvRows([]);
-                          setImportMessage('');
-                        }}
-                        className="p-2 text-[#87948b]"
-                        aria-label="Remover arquivo"
-                      >
-                        <X size={15} />
-                      </button>
-                    </div>
-                  )}
-                  {importMessage && (
-                    <div
-                      role="status"
-                      className="flex items-start gap-2 rounded-xl border border-[#e3ebe4] bg-[#f8fbf8] p-3 text-[11px] text-[#53665a]"
-                    >
-                      <CircleAlert
-                        size={15}
-                        className="mt-0.5 shrink-0 text-[#7b9882]"
-                      />
-                      <span>{importMessage}</span>
-                    </div>
-                  )}
-                  {csvRows.length > 0 && (
-                    <>
-                      <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="divide-y divide-[#edf1ed] px-5">
+                      <div className="flex flex-col gap-3 py-5 sm:flex-row sm:items-center sm:justify-between">
                         <div>
-                          <h3 className="text-[12px] font-bold text-[#304638]">
-                            Prévia dos dados
-                          </h3>
-                          <p className="mt-1 text-[10px] text-[#87948b]">
-                            Confira os valores antes de confirmar a
-                            importação.
-                          </p>
+                          <div className="text-[12px] font-semibold text-[#304638]">
+                            Valor base da consulta
+                          </div>
+                          <div className="mt-1 text-[11px] text-[#87948b]">
+                            Usado como sugestão ao fechar a consulta. O
+                            Financeiro passa a usá-lo na próxima versão.
+                          </div>
                         </div>
-                        <label className="flex items-center gap-2 text-[10px] text-[#53665a]">
+                        <label className="flex items-center gap-2 text-[11px] text-[#53665a] sm:w-[220px]">
+                          R$
                           <input
-                            type="checkbox"
-                            checked={overwrite}
-                            onChange={(e) => setOverwrite(e.target.checked)}
-                            className="accent-[#39865b]"
+                            type="number"
+                            min={0}
+                            step="0.01"
+                            value={form.valorConsultaBase ?? ''}
+                            onChange={(e) =>
+                              set(
+                                'valorConsultaBase',
+                                e.target.value === ''
+                                  ? null
+                                  : Number(e.target.value),
+                              )
+                            }
+                            placeholder="Ex.: 150,00"
+                            className="w-full rounded-lg border border-[#e3eae4] bg-white px-3 py-2.5 text-[11px] text-[#53665a]"
                           />
-                          Atualizar alimentos com mesmo nome
                         </label>
                       </div>
-                      <div className="overflow-x-auto rounded-xl border border-[#edf1ed]">
-                        <table className="w-full min-w-[650px] text-left">
-                          <thead className="bg-[#fafcf9] text-[9px] uppercase tracking-wide text-[#87948b]">
-                            <tr>
-                              <th className="px-3 py-2.5">Nome</th>
-                              <th className="px-3 py-2.5">Categoria</th>
-                              <th className="px-3 py-2.5">Kcal</th>
-                              <th className="px-3 py-2.5">Proteína</th>
-                              <th className="px-3 py-2.5">Carboidrato</th>
-                              <th className="px-3 py-2.5">Validação</th>
-                            </tr>
-                          </thead>
-                          <tbody className="divide-y divide-[#edf1ed]">
-                            {csvRows.slice(0, 8).map((row, i) => (
-                              <tr key={i}>
-                                <td className="px-3 py-2.5 text-[11px] text-[#304638]">
-                                  {row.name || '—'}
-                                </td>
-                                <td className="px-3 py-2.5 text-[10px] text-[#718278]">
-                                  {row.category}
-                                </td>
-                                <td className="px-3 py-2.5 text-[11px]">
-                                  {row.kcal}
-                                </td>
-                                <td className="px-3 py-2.5 text-[11px]">
-                                  {row.protein} g
-                                </td>
-                                <td className="px-3 py-2.5 text-[11px]">
-                                  {row.carbs} g
-                                </td>
-                                <td className="px-3 py-2.5">
-                                  {row.valid ? (
-                                    <span className="pill bg-[#e9f5ed] text-[#287653]">
-                                      <Check size={10} />
-                                      Válido
-                                    </span>
-                                  ) : (
-                                    <span className="pill bg-[#fff0ed] text-[#b65c50]">
-                                      Inválido
-                                    </span>
-                                  )}
-                                </td>
-                              </tr>
-                            ))}
-                          </tbody>
-                        </table>
-                        {csvRows.length > 8 && (
-                          <div className="border-t border-[#edf1ed] px-3 py-2 text-[10px] text-[#87948b]">
-                            Mostrando 8 de {csvRows.length} linhas na prévia.
+                      <div className="flex flex-col gap-3 py-5 sm:flex-row sm:items-center sm:justify-between">
+                        <div>
+                          <div className="text-[12px] font-semibold text-[#304638]">
+                            Valor do retorno
                           </div>
-                        )}
+                          <div className="mt-1 text-[11px] text-[#87948b]">
+                            Valor separado para consultas de retorno.
+                          </div>
+                        </div>
+                        <label className="flex items-center gap-2 text-[11px] text-[#53665a] sm:w-[220px]">
+                          R$
+                          <input
+                            type="number"
+                            min={0}
+                            step="0.01"
+                            value={form.valorRetornoBase ?? ''}
+                            onChange={(e) =>
+                              set(
+                                'valorRetornoBase',
+                                e.target.value === ''
+                                  ? null
+                                  : Number(e.target.value),
+                              )
+                            }
+                            placeholder="Ex.: 100,00"
+                            className="w-full rounded-lg border border-[#e3eae4] bg-white px-3 py-2.5 text-[11px] text-[#53665a]"
+                          />
+                        </label>
                       </div>
-                      <div className="flex flex-wrap items-center justify-between gap-3">
-                        <p className="text-[10px] text-[#87948b]">
-                          {validRows.length} linhas prontas para importar;{' '}
-                          {invalidRows.length} serão ignoradas.
-                        </p>
-                        <button
-                          disabled={!validRows.length || importing}
-                          onClick={applyImport}
-                          className="btn-primary disabled:cursor-not-allowed disabled:opacity-50"
+                      <div className="flex flex-col gap-3 py-5 sm:flex-row sm:items-center sm:justify-between">
+                        <div>
+                          <div className="text-[12px] font-semibold text-[#304638]">
+                            Horário de expediente
+                          </div>
+                          <div className="mt-1 text-[11px] text-[#87948b]">
+                            Agendamentos fora desse horário pedem confirmação
+                            antes de serem criados.
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-2 sm:w-[220px]">
+                          <input
+                            type="time"
+                            aria-label="Início do expediente"
+                            value={form.horaInicioExpediente}
+                            onChange={(e) =>
+                              set('horaInicioExpediente', e.target.value)
+                            }
+                            className="w-full rounded-lg border border-[#e3eae4] bg-white px-3 py-2.5 text-[11px] text-[#53665a]"
+                          />
+                          <span className="text-[11px] text-[#87948b]">até</span>
+                          <input
+                            type="time"
+                            aria-label="Fim do expediente"
+                            value={form.horaFimExpediente}
+                            onChange={(e) =>
+                              set('horaFimExpediente', e.target.value)
+                            }
+                            className="w-full rounded-lg border border-[#e3eae4] bg-white px-3 py-2.5 text-[11px] text-[#53665a]"
+                          />
+                        </div>
+                      </div>
+                      <div className="flex flex-col gap-3 py-5 sm:flex-row sm:items-center sm:justify-between">
+                        <div>
+                          <div className="text-[12px] font-semibold text-[#304638]">
+                            Dias de atendimento
+                          </div>
+                          <div className="mt-1 text-[11px] text-[#87948b]">
+                            Dias em que o consultório atende.
+                          </div>
+                        </div>
+                        <div className="flex flex-wrap gap-2 sm:w-[220px]">
+                          {DIAS_SEMANA_LABELS.map((label, day) => (
+                            <label
+                              key={day}
+                              className="flex items-center gap-1.5 rounded-lg border border-[#e3eae4] px-2.5 py-2 text-[11px] text-[#53665a]"
+                            >
+                              <input
+                                type="checkbox"
+                                checked={form.diasAtendimento.includes(day)}
+                                onChange={(e) =>
+                                  set(
+                                    'diasAtendimento',
+                                    e.target.checked
+                                      ? [...form.diasAtendimento, day].sort()
+                                      : form.diasAtendimento.filter(
+                                          (d) => d !== day,
+                                        ),
+                                  )
+                                }
+                                className="accent-[#39865b]"
+                              />
+                              {label.slice(0, 3)}
+                            </label>
+                          ))}
+                        </div>
+                      </div>
+                      <div className="flex flex-col gap-3 py-5 sm:flex-row sm:items-center sm:justify-between">
+                        <div>
+                          <div className="text-[12px] font-semibold text-[#304638]">
+                            Duração padrão da consulta
+                          </div>
+                          <div className="mt-1 text-[11px] text-[#87948b]">
+                            Duração sugerida ao criar um agendamento.
+                          </div>
+                        </div>
+                        <select
+                          value={form.duracaoConsultaPadraoMin}
+                          onChange={(e) =>
+                            set('duracaoConsultaPadraoMin', Number(e.target.value))
+                          }
+                          className="rounded-lg border border-[#e3eae4] bg-white px-3 py-2.5 text-[11px] text-[#53665a] sm:w-[220px]"
                         >
-                          <UploadCloud size={14} />
-                          {importing
-                            ? 'Validando...'
-                            : `Confirmar ${validRows.length} alimentos`}
-                        </button>
+                          {[15, 30, 45, 60, 90, 120].map((min) => (
+                            <option key={min} value={min}>
+                              {min} minutos
+                            </option>
+                          ))}
+                        </select>
                       </div>
-                    </>
-                  )}
-                  <p className="text-[10px] leading-5 text-[#9aa59d]">
-                    Esta tela demonstra a leitura e validação do CSV no
-                    navegador. A gravação definitiva e a deduplicação dependem
-                    da integração com a API do sistema.
-                  </p>
-                </div>
-              </>
-            )}
-            {activeTab === 'Privacidade e segurança' && (
-              <>
-                <div className="border-b border-[#edf1ed] p-5">
-                  <h2 className="section-title">Privacidade e segurança</h2>
-                  <p className="section-subtitle">
-                    Preferências de proteção para sua conta e seus dados.
-                  </p>
-                </div>
-                <div className="divide-y divide-[#edf1ed] px-5">
-                  <div className="flex items-center justify-between gap-4 py-5">
-                    <div className="flex items-start gap-3">
-                      <div className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-[#e9f5ed] text-[#287653]">
-                        <LockKeyhole size={16} />
-                      </div>
-                      <div>
-                        <div className="text-[12px] font-semibold text-[#304638]">
-                          Autenticação em duas etapas
+                      <div className="flex flex-col gap-3 py-5 sm:flex-row sm:items-center sm:justify-between">
+                        <div>
+                          <div className="text-[12px] font-semibold text-[#304638]">
+                            Intervalo entre consultas
+                          </div>
+                          <div className="mt-1 text-[11px] text-[#87948b]">
+                            Pausa sugerida entre um atendimento e o próximo.
+                          </div>
                         </div>
-                        <div className="mt-1 text-[11px] leading-5 text-[#87948b]">
-                          Adicione uma etapa extra de segurança ao entrar na
-                          conta.
+                        <label className="flex items-center gap-2 text-[11px] text-[#53665a] sm:w-[220px]">
+                          <input
+                            type="number"
+                            min={0}
+                            max={120}
+                            step={5}
+                            value={form.intervaloEntreConsultasMin}
+                            onChange={(e) =>
+                              set(
+                                'intervaloEntreConsultasMin',
+                                Number(e.target.value),
+                              )
+                            }
+                            className="w-full rounded-lg border border-[#e3eae4] bg-white px-3 py-2.5 text-[11px] text-[#53665a]"
+                          />
+                          minutos
+                        </label>
+                      </div>
+                      <div className="flex flex-col gap-3 py-5 sm:flex-row sm:items-center sm:justify-between">
+                        <div>
+                          <div className="text-[12px] font-semibold text-[#304638]">
+                            Formas de pagamento aceitas
+                          </div>
+                          <div className="mt-1 text-[11px] text-[#87948b]">
+                            Formas oferecidas aos pacientes.
+                          </div>
+                        </div>
+                        <div className="flex flex-wrap gap-2 sm:w-[220px]">
+                          {Object.entries(FORMAS_PAGAMENTO_LABELS).map(
+                            ([value, label]) => (
+                              <label
+                                key={value}
+                                className="flex items-center gap-1.5 rounded-lg border border-[#e3eae4] px-2.5 py-2 text-[11px] text-[#53665a]"
+                              >
+                                <input
+                                  type="checkbox"
+                                  checked={form.formasPagamento.includes(
+                                    value as (typeof form.formasPagamento)[number],
+                                  )}
+                                  onChange={(e) =>
+                                    set(
+                                      'formasPagamento',
+                                      e.target.checked
+                                        ? [
+                                            ...form.formasPagamento,
+                                            value as (typeof form.formasPagamento)[number],
+                                          ]
+                                        : form.formasPagamento.filter(
+                                            (f) => f !== value,
+                                          ),
+                                    )
+                                  }
+                                  className="accent-[#39865b]"
+                                />
+                                {label}
+                              </label>
+                            ),
+                          )}
                         </div>
                       </div>
-                    </div>
-                    <button
-                      role="switch"
-                      aria-checked={twoFactor}
-                      onClick={() => setTwoFactor(!twoFactor)}
-                      className={`relative h-6 w-11 shrink-0 rounded-full transition ${twoFactor ? 'bg-[#39865b]' : 'bg-[#d6ded7]'}`}
-                    >
-                      <span
-                        className={`absolute top-1 h-4 w-4 rounded-full bg-white shadow-sm transition-all ${twoFactor ? 'left-6' : 'left-1'}`}
-                      />
-                    </button>
-                  </div>
-                  <div className="flex items-start gap-3 py-5">
-                    <div className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-[#edf2fa] text-[#5576a3]">
-                      <ShieldCheck size={16} />
-                    </div>
-                    <div>
-                      <div className="text-[12px] font-semibold text-[#304638]">
-                        Dados clínicos e privacidade
+                      <div className="flex flex-col gap-3 py-5 sm:flex-row sm:items-center sm:justify-between">
+                        <div>
+                          <div className="text-[12px] font-semibold text-[#304638]">
+                            Primeiro dia da semana
+                          </div>
+                          <div className="mt-1 text-[11px] text-[#87948b]">
+                            Define a organização da agenda.
+                          </div>
+                        </div>
+                        <select
+                          value={form.primeiroDiaSemana}
+                          onChange={(e) =>
+                            set(
+                              'primeiroDiaSemana',
+                              e.target.value as Settings['primeiroDiaSemana'],
+                            )
+                          }
+                          className="rounded-lg border border-[#e3eae4] bg-white px-3 py-2.5 text-[11px] text-[#53665a] sm:w-[220px]"
+                        >
+                          <option value="segunda">Segunda-feira</option>
+                          <option value="domingo">Domingo</option>
+                        </select>
                       </div>
-                      <p className="mt-1 text-[11px] leading-5 text-[#87948b]">
-                        Restrinja o acesso a prontuários e informações de
-                        saúde a pessoas autorizadas. Em produção, configure
-                        controles de acesso, auditoria e políticas de retenção
-                        adequadas.
-                      </p>
-                    </div>
-                  </div>
-                  <div className="flex items-start gap-3 py-5">
-                    <div className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-[#fff5e6] text-[#a8752c]">
-                      <Database size={16} />
-                    </div>
-                    <div className="flex-1">
-                      <div className="text-[12px] font-semibold text-[#304638]">
-                        Exportação e exclusão de dados
+                      <div className="flex flex-col gap-3 py-5 sm:flex-row sm:items-center sm:justify-between">
+                        <div>
+                          <div className="text-[12px] font-semibold text-[#304638]">
+                            Fuso horário
+                          </div>
+                          <div className="mt-1 text-[11px] text-[#87948b]">
+                            Fuso usado para horários e lembretes.
+                          </div>
+                        </div>
+                        <select
+                          value={form.timezone}
+                          onChange={(e) => set('timezone', e.target.value)}
+                          className="rounded-lg border border-[#e3eae4] bg-white px-3 py-2.5 text-[11px] text-[#53665a] sm:w-[220px]"
+                        >
+                          {FUSOS_HORARIOS_BRASIL.map((tz) => (
+                            <option key={tz} value={tz}>
+                              {tz.replace('_', ' ')}
+                            </option>
+                          ))}
+                        </select>
                       </div>
-                      <p className="mt-1 text-[11px] leading-5 text-[#87948b]">
-                        Ações definitivas de exportação ou exclusão devem
-                        exigir confirmação, autorização e registro de
-                        auditoria.
-                      </p>
+                      <div className="flex flex-col gap-3 py-5 sm:flex-row sm:items-center sm:justify-between">
+                        <div>
+                          <div className="text-[12px] font-semibold text-[#304638]">
+                            Avisar ao cancelar com menos de X horas
+                          </div>
+                          <div className="mt-1 text-[11px] text-[#87948b]">
+                            Cancelamentos próximos da consulta pedem
+                            confirmação. Use 0 para desativar o aviso.
+                          </div>
+                        </div>
+                        <label className="flex items-center gap-2 text-[11px] text-[#53665a] sm:w-[220px]">
+                          <input
+                            type="number"
+                            min={0}
+                            max={168}
+                            value={form.avisoCancelamentoHoras}
+                            onChange={(e) =>
+                              set('avisoCancelamentoHoras', Number(e.target.value))
+                            }
+                            className="w-full rounded-lg border border-[#e3eae4] bg-white px-3 py-2.5 text-[11px] text-[#53665a]"
+                          />
+                          horas
+                        </label>
+                      </div>
+                    </div>
+                    <div className="flex justify-end border-t border-[#edf1ed] bg-[#fcfdfc] px-5 py-4">
                       <button
-                        onClick={() => setConfirmReset(true)}
-                        className="mt-2 text-[10px] font-semibold text-[#a8752c]"
+                        className="btn-primary disabled:cursor-not-allowed disabled:opacity-50"
+                        onClick={saveSettings}
+                        disabled={saving}
                       >
-                        Ver opções de exclusão
+                        <Save size={14} />
+                        {saving ? 'Salvando...' : 'Salvar preferências'}
                       </button>
                     </div>
-                  </div>
-                </div>
-                <div className="flex justify-end border-t border-[#edf1ed] bg-[#fcfdfc] px-5 py-4">
-                  <button className="btn-primary" onClick={saveSettings}>
-                    <Save size={14} />
-                    Salvar preferências
-                  </button>
-                </div>
+                  </>
+                )}
+                {activeTab === 'Cálculos' && (
+                  <>
+                    <div className="border-b border-[#edf1ed] p-5">
+                      <h2 className="section-title">Cálculos</h2>
+                      <p className="section-subtitle">
+                        Fórmula padrão e fatores de atividade usados no cálculo
+                        de TMB e GET.
+                      </p>
+                    </div>
+                    <div className="divide-y divide-[#edf1ed] px-5">
+                      <div className="flex flex-col gap-3 py-5 sm:flex-row sm:items-center sm:justify-between">
+                        <div>
+                          <div className="text-[12px] font-semibold text-[#304638]">
+                            Fórmula padrão
+                          </div>
+                          <div className="mt-1 text-[11px] text-[#87948b]">
+                            Fórmula usada para calcular a TMB nas medições.
+                          </div>
+                        </div>
+                        <select
+                          value={form.formulaPadrao}
+                          onChange={(e) =>
+                            set(
+                              'formulaPadrao',
+                              e.target.value as Settings['formulaPadrao'],
+                            )
+                          }
+                          className="rounded-lg border border-[#e3eae4] bg-white px-3 py-2.5 text-[11px] text-[#53665a] sm:w-[220px]"
+                        >
+                          <option value="mifflin">Mifflin-St Jeor</option>
+                          <option value="harris_benedict">
+                            Harris-Benedict
+                          </option>
+                        </select>
+                      </div>
+                      <div className="py-5">
+                        <div className="text-[12px] font-semibold text-[#304638]">
+                          Fatores de atividade
+                        </div>
+                        <p className="mt-1 text-[11px] text-[#87948b]">
+                          Multiplicadores da TMB para o GET, por nível de
+                          atividade.
+                        </p>
+                        <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                          {(
+                            [
+                              ['sedentario', 'Sedentário'],
+                              ['leve', 'Leve'],
+                              ['moderado', 'Moderado'],
+                              ['ativo', 'Ativo'],
+                              ['muito_ativo', 'Muito ativo'],
+                            ] as const
+                          ).map(([key, label]) => (
+                            <label
+                              key={key}
+                              className="flex items-center justify-between gap-2 text-[11px] text-[#53665a]"
+                            >
+                              {label}
+                              <input
+                                type="number"
+                                min={1}
+                                max={3}
+                                step="0.001"
+                                value={form.fatoresAtividade[key]}
+                                onChange={(e) =>
+                                  set('fatoresAtividade', {
+                                    ...form.fatoresAtividade,
+                                    [key]: Number(e.target.value),
+                                  })
+                                }
+                                className="w-[110px] rounded-lg border border-[#e3eae4] bg-white px-3 py-2.5 text-[11px] text-[#53665a]"
+                              />
+                            </label>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                    <div className="flex justify-end border-t border-[#edf1ed] bg-[#fcfdfc] px-5 py-4">
+                      <button
+                        className="btn-primary disabled:cursor-not-allowed disabled:opacity-50"
+                        onClick={saveSettings}
+                        disabled={saving}
+                      >
+                        <Save size={14} />
+                        {saving ? 'Salvando...' : 'Salvar preferências'}
+                      </button>
+                    </div>
+                  </>
+                )}
+                {activeTab === 'Conta' && (
+                  <>
+                    <div className="border-b border-[#edf1ed] p-5">
+                      <h2 className="section-title">Conta</h2>
+                      <p className="section-subtitle">
+                        Seus dados de identificação e a senha de acesso.
+                      </p>
+                    </div>
+                    <div className="divide-y divide-[#edf1ed] px-5">
+                      <div className="flex flex-col gap-3 py-5 sm:flex-row sm:items-center sm:justify-between">
+                        <div>
+                          <div className="text-[12px] font-semibold text-[#304638]">
+                            Nome
+                          </div>
+                          <div className="mt-1 text-[11px] text-[#87948b]">
+                            Nome exibido nos planos e recibos.
+                          </div>
+                        </div>
+                        <input
+                          type="text"
+                          value={nome}
+                          onChange={(e) => setNome(e.target.value)}
+                          className="rounded-lg border border-[#e3eae4] bg-white px-3 py-2.5 text-[11px] text-[#53665a] sm:w-[220px]"
+                        />
+                      </div>
+                      <div className="flex flex-col gap-3 py-5 sm:flex-row sm:items-center sm:justify-between">
+                        <div>
+                          <div className="text-[12px] font-semibold text-[#304638]">
+                            E-mail
+                          </div>
+                          <div className="mt-1 text-[11px] text-[#87948b]">
+                            A troca de e-mail não está disponível nesta versão.
+                          </div>
+                        </div>
+                        <input
+                          type="email"
+                          value={user?.email ?? ''}
+                          disabled
+                          className="rounded-lg border border-[#e3eae4] bg-[#f8faf8] px-3 py-2.5 text-[11px] text-[#87948b] sm:w-[220px]"
+                        />
+                      </div>
+                      <div className="flex flex-col gap-3 py-5 sm:flex-row sm:items-center sm:justify-between">
+                        <div>
+                          <div className="text-[12px] font-semibold text-[#304638]">
+                            CRN
+                          </div>
+                          <div className="mt-1 text-[11px] text-[#87948b]">
+                            Registro no Conselho Regional de Nutrição.
+                          </div>
+                        </div>
+                        <input
+                          type="text"
+                          value={crn}
+                          onChange={(e) => setCrn(e.target.value)}
+                          placeholder="Ex.: CRN-1 12345"
+                          className="rounded-lg border border-[#e3eae4] bg-white px-3 py-2.5 text-[11px] text-[#53665a] sm:w-[220px]"
+                        />
+                      </div>
+                      <div className="flex justify-end py-4">
+                        <button
+                          className="btn-primary disabled:cursor-not-allowed disabled:opacity-50"
+                          onClick={saveProfile}
+                          disabled={saving}
+                        >
+                          <Save size={14} />
+                          {saving ? 'Salvando...' : 'Salvar dados da conta'}
+                        </button>
+                      </div>
+                      <div className="py-5">
+                        <div className="text-[12px] font-semibold text-[#304638]">
+                          Trocar senha
+                        </div>
+                        <p className="mt-1 text-[11px] text-[#87948b]">
+                          A senha nova precisa ter ao menos 12 caracteres. Ao
+                          trocar, suas outras sessões são encerradas.
+                        </p>
+                        <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
+                          <label className="block text-[11px] font-semibold text-[#53665a]">
+                            Senha atual
+                            <input
+                              type="password"
+                              value={senhaAtual}
+                              onChange={(e) => setSenhaAtual(e.target.value)}
+                              autoComplete="current-password"
+                              className="mt-1.5 w-full rounded-lg border border-[#e3eae4] bg-white px-3 py-2.5 text-[11px] font-normal text-[#53665a]"
+                            />
+                          </label>
+                          <label className="block text-[11px] font-semibold text-[#53665a]">
+                            Senha nova
+                            <input
+                              type="password"
+                              value={senhaNova}
+                              onChange={(e) => setSenhaNova(e.target.value)}
+                              autoComplete="new-password"
+                              className="mt-1.5 w-full rounded-lg border border-[#e3eae4] bg-white px-3 py-2.5 text-[11px] font-normal text-[#53665a]"
+                            />
+                          </label>
+                          <label className="block text-[11px] font-semibold text-[#53665a]">
+                            Confirmar senha nova
+                            <input
+                              type="password"
+                              value={senhaConfirmacao}
+                              onChange={(e) =>
+                                setSenhaConfirmacao(e.target.value)
+                              }
+                              autoComplete="new-password"
+                              className="mt-1.5 w-full rounded-lg border border-[#e3eae4] bg-white px-3 py-2.5 text-[11px] font-normal text-[#53665a]"
+                            />
+                          </label>
+                        </div>
+                        <div className="mt-4 flex justify-end">
+                          <button
+                            className="btn-primary disabled:cursor-not-allowed disabled:opacity-50"
+                            onClick={changePassword}
+                            disabled={
+                              changingPassword ||
+                              !senhaAtual ||
+                              !senhaNova ||
+                              !senhaConfirmacao
+                            }
+                          >
+                            <LockKeyhole size={14} />
+                            {changingPassword ? 'Alterando...' : 'Alterar senha'}
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  </>
+                )}
+                {activeTab === 'Lembretes' && (
+                  <>
+                    <div className="border-b border-[#edf1ed] p-5">
+                      <h2 className="section-title">Lembretes</h2>
+                      <p className="section-subtitle">
+                        Escolha quais avisos receber e com quanta antecedência.
+                      </p>
+                    </div>
+                    <div className="divide-y divide-[#edf1ed] px-5">
+                      {LEMBRETE_TIPOS.map(({ key, title, desc, comAntecedencia }) => {
+                        const lembrete = form.lembretes[key];
+                        return (
+                          <div key={key} className="py-5">
+                            <div className="flex items-center justify-between gap-4">
+                              <div>
+                                <div className="text-[12px] font-semibold text-[#304638]">
+                                  {title}
+                                </div>
+                                <div className="mt-1 text-[11px] text-[#87948b]">
+                                  {desc}
+                                </div>
+                              </div>
+                              <Toggle
+                                value={lembrete.ativo}
+                                onChange={(value) =>
+                                  set('lembretes', {
+                                    ...form.lembretes,
+                                    [key]: { ...lembrete, ativo: value },
+                                  })
+                                }
+                                label={title}
+                              />
+                            </div>
+                            {lembrete.ativo && (
+                              <div className="mt-4 flex flex-wrap items-end gap-3">
+                                <label className="block text-[11px] font-semibold text-[#53665a]">
+                                  Canal
+                                  <select
+                                    value={lembrete.canal}
+                                    onChange={(e) =>
+                                      set('lembretes', {
+                                        ...form.lembretes,
+                                        [key]: {
+                                          ...lembrete,
+                                          canal: e.target
+                                            .value as LembreteCanal,
+                                        },
+                                      })
+                                    }
+                                    className="mt-1.5 block rounded-lg border border-[#e3eae4] bg-white px-3 py-2.5 text-[11px] font-normal text-[#53665a]"
+                                  >
+                                    <option value="sistema">
+                                      Só no sistema
+                                    </option>
+                                    <option value="email">E-mail</option>
+                                  </select>
+                                </label>
+                                {comAntecedencia &&
+                                  'antecedenciaHoras' in lembrete && (
+                                  <label className="block text-[11px] font-semibold text-[#53665a]">
+                                    Antecedência
+                                    <span className="mt-1.5 flex items-center gap-2 font-normal">
+                                      <input
+                                        type="number"
+                                        min={1}
+                                        max={720}
+                                        value={
+                                          lembrete.antecedenciaHoras ?? 24
+                                        }
+                                        onChange={(e) =>
+                                          set('lembretes', {
+                                            ...form.lembretes,
+                                            [key]: {
+                                              ...lembrete,
+                                              antecedenciaHoras: Number(
+                                                e.target.value,
+                                              ),
+                                            },
+                                          })
+                                        }
+                                        className="w-[90px] rounded-lg border border-[#e3eae4] bg-white px-3 py-2.5 text-[11px] text-[#53665a]"
+                                      />
+                                      horas antes
+                                    </span>
+                                  </label>
+                                )}
+                                {lembrete.canal === 'email' && (
+                                  <p className="w-full text-[10px] leading-4 text-[#a8752c]">
+                                    O envio por e-mail está em breve: por
+                                    enquanto, este lembrete aparece só no
+                                    sistema.
+                                  </p>
+                                )}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+                      <div className="flex flex-col gap-3 py-5 sm:flex-row sm:items-center sm:justify-between">
+                        <div>
+                          <div className="text-[12px] font-semibold text-[#304638]">
+                            Intervalo padrão de retorno
+                          </div>
+                          <div className="mt-1 text-[11px] text-[#87948b]">
+                            Dias sugeridos entre uma consulta e o retorno.
+                          </div>
+                        </div>
+                        <label className="flex items-center gap-2 text-[11px] text-[#53665a] sm:w-[220px]">
+                          <input
+                            type="number"
+                            min={1}
+                            max={365}
+                            value={form.intervaloRetornoPadraoDias}
+                            onChange={(e) =>
+                              set(
+                                'intervaloRetornoPadraoDias',
+                                Number(e.target.value),
+                              )
+                            }
+                            className="w-full rounded-lg border border-[#e3eae4] bg-white px-3 py-2.5 text-[11px] text-[#53665a]"
+                          />
+                          dias
+                        </label>
+                      </div>
+                    </div>
+                    <div className="flex justify-end border-t border-[#edf1ed] bg-[#fcfdfc] px-5 py-4">
+                      <button
+                        className="btn-primary disabled:cursor-not-allowed disabled:opacity-50"
+                        onClick={saveSettings}
+                        disabled={saving}
+                      >
+                        <Save size={14} />
+                        {saving ? 'Salvando...' : 'Salvar preferências'}
+                      </button>
+                    </div>
+                  </>
+                )}
+                {activeTab === 'Importação de dados' && (
+                  <>
+                    {!isAdmin ? (
+                      <div className="flex flex-col items-center px-6 py-14 text-center">
+                        <div className="mb-3 grid h-12 w-12 place-items-center rounded-2xl bg-[#fdecec] text-[#b93030]">
+                          <ShieldAlert size={20} />
+                        </div>
+                        <h3 className="text-[14px] font-semibold text-[#304638]">
+                          Acesso restrito
+                        </h3>
+                        <p className="mt-1 max-w-sm text-[12px] leading-5 text-[#87948b]">
+                          Esta área é exclusiva para administradores do
+                          sistema. Se você deveria ter acesso, peça a um
+                          administrador para verificar o seu perfil.
+                        </p>
+                      </div>
+                    ) : (
+                      <>
+                        <div className="border-b border-[#edf1ed] p-5">
+                          <div className="flex items-center gap-3">
+                            <div className="grid h-10 w-10 place-items-center rounded-xl bg-[#e9f5ed] text-[#287653]">
+                              <Database size={19} />
+                            </div>
+                            <div>
+                              <h2 className="section-title">
+                                Importar alimentos por CSV
+                              </h2>
+                              <p className="section-subtitle">
+                                Adicione vários alimentos de uma vez à sua
+                                biblioteca.
+                              </p>
+                            </div>
+                          </div>
+                        </div>
+                        <div className="space-y-5 p-5">
+                          <div className="rounded-xl border border-[#e3ebe4] bg-[#f8fbf8] p-4">
+                            <div className="flex items-start gap-3">
+                              <Info
+                                size={16}
+                                className="mt-0.5 shrink-0 text-[#71927b]"
+                              />
+                              <div>
+                                <div className="text-[11px] font-semibold text-[#355743]">
+                                  Formato esperado do arquivo
+                                </div>
+                                <p className="mt-1 text-[10px] leading-5 text-[#7d8b83]">
+                                  O CSV deve conter cabeçalhos para nome, kcal,
+                                  proteína, carboidrato e gordura. Categoria,
+                                  porção e fibra são opcionais. São aceitos
+                                  separadores vírgula, ponto e vírgula ou
+                                  tabulação.
+                                </p>
+                                <button
+                                  onClick={() => {
+                                    const csv =
+                                      'nome,categoria,porcao,kcal,proteina,carboidrato,gordura,fibra\nBanana-prata,Frutas,100 g,98,1.3,26,0.1,2\nAveia em flocos,Cereais e derivados,100 g,394,13.9,66.6,8.5,9.1';
+                                    const url = URL.createObjectURL(
+                                      new Blob([csv], {
+                                        type: 'text/csv;charset=utf-8',
+                                      }),
+                                    );
+                                    const a = document.createElement('a');
+                                    a.href = url;
+                                    a.download = 'modelo-alimentos.csv';
+                                    a.click();
+                                    URL.revokeObjectURL(url);
+                                  }}
+                                  className="mt-2 inline-flex items-center gap-1.5 text-[10px] font-semibold text-[#287653]"
+                                >
+                                  <Download size={12} />
+                                  Baixar modelo CSV
+                                </button>
+                              </div>
+                            </div>
+                          </div>
+                          <label className="flex cursor-pointer flex-col items-center rounded-2xl border-2 border-dashed border-[#dce7dd] bg-white px-5 py-8 text-center transition hover:border-[#91b99b] hover:bg-[#fbfdfb]">
+                            <div className="mb-3 grid h-11 w-11 place-items-center rounded-xl bg-[#e9f5ed] text-[#287653]">
+                              <UploadCloud size={21} />
+                            </div>
+                            <span className="text-[13px] font-semibold text-[#304638]">
+                              Selecione seu arquivo CSV
+                            </span>
+                            <span className="mt-1 text-[11px] text-[#87948b]">
+                              ou arraste e solte aqui · máximo recomendado: 10 MB
+                            </span>
+                            <span className="mt-3 rounded-lg border border-[#e3eae4] px-3 py-2 text-[11px] font-semibold text-[#53665a]">
+                              Escolher arquivo
+                            </span>
+                            <input
+                              type="file"
+                              accept=".csv,text/csv"
+                              className="sr-only"
+                              onChange={(e) =>
+                                void handleFile(e.target.files?.[0])
+                              }
+                            />
+                          </label>
+                          {fileName && (
+                            <div className="flex items-center gap-3 rounded-xl border border-[#e5ece5] p-3">
+                              <div className="grid h-9 w-9 place-items-center rounded-lg bg-[#edf2fa] text-[#5576a3]">
+                                <FileSpreadsheet size={17} />
+                              </div>
+                              <div className="min-w-0 flex-1">
+                                <div className="truncate text-[11px] font-semibold text-[#304638]">
+                                  {fileName}
+                                </div>
+                                <div className="mt-1 text-[10px] text-[#87948b]">
+                                  {csvRows.length} linhas identificadas ·{' '}
+                                  {validRows.length} válidas · {invalidRows.length}{' '}
+                                  com problema
+                                </div>
+                              </div>
+                              <button
+                                onClick={() => {
+                                  setFileName('');
+                                  setFile(null);
+                                  setCsvRows([]);
+                                  setImportMessage('');
+                                  setImportResult(null);
+                                }}
+                                className="p-2 text-[#87948b]"
+                                aria-label="Remover arquivo"
+                              >
+                                <X size={15} />
+                              </button>
+                            </div>
+                          )}
+                          {importMessage && (
+                            <div
+                              role="status"
+                              className="flex items-start gap-2 rounded-xl border border-[#e3ebe4] bg-[#f8fbf8] p-3 text-[11px] text-[#53665a]"
+                            >
+                              <CircleAlert
+                                size={15}
+                                className="mt-0.5 shrink-0 text-[#7b9882]"
+                              />
+                              <span>{importMessage}</span>
+                            </div>
+                          )}
+                          {importResult && importResult.erros.length > 0 && (
+                            <div className="rounded-xl border border-[#f0d6d0] bg-[#fff5f2] p-3">
+                              <div className="text-[11px] font-semibold text-[#b65c50]">
+                                Linhas ignoradas
+                              </div>
+                              <ul className="mt-2 space-y-1 text-[10px] leading-4 text-[#7d5a52]">
+                                {importResult.erros.slice(0, 10).map((erro) => (
+                                  <li key={`${erro.linha}-${erro.nome}`}>
+                                    Linha {erro.linha} ({erro.nome}): {erro.motivo}
+                                  </li>
+                                ))}
+                                {importResult.erros.length > 10 && (
+                                  <li>
+                                    E mais {importResult.erros.length - 10}{' '}
+                                    linhas ignoradas.
+                                  </li>
+                                )}
+                              </ul>
+                            </div>
+                          )}
+                          {csvRows.length > 0 && (
+                            <>
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <div>
+                                  <h3 className="text-[12px] font-bold text-[#304638]">
+                                    Prévia dos dados
+                                  </h3>
+                                  <p className="mt-1 text-[10px] text-[#87948b]">
+                                    Confira os valores antes de confirmar a
+                                    importação.
+                                  </p>
+                                </div>
+                                <label className="flex items-center gap-2 text-[10px] text-[#53665a]">
+                                  <input
+                                    type="checkbox"
+                                    checked={overwrite}
+                                    onChange={(e) =>
+                                      setOverwrite(e.target.checked)
+                                    }
+                                    className="accent-[#39865b]"
+                                  />
+                                  Atualizar alimentos com mesmo nome
+                                </label>
+                              </div>
+                              <div className="overflow-x-auto rounded-xl border border-[#edf1ed]">
+                                <table className="w-full min-w-[650px] text-left">
+                                  <thead className="bg-[#fafcf9] text-[9px] uppercase tracking-wide text-[#87948b]">
+                                    <tr>
+                                      <th className="px-3 py-2.5">Nome</th>
+                                      <th className="px-3 py-2.5">Categoria</th>
+                                      <th className="px-3 py-2.5">Kcal</th>
+                                      <th className="px-3 py-2.5">Proteína</th>
+                                      <th className="px-3 py-2.5">Carboidrato</th>
+                                      <th className="px-3 py-2.5">Validação</th>
+                                    </tr>
+                                  </thead>
+                                  <tbody className="divide-y divide-[#edf1ed]">
+                                    {csvRows.slice(0, 8).map((row, i) => (
+                                      <tr key={i}>
+                                        <td className="px-3 py-2.5 text-[11px] text-[#304638]">
+                                          {row.name || '—'}
+                                        </td>
+                                        <td className="px-3 py-2.5 text-[10px] text-[#718278]">
+                                          {row.category}
+                                        </td>
+                                        <td className="px-3 py-2.5 text-[11px]">
+                                          {row.kcal}
+                                        </td>
+                                        <td className="px-3 py-2.5 text-[11px]">
+                                          {row.protein} g
+                                        </td>
+                                        <td className="px-3 py-2.5 text-[11px]">
+                                          {row.carbs} g
+                                        </td>
+                                        <td className="px-3 py-2.5">
+                                          {row.valid ? (
+                                            <span className="pill bg-[#e9f5ed] text-[#287653]">
+                                              <Check size={10} />
+                                              Válido
+                                            </span>
+                                          ) : (
+                                            <span
+                                              className="pill bg-[#fff0ed] text-[#b65c50]"
+                                              title={row.error}
+                                            >
+                                              Inválido
+                                            </span>
+                                          )}
+                                        </td>
+                                      </tr>
+                                    ))}
+                                  </tbody>
+                                </table>
+                                {csvRows.length > 8 && (
+                                  <div className="border-t border-[#edf1ed] px-3 py-2 text-[10px] text-[#87948b]">
+                                    Mostrando 8 de {csvRows.length} linhas na prévia.
+                                  </div>
+                                )}
+                              </div>
+                              <div className="flex flex-wrap items-center justify-between gap-3">
+                                <p className="text-[10px] text-[#87948b]">
+                                  {validRows.length} linhas prontas para importar;{' '}
+                                  {invalidRows.length} serão ignoradas.
+                                </p>
+                                <button
+                                  disabled={!validRows.length || importing}
+                                  onClick={applyImport}
+                                  className="btn-primary disabled:cursor-not-allowed disabled:opacity-50"
+                                >
+                                  <UploadCloud size={14} />
+                                  {importing
+                                    ? 'Importando...'
+                                    : `Confirmar ${validRows.length} alimentos`}
+                                </button>
+                              </div>
+                            </>
+                          )}
+                          <p className="text-[10px] leading-5 text-[#9aa59d]">
+                            Os alimentos importados entram na biblioteca com
+                            fonte manual e podem ser usados nos planos
+                            alimentares. Linhas com o mesmo nome de um alimento
+                            existente são ignoradas, a menos que a opção de
+                            atualizar esteja marcada.
+                          </p>
+                        </div>
+                      </>
+                    )}
+                  </>
+                )}
               </>
             )}
           </section>
         </div>
       </div>
-      {notice && (
-        <div
-          role="status"
-          className="fixed bottom-5 right-5 z-50 flex max-w-[calc(100vw-2rem)] items-center gap-2 rounded-xl border border-[#dce9df] bg-white px-4 py-3 text-[12px] text-[#355743] shadow-lg"
-        >
-          <CheckCircle2 size={15} />
-          {notice}
-          <button onClick={() => setNotice('')} aria-label="Fechar aviso">
-            <X size={13} />
-          </button>
-        </div>
-      )}
-      {confirmReset && (
-        <div className="fixed inset-0 z-40 flex items-center justify-center bg-[#17251d]/35 p-4">
-          <div
-            role="dialog"
-            aria-modal="true"
-            className="w-full max-w-[420px] rounded-2xl bg-white p-5 shadow-xl"
-          >
-            <div className="mb-3 grid h-10 w-10 place-items-center rounded-xl bg-[#fff5e6] text-[#a8752c]">
-              <CircleAlert size={19} />
-            </div>
-            <h2 className="text-[16px] font-bold text-[#20352c]">
-              Ação indisponível na demonstração
-            </h2>
-            <p className="mt-2 text-[11px] leading-5 text-[#7d8b83]">
-              A exclusão de dados reais deve ser implementada com confirmação
-              reforçada e validação de permissões. Nenhum dado será removido por
-              esta tela demonstrativa.
-            </p>
-            <div className="mt-5 flex justify-end">
-              <button
-                className="btn-primary"
-                onClick={() => setConfirmReset(false)}
-              >
-                Entendi
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

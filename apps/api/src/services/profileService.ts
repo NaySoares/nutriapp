@@ -1,9 +1,10 @@
 import { PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import argon2 from "argon2";
 import { randomUUID } from "node:crypto";
 import { SessionRepository } from "../repositories/sessionRepository.js";
 import { NutritionistRepository } from "../repositories/nutritionistRepository.js";
 import { SettingsRepository } from "../repositories/settingsRepository.js";
-import { NutritionistUpdate, SettingsUpdate, type User } from "@salgaapp/shared";
+import { ChangePasswordInput, NutritionistUpdate, SettingsUpdate, type User } from "@salgaapp/shared";
 
 const MAX_LOGO_BYTES = 5 * 1024 * 1024;
 const allowedTypes = new Map([
@@ -71,6 +72,35 @@ export function createProfileService({
       const result = await nutritionists.updateProfile(nutritionistId, data);
 
       return toUser(result);
+    },
+
+    /**
+     * Troca de senha: verifica a senha atual e grava o hash Argon2 da nova.
+     * Revoga as outras sessões (a atual continua válida). Retorna null sem
+     * sessão, false com a senha atual incorreta e true quando troca.
+     */
+    async changePassword(
+      sessionId: string,
+      input: ChangePasswordInput,
+    ): Promise<boolean | null> {
+      const nutritionistId = await sessions.findSessionOwner(sessionId);
+      if (!nutritionistId) return null;
+
+      const credentials = await nutritionists.findSenhaHash(nutritionistId);
+      if (!credentials) return null;
+
+      const currentOk = await argon2.verify(credentials.senhaHash, input.senhaAtual);
+      if (!currentOk) return false;
+
+      const senhaHash = await argon2.hash(input.senhaNova, {
+        type: argon2.argon2id,
+      });
+      await nutritionists.updatePassword(nutritionistId, senhaHash);
+      await sessions.revokeSession({
+        nutricionistaId: nutritionistId,
+        id: { not: sessionId },
+      });
+      return true;
     },
 
     async uploadLogo(sessionId: string, input: LogoUpload) {

@@ -24,11 +24,12 @@ import { useModalStore } from '../../../stores/modal-store';
 import { FormsNewAppointment } from '../../../components/agenda/forms-appointment';
 import { apiRequest } from '../../../lib/api';
 import { toast } from 'sonner';
-import { AppointmentRecord, AppointmentStatus, STATUS_AGENDAMENTO_LABELS, TIPOS_CONSULTA_LABELS, LOCAIS_LABELS, AppointmentCreateInput } from '@salgaapp/shared';
+import { AppointmentRecord, AppointmentStatus, STATUS_AGENDAMENTO_LABELS, TIPOS_CONSULTA_LABELS, LOCAIS_LABELS, AppointmentCreateInput, DEFAULT_SETTINGS, horasAteConsulta } from '@salgaapp/shared';
 import { getInitials } from '../../../utils/name';
 import { DAYS } from '../../../utils/date';
 import { Button } from '../../../components/ui/button';
 import { useRouter } from 'next/navigation';
+import { useSettingsStore } from '../../../stores/settings-store';
 
 import {
   WeekCalendar,
@@ -58,6 +59,14 @@ export default function AgendaPage() {
   const [showModal, setShowModal] = useState(false);
   const [selectedAppointment, setSelectedAppointment] =
     useState<AppointmentRecord | null>(null);
+  const [pendingCancel, setPendingCancel] =
+    useState<AppointmentRecord | null>(null);
+
+  const settings = useSettingsStore((state) => state.settings);
+  const loadSettings = useSettingsStore((state) => state.loadSettings);
+  useEffect(() => {
+    void loadSettings();
+  }, [loadSettings]);
   const [notice, setNotice] = useState('');
   const [newDate, setNewDate] = useState('2026-10-19');;
   const [loading, setLoading] = useState(false);
@@ -158,6 +167,21 @@ export default function AgendaPage() {
   }
 
   async function updateStatus(appointment: AppointmentRecord, status: AppointmentStatus) {
+    // Cancelar perto da consulta não bloqueia: pede confirmação usando o
+    // limite configurado ("avisar ao cancelar com menos de X horas").
+    if (status === "cancelada") {
+      const limiteHoras = settings?.avisoCancelamentoHoras ?? DEFAULT_SETTINGS.avisoCancelamentoHoras;
+      if (limiteHoras > 0 && horasAteConsulta(appointment.data, appointment.horario) < limiteHoras) {
+        setPendingCancel(appointment);
+        return;
+      }
+    }
+
+    await doUpdateStatus(appointment, status);
+  }
+
+  async function doUpdateStatus(appointment: AppointmentRecord, status: AppointmentStatus) {
+    setPendingCancel(null);
     setAppointments((current) =>
       current.map((item) =>
         item.id === appointment.id ? { ...item, status } : item,
@@ -635,6 +659,40 @@ export default function AgendaPage() {
                 <FileText size={14} />
                 Abrir Ficha
               </Button>
+            </div>
+          </div>
+        </div>
+      )}
+      {pendingCancel && (
+        <div className="fixed inset-0 z-40 flex items-center justify-center bg-[#17251d]/35 p-4">
+          <div
+            role="dialog"
+            aria-modal="true"
+            className="w-full max-w-[420px] rounded-2xl bg-white p-5 shadow-xl"
+          >
+            <div className="mb-3 grid h-10 w-10 place-items-center rounded-xl bg-[#fff5e6] text-[#a8752c]">
+              <CircleAlert size={19} />
+            </div>
+            <h2 className="text-[16px] font-bold text-[#20352c]">
+              Cancelar uma consulta próxima
+            </h2>
+            <p className="mt-2 text-[11px] leading-5 text-[#7d8b83]">
+              Esta consulta acontece em menos de{" "}
+              {settings?.avisoCancelamentoHoras ??
+                DEFAULT_SETTINGS.avisoCancelamentoHoras}{" "}
+              horas. Cancelar agora pode deixar um horário vago sem tempo de
+              reposição. Deseja cancelar mesmo assim?
+            </p>
+            <div className="mt-5 flex justify-end gap-2">
+              <Button variant="secondary" onClick={() => setPendingCancel(null)}>
+                Voltar
+              </Button>
+              <button
+                className="rounded-lg bg-[#b65c50] px-4 py-2 text-[12px] font-semibold text-white"
+                onClick={() => void doUpdateStatus(pendingCancel, "cancelada")}
+              >
+                Cancelar consulta
+              </button>
             </div>
           </div>
         </div>

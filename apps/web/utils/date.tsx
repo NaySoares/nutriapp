@@ -1,16 +1,24 @@
+import type { PrimeiroDiaSemana } from "@salgaapp/shared";
+
 export const DAYS = ["Domingo", "Segunda-feira", "Terça-feira", "Quarta-feira", "Quinta-feira", "Sexta-feira", "Sábado"];
 export const DAYS_SHORT = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
 export const MONTHS = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
 
-export function getWeekDates(referenceDate: string): string[] {
+export function getWeekDates(
+  referenceDate: string,
+  primeiroDia: PrimeiroDiaSemana = "domingo",
+): string[] {
   // devolve todas as datas das semana da data de referência, no formato YYYY-MM-DD
-  // todo: recuperar das configurações do usuário qual é o primeiro dia da semana (domingo ou segunda-feira)
-  const initialDate = 'sunday';
+  // O primeiro dia vem das configurações do usuário (padrão histórico: domingo).
   const refDate = new Date(`${referenceDate}T12:00:00`);
+  const deslocamento =
+    primeiroDia === "domingo"
+      ? refDate.getDay()
+      : (refDate.getDay() + 6) % 7;
   const weekDates: string[] = [];
   for (let i = 0; i < 7; i++) {
     const date = new Date(refDate);
-    date.setDate(refDate.getDate() - refDate.getDay() + i);
+    date.setDate(refDate.getDate() - deslocamento + i);
     weekDates.push(date.toLocaleDateString('en-CA')); // YYYY-MM-DD
   }
   return weekDates;
@@ -31,21 +39,24 @@ export function getCurrentDayWithoutYear() {
 }
 
 export function isDateInPast(dateString: string, time?: string): boolean {
-  const today = new Date();
-  const inputDate = new Date(dateString);
+  // A data decide primeiro: dia anterior é passado em qualquer horário e
+  // dia futuro nunca é passado. Só no dia de hoje o horário decide.
+  // (A versão anterior comparava o horário com AND e deixava passar, por
+  // exemplo, ontem às 23:59.)
+  const [year, month, day] = dateString.split("-").map(Number);
+  if (!year || !month || !day) return false;
 
-  const dayInThePast = inputDate < today;
+  const now = new Date();
+  const inputDate = new Date(year, month - 1, day);
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
 
-  if (time === undefined) {
-    return dayInThePast;
-  }
+  if (inputDate.getTime() < today.getTime()) return true;
+  if (inputDate.getTime() > today.getTime()) return false;
 
-  const currentTime = today.getHours() * 60 + today.getMinutes(); // hora atual em minutos
-  const [hours, minutes] = time ? time.split(":").map(Number) : [0, 0];
-  const inputTime = hours! * 60 + minutes!; // hora do input em minutos
-  const timeInThePast = inputTime < currentTime;
-
-  return timeInThePast && dayInThePast;
+  if (time === undefined) return false; // hoje, sem horário, não é passado
+  const currentTime = now.getHours() * 60 + now.getMinutes();
+  const [hours, minutes] = time.split(":").map(Number);
+  return (hours ?? 0) * 60 + (minutes ?? 0) < currentTime;
 }
 
 export function isDateInFuture(dateString: Date): boolean {

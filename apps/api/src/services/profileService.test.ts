@@ -1,7 +1,8 @@
 import { Readable } from "node:stream";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import argon2 from "argon2";
 import type { S3Client } from "@aws-sdk/client-s3";
-import { DEFAULT_ACTIVITY_FACTORS } from "@salgaapp/shared";
+import { DEFAULT_SETTINGS } from "@salgaapp/shared";
 import type { SessionRepository } from "../repositories/sessionRepository.js";
 import type { NutritionistRepository } from "../repositories/nutritionistRepository.js";
 import type { SettingsRepository } from "../repositories/settingsRepository.js";
@@ -32,6 +33,7 @@ function nutritionistsMock(
   return {
     create: async () => ({ id: OWNER_ID, nome: "Maria", email: EMAIL }),
     findNutritionistByEmail: async () => null,
+    findSenhaHash: async () => null,
     updatePassword: async () => ({
       id: OWNER_ID,
       email: EMAIL,
@@ -69,14 +71,8 @@ function settingsMock(
       fatoresAtividade: { ...DEFAULT_ACTIVITY_FACTORS },
       timezone: "America/Sao_Paulo",
     }),
-    findSettings: async () => ({
-      formulaPadrao: "mifflin",
-      fatoresAtividade: { ...DEFAULT_ACTIVITY_FACTORS },
-    }),
-    updateSettings: async () => ({
-      formulaPadrao: "mifflin",
-      fatoresAtividade: { ...DEFAULT_ACTIVITY_FACTORS },
-    }),
+    findSettings: async () => ({ ...DEFAULT_SETTINGS }),
+    updateSettings: async () => ({ ...DEFAULT_SETTINGS }),
     ...overrides,
   };
 }
@@ -226,7 +222,7 @@ describe("profileService.getSettings", () => {
     await expect(service.getSettings(SESSION_ID)).resolves.toBeNull();
   });
 
-  it("devolve as configurações com os fatores padrão", async () => {
+  it("devolve as configurações completas com os padrões", async () => {
     const service = createProfileService({
       sessions: sessionsMock(OWNER_ID),
       nutritionists: nutritionistsMock(),
@@ -236,10 +232,8 @@ describe("profileService.getSettings", () => {
 
     const result = await service.getSettings(SESSION_ID);
 
-    expect(result).toEqual({
-      formulaPadrao: "mifflin",
-      fatoresAtividade: { ...DEFAULT_ACTIVITY_FACTORS },
-    });
+    expect(result).toEqual({ ...DEFAULT_SETTINGS });
+    expect(result?.timezone).toBe("America/Sao_Paulo");
   });
 });
 
@@ -263,8 +257,8 @@ describe("profileService.updateSettings", () => {
       nutritionists: nutritionistsMock(),
       settings: settingsMock({
         updateSettings: async () => ({
+          ...DEFAULT_SETTINGS,
           formulaPadrao: "harris_benedict",
-          fatoresAtividade: { ...DEFAULT_ACTIVITY_FACTORS },
         }),
       }),
       storage: storageMock(),
@@ -275,6 +269,87 @@ describe("profileService.updateSettings", () => {
     });
 
     expect(result?.formulaPadrao).toBe("harris_benedict");
+  });
+});
+
+describe("profileService.changePassword", () => {
+  const SENHA_ATUAL = "senha-atual-123";
+
+  async function hashAtual() {
+    return argon2.hash(SENHA_ATUAL, { type: argon2.argon2id });
+  }
+
+  it("responde null quando a sessão não tem dono", async () => {
+    const service = createProfileService({
+      sessions: sessionsMock(null),
+      nutritionists: nutritionistsMock(),
+      settings: settingsMock(),
+      storage: storageMock(),
+    });
+
+    await expect(
+      service.changePassword(SESSION_ID, {
+        senhaAtual: SENHA_ATUAL,
+        senhaNova: "senha-nova-12345",
+      }),
+    ).resolves.toBeNull();
+  });
+
+  it("responde false quando a senha atual está incorreta", async () => {
+    const senhaHash = await hashAtual();
+    const updatePassword = vi.fn(async () => undefined);
+    const service = createProfileService({
+      sessions: sessionsMock(OWNER_ID),
+      nutritionists: nutritionistsMock({
+        findSenhaHash: async () => ({ id: OWNER_ID, senhaHash }),
+        updatePassword: updatePassword as never,
+      }),
+      settings: settingsMock(),
+      storage: storageMock(),
+    });
+
+    await expect(
+      service.changePassword(SESSION_ID, {
+        senhaAtual: "senha-errada-123",
+        senhaNova: "senha-nova-12345",
+      }),
+    ).resolves.toBe(false);
+    expect(updatePassword).not.toHaveBeenCalled();
+  });
+
+  it("troca a senha, grava o hash novo e revoga as outras sessões", async () => {
+    const senhaHash = await hashAtual();
+    const updatePassword = vi.fn(async () => undefined);
+    const revokeSession = vi.fn(async () => 1);
+    const serviceWithSpy = createProfileService({
+      sessions: {
+        ...sessionsMock(OWNER_ID),
+        revokeSession,
+      },
+      nutritionists: nutritionistsMock({
+        findSenhaHash: async () => ({ id: OWNER_ID, senhaHash }),
+        updatePassword: updatePassword as never,
+      }),
+      settings: settingsMock(),
+      storage: storageMock(),
+    });
+
+    await expect(
+      serviceWithSpy.changePassword(SESSION_ID, {
+        senhaAtual: SENHA_ATUAL,
+        senhaNova: "senha-nova-12345",
+      }),
+    ).resolves.toBe(true);
+
+    expect(updatePassword).toHaveBeenCalledTimes(1);
+    const hashNovo = updatePassword.mock.calls[0]?.[1] as string;
+    expect(hashNovo).not.toBe(SENHA_ATUAL);
+    expect(await argon2.verify(hashNovo, "senha-nova-12345")).toBe(true);
+    // Revoga as outras sessões, mas mantém a atual.
+    expect(revokeSession).toHaveBeenCalledWith({
+      nutricionistaId: OWNER_ID,
+      id: { not: SESSION_ID },
+    });
   });
 });
 
