@@ -36,7 +36,7 @@ type FormsNewAppointmentProps = {
 export function FormsNewAppointment( { data, onClose, onCreated }: FormsNewAppointmentProps) {
   const [newName, setNewName] = useState<string>('');
   const [patientId, setPatientId] = useState<string>('');
-  const [newDate, setNewDate] = useState(() => new Date().toLocaleDateString('en-CA')); // YYYY-MM-DD
+  const [newDate, setNewDate] = useState(''); // YYYY-MM-DD
   const [newDuration, setNewDuration] = useState<string>(String(DEFAULT_SETTINGS.duracaoConsultaPadraoMin));
   const [outOfHoursWarning, setOutOfHoursWarning] = useState<string | null>(null);
   const durationTouched = useRef(false);
@@ -58,7 +58,16 @@ export function FormsNewAppointment( { data, onClose, onCreated }: FormsNewAppoi
   const [newKind, setNewKind] = useState<TipoConsulta>('consulta_de_retorno');
   const [newLocation, setNewLocation] = useState<Local>('consultorio');
   const [newTime, setNewTime] = useState('14:00');
-  const [newBirthDate, setNewBirthDate] = useState(() => new Date().toLocaleDateString('en-CA')); // YYYY-MM-DD
+  const [newBirthDate, setNewBirthDate] = useState(''); // YYYY-MM-DD
+
+  // A data "de hoje" só é definida após a montagem: avaliar new Date() no
+  // estado inicial gravaria a data do build (exportação estática) e
+  // divergiria na hidratação.
+  useEffect(() => {
+    const hoje = new Date().toLocaleDateString('en-CA');
+    setNewDate((current) => current || hoje);
+    setNewBirthDate((current) => current || hoje);
+  }, []);
   const [newSex, setNewSex] = useState<Sex>('M');
   const [newContact, setNewContact] = useState<string>('');
   const [loading, setLoading] = useState(false);

@@ -9,4 +9,8 @@ describe("formatDayLabel", () => {
   it('formata "2026-03-03" como "terça-feira, 3 de março"', () => {
     expect(formatDayLabel("2026-03-03")).toBe("terça-feira, 3 de março");
   });
+
+  it('devolve "" sem data (primeiro render, antes da montagem)', () => {
+    expect(formatDayLabel("")).toBe("");
+  });
 });

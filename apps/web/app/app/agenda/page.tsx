@@ -41,13 +41,13 @@ import {
 import { useKeyboardShortcut } from '../../../hooks/use-keyboard-shortcut';
 import { ShortcutLabel } from '../../../components/ui/label';
 
-const dateLabel = (date: string) =>
-  new Date(`${date}T12:00:00`)
+const dateLabel = (date: string) => {
+  if (!date) return '';
+  return new Date(`${date}T12:00:00`)
     .toLocaleDateString('pt-BR', { day: '2-digit', month: 'short' })
     .replace(' de ', ' ')
     .replace('.', '');
-
-const TODAY = new Date().toLocaleDateString('en-CA')
+};
 
 export default function AgendaPage() {
   const [appointments, setAppointments] = useState<AppointmentRecord[]>([]);
@@ -421,10 +421,13 @@ export default function AgendaPage() {
                   <div>
                     <h3 className="text-[13px] font-bold text-[#304638]">
                       {DAYS[weekDates.indexOf(selectedDate)] ||
-                        new Date(`${selectedDate}T12:00:00`).toLocaleDateString(
-                          'pt-BR',
-                          { weekday: 'long' },
-                        )}
+                        (selectedDate
+                          ? new Date(
+                              `${selectedDate}T12:00:00`,
+                            ).toLocaleDateString('pt-BR', {
+                              weekday: 'long',
+                            })
+                          : '')}
                     </h3>
                     <p className="mt-1 text-[11px] text-[#87948b]">
                       {dateLabel(selectedDate)} ·{' '}

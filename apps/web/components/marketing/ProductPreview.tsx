@@ -1,3 +1,6 @@
+'use client';
+
+import { useEffect, useState } from "react";
 import { getCurrentDay } from "../../utils/date";
 
 function TinyBars() {
@@ -12,6 +15,15 @@ function TinyBars() {
 }
 
 export default function ProductPreview() {
+  // A data de hoje só é definida após a montagem: avaliar new Date() no
+  // render gravaria a data do build (exportação estática) e ficaria
+  // desatualizada — e divergiria na hidratação.
+  const [currentDay, setCurrentDay] = useState('');
+
+  useEffect(() => {
+    setCurrentDay(getCurrentDay());
+  }, []);
+
   return (
     <div className="relative mx-auto w-full max-w-[610px]">
       <div className="absolute -inset-4 rounded-[2.5rem] bg-emerald-200/35 blur-2xl" />
@@ -21,7 +33,7 @@ export default function ProductPreview() {
             <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-emerald-700 text-xs font-bold text-white">S</span>
             <div>
               <p className="text-xs font-bold text-slate-900">SalgaApp <span className="font-normal text-slate-400">/ Visão geral</span></p>
-              <p className="mt-0.5 text-[10px] text-slate-500">{getCurrentDay()}</p>
+              <p className="mt-0.5 text-[10px] text-slate-500">{currentDay}</p>
             </div>
           </div>
           <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-[10px] font-semibold text-emerald-800">Demonstração</span>
