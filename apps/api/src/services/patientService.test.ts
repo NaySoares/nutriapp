@@ -405,3 +405,89 @@ describe("patientService.archive", () => {
     expect(result).toEqual({ success: true });
   });
 });
+
+describe("patientService registra auditoria", () => {
+  function auditMock(recorded: Array<Record<string, unknown>>) {
+    return {
+      record: async (input: Record<string, unknown>) => {
+        recorded.push(input);
+        return undefined;
+      },
+    };
+  }
+
+  function serviceWithAudit(recorded: Array<Record<string, unknown>>) {
+    return createPatientService({
+      sessions: sessionsMock(OWNER_ID),
+      patients: patientsMock(),
+      appointments: appointmentsMock(),
+      settings: settingsMock(),
+      audit: auditMock(recorded),
+    });
+  }
+
+  it("registra PACIENTE_CRIADO ao criar", async () => {
+    const recorded: Array<Record<string, unknown>> = [];
+    const service = serviceWithAudit(recorded);
+
+    const result = await service.create(SESSION_ID, createInput());
+
+    expect(result.success).toBe(true);
+    expect(recorded).toEqual([
+      {
+        nutricionistaId: OWNER_ID,
+        acao: "PACIENTE_CRIADO",
+        entidade: "paciente",
+        entidadeId: "patient-id",
+        detalhes: "Maria Silva",
+      },
+    ]);
+  });
+
+  it("registra PACIENTE_ATUALIZADO ao atualizar", async () => {
+    const recorded: Array<Record<string, unknown>> = [];
+    const service = serviceWithAudit(recorded);
+
+    const result = await service.update(SESSION_ID, "patient-id", {
+      nome: "Maria Souza",
+    });
+
+    expect(result.success).toBe(true);
+    expect(recorded).toEqual([
+      {
+        nutricionistaId: OWNER_ID,
+        acao: "PACIENTE_ATUALIZADO",
+        entidade: "paciente",
+        entidadeId: "patient-id",
+        detalhes: "Maria Silva",
+      },
+    ]);
+  });
+
+  it("registra PACIENTE_ARQUIVADO ao arquivar", async () => {
+    const recorded: Array<Record<string, unknown>> = [];
+    const service = serviceWithAudit(recorded);
+
+    const result = await service.archive(SESSION_ID, "patient-id");
+
+    expect(result).toEqual({ success: true });
+    expect(recorded).toEqual([
+      {
+        nutricionistaId: OWNER_ID,
+        acao: "PACIENTE_ARQUIVADO",
+        entidade: "paciente",
+        entidadeId: "patient-id",
+      },
+    ]);
+  });
+
+  it("não registra nada na listagem nem na leitura", async () => {
+    const recorded: Array<Record<string, unknown>> = [];
+    const service = serviceWithAudit(recorded);
+
+    await service.list(SESSION_ID, false, {});
+    await service.get(SESSION_ID, "patient-id");
+
+    expect(recorded).toEqual([]);
+  });
+});

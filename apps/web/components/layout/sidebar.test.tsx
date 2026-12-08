@@ -32,8 +32,18 @@ const user: User = {
   id: "nutri-1",
   nome: "Ana Souza",
   email: "ana@example.com",
-  role: "nutricionista",
+  role: "NUTRICIONISTA",
   crn: "CRN-123",
+  avatarUrl: null,
+  logoPath: null,
+};
+
+const adminUser: User = {
+  id: "admin-1",
+  nome: "Admin",
+  email: "admin@salgaapp.local",
+  role: "ADMINISTRADOR",
+  crn: null,
   avatarUrl: null,
   logoPath: null,
 };
@@ -79,5 +89,44 @@ describe("SideBar — logout", () => {
     await waitFor(() => expect(routerMock.replace).toHaveBeenCalledWith("/login"));
     expect(useAuthStore.getState().user).toBeNull();
     expect(useAuthStore.getState().isAuthenticated).toBe(false);
+  });
+});
+
+describe("SideBar — Auditoria (admin)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    apiMock.apiRequest.mockResolvedValue({ status: "ok" });
+  });
+
+  it("exibe o item Auditoria para administrador", () => {
+    useAuthStore.setState({ user: adminUser, isAuthenticated: true });
+    renderSidebar();
+
+    expect(
+      screen.getByRole("button", { name: "Auditoria" })
+    ).toBeInTheDocument();
+  });
+
+  it("não exibe o item Auditoria para nutricionista comum", () => {
+    useAuthStore.setState({ user, isAuthenticated: true });
+    renderSidebar();
+
+    expect(
+      screen.queryByRole("button", { name: "Auditoria" })
+    ).not.toBeInTheDocument();
+  });
+
+  it("mostra o papel Administrador no rodapé para admin", () => {
+    useAuthStore.setState({ user: adminUser, isAuthenticated: true });
+    renderSidebar();
+
+    expect(screen.getByText("Administrador")).toBeInTheDocument();
+  });
+
+  it("mostra Nutricionista clínico no rodapé para nutricionista comum", () => {
+    useAuthStore.setState({ user, isAuthenticated: true });
+    renderSidebar();
+
+    expect(screen.getByText("Nutricionista clínico")).toBeInTheDocument();
   });
 });

@@ -5,6 +5,8 @@ import type { PasswordResetEmail } from "../email.js";
 import type { NutritionistRepository } from "../repositories/nutritionistRepository.js";
 import type { SessionRepository } from "../repositories/sessionRepository.js";
 import type { PasswordResetRepository } from "../repositories/passwordResetRepository.js";
+import type { AuditRecordInput } from "../repositories/auditRepository.js";
+import type { AuditRecorder } from "./auditService.js";
 import {
   createAuthService,
   tokenHash,
@@ -30,6 +32,7 @@ function nutritionistsMock(
       senhaHash: "hash",
       nome: "Maria",
       crn: null,
+      papel: "NUTRICIONISTA",
       criadoEm: new Date(),
       atualizadoEm: new Date(),
     }),
@@ -39,6 +42,7 @@ function nutritionistsMock(
       email: EMAIL,
       nome: "Maria",
       crn: null,
+      papel: "NUTRICIONISTA",
     }),
     ...overrides,
   };
@@ -151,6 +155,7 @@ describe("authService.login", () => {
             email: EMAIL,
             nome: "Maria",
             senhaHash: await hashedPassword("senha-certa"),
+            papel: "NUTRICIONISTA",
           }),
         }),
         sessions: sessionsMock(),
@@ -173,6 +178,7 @@ describe("authService.login", () => {
             email: EMAIL,
             nome: "Maria",
             senhaHash: await hashedPassword("senha-certa"),
+            papel: "NUTRICIONISTA",
           }),
         }),
         sessions: sessionsMock(),
@@ -188,6 +194,7 @@ describe("authService.login", () => {
       id: OWNER_ID,
       email: EMAIL,
       nome: "Maria",
+      role: "NUTRICIONISTA",
     });
     expect(result?.nutricionista).not.toHaveProperty("senhaHash");
     expect(result?.session.id).toBe(SESSION_ID);
@@ -236,6 +243,7 @@ describe("authService.requestPasswordReset", () => {
             email: EMAIL,
             nome: "Maria",
             senhaHash: "hash",
+            papel: "NUTRICIONISTA",
           }),
         }),
         sessions: sessionsMock(),
@@ -314,6 +322,7 @@ describe("authService.resetPassword", () => {
               senhaHash,
               nome: "Maria",
               crn: null,
+              papel: "NUTRICIONISTA",
               criadoEm: new Date(),
               atualizadoEm: new Date(),
             };
@@ -489,5 +498,157 @@ describe("authService.revokeSession", () => {
 
     expect(result).toBe(0);
     expect(revoked).toHaveLength(0);
+  });
+});
+
+describe("authService registra auditoria", () => {
+  function auditMock(recorded: AuditRecordInput[]): AuditRecorder {
+    return {
+      record: async (input) => {
+        recorded.push(input);
+        return undefined;
+      },
+    };
+  }
+
+  function serviceWithAudit(recorded: AuditRecordInput[]) {
+    return createAuthService(
+      {
+        nutritionists: nutritionistsMock({
+          findNutritionistByEmail: async () => ({
+            id: OWNER_ID,
+            email: EMAIL,
+            nome: "Maria",
+            senhaHash: await hashedPassword("senha-certa"),
+            papel: "NUTRICIONISTA",
+          }),
+        }),
+        sessions: sessionsMock({
+          findValidSession: async () => ({
+            id: SESSION_ID,
+            nutricionistaId: OWNER_ID,
+          }),
+        }),
+        passwordResets: passwordResetsMock({
+          findValidPasswordReset: async () => ({
+            id: "reset-id",
+            nutricionistaId: OWNER_ID,
+          }),
+        }),
+        audit: auditMock(recorded),
+      },
+      noEmail()
+    );
+  }
+
+  it("registra LOGIN_SUCESSO no login", async () => {
+    const recorded: AuditRecordInput[] = [];
+    const service = serviceWithAudit(recorded);
+
+    await service.login({ email: EMAIL, senha: "senha-certa" });
+
+    expect(recorded).toEqual([
+      {
+        nutricionistaId: OWNER_ID,
+        acao: "LOGIN_SUCESSO",
+        entidade: "nutricionista",
+        entidadeId: OWNER_ID,
+      },
+    ]);
+  });
+
+  it("registra LOGIN_FALHA sem ator quando o e-mail não existe", async () => {
+    const recorded: AuditRecordInput[] = [];
+    const service = createAuthService(
+      {
+        nutritionists: nutritionistsMock(),
+        sessions: sessionsMock(),
+        passwordResets: passwordResetsMock(),
+        audit: auditMock(recorded),
+      },
+      noEmail()
+    );
+
+    await service.login({ email: "ninguem@example.com", senha: "qualquer" });
+
+    expect(recorded).toEqual([
+      {
+        nutricionistaId: null,
+        acao: "LOGIN_FALHA",
+        entidade: "autenticacao",
+        entidadeId: null,
+        sucesso: false,
+        detalhes: "ninguem@example.com",
+      },
+    ]);
+  });
+
+  it("registra LOGIN_FALHA com o ator quando a senha está errada", async () => {
+    const recorded: AuditRecordInput[] = [];
+    const service = serviceWithAudit(recorded);
+
+    await service.login({ email: EMAIL, senha: "senha-errada" });
+
+    expect(recorded).toHaveLength(1);
+    expect(recorded[0]?.acao).toBe("LOGIN_FALHA");
+    expect(recorded[0]?.nutricionistaId).toBe(OWNER_ID);
+    expect(recorded[0]?.sucesso).toBe(false);
+  });
+
+  it("registra LOGOUT ao revogar a sessão", async () => {
+    const recorded: AuditRecordInput[] = [];
+    const service = serviceWithAudit(recorded);
+
+    await service.revokeSession(SESSION_ID, undefined);
+
+    expect(recorded).toEqual([
+      {
+        nutricionistaId: OWNER_ID,
+        acao: "LOGOUT",
+        entidade: "sessao",
+        entidadeId: SESSION_ID,
+      },
+    ]);
+  });
+
+  it("registra SENHA_REDEFINIDA no reset com token válido", async () => {
+    const recorded: AuditRecordInput[] = [];
+    const service = serviceWithAudit(recorded);
+
+    await service.resetPassword("token", "nova-senha");
+
+    expect(recorded).toEqual([
+      {
+        nutricionistaId: OWNER_ID,
+        acao: "SENHA_REDEFINIDA",
+        entidade: "nutricionista",
+        entidadeId: OWNER_ID,
+      },
+    ]);
+  });
+
+  it("registra SENHA_RESET_FALHA com token inválido", async () => {
+    const recorded: AuditRecordInput[] = [];
+    const service = createAuthService(
+      {
+        nutritionists: nutritionistsMock(),
+        sessions: sessionsMock(),
+        passwordResets: passwordResetsMock(),
+        audit: auditMock(recorded),
+      },
+      noEmail()
+    );
+
+    await service.resetPassword("token-invalido", "nova-senha");
+
+    expect(recorded).toEqual([
+      {
+        nutricionistaId: null,
+        acao: "SENHA_RESET_FALHA",
+        entidade: "autenticacao",
+        entidadeId: null,
+        sucesso: false,
+      },
+    ]);
   });
 });

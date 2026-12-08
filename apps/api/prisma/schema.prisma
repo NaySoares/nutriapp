@@ -7,6 +7,11 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+enum PapelNutricionista {
+  NUTRICIONISTA
+  ADMINISTRADOR
+}
+
 enum FormulaPadrao {
   mifflin
   harris_benedict
@@ -71,13 +76,14 @@ enum StatusPaciente {
 }
 
 model Nutricionista {
-  id           String   @id @default(uuid()) @db.Uuid
-  email        String   @unique
-  senhaHash    String   @map("senha_hash")
+  id           String             @id @default(uuid()) @db.Uuid
+  email        String             @unique
+  senhaHash    String             @map("senha_hash")
   nome         String
   crn          String?
-  criadoEm     DateTime @default(now()) @map("criado_em")
-  atualizadoEm DateTime @updatedAt @map("atualizado_em")
+  papel        PapelNutricionista @default(NUTRICIONISTA)
+  criadoEm     DateTime           @default(now()) @map("criado_em")
+  atualizadoEm DateTime           @updatedAt @map("atualizado_em")
 
   sessoes        Sessao[]
   resetsSenha    ResetSenha[]
@@ -358,18 +364,21 @@ model Consentimento {
 }
 
 model AuditoriaAcesso {
-  id              String        @id @default(uuid()) @db.Uuid
-  nutricionistaId String        @map("nutricionista_id") @db.Uuid
+  id              String         @id @default(uuid()) @db.Uuid
+  nutricionistaId String?        @map("nutricionista_id") @db.Uuid
   acao            String
   entidade        String
-  entidadeId      String        @map("entidade_id") @db.Uuid
-  ocorridoEm      DateTime      @default(now()) @map("ocorrido_em")
-  criadoEm        DateTime      @default(now()) @map("criado_em")
-  nutricionista   Nutricionista @relation(fields: [nutricionistaId], references: [id])
+  entidadeId      String?        @map("entidade_id") @db.Uuid
+  sucesso         Boolean        @default(true)
+  detalhes        String?
+  ocorridoEm      DateTime       @default(now()) @map("ocorrido_em")
+  criadoEm        DateTime       @default(now()) @map("criado_em")
+  nutricionista   Nutricionista? @relation(fields: [nutricionistaId], references: [id])
 
   @@index([nutricionistaId])
   @@index([entidadeId])
   @@index([ocorridoEm])
+  @@index([acao])
   @@map("auditoria_acessos")
 }
 

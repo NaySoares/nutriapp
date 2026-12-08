@@ -9,6 +9,9 @@ import { apiErrorSchema, healthResponseSchema } from "@salgaapp/shared";
 import { sendPasswordResetEmail, type PasswordResetEmail } from "./email.js";
 import { createAuthController } from "./controllers/authController.js";
 import { createAuthService } from "./services/authService.js";
+import { createAuditController } from "./controllers/auditController.js";
+import { createAuditService } from "./services/auditService.js";
+import { createRequireAdmin } from "./middleware/requireAdmin.js";
 import { createProfileController } from "./controllers/profileController.js";
 import { createS3LogoStorage, createProfileService } from "./services/profileService.js";
 import { createPatientController } from "./controllers/patientController.js";
@@ -59,11 +62,21 @@ export async function buildApp(
 
   const repositories = createRepositories(prisma);
 
+  const auditService = createAuditService({ audit: repositories.auditoria });
+
   const auth = createAuthController(createAuthService({
     nutritionists: repositories.nutritionists,
     sessions: repositories.sessions,
     passwordResets: repositories.passwordResets,
+    audit: auditService,
   }, sendResetEmail));
+
+  const audit = createAuditController(auditService);
+
+  const requireAdmin = createRequireAdmin({
+    sessions: repositories.sessions,
+    nutritionists: repositories.nutritionists,
+  });
 
   const profile = createProfileController(createProfileService({
     sessions: repositories.sessions,
@@ -77,6 +90,7 @@ export async function buildApp(
     patients: repositories.patients,
     appointments: repositories.appointments,
     settings: repositories.settings,
+    audit: auditService,
   }));
 
   // TODO(medições): rotas de medições temporariamente desativadas — ver
@@ -148,6 +162,14 @@ export async function buildApp(
     privateApp.post("/meals", meals.create);
     privateApp.patch("/meals/:id", meals.update);
     privateApp.delete("/meals/:id", meals.remove);
+  });
+
+  // Rotas de administração: autenticadas E com papel ADMINISTRADOR.
+  app.register(async (adminApp) => {
+    adminApp.addHook("preHandler", authenticate);
+    adminApp.addHook("preHandler", requireAdmin);
+
+    adminApp.get("/admin/auditoria", audit.list);
   });
 
 

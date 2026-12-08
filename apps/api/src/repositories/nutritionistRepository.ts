@@ -9,6 +9,7 @@ const profileSelect = {
   email: true,
   nome: true,
   crn: true,
+  papel: true,
 } as const;
 
 const createSelect = {
@@ -50,6 +51,7 @@ export function createNutritionistRepository(db: Db) {
           email: true,
           nome: true,
           senhaHash: true,
+          papel: true,
         },
       }),
 

@@ -45,3 +45,14 @@
 
 - O botão "Sair" fica no rodapé da sidebar (mesmo estilo `nav-item` do "Configurações"). Clicar chama `POST /auth/logout` (API já existente: revoga a sessão pelo access token ou pelo refresh token e limpa os cookies), limpa o usuário da `auth-store` (`clearUser`) e redireciona para `/login`.
 - Se a chamada à API falhar, o estado local é limpo mesmo assim para o usuário não ficar preso logado; a sessão do servidor expira sozinha (access token em 15 min). A API nunca precisou de ajuste: `POST /auth/logout` já existia e é rota pública, sem rate limit.
+
+## Auditoria com perfil administrador (2026-12-06)
+
+- Perfil administrador: coluna `papel` (enum `PapelNutricionista`: `NUTRICIONISTA` | `ADMINISTRADOR`, padrão `NUTRICIONISTA`) na tabela `nutricionistas`, migration `20261206210000_add_papel_administrador_e_auditoria`. O cadastro (`POST /auth/register`) nunca define papel — contas novas nascem nutricionista; só o seed cria o admin (`admin@salgaapp.local` / `SalgaAppAdmin123!`, demonstração). Não há endpoint de promoção de papel nesta PR.
+- O papel circula na API e no web como `role` (ver `User` no shared); `GET /me` e `POST /auth/login` o devolvem. A sidebar mostra o item "Auditoria" só quando `user.role === "ADMINISTRADOR"`.
+- Auditoria: a tabela `auditoria_acessos` já existia mas nunca era escrita nem lida. A migration tornou `nutricionista_id` e `entidade_id` anuláveis (falha de login de e-mail desconhecido não tem ator), adicionou `sucesso` (padrão true) e `detalhes` (texto curto, sem senhas nem hashes) e um índice em `acao`.
+- Eventos registrados (best-effort — `auditService.record` engole erros para nunca quebrar login/cadastro): `LOGIN_SUCESSO`, `LOGIN_FALHA` (com o e-mail tentado em `detalhes`, nunca a senha), `LOGOUT`, `CADASTRO`, `SENHA_RECUPERACAO_SOLICITADA`, `SENHA_REDEFINIDA`, `SENHA_RESET_FALHA`, `PACIENTE_CRIADO`, `PACIENTE_ATUALIZADO`, `PACIENTE_ARQUIVADO`. Leituras (listagens) não são auditadas. O `authService` e o `patientService` recebem o gravador como dependência opcional (`audit?: AuditRecorder`).
+- Leitura: `GET /admin/auditoria` (paginação, filtros por ação, resultado, usuário e período `de`/`ate` como AAAA-MM-DD, dia inteiro em UTC), com `resumo` (total de eventos, logins com sucesso/falha e usuários ativos no período — o resumo ignora os filtros de ação e resultado para os KPIs continuarem fazendo sentido). Protegido pela guarda `requireAdmin` (403 `ACESSO_NEGADO` para não-admin), aplicada como `preHandler` depois do `authenticate`.
+- Tela `/app/auditoria`: KPIs no topo (total de eventos, logins com falha, logins com sucesso, usuários ativos), filtros que estreitam a lista, tabela com paginação e estado vazio quando não há eventos. Se o usuário não é admin, a tela mostra "Acesso restrito" sem chamar a API.
+- A migration foi escrita à mão (o `prisma generate`/`migrate` não roda neste ambiente) e só é validada pelo CI.
+

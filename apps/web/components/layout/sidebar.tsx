@@ -1,13 +1,24 @@
 'use client';
 
-import { Apple, ArrowRight, HeartPulse, LogOut, MoreHorizontal, Settings, X, LayoutDashboard, Users, CalendarDays, Wallet, Utensils, FileUser, FileText } from "lucide-react";
+import { Apple, ArrowRight, HeartPulse, LogOut, MoreHorizontal, Settings, X, LayoutDashboard, Users, CalendarDays, Wallet, Utensils, FileUser, FileText, ShieldCheck } from "lucide-react";
+import type { LucideIcon } from "lucide-react";
 import { usePathname, useRouter } from 'next/navigation';
 import { toast } from "sonner";
 import { useAuthStore } from "../../stores/auth-store";
 import { apiRequest } from "../../lib/api";
 import { getInitials } from "../../utils/name";
 
-const navGroups = [
+type NavItem = {
+  label: string;
+  icon: LucideIcon;
+  href: string;
+  disabled?: boolean;
+  // Só administradores veem o item (a proteção real é a guarda
+  // requireAdmin no backend — aqui é só navegação).
+  adminOnly?: boolean;
+};
+
+const navGroups: { title: string; items: NavItem[] }[] = [
   {
     title: "ESPAÇO DE TRABALHO",
     items: [
@@ -24,6 +35,9 @@ const navGroups = [
     items: [
       { label: "Financeiro", icon: Wallet, href: "/app/financeiro", disabled: true },
       { label: "Relatórios", icon: FileText, href: "/app/relatorios", disabled: true },
+      // Só administradores veem a auditoria (a proteção real é a guarda
+      // requireAdmin no backend — aqui é só navegação).
+      { label: "Auditoria", icon: ShieldCheck, href: "/app/auditoria", adminOnly: true },
     ]
   }
 ];
@@ -110,7 +124,7 @@ export function SideBar({ open, onClose }: { open: boolean; onClose: () => void 
         <div key={group.title} className="mb-7">
           <div className="mb-2 px-3 text-[9px] font-bold tracking-[1.25px] text-[#a1aca5]">{group.title}</div>
           <nav className="space-y-1">
-            {group.items.map(({ label, icon: Icon, href, disabled }) =>
+            {group.items.filter((item) => !item.adminOnly || user?.role === "ADMINISTRADOR").map(({ label, icon: Icon, href, disabled }) =>
               <button
                 key={label}
                 onClick={() => {
@@ -162,7 +176,7 @@ export function SideBar({ open, onClose }: { open: boolean; onClose: () => void 
                 {user.nome}
               </div>
               <div className="mt-0.5 text-[10px] text-[#87948b]">
-                Nutricionista clínico
+                {user.role === "ADMINISTRADOR" ? "Administrador" : "Nutricionista clínico"}
               </div>
             </div>
             <button

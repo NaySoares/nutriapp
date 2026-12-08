@@ -4,6 +4,7 @@ import type { PasswordResetEmail } from "../email.js";
 import { NutritionistRepository } from "../repositories/nutritionistRepository.js";
 import { SessionRepository } from "../repositories/sessionRepository.js";
 import { PasswordResetRepository } from "../repositories/passwordResetRepository.js";
+import type { AuditRecorder } from "./auditService.js";
 
 export const ACCESS_TTL_SECONDS = 15 * 60;
 export const REFRESH_TTL_MS = 30 * 24 * 60 * 60 * 1000;
@@ -15,9 +16,12 @@ type AuthServiceDependencies = {
   nutritionists: NutritionistRepository;
   sessions: SessionRepository;
   passwordResets: PasswordResetRepository;
+  // Opcional: sem ele o serviço funciona, só não registra auditoria
+  // (é como os testes unitários o constroem).
+  audit?: AuditRecorder;
 };
 
-export function createAuthService({ nutritionists, sessions, passwordResets }: AuthServiceDependencies, sendResetEmail: (email: PasswordResetEmail) => Promise<void>) {
+export function createAuthService({ nutritionists, sessions, passwordResets, audit }: AuthServiceDependencies, sendResetEmail: (email: PasswordResetEmail) => Promise<void>) {
   return {
     async register(input: { email: string; senha: string; nome: string }) {
       const senhaHash = await argon2.hash(input.senha, { type: argon2.argon2id });
@@ -25,6 +29,13 @@ export function createAuthService({ nutritionists, sessions, passwordResets }: A
         email: input.email.toLowerCase(),
         senhaHash,
         nome: input.nome,
+      });
+
+      await audit?.record({
+        nutricionistaId: nutricionist.id,
+        acao: "CADASTRO",
+        entidade: "nutricionista",
+        entidadeId: nutricionist.id,
       });
 
       return {
@@ -35,9 +46,28 @@ export function createAuthService({ nutritionists, sessions, passwordResets }: A
 
     async login(input: { email: string; senha: string }) {
       const nutricionista = await nutritionists.findNutritionistByEmail(input.email.toLowerCase());
-      if (!nutricionista || !(await argon2.verify(nutricionista.senhaHash, input.senha))) return null;
+      if (!nutricionista || !(await argon2.verify(nutricionista.senhaHash, input.senha))) {
+        // Falha de login é registrada mesmo sem usuário conhecido (é o
+        // evento que alimenta o KPI de falhas da tela de auditoria); nunca
+        // grava senha nem hash — só o e-mail tentado.
+        await audit?.record({
+          nutricionistaId: nutricionista?.id ?? null,
+          acao: "LOGIN_FALHA",
+          entidade: "autenticacao",
+          entidadeId: null,
+          sucesso: false,
+          detalhes: input.email.toLowerCase(),
+        });
+        return null;
+      }
+      await audit?.record({
+        nutricionistaId: nutricionista.id,
+        acao: "LOGIN_SUCESSO",
+        entidade: "nutricionista",
+        entidadeId: nutricionista.id,
+      });
       return {
-        nutricionista: { id: nutricionista.id, email: nutricionista.email, nome: nutricionista.nome },
+        nutricionista: { id: nutricionista.id, email: nutricionista.email, nome: nutricionista.nome, role: nutricionista.papel },
         session: await createSession(sessions, nutricionista.id)
       };
     },
@@ -51,17 +81,38 @@ export function createAuthService({ nutritionists, sessions, passwordResets }: A
         tokenHash: tokenHash(token),
         expiraEm: new Date(Date.now() + PASSWORD_RESET_TTL_MS)
       });
+      await audit?.record({
+        nutricionistaId: nutricionista.id,
+        acao: "SENHA_RECUPERACAO_SOLICITADA",
+        entidade: "nutricionista",
+        entidadeId: nutricionista.id,
+      });
       await sendResetEmail({ to: nutricionista.email, token });
     },
 
     async resetPassword(token: string, novaSenha: string) {
       const hash = tokenHash(token);
       const reset = await passwordResets.findValidPasswordReset(hash);
-      if (!reset) return false;
+      if (!reset) {
+        await audit?.record({
+          nutricionistaId: null,
+          acao: "SENHA_RESET_FALHA",
+          entidade: "autenticacao",
+          entidadeId: null,
+          sucesso: false,
+        });
+        return false;
+      }
       if (await passwordResets.claimPasswordReset(reset.id, hash, new Date()) !== 1) return false;
       const senhaHash = await argon2.hash(novaSenha, { type: argon2.argon2id });
       await nutritionists.updatePassword(reset.nutricionistaId, senhaHash);
       await sessions.revokeSessions(reset.nutricionistaId);
+      await audit?.record({
+        nutricionistaId: reset.nutricionistaId,
+        acao: "SENHA_REDEFINIDA",
+        entidade: "nutricionista",
+        entidadeId: reset.nutricionistaId,
+      });
       return true;
     },
 
@@ -78,10 +129,26 @@ export function createAuthService({ nutritionists, sessions, passwordResets }: A
       return rotated === 1 ? { sessionId: session.id, refreshToken: newRefreshToken } : null;
     },
 
-    revokeSession(sessionId: string | undefined, refreshToken: string | undefined) {
-      if (sessionId) return sessions.revokeSession({ id: sessionId });
-      if (refreshToken) return sessions.revokeSession({ refreshTokenHash: tokenHash(refreshToken) });
-      return Promise.resolve(0);
+    async revokeSession(sessionId: string | undefined, refreshToken: string | undefined) {
+      let nutricionistaId: string | null = null;
+      let revoked: number;
+      if (sessionId) {
+        nutricionistaId = await sessions.findSessionOwner(sessionId);
+        revoked = await sessions.revokeSession({ id: sessionId });
+      } else if (refreshToken) {
+        const session = await sessions.findValidSession(tokenHash(refreshToken));
+        nutricionistaId = session?.nutricionistaId ?? null;
+        revoked = await sessions.revokeSession({ refreshTokenHash: tokenHash(refreshToken) });
+      } else {
+        return 0;
+      }
+      await audit?.record({
+        nutricionistaId,
+        acao: "LOGOUT",
+        entidade: "sessao",
+        entidadeId: sessionId ?? null,
+      });
+      return revoked;
     }
   };
 }

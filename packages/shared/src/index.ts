@@ -1,10 +1,16 @@
 export * from "./domain/api/index.js";
+export * from "./domain/audit/index.js";
 export * from "./domain/auth/index.js";
 export * from "./domain/measurement/index.js";
 export * from "./domain/pagination/index.js";
 export * from "./domain/settings/index.js";
 
-export type { User } from "./domain/nutritionist/index.js";
+export type { User, Papel } from "./domain/nutritionist/index.js";
+export {
+  PAPEL_NUTRICIONISTA,
+  PAPEL_ADMINISTRADOR,
+  PAPEIS,
+} from "./domain/nutritionist/index.js";
 export type {
   Atendimentos,
   CreateAppointmentResult,
