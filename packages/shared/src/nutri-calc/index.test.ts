@@ -1,9 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
+  calculateAge,
   calculateGet,
   calculateImc,
   calculateNutritionalMetrics,
-  calculateTmb
+  calculatePercentualGordura,
+  calculateRcq,
+  calculateTmb,
+  classificarImc
 } from "./index.js";
 
 describe("nutri-calc", () => {
@@ -38,8 +42,77 @@ describe("nutri-calc", () => {
       getKcal: 1902.5641249999999,
       imc: 22.03856749311295,
       formulaUsada: "harris_benedict",
-      fatorUsado: 1.375
+      fatorUsado: 1.375,
+      rcq: null,
+      percentualGordura: null,
+      massaMagraKg: null,
+      massaGordaKg: null
     });
+  });
+
+  it("calcula RCQ, % de gordura (Jackson & Pollock 4 dobras + Siri) e massas", () => {
+    // Valores conferidos à mão: mulher, 30 anos, dobras 20/18/22/25 mm (soma 85).
+    const metrics = calculateNutritionalMetrics({
+      pesoKg: 70,
+      alturaCm: 165,
+      idade: 30,
+      sexo: "F",
+      formula: "mifflin",
+      fatorAtividade: 1.55,
+      circunferencias: { cintura: 78, quadril: 102 },
+      dobrasCutaneas: { tricipital: 20, subescapular: 18, supraIliaca: 22, abdominal: 25 },
+    });
+    expect(metrics.tmbKcal).toBe(1420.25);
+    expect(metrics.getKcal).toBeCloseTo(2201.3875, 6);
+    expect(metrics.imc).toBeCloseTo(25.7117, 4);
+    expect(metrics.rcq).toBeCloseTo(0.7647, 4);
+    expect(metrics.percentualGordura).toBeCloseTo(18.186, 3);
+    expect(metrics.massaGordaKg).toBeCloseTo(12.73, 2);
+    expect(metrics.massaMagraKg).toBeCloseTo(57.27, 2);
+  });
+
+  it("calcula % de gordura para homem (Jackson & Pollock 4 dobras + Siri)", () => {
+    // Homem, 40 anos, dobras 12/14/16/18 mm (soma 60).
+    expect(calculatePercentualGordura({
+      dobrasCutaneas: { tricipital: 12, subescapular: 14, supraIliaca: 16, abdominal: 18 },
+      idade: 40,
+      sexo: "M",
+    })).toBeCloseTo(9.887, 3);
+  });
+
+  it("devolve null para RCQ e % de gordura sem os dados completos", () => {
+    expect(calculateRcq({ cintura: 80 })).toBeNull();
+    expect(calculateRcq({})).toBeNull();
+    expect(calculatePercentualGordura({
+      dobrasCutaneas: { tricipital: 20, subescapular: 18 },
+      idade: 30,
+      sexo: "F",
+    })).toBeNull();
+    const metrics = calculateNutritionalMetrics({
+      ...female,
+      formula: "mifflin",
+      fatorAtividade: 1.2,
+    });
+    expect(metrics.rcq).toBeNull();
+    expect(metrics.percentualGordura).toBeNull();
+    expect(metrics.massaMagraKg).toBeNull();
+    expect(metrics.massaGordaKg).toBeNull();
+  });
+
+  it("classifica o IMC nas faixas da OMS", () => {
+    expect(classificarImc(17)).toBe("baixo_peso");
+    expect(classificarImc(18.5)).toBe("eutrofico");
+    expect(classificarImc(24.9)).toBe("eutrofico");
+    expect(classificarImc(25)).toBe("sobrepeso");
+    expect(classificarImc(29.9)).toBe("sobrepeso");
+    expect(classificarImc(30)).toBe("obesidade");
+  });
+
+  it("calcula a idade em anos completos na data da medição", () => {
+    expect(calculateAge("1992-04-18", "2026-04-17")).toBe(33);
+    expect(calculateAge("1992-04-18", "2026-04-18")).toBe(34);
+    expect(calculateAge("1992-04-18", "2026-12-08")).toBe(34);
+    expect(() => calculateAge("18/04/1992", "2026-12-08")).toThrow(RangeError);
   });
 
   it("aceita os limites válidos de peso, altura e idade", () => {

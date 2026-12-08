@@ -118,6 +118,7 @@ model Nutricionista {
 
   lancamentosFinanceiros LancamentoFinanceiro[]
   despesasRecorrentes    DespesaRecorrente[]
+  medicoesRegistradas    Medicao[]
 
   @@map("nutricionistas")
 }
@@ -181,17 +182,28 @@ model Medicao {
   pesoKg          Decimal       @map("peso_kg") @db.Decimal(8, 2)
   alturaCm        Decimal       @map("altura_cm") @db.Decimal(8, 2)
   circunferencias Json?
+  dobrasCutaneas  Json?         @map("dobras_cutaneas")
   nivelAtividade  String        @map("nivel_atividade")
   tmbKcal         Decimal       @map("tmb_kcal") @db.Decimal(10, 2)
   getKcal         Decimal       @map("get_kcal") @db.Decimal(10, 2)
   imc             Decimal       @db.Decimal(8, 2)
+  rcq             Decimal?      @db.Decimal(5, 3)
+  percentualGordura Decimal?    @map("percentual_gordura") @db.Decimal(5, 2)
+  massaMagraKg    Decimal?      @map("massa_magra_kg") @db.Decimal(8, 2)
+  massaGordaKg    Decimal?      @map("massa_gorda_kg") @db.Decimal(8, 2)
   formulaUsada    FormulaPadrao @map("formula_usada")
   fatorUsado      Decimal       @map("fator_usado") @db.Decimal(5, 3)
+  observacao      String?
+  consultaId      String?       @map("consulta_id") @db.Uuid
+  registradoPorId String?       @map("registrado_por_id") @db.Uuid
   criadoEm        DateTime      @default(now()) @map("criado_em")
   atualizadoEm    DateTime      @updatedAt @map("atualizado_em")
   paciente        Paciente      @relation(fields: [pacienteId], references: [id], onDelete: Cascade)
+  consulta        Agendamento?  @relation(fields: [consultaId], references: [id], onDelete: SetNull)
+  registradoPor   Nutricionista? @relation(fields: [registradoPorId], references: [id], onDelete: SetNull)
 
   @@index([pacienteId])
+  @@index([consultaId])
   @@map("medicoes")
 }
 
@@ -431,6 +443,7 @@ model Agendamento {
   nutricionista Nutricionista     @relation(fields: [nutricionistaId], references: [id])
   paciente      Paciente?         @relation(fields: [pacienteId], references: [id])
   lancamentoFinanceiro LancamentoFinanceiro?
+  medicoes      Medicao[]
 
   @@index([nutricionistaId, data])
   @@index([pacienteId])

@@ -48,6 +48,14 @@ function patientNotFound(reply: FastifyReply) {
   return reply.status(404).send({ codigo: "PACIENTE_NAO_ENCONTRADO", mensagem: "Paciente não encontrado ou não pertence a este nutricionista." });
 }
 
+function measurementNotFound(reply: FastifyReply) {
+  return reply.status(404).send({ codigo: "MEDICAO_NAO_ENCONTRADA", mensagem: "Medição não encontrada ou não pertence a este nutricionista." });
+}
+
+function appointmentNotFound(reply: FastifyReply) {
+  return reply.status(404).send({ codigo: "AGENDAMENTO_NAO_ENCONTRADO", mensagem: "Agendamento não encontrado ou não pertence a este nutricionista." });
+}
+
 function conflict(reply: FastifyReply) {
   return reply.status(409).send({ codigo: "CONFLITO_AGENDAMENTO", mensagem: "Já existe um agendamento para o mesmo horário." });
 }
@@ -71,6 +79,12 @@ export function sendErrorReply(
       );
     case "PATIENT_NOT_FOUND":
       return patientNotFound(reply);
+
+    case "MEASUREMENT_NOT_FOUND":
+      return measurementNotFound(reply);
+
+    case "CONSULTA_NOT_FOUND":
+      return appointmentNotFound(reply);
 
     case "CUSTOM_ERROR":
       return customError(reply, detalhes);

@@ -135,13 +135,21 @@ export {
 
 export {
   DEFAULT_ACTIVITY_FACTORS,
+  calculateAge,
   calculateGet,
   calculateImc,
   calculateMacronutrients,
   calculateNutritionalMetrics,
+  calculatePercentualGordura,
+  calculateRcq,
   calculateTmb,
+  classificarImc,
+  CLASSIFICACAO_IMC_LABELS,
 } from "./nutri-calc/index.js";
 export type {
+  Circunferencias,
+  ClassificacaoImc,
+  DobrasCutaneas,
   GetInput,
   NutriCalcInput,
   NutritionalMetrics,
