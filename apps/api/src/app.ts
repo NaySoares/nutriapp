@@ -126,6 +126,7 @@ export async function buildApp(
     lancamentos: repositories.lancamentos,
     settings: repositories.settings,
     reports: repositories.reports,
+    patients: repositories.patients,
   }));
 
   const foods = createFoodController(createFoodService({
@@ -186,6 +187,8 @@ export async function buildApp(
     privateApp.delete("/finance/recurring/:id", finance.removeRecurring);
 
     privateApp.get("/reports/overview", reports.overview);
+    privateApp.get("/reports/clinical-evolution", reports.clinicalEvolution);
+    privateApp.get("/reports/patients/:id", reports.patientReport);
 
     privateApp.get("/foods", foods.list);
     privateApp.post("/foods", foods.create);

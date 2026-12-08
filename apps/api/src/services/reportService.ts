@@ -1,4 +1,5 @@
 import {
+  calcularEvolucaoClinica,
   calcularTaxa,
   calcularTaxaOcupacao,
   diasDeAtendimentoNoPeriodo,
@@ -8,9 +9,11 @@ import {
   minutosExpedientePorDia,
 } from "@salgaapp/shared";
 import type {
+  EvolucaoClinicaResult,
   FormaPagamento,
   PacienteEmRisco,
   RelatorioOverviewResult,
+  RelatorioPacienteResult,
   VisaoGeralRelatorio,
 } from "@salgaapp/shared";
 import { DEFAULT_SETTINGS } from "@salgaapp/shared";
@@ -19,6 +22,7 @@ import type { AppointmentRepository } from "../repositories/appointmentRepositor
 import type { FinanceRepository } from "../repositories/financeRepository.js";
 import type { SettingsRepository } from "../repositories/settingsRepository.js";
 import type { ReportRepository } from "../repositories/reportRepository.js";
+import type { PatientRepository } from "../repositories/patientRepository.js";
 
 type ReportServiceDependencies = {
   sessions: SessionRepository;
@@ -26,9 +30,12 @@ type ReportServiceDependencies = {
   lancamentos: FinanceRepository;
   settings: SettingsRepository;
   reports: ReportRepository;
+  patients: PatientRepository;
 };
 
 const arredondar = (valor: number) => Math.round(valor * 100) / 100;
+
+const paraData = (data: Date): string => data.toISOString().slice(0, 10);
 
 export function createReportService({
   sessions,
@@ -36,6 +43,7 @@ export function createReportService({
   lancamentos,
   settings,
   reports,
+  patients,
 }: ReportServiceDependencies) {
   return {
     async overview(
@@ -227,6 +235,99 @@ export function createReportService({
       };
 
       return { success: true, data };
+    },
+
+    /**
+     * Evolução clínica média do período, lida direto da tabela `medicoes`.
+     * O CRUD de medições está desativado (será substituído), então na
+     * prática o bloco fica sem dados até o novo fluxo existir — o agregado
+     * volta zerado e a tela mostra isso, sem inventar medições.
+     */
+    async clinicalEvolution(
+      sessionId: string,
+      inicio: string,
+      fim: string,
+    ): Promise<EvolucaoClinicaResult> {
+      const ownerId = await sessions.findSessionOwner(sessionId);
+      if (!ownerId) return UNAUTHORIZED;
+
+      const medicoes = await reports.findMeasurementsInPeriod(ownerId, {
+        inicio,
+        fim,
+      });
+      const agregado = calcularEvolucaoClinica(
+        medicoes.map((row) => ({
+          pacienteId: row.pacienteId,
+          data: paraData(row.data),
+          pesoKg: row.pesoKg.toNumber(),
+          imc: row.imc.toNumber(),
+        })),
+      );
+
+      return { success: true, data: { inicio, fim, ...agregado } };
+    },
+
+    /**
+     * Relatório de um paciente no período: dados do paciente, consultas e
+     * medições registradas. Planos alimentares não entram: não há API de
+     * planos (o modelo existe, mas sem rotas).
+     */
+    async patientReport(
+      sessionId: string,
+      patientId: string,
+      inicio: string,
+      fim: string,
+    ): Promise<RelatorioPacienteResult> {
+      const ownerId = await sessions.findSessionOwner(sessionId);
+      if (!ownerId) return UNAUTHORIZED;
+
+      const paciente = await patients.findPatient(ownerId, patientId);
+      if (!paciente) return { success: false, reason: "PATIENT_NOT_FOUND" };
+
+      const [agendamentos, medicoes] = await Promise.all([
+        appointments.listAppointments(ownerId, { from: inicio, to: fim }),
+        reports.findMeasurementsInPeriod(ownerId, {
+          inicio,
+          fim,
+          pacienteId: patientId,
+        }),
+      ]);
+
+      const consultas = agendamentos
+        .filter((item) => item.pacienteId === patientId)
+        .map((item) => ({
+          data: item.data,
+          horario: item.horario,
+          tipoConsulta: item.tipoConsulta,
+          atendimento: item.atendimento,
+          status: item.status,
+        }));
+
+      return {
+        success: true,
+        data: {
+          inicio,
+          fim,
+          paciente: {
+            id: paciente.id,
+            nome: paciente.nome,
+            dataNascimento: paciente.dataNascimento,
+            sexo: paciente.sexo,
+            contato: paciente.contato,
+            email: paciente.email,
+            telefone: paciente.telefone,
+          },
+          consultas,
+          medicoes: medicoes.map((row) => ({
+            data: paraData(row.data),
+            pesoKg: row.pesoKg.toNumber(),
+            alturaCm: row.alturaCm.toNumber(),
+            imc: row.imc.toNumber(),
+            tmbKcal: row.tmbKcal.toNumber(),
+            getKcal: row.getKcal.toNumber(),
+          })),
+        },
+      };
     },
   };
 }

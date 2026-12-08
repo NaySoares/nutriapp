@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  calcularEvolucaoClinica,
   calcularTaxa,
   calcularTaxaOcupacao,
   diasDeAtendimentoNoPeriodo,
@@ -67,5 +68,61 @@ describe("mesesNoPeriodo", () => {
       "2026-12",
       "2027-01",
     ]);
+  });
+});
+
+describe("calcularEvolucaoClinica", () => {
+  it("retorna zeros e null sem medições", () => {
+    expect(calcularEvolucaoClinica([])).toEqual({
+      pacientesComMedicoes: 0,
+      pacientesComEvolucao: 0,
+      variacaoMediaPesoKg: null,
+      variacaoMediaImc: null,
+    });
+  });
+
+  it("conta o paciente com uma só medição, sem evolução", () => {
+    expect(
+      calcularEvolucaoClinica([
+        { pacienteId: "p1", data: "2026-12-05", pesoKg: 80, imc: 27.7 },
+      ]),
+    ).toEqual({
+      pacientesComMedicoes: 1,
+      pacientesComEvolucao: 0,
+      variacaoMediaPesoKg: null,
+      variacaoMediaImc: null,
+    });
+  });
+
+  it("calcula a variação entre a primeira e a última medição do período", () => {
+    expect(
+      calcularEvolucaoClinica([
+        { pacienteId: "p1", data: "2026-12-05", pesoKg: 80, imc: 27.7 },
+        { pacienteId: "p1", data: "2026-12-20", pesoKg: 78.5, imc: 27.2 },
+      ]),
+    ).toEqual({
+      pacientesComMedicoes: 1,
+      pacientesComEvolucao: 1,
+      variacaoMediaPesoKg: -1.5,
+      variacaoMediaImc: -0.5,
+    });
+  });
+
+  it("ordena por data e faz a média só dos pacientes com evolução", () => {
+    expect(
+      calcularEvolucaoClinica([
+        { pacienteId: "p1", data: "2026-12-20", pesoKg: 78.5, imc: 27.2 },
+        { pacienteId: "p1", data: "2026-12-05", pesoKg: 80, imc: 27.7 },
+        { pacienteId: "p1", data: "2026-12-12", pesoKg: 79, imc: 27.4 },
+        { pacienteId: "p2", data: "2026-12-10", pesoKg: 65, imc: 24 },
+        { pacienteId: "p3", data: "2026-12-08", pesoKg: 90, imc: 30 },
+        { pacienteId: "p3", data: "2026-12-28", pesoKg: 90.3, imc: 30.1 },
+      ]),
+    ).toEqual({
+      pacientesComMedicoes: 3,
+      pacientesComEvolucao: 2,
+      variacaoMediaPesoKg: -0.6,
+      variacaoMediaImc: -0.2,
+    });
   });
 });

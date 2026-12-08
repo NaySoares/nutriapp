@@ -1,6 +1,13 @@
 import type { z } from "zod";
 import type {
+  consultaRelatorioPacienteSchema,
+  evolucaoClinicaResponseSchema,
+  evolucaoClinicaSchema,
+  medicaoRelatorioSchema,
   pacienteEmRiscoSchema,
+  pacienteRelatorioSchema,
+  relatorioPacienteResponseSchema,
+  relatorioPacienteSchema,
   relatorioPeriodoQuerySchema,
   relatorioOverviewResponseSchema,
   visaoGeralSchema,
@@ -12,7 +19,28 @@ export type VisaoGeralRelatorio = z.infer<typeof visaoGeralSchema>;
 export type RelatorioOverviewResponse = z.infer<
   typeof relatorioOverviewResponseSchema
 >;
+export type MedicaoRelatorio = z.infer<typeof medicaoRelatorioSchema>;
+export type EvolucaoClinica = z.infer<typeof evolucaoClinicaSchema>;
+export type EvolucaoClinicaResponse = z.infer<
+  typeof evolucaoClinicaResponseSchema
+>;
+export type ConsultaRelatorioPaciente = z.infer<
+  typeof consultaRelatorioPacienteSchema
+>;
+export type PacienteRelatorio = z.infer<typeof pacienteRelatorioSchema>;
+export type RelatorioPaciente = z.infer<typeof relatorioPacienteSchema>;
+export type RelatorioPacienteResponse = z.infer<
+  typeof relatorioPacienteResponseSchema
+>;
 
 export type RelatorioOverviewResult =
   | { success: true; data: VisaoGeralRelatorio }
   | { success: false; reason: "UNAUTHORIZED" };
+
+export type EvolucaoClinicaResult =
+  | { success: true; data: EvolucaoClinica }
+  | { success: false; reason: "UNAUTHORIZED" };
+
+export type RelatorioPacienteResult =
+  | { success: true; data: RelatorioPaciente }
+  | { success: false; reason: "UNAUTHORIZED" | "PATIENT_NOT_FOUND" };

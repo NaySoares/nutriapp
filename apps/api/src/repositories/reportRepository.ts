@@ -1,6 +1,6 @@
-import type { PrismaClient } from "@prisma/client";
+import type { Prisma, PrismaClient } from "@prisma/client";
 
-type Db = Pick<PrismaClient, "agendamento" | "paciente">;
+type Db = Pick<PrismaClient, "agendamento" | "paciente" | "medicao">;
 
 export type ReportRepository = ReturnType<typeof createReportRepository>;
 
@@ -16,6 +16,20 @@ export type ActivePatientBasic = {
   nome: string;
   contato: string;
 };
+
+const measurementSelect = {
+  pacienteId: true,
+  data: true,
+  pesoKg: true,
+  alturaCm: true,
+  imc: true,
+  tmbKcal: true,
+  getKcal: true,
+} satisfies Prisma.MedicaoSelect;
+
+type MeasurementRow = Prisma.MedicaoGetPayload<{
+  select: typeof measurementSelect;
+}>;
 
 const paraData = (data: Date): string => data.toISOString().slice(0, 10);
 
@@ -98,5 +112,30 @@ export function createReportRepository(db: Db) {
       }
       return activity;
     },
+
+    /**
+     * Medições do período, lidas direto da tabela `medicoes`. O contexto
+     * de medições (CRUD) está desativado, mas a tabela existe desde a
+     * migração inicial e segue legível para relatórios — nenhuma medição
+     * nova é criada por aqui. Só pacientes ativos do nutricionista.
+     */
+    findMeasurementsInPeriod: async (
+      nutritionistId: string,
+      filtros: { inicio: string; fim: string; pacienteId?: string },
+    ): Promise<MeasurementRow[]> =>
+      db.medicao.findMany({
+        where: {
+          data: {
+            gte: new Date(`${filtros.inicio}T00:00:00.000Z`),
+            lte: new Date(`${filtros.fim}T00:00:00.000Z`),
+          },
+          ...(filtros.pacienteId
+            ? { pacienteId: filtros.pacienteId }
+            : {}),
+          paciente: { nutricionistaId: nutritionistId, arquivadoEm: null },
+        },
+        orderBy: [{ pacienteId: "asc" }, { data: "asc" }],
+        select: measurementSelect,
+      }),
   };
 }
