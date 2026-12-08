@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import {
   getWeekDates,
+  getMonthDates,
   getCurrentDay,
   getCurrentDayWithoutYear,
   isDateInPast,
@@ -98,6 +99,104 @@ describe("getWeekDates", () => {
       "2026-01-02",
       "2026-01-03",
     ]);
+  });
+});
+
+describe("getMonthDates", () => {
+  it("devolve a grade de dezembro de 2026 (domingo a sábado), com dias dos meses vizinhos", () => {
+    expect(getMonthDates("2026-12-01")).toEqual([
+      [
+        "2026-11-29",
+        "2026-11-30",
+        "2026-12-01",
+        "2026-12-02",
+        "2026-12-03",
+        "2026-12-04",
+        "2026-12-05",
+      ],
+      [
+        "2026-12-06",
+        "2026-12-07",
+        "2026-12-08",
+        "2026-12-09",
+        "2026-12-10",
+        "2026-12-11",
+        "2026-12-12",
+      ],
+      [
+        "2026-12-13",
+        "2026-12-14",
+        "2026-12-15",
+        "2026-12-16",
+        "2026-12-17",
+        "2026-12-18",
+        "2026-12-19",
+      ],
+      [
+        "2026-12-20",
+        "2026-12-21",
+        "2026-12-22",
+        "2026-12-23",
+        "2026-12-24",
+        "2026-12-25",
+        "2026-12-26",
+      ],
+      [
+        "2026-12-27",
+        "2026-12-28",
+        "2026-12-29",
+        "2026-12-30",
+        "2026-12-31",
+        "2027-01-01",
+        "2027-01-02",
+      ],
+    ]);
+  });
+
+  it("começa na segunda quando o primeiro dia é segunda-feira", () => {
+    const grade = getMonthDates("2026-12-01", "segunda");
+    expect(grade).toHaveLength(5);
+    expect(grade[0]).toEqual([
+      "2026-11-30",
+      "2026-12-01",
+      "2026-12-02",
+      "2026-12-03",
+      "2026-12-04",
+      "2026-12-05",
+      "2026-12-06",
+    ]);
+    expect(grade[4]).toEqual([
+      "2026-12-28",
+      "2026-12-29",
+      "2026-12-30",
+      "2026-12-31",
+      "2027-01-01",
+      "2027-01-02",
+      "2027-01-03",
+    ]);
+  });
+
+  it("devolve exatamente 4 semanas quando o mês começa no primeiro dia e tem 28 dias", () => {
+    const grade = getMonthDates("2026-02-01");
+    expect(grade).toHaveLength(4);
+    expect(grade[0]![0]).toBe("2026-02-01");
+    expect(grade[3]![6]).toBe("2026-02-28");
+  });
+
+  it("inclui 29 de fevereiro em ano bissexto", () => {
+    const grade = getMonthDates("2024-02-01");
+    expect(grade).toHaveLength(5);
+    expect(grade.flat()).toContain("2024-02-29");
+    expect(grade[0]![0]).toBe("2024-01-28");
+    expect(grade[4]![6]).toBe("2024-03-02");
+  });
+
+  it("usa o mês da data de referência, não o dia", () => {
+    expect(getMonthDates("2026-12-15")).toEqual(getMonthDates("2026-12-01"));
+  });
+
+  it("devolve grade vazia para data inválida", () => {
+    expect(getMonthDates("")).toEqual([]);
   });
 });
 

@@ -33,8 +33,10 @@ import { useRouter } from 'next/navigation';
 import { useSettingsStore } from '../../../stores/settings-store';
 
 import {
+  MonthCalendar,
   WeekCalendar,
   WeekNavigator,
+  useMonthNavigation,
   useWeekNavigation,
   statusStyles,
   statusToColor,
@@ -52,12 +54,11 @@ const dateLabel = (date: string) => {
 
 export default function AgendaPage() {
   const [appointments, setAppointments] = useState<AppointmentRecord[]>([]);
-  const [view, setView] = useState<'Semana' | 'Dia'>('Semana');
+  const [view, setView] = useState<'Semana' | 'Dia' | 'Mês'>('Semana');
   const [query, setQuery] = useState('');
   const [typeFilter, setTypeFilter] = useState('Todos os atendimentos');
   const [statusFilter, setStatusFilter] = useState('Todos os status');
   const [showFilters, setShowFilters] = useState(false);
-  const [showModal, setShowModal] = useState(false);
   const [selectedAppointment, setSelectedAppointment] =
     useState<AppointmentRecord | null>(null);
   const [pendingCancel, setPendingCancel] =
@@ -71,7 +72,6 @@ export default function AgendaPage() {
     void loadSettings();
   }, [loadSettings]);
   const [notice, setNotice] = useState('');
-  const [newDate, setNewDate] = useState('2026-10-19');;
   const [loading, setLoading] = useState(false);
 
   const setConfig = useHeaderStore((state) => state.setConfig);
@@ -81,8 +81,10 @@ export default function AgendaPage() {
 
   const router = useRouter();
 
-  const { weekDates, selectedDate, setSelectedDate, rangeLabel, goToPreviousWeek, goToNextWeek, goToToday } =
+  const { weekDates, selectedDate, setSelectedDate, rangeLabel, goToPreviousWeek, goToNextWeek, goToToday, goToDate } =
   useWeekNavigation();
+
+  const monthNav = useMonthNavigation();
 
   useEffect(() => {
     setLoading(true);
@@ -123,24 +125,44 @@ export default function AgendaPage() {
   }, [setConfig, reset]);
 
 
+  // Busca, modalidade e status valem para as três visões; só o recorte de
+  // data muda (semana, mês inteiro ou dia selecionado).
+  const matchesSearchFilters = useCallback(
+    (appointment: AppointmentRecord) => {
+      const matchesName = appointment.pacienteNome
+        .toLocaleLowerCase('pt-BR')
+        .includes(query.trim().toLocaleLowerCase('pt-BR'));
+      const matchesType =
+        typeFilter === 'Todos os atendimentos' ||
+        appointment.atendimento === typeFilter;
+      const matchesStatus =
+        statusFilter === 'Todos os status' ||
+        appointment.status === statusFilter;
+      return matchesName && matchesType && matchesStatus;
+    },
+    [query, typeFilter, statusFilter],
+  );
+
   const filtered = useMemo(
     () =>
       appointments
-        .filter((appointment) => {
-          const matchesDate = weekDates.includes(appointment.data);
-          const matchesName = appointment.pacienteNome
-            .toLocaleLowerCase('pt-BR')
-            .includes(query.trim().toLocaleLowerCase('pt-BR'));
-          const matchesType =
-            typeFilter === 'Todos os atendimentos' ||
-            appointment.atendimento === typeFilter;
-          const matchesStatus =
-            statusFilter === 'Todos os status' ||
-            appointment.status === statusFilter;
-          return matchesDate && matchesName && matchesType && matchesStatus;
-        })
+        .filter(
+          (appointment) =>
+            weekDates.includes(appointment.data) &&
+            matchesSearchFilters(appointment),
+        )
         .sort((a, b) => a.horario.localeCompare(b.horario)),
-    [appointments, weekDates, query, typeFilter, statusFilter],
+    [appointments, weekDates, matchesSearchFilters],
+  );
+
+  // Sem recorte de data: alimenta os contadores da visão de mês, que cobre
+  // o mês inteiro (a lista da semana continua usando `filtered`).
+  const monthFiltered = useMemo(
+    () =>
+      appointments
+        .filter(matchesSearchFilters)
+        .sort((a, b) => a.horario.localeCompare(b.horario)),
+    [appointments, matchesSearchFilters],
   );
 
   const selectedDayAppointments = filtered
@@ -233,7 +255,11 @@ export default function AgendaPage() {
           <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
             <div>
               <div className="mb-1 text-[11px] font-semibold uppercase tracking-[1.1px] text-[#7c8c81]">
-                PLANEJAMENTO SEMANAL
+                {view === 'Mês'
+                  ? 'PLANEJAMENTO MENSAL'
+                  : view === 'Dia'
+                    ? 'AGENDA DO DIA'
+                    : 'PLANEJAMENTO SEMANAL'}
               </div>
               <h1 className="text-[26px] font-bold tracking-[-1px] text-[#20352c]">
                 Sua agenda, sem complicação
@@ -243,12 +269,26 @@ export default function AgendaPage() {
                 espaços livres para organizar a rotina.
               </p>
             </div>
-            <WeekNavigator
-              rangeLabel={rangeLabel}
-              onPrevious={goToPreviousWeek}
-              onNext={goToNextWeek}
-              onToday={goToToday}
-            />
+            {view === 'Mês' ? (
+              <WeekNavigator
+                rangeLabel={monthNav.monthLabel}
+                onPrevious={monthNav.goToPreviousMonth}
+                onNext={monthNav.goToNextMonth}
+                onToday={() => {
+                  monthNav.goToToday();
+                  if (monthNav.today) setSelectedDate(monthNav.today);
+                }}
+                previousLabel="Mês anterior"
+                nextLabel="Próximo mês"
+              />
+            ) : (
+              <WeekNavigator
+                rangeLabel={rangeLabel}
+                onPrevious={goToPreviousWeek}
+                onNext={goToNextWeek}
+                onToday={goToToday}
+              />
+            )}
           </div>
 
           <section className="mb-5 grid grid-cols-2 gap-3 xl:grid-cols-4">
@@ -331,6 +371,12 @@ export default function AgendaPage() {
                     Semana
                   </button>
                   <button
+                    onClick={() => setView('Mês')}
+                    className={`rounded-md px-3 py-1.5 text-[11px] font-semibold ${view === 'Mês' ? 'bg-white text-[#287653] shadow-sm' : 'text-[#849188]'}`}
+                  >
+                    Mês
+                  </button>
+                  <button
                     onClick={() => setView('Dia')}
                     className={`rounded-md px-3 py-1.5 text-[11px] font-semibold ${view === 'Dia' ? 'bg-white text-[#287653] shadow-sm' : 'text-[#849188]'}`}
                   >
@@ -395,8 +441,8 @@ export default function AgendaPage() {
                 <div className="flex flex-wrap items-center gap-2 rounded-xl bg-[#f6f9f6] p-3 text-[11px] text-[#718278]">
                   <ListFilter size={14} />
                   <span>
-                    Os filtros afetam os cartões da semana e a lista do dia
-                    selecionado.
+                    Os filtros afetam os cartões da semana, os contadores do
+                    mês e a lista do dia selecionado.
                   </span>
                   <button
                     className="ml-auto font-semibold text-[#287653]"
@@ -427,6 +473,19 @@ export default function AgendaPage() {
                   }
                 }
               />
+            ) : view === 'Mês' ? (
+              <MonthCalendar
+                monthWeeks={monthNav.monthWeeks}
+                displayedMonth={monthNav.displayedMonth}
+                today={monthNav.today}
+                selectedDate={selectedDate}
+                weekdayHeaders={monthNav.weekdayHeaders}
+                appointments={monthFiltered}
+                onSelectDate={(date) => {
+                  goToDate(date);
+                  setView('Dia');
+                }}
+              />
             ) : (
               <div className="p-4 sm:p-5">
                 <div className="mb-4 flex items-center gap-3">
@@ -451,8 +510,17 @@ export default function AgendaPage() {
                   </div>
                   <button
                     onClick={() => {
-                      setNewDate(selectedDate);
-                      setShowModal(true);
+                      openModal(
+                        <FormsNewAppointment
+                          data={{ data: selectedDate } as AppointmentCreateInput}
+                          onClose={() => {
+                            closeModal();
+                          }}
+                          onCreated={(newAppointment) => {
+                            setAppointments((current) => [newAppointment, ...current]);
+                          }}
+                        />,
+                      );
                     }}
                     className="agenda-primary ml-auto"
                   >
@@ -509,8 +577,17 @@ export default function AgendaPage() {
                     </p>
                     <button
                       onClick={() => {
-                        setNewDate(selectedDate);
-                        setShowModal(true);
+                        openModal(
+                          <FormsNewAppointment
+                            data={{ data: selectedDate } as AppointmentCreateInput}
+                            onClose={() => {
+                              closeModal();
+                            }}
+                            onCreated={(newAppointment) => {
+                              setAppointments((current) => [newAppointment, ...current]);
+                            }}
+                          />,
+                        );
                       }}
                       className="agenda-primary mt-4"
                     >

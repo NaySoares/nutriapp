@@ -79,6 +79,28 @@ export function useWeekNavigation() {
     setSelectedDate(today);
   }, [today]);
 
+  // Move a semana exibida para a semana que contém a data e a seleciona.
+  // É o que permite clicar num dia da visão de mês (fora da semana atual)
+  // e cair na visão de dia daquele dia, com a semana certa carregada.
+  const goToDate = useCallback(
+    (date: string) => {
+      if (!today) {
+        setSelectedDate(date);
+        return;
+      }
+      const inicioSemanaHoje = getWeekDates(today, primeiroDiaSemana)[0]!;
+      const inicioSemanaData = getWeekDates(date, primeiroDiaSemana)[0]!;
+      const diffDias = Math.round(
+        (new Date(`${inicioSemanaData}T00:00:00Z`).getTime() -
+          new Date(`${inicioSemanaHoje}T00:00:00Z`).getTime()) /
+          86_400_000,
+      );
+      setWeekOffset(Math.round(diffDias / 7));
+      setSelectedDate(date);
+    },
+    [today, primeiroDiaSemana],
+  );
+
   return {
     today,
     weekDates,
@@ -89,5 +111,6 @@ export function useWeekNavigation() {
     goToPreviousWeek: () => shiftWeek(-1),
     goToNextWeek: () => shiftWeek(1),
     goToToday,
+    goToDate,
   };
 }
