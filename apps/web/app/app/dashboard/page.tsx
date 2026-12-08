@@ -324,7 +324,7 @@ export default function DashboardPage() {
               <DayStrip
                 weekDates={week.weekDates}
                 selectedDate={week.selectedDate}
-                today={week.today}
+                today={week.today ?? undefined}
                 onSelectDate={week.setSelectedDate}
                 hideWeekends={true}
               />

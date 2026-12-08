@@ -19,9 +19,18 @@ const shortDate = (date: string, withYear = false) =>
   });
 
 export function useWeekNavigation() {
-  const [today] = useState(localToday);
+  // "Hoje" só existe no cliente: avaliar new Date() no render gravaria a
+  // data do build (exportação estática) e divergiria na hidratação. O
+  // estado começa neutro e a data real é definida após a montagem.
+  const [today, setToday] = useState<string | null>(null);
   const [weekOffset, setWeekOffset] = useState(0);
-  const [selectedDate, setSelectedDate] = useState(today);
+  const [selectedDate, setSelectedDate] = useState('');
+
+  useEffect(() => {
+    const hoje = localToday();
+    setToday(hoje);
+    setSelectedDate((current) => current || hoje);
+  }, []);
 
   // O primeiro dia da semana vem das configurações; sem elas, domingo.
   const primeiroDiaSemana = useSettingsStore(
@@ -32,31 +41,40 @@ export function useWeekNavigation() {
     void loadSettings();
   }, [loadSettings]);
 
-  // Estável entre renders: só muda quando a semana muda
+  // Estável entre renders: só muda quando a semana muda. Sem "hoje" ainda
+  // (primeiro render), a semana fica vazia até a montagem.
   const weekDates = useMemo(
-    () => getWeekDates(addDays(today, weekOffset * 7), primeiroDiaSemana),
+    () =>
+      today
+        ? getWeekDates(addDays(today, weekOffset * 7), primeiroDiaSemana)
+        : [],
     [today, weekOffset, primeiroDiaSemana],
   );
 
   const rangeLabel = useMemo(() => {
-    const first = weekDates[0] ?? today;
-    const last = weekDates[6] ?? today;
+    const first = weekDates[0];
+    const last = weekDates[6];
+    if (!first || !last) return '';
     return `${shortDate(first)} – ${shortDate(last, true)}`;
-  }, [weekDates, today]);
+  }, [weekDates]);
 
   // devolve no formato dd — dd mês, ano, ex: 19 — 23 out, 2026
   const rangeLabelMinimal = useMemo(() => {
-    const first = weekDates[0] ?? today;
-    const last = weekDates[6] ?? today;
+    const first = weekDates[0];
+    const last = weekDates[6];
+    if (!first || !last) return '';
     return `${shortDate(first)} — ${shortDate(last, true)}`;
-  }, [weekDates, today]);
+  }, [weekDates]);
 
   const shiftWeek = useCallback((direction: 1 | -1) => {
     setWeekOffset((current) => current + direction);
-    setSelectedDate((current) => addDays(current, direction * 7));
+    setSelectedDate((current) =>
+      current ? addDays(current, direction * 7) : current,
+    );
   }, []);
 
   const goToToday = useCallback(() => {
+    if (!today) return;
     setWeekOffset(0);
     setSelectedDate(today);
   }, [today]);

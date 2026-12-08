@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Plus, Mail } from "lucide-react";
 import { apiRequest } from "../../lib/api";
@@ -11,7 +11,14 @@ export function FormsNewPatient( { onClose, onCreated }: { onClose: () => void; 
   const [newCpf, setNewCpf] = useState<string>('');
   const [newEmail, setNewEmail] = useState<string>('');
   const [newPhone, setNewPhone] = useState<string>('');
-  const [newBirthDate, setNewBirthDate] = useState(() => new Date());
+  // A data "de hoje" só é definida após a montagem: avaliar new Date() no
+  // estado inicial gravaria a data do build (exportação estática) e
+  // divergiria na hidratação.
+  const [newBirthDate, setNewBirthDate] = useState<Date | null>(null);
+
+  useEffect(() => {
+    setNewBirthDate((current) => current ?? new Date());
+  }, []);
   const [newSex, setNewSex] = useState<Sex>('M');
   const [newContact, setNewContact] = useState<string>('');
   const [loading, setLoading] = useState(false);
@@ -20,14 +27,14 @@ export function FormsNewPatient( { onClose, onCreated }: { onClose: () => void; 
     e.preventDefault();
     if (!newName.trim() || loading) return;
 
-    if (isDateInFuture(newBirthDate)) {
+    if (newBirthDate && isDateInFuture(newBirthDate)) {
       toast.error("A data de nascimento não pode ser no futuro.");
       return;
     }
 
     const payload: PatientCreateInput = {
       nome: newName.trim(),
-      dataNascimento: convertDateToString(newBirthDate),
+      dataNascimento: convertDateToString(newBirthDate ?? undefined),
       sexo: newSex,
       contato: newContact.trim(),
       status: "ativo"
@@ -83,7 +90,7 @@ export function FormsNewPatient( { onClose, onCreated }: { onClose: () => void; 
             id="patient-birthdate-input"
             label="Data de Nascimento"
             required
-            value={newBirthDate.toLocaleDateString("en-CA")}
+            value={newBirthDate?.toLocaleDateString("en-CA") ?? ""}
             onChange={(value) => {
               setNewBirthDate(new Date(value));
             }}
