@@ -2,8 +2,11 @@ import { describe, expect, it } from "vitest";
 import {
   DEFAULT_ACTIVITY_FACTORS,
   DEFAULT_SETTINGS,
+  mesAnterior,
+  mesAtual,
 } from "@salgaapp/shared";
 import type {
+  DespesaRecorrenteRecord,
   LancamentoFinanceiroCreate,
   LancamentoFinanceiroRecord,
   LancamentoFinanceiroUpdate,
@@ -40,6 +43,24 @@ function lancamentoRecord(
   };
 }
 
+function recorrenciaRecord(
+  overrides: Partial<DespesaRecorrenteRecord> = {},
+): DespesaRecorrenteRecord {
+  return {
+    id: "recorrencia-id",
+    nutricionistaId: OWNER_ID,
+    descricao: "Aluguel",
+    valor: 1500,
+    categoria: "Aluguel",
+    formaPagamento: null,
+    diaVencimento: 10,
+    ativa: true,
+    criadoEm: new Date("2026-11-01T10:00:00.000Z"),
+    atualizadoEm: new Date("2026-11-01T10:00:00.000Z"),
+    ...overrides,
+  };
+}
+
 function sessionsMock(ownerId: string | null): SessionRepository {
   return {
     createSession: async () => ({ id: SESSION_ID, nutricionistaId: OWNER_ID }),
@@ -61,6 +82,12 @@ function lancamentosMock(
     findLancamentoByAgendamento: async () => null,
     updateLancamento: async () => lancamentoRecord(),
     deleteLancamento: async () => true,
+    listRecorrencias: async () => [],
+    createRecorrencia: async () => recorrenciaRecord(),
+    findRecorrencia: async () => recorrenciaRecord(),
+    updateRecorrencia: async () => recorrenciaRecord(),
+    deleteRecorrencia: async () => true,
+    garantirLancamentoRecorrente: async () => lancamentoRecord(),
     ...overrides,
   };
 }
@@ -369,5 +396,208 @@ describe("financeService.summary", () => {
     const result = await service.summary(SESSION_ID, "2026-12");
 
     expect(result).toEqual({ success: false, reason: "UNAUTHORIZED" });
+  });
+});
+
+describe("financeService.evolution", () => {
+  it("soma receitas e despesas pagas por mês, do mais antigo ao mais recente", async () => {
+    const mesCorrente = mesAtual("America/Sao_Paulo");
+    const mesAnteriorAtual = mesAnterior(mesCorrente);
+    const service = serviceWith({
+      lancamentos: lancamentosMock({
+        listLancamentos: async (_owner, filters) => {
+          if (filters.mes === mesCorrente) {
+            return [
+              lancamentoRecord({ tipo: "receita", valor: 220, status: "pago" }),
+              lancamentoRecord({ tipo: "despesa", valor: 120, status: "pago" }),
+              lancamentoRecord({ tipo: "receita", valor: 150, status: "pendente" }),
+            ];
+          }
+          return [];
+        },
+      }),
+    });
+
+    const result = await service.evolution(SESSION_ID, 2);
+
+    expect(result).toEqual({
+      success: true,
+      data: [
+        { mes: mesAnteriorAtual, receitas: 0, despesas: 0 },
+        { mes: mesCorrente, receitas: 220, despesas: 120 },
+      ],
+    });
+  });
+
+  it("responde UNAUTHORIZED quando a sessão não tem dono", async () => {
+    const service = serviceWith({ sessions: sessionsMock(null) });
+
+    const result = await service.evolution(SESSION_ID, 2);
+
+    expect(result).toEqual({ success: false, reason: "UNAUTHORIZED" });
+  });
+});
+
+describe("financeService — despesas recorrentes", () => {
+  it("gera o lançamento da recorrência ativa ao listar o mês, limitando o dia ao último dia do mês", async () => {
+    const gerados: { recorrenciaId: string; data: string }[] = [];
+    const service = serviceWith({
+      lancamentos: lancamentosMock({
+        listRecorrencias: async () => [
+          recorrenciaRecord({
+            id: "rec-1",
+            diaVencimento: 31,
+            criadoEm: new Date("2026-01-15T10:00:00.000Z"),
+          }),
+        ],
+        garantirLancamentoRecorrente: async (_owner, recorrencia, data) => {
+          gerados.push({ recorrenciaId: recorrencia.id, data });
+          return lancamentoRecord({ descricao: recorrencia.descricao });
+        },
+      }),
+    });
+
+    await service.list(SESSION_ID, { mes: "2026-02" });
+
+    expect(gerados).toEqual([{ recorrenciaId: "rec-1", data: "2026-02-28" }]);
+  });
+
+  it("não gera lançamento de recorrência inativa nem de mês anterior à criação", async () => {
+    const gerados: string[] = [];
+    const service = serviceWith({
+      lancamentos: lancamentosMock({
+        listRecorrencias: async () => [
+          recorrenciaRecord({ id: "rec-inativa", ativa: false }),
+          recorrenciaRecord({
+            id: "rec-nova",
+            criadoEm: new Date("2026-12-01T10:00:00.000Z"),
+          }),
+        ],
+        garantirLancamentoRecorrente: async (_owner, recorrencia) => {
+          gerados.push(recorrencia.id);
+          return lancamentoRecord();
+        },
+      }),
+    });
+
+    await service.list(SESSION_ID, { mes: "2026-11" });
+
+    expect(gerados).toEqual([]);
+  });
+
+  it("não gera lançamento para mês futuro", async () => {
+    const mesCorrente = mesAtual("America/Sao_Paulo");
+    const [ano, mesNum] = mesCorrente.split("-").map(Number);
+    const proximoMes =
+      mesNum === 12
+        ? `${ano! + 1}-01`
+        : `${ano}-${String(mesNum! + 1).padStart(2, "0")}`;
+    const gerados: string[] = [];
+    const service = serviceWith({
+      lancamentos: lancamentosMock({
+        listRecorrencias: async () => [recorrenciaRecord()],
+        garantirLancamentoRecorrente: async (_owner, recorrencia) => {
+          gerados.push(recorrencia.id);
+          return lancamentoRecord();
+        },
+      }),
+    });
+
+    await service.list(SESSION_ID, { mes: proximoMes });
+
+    expect(gerados).toEqual([]);
+  });
+
+  it("o resumo também gera as recorrências do mês", async () => {
+    const gerados: string[] = [];
+    const service = serviceWith({
+      lancamentos: lancamentosMock({
+        listLancamentos: async () => [],
+        listRecorrencias: async () => [recorrenciaRecord()],
+        garantirLancamentoRecorrente: async (_owner, recorrencia) => {
+          gerados.push(recorrencia.id);
+          return lancamentoRecord();
+        },
+      }),
+    });
+
+    await service.summary(SESSION_ID, mesAtual("America/Sao_Paulo"));
+
+    expect(gerados).toEqual(["recorrencia-id"]);
+  });
+});
+
+describe("financeService — CRUD de recorrências", () => {
+  it("lista, cria, atualiza e exclui recorrências", async () => {
+    const service = serviceWith({
+      lancamentos: lancamentosMock({
+        listRecorrencias: async () => [recorrenciaRecord()],
+      }),
+    });
+
+    const listagem = await service.listRecurring(SESSION_ID);
+    expect(listagem).toEqual({
+      success: true,
+      data: [recorrenciaRecord()],
+    });
+
+    const criacao = await service.createRecurring(SESSION_ID, {
+      descricao: "Aluguel",
+      valor: 1500,
+      categoria: "Aluguel",
+      diaVencimento: 10,
+    });
+    expect(criacao.success).toBe(true);
+
+    const atualizacao = await service.updateRecurring(SESSION_ID, "recorrencia-id", {
+      valor: 1600,
+    });
+    expect(atualizacao.success).toBe(true);
+
+    const exclusao = await service.removeRecurring(SESSION_ID, "recorrencia-id");
+    expect(exclusao).toEqual({ success: true });
+  });
+
+  it("update e remove respondem NOT_FOUND quando a recorrência não existe", async () => {
+    const service = serviceWith({
+      lancamentos: lancamentosMock({
+        updateRecorrencia: async () => null,
+        deleteRecorrencia: async () => false,
+      }),
+    });
+
+    expect(
+      await service.updateRecurring(SESSION_ID, "inexistente", { valor: 1 }),
+    ).toEqual({ success: false, reason: "NOT_FOUND" });
+    expect(await service.removeRecurring(SESSION_ID, "inexistente")).toEqual({
+      success: false,
+      reason: "NOT_FOUND",
+    });
+  });
+
+  it("responde UNAUTHORIZED quando a sessão não tem dono", async () => {
+    const service = serviceWith({ sessions: sessionsMock(null) });
+
+    expect(await service.listRecurring(SESSION_ID)).toEqual({
+      success: false,
+      reason: "UNAUTHORIZED",
+    });
+    expect(
+      await service.createRecurring(SESSION_ID, {
+        descricao: "Aluguel",
+        valor: 1500,
+        categoria: "Aluguel",
+        diaVencimento: 10,
+      }),
+    ).toEqual({ success: false, reason: "UNAUTHORIZED" });
+    expect(
+      await service.updateRecurring(SESSION_ID, "recorrencia-id", {
+        valor: 1,
+      }),
+    ).toEqual({ success: false, reason: "UNAUTHORIZED" });
+    expect(await service.removeRecurring(SESSION_ID, "recorrencia-id")).toEqual({
+      success: false,
+      reason: "UNAUTHORIZED",
+    });
   });
 });

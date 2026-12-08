@@ -167,8 +167,13 @@ export async function buildApp(
     privateApp.get("/finance/entries", finance.list);
     privateApp.post("/finance/entries", finance.create);
     privateApp.get("/finance/summary", finance.summary);
+    privateApp.get("/finance/evolution", finance.evolution);
     privateApp.patch("/finance/entries/:id", finance.update);
     privateApp.delete("/finance/entries/:id", finance.remove);
+    privateApp.get("/finance/recurring", finance.listRecurring);
+    privateApp.post("/finance/recurring", finance.createRecurring);
+    privateApp.patch("/finance/recurring/:id", finance.updateRecurring);
+    privateApp.delete("/finance/recurring/:id", finance.removeRecurring);
 
     privateApp.get("/foods", foods.list);
     privateApp.post("/foods", foods.create);

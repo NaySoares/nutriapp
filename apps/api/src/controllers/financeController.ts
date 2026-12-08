@@ -1,5 +1,9 @@
 import type { FastifyReply, FastifyRequest } from "fastify";
 import {
+  despesaRecorrenteCreateSchema,
+  despesaRecorrenteIdSchema,
+  despesaRecorrenteUpdateSchema,
+  evolucaoFinanceiraQuerySchema,
   lancamentoCreateSchema,
   lancamentoIdSchema,
   lancamentoListQuerySchema,
@@ -92,6 +96,81 @@ export function createFinanceController(service: FinanceService) {
       if (!result.success) return sendErrorReply(result, reply);
 
       return reply.send({ resumo: result.data });
+    },
+
+    evolution: async (request: FastifyRequest, reply: FastifyReply) => {
+      const sessionId = requireSession(request);
+      const query = evolucaoFinanceiraQuerySchema.safeParse(request.query);
+      if (!query.success)
+        return sendErrorReply(
+          { success: false, reason: "INVALID_INPUT" },
+          reply,
+          query.error.flatten(),
+        );
+
+      const result = await service.evolution(sessionId, query.data.meses);
+      if (!result.success) return sendErrorReply(result, reply);
+
+      return reply.send({ evolucao: result.data });
+    },
+
+    listRecurring: async (request: FastifyRequest, reply: FastifyReply) => {
+      const sessionId = requireSession(request);
+
+      const result = await service.listRecurring(sessionId);
+      if (!result.success) return sendErrorReply(result, reply);
+
+      return reply.send({ recorrencias: result.data });
+    },
+
+    createRecurring: async (request: FastifyRequest, reply: FastifyReply) => {
+      const sessionId = requireSession(request);
+      const input = despesaRecorrenteCreateSchema.safeParse(request.body);
+      if (!input.success)
+        return sendErrorReply(
+          { success: false, reason: "INVALID_INPUT" },
+          reply,
+          input.error.flatten(),
+        );
+
+      const result = await service.createRecurring(sessionId, input.data);
+      if (!result.success) return sendErrorReply(result, reply);
+
+      return reply.status(201).send({ recorrencia: result.data });
+    },
+
+    updateRecurring: async (request: FastifyRequest, reply: FastifyReply) => {
+      const sessionId = requireSession(request);
+      const id = despesaRecorrenteIdSchema.safeParse(
+        (request.params as { id?: string }).id,
+      );
+      const input = despesaRecorrenteUpdateSchema.safeParse(request.body);
+
+      if (!id.success) return sendErrorReply({ success: false, reason: "NOT_FOUND" }, reply);
+      if (!input.success)
+        return sendErrorReply(
+          { success: false, reason: "INVALID_INPUT" },
+          reply,
+          input.error.flatten(),
+        );
+
+      const result = await service.updateRecurring(sessionId, id.data, input.data);
+      if (!result.success) return sendErrorReply(result, reply);
+
+      return reply.send({ recorrencia: result.data });
+    },
+
+    removeRecurring: async (request: FastifyRequest, reply: FastifyReply) => {
+      const sessionId = requireSession(request);
+      const id = despesaRecorrenteIdSchema.safeParse(
+        (request.params as { id?: string }).id,
+      );
+
+      if (!id.success) return sendErrorReply({ success: false, reason: "NOT_FOUND" }, reply);
+      const removed = await service.removeRecurring(sessionId, id.data);
+      if (!removed.success) return sendErrorReply(removed, reply);
+
+      return reply.send({ status: "ok" });
     },
   };
 }
