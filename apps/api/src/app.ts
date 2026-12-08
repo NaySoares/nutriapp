@@ -25,6 +25,8 @@ import { createAppointmentService } from "./services/appointmentService.js";
 import { createAppointmentController } from "./controllers/appointmentController.js";
 import { createFinanceService } from "./services/financeService.js";
 import { createFinanceController } from "./controllers/financeController.js";
+import { createReportService } from "./services/reportService.js";
+import { createReportController } from "./controllers/reportController.js";
 import { createFoodService } from "./services/foodService.js";
 import { createFoodController } from "./controllers/foodController.js";
 import { authenticate } from "./middleware/authenticate.js";
@@ -118,6 +120,14 @@ export async function buildApp(
     settings: repositories.settings,
   }));
 
+  const reports = createReportController(createReportService({
+    sessions: repositories.sessions,
+    appointments: repositories.appointments,
+    lancamentos: repositories.lancamentos,
+    settings: repositories.settings,
+    reports: repositories.reports,
+  }));
+
   const foods = createFoodController(createFoodService({
     sessions: repositories.sessions,
     foods: repositories.foods,
@@ -174,6 +184,8 @@ export async function buildApp(
     privateApp.post("/finance/recurring", finance.createRecurring);
     privateApp.patch("/finance/recurring/:id", finance.updateRecurring);
     privateApp.delete("/finance/recurring/:id", finance.removeRecurring);
+
+    privateApp.get("/reports/overview", reports.overview);
 
     privateApp.get("/foods", foods.list);
     privateApp.post("/foods", foods.create);

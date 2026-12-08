@@ -22,6 +22,9 @@ export type FinanceRepository = ReturnType<typeof createFinanceRepository>;
 
 export type FinanceFilters = {
   mes?: string; // AAAA-MM
+  /** Intervalo de datas (AAAA-MM-DD) — tem precedência sobre `mes`. */
+  inicio?: string;
+  fim?: string;
   tipo?: TipoLancamento;
   status?: StatusLancamento; // efetivo (vencido já considerado)
   formaPagamento?: FormaPagamento;
@@ -145,17 +148,28 @@ export function createFinanceRepository(db: Db) {
     ): Promise<LancamentoFinanceiroRecord[]> => {
       const where: Prisma.LancamentoFinanceiroWhereInput = {
         nutricionistaId: nutritionistId,
-        ...(filters.mes
-          ? (() => {
-              const { inicio, fim } = intervaloDoMes(filters.mes);
-              return {
-                data: {
-                  gte: new Date(`${inicio}T00:00:00.000Z`),
-                  lte: new Date(`${fim}T00:00:00.000Z`),
-                },
-              };
-            })()
-          : {}),
+        ...(filters.inicio || filters.fim
+          ? {
+              data: {
+                ...(filters.inicio
+                  ? { gte: new Date(`${filters.inicio}T00:00:00.000Z`) }
+                  : {}),
+                ...(filters.fim
+                  ? { lte: new Date(`${filters.fim}T00:00:00.000Z`) }
+                  : {}),
+              },
+            }
+          : filters.mes
+            ? (() => {
+                const { inicio, fim } = intervaloDoMes(filters.mes);
+                return {
+                  data: {
+                    gte: new Date(`${inicio}T00:00:00.000Z`),
+                    lte: new Date(`${fim}T00:00:00.000Z`),
+                  },
+                };
+              })()
+            : {}),
         ...(filters.tipo ? { tipo: filters.tipo } : {}),
         ...(filters.formaPagamento
           ? { formaPagamento: filters.formaPagamento }
