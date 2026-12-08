@@ -20,19 +20,19 @@ const navGroups: { title: string; items: NavItem[] }[] = [
   {
     title: "ESPAÇO DE TRABALHO",
     items: [
-      { label: "Visão geral", icon: LayoutDashboard, href: "/app/dashboard" },
-      { label: "Pacientes", icon: Users, href: "/app/pacientes" },
-      { label: "Agenda", icon: CalendarDays, href: "/app/agenda" },
-      { label: "Alimentos", icon: Apple, href: "/app/alimentos" },
-      { label: "Refeições", icon: Utensils, href: "/app/refeicoes" },
+      { label: "Visão geral", icon: LayoutDashboard, href: "/app/dashboard", disabled: false },
+      { label: "Pacientes", icon: Users, href: "/app/pacientes", disabled: false },
+      { label: "Agenda", icon: CalendarDays, href: "/app/agenda", disabled: false },
+      { label: "Alimentos", icon: Apple, href: "/app/alimentos", disabled: false },
+      { label: "Refeições", icon: Utensils, href: "/app/refeicoes", disabled: false },
       { label: "Planos alimentares", icon: FileUser, href: "/app/planos", disabled: false }
     ]
   },
   {
     title: "GESTÃO",
     items: [
-      { label: "Financeiro", icon: Wallet, href: "/app/financeiro", disabled: true },
-      { label: "Relatórios", icon: FileText, href: "/app/relatorios", disabled: true },
+      { label: "Financeiro", icon: Wallet, href: "/app/financeiro", disabled: false},
+      { label: "Relatórios", icon: FileText, href: "/app/relatorios", disabled: false },
       { label: "Auditoria", icon: ShieldCheck, href: "/app/auditoria", adminOnly: true },
     ]
   }
@@ -147,10 +147,9 @@ export function SideBar({ open, onClose }: { open: boolean; onClose: () => void 
 
           <button
             onClick={() => {
-              toast.error("Área ainda não disponível.");
-              // goTo(SETTINGS_HREF)
+              goTo(SETTINGS_HREF)
             }}
-            className={`disabled nav-item mb-4 ${isActive(pathname, SETTINGS_HREF) ? "active" : ""}`}
+            className={`nav-item mb-4 ${isActive(pathname, SETTINGS_HREF) ? "active" : ""}`}
           >
             <Settings size={17} /><span>Configurações</span>
           </button>

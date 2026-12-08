@@ -27,7 +27,6 @@ import { ATENDIMENTOS, ATENDIMENTOS_LABELS, STATUS_AGENDAMENTO_LABELS, TIPOS_CON
 import { getInitials } from '../../../utils/name';
 import { FormsNewAppointment } from '../../../components/agenda/forms-appointment';
 import { AppointmentRecord, } from "@salgaapp/shared";
-import { convertDateFromApi } from '../../../utils/date';
 import {
   DayStrip,
   WeekNavigatorMinimal,

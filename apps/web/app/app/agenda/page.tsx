@@ -71,7 +71,6 @@ export default function AgendaPage() {
 
   const { weekDates, selectedDate, setSelectedDate, rangeLabel, goToPreviousWeek, goToNextWeek, goToToday } =
   useWeekNavigation();
-  console.log("dias", weekDates)
 
   useEffect(() => {
     setLoading(true);
