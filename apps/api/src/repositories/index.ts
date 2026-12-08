@@ -14,6 +14,7 @@ import { createFoodRepository } from "./foodRepository";
 import { createMealRepository } from "./mealRepository";
 import { createAuditRepository } from "./auditRepository";
 import { createFinanceRepository } from "./financeRepository";
+import { createReportRepository } from "./reportRepository";
 
 export function createRepositories(prisma: PrismaClient) {
   return {
@@ -30,5 +31,6 @@ export function createRepositories(prisma: PrismaClient) {
     meals: createMealRepository(prisma),
     auditoria: createAuditRepository(prisma),
     lancamentos: createFinanceRepository(prisma),
+    reports: createReportRepository(prisma),
   };
 }
