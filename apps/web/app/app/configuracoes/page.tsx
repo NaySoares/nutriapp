@@ -30,6 +30,7 @@ import {
   DIAS_SEMANA_LABELS,
   FORMAS_PAGAMENTO_LABELS,
   FUSOS_HORARIOS_BRASIL,
+  formatarExpediente,
   parseFoodCsv,
   settingsResponseSchema,
   type CsvImportRow,
@@ -38,6 +39,7 @@ import {
   type Settings,
   type User,
 } from '@salgaapp/shared';
+import { somenteDigitos } from '../../../utils/crn';
 
 type TabName =
   | 'Consultório'
@@ -120,6 +122,12 @@ export default function SettingsPage() {
   const [senhaConfirmacao, setSenhaConfirmacao] = useState('');
   const [changingPassword, setChangingPassword] = useState(false);
 
+  // Snapshot do último estado salvo, para o aviso de alterações não salvas.
+  const [savedForm, setSavedForm] = useState<Settings | null>(null);
+  const [savedNome, setSavedNome] = useState('');
+  const [savedCrn, setSavedCrn] = useState('');
+  const [pendingTab, setPendingTab] = useState<TabName | null>(null);
+
   const [csvRows, setCsvRows] = useState<CsvImportRow[]>([]);
   const [fileName, setFileName] = useState('');
   const [file, setFile] = useState<File | null>(null);
@@ -168,8 +176,11 @@ export default function SettingsPage() {
         if (ignore) return;
         setUser(nutricionista);
         setNome(nutricionista.nome);
-        setCrn(nutricionista.crn ?? '');
+        setSavedNome(nutricionista.nome);
+        setCrn(somenteDigitos(nutricionista.crn ?? ''));
+        setSavedCrn(somenteDigitos(nutricionista.crn ?? ''));
         setForm(configuracoes);
+        setSavedForm(configuracoes);
         setStoreSettings(configuracoes);
       })
       .catch((reason) => {
@@ -192,6 +203,108 @@ export default function SettingsPage() {
   const set = <K extends keyof Settings>(key: K, value: Settings[K]) =>
     setForm((current) => ({ ...current, [key]: value }));
 
+  /** Há alterações não salvas em relação ao último estado salvo. */
+  const isDirty =
+    savedForm !== null &&
+    (JSON.stringify(form) !== JSON.stringify(savedForm) ||
+      nome !== savedNome ||
+      crn !== savedCrn ||
+      senhaAtual !== '' ||
+      senhaNova !== '' ||
+      senhaConfirmacao !== '' ||
+      file !== null);
+
+  const expediente = formatarExpediente(
+    form.horaInicioExpediente,
+    form.horaFimExpediente,
+  );
+
+  // Avisa ao sair da página com alterações não salvas: recarregar/fechar a
+  // aba (beforeunload) e clicar num link da sidebar (interceptação do clique
+  // em fase de captura). Os botões voltar/avançar do navegador e a navegação
+  // programática não são interceptáveis de forma confiável no App Router com
+  // export estático.
+  useEffect(() => {
+    if (!isDirty) return;
+    const onBeforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = '';
+    };
+    const onClickCapture = (event: MouseEvent) => {
+      const target = event.target instanceof Element ? event.target : null;
+      const anchor = target?.closest(
+        'a[href^="/app"]',
+      ) as HTMLAnchorElement | null;
+      if (!anchor || anchor.href === window.location.href) return;
+      if (
+        !window.confirm('Você tem alterações não salvas. Sair sem salvar?')
+      ) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+    };
+    window.addEventListener('beforeunload', onBeforeUnload);
+    window.addEventListener('click', onClickCapture, true);
+    return () => {
+      window.removeEventListener('beforeunload', onBeforeUnload);
+      window.removeEventListener('click', onClickCapture, true);
+    };
+  }, [isDirty]);
+
+  /** Valor base: com o checkbox marcado, o retorno acompanha a base. */
+  function handleValorConsultaChange(value: number | null) {
+    setForm((current) => ({
+      ...current,
+      valorConsultaBase: value,
+      valorRetornoBase: current.valorRetornoUsaBase
+        ? value
+        : current.valorRetornoBase,
+    }));
+  }
+
+  /** Marcar o checkbox copia a base para o retorno; desmarcar mantém o valor. */
+  function handleValorRetornoUsaBaseChange(checked: boolean) {
+    setForm((current) => ({
+      ...current,
+      valorRetornoUsaBase: checked,
+      valorRetornoBase: checked
+        ? current.valorConsultaBase
+        : current.valorRetornoBase,
+    }));
+  }
+
+  /** Editar o retorno diretamente desmarca o checkbox. */
+  function handleValorRetornoChange(value: number | null) {
+    setForm((current) => ({
+      ...current,
+      valorRetornoUsaBase: false,
+      valorRetornoBase: value,
+    }));
+  }
+
+  function discardChanges() {
+    if (savedForm) setForm(savedForm);
+    setNome(savedNome);
+    setCrn(savedCrn);
+    setSenhaAtual('');
+    setSenhaNova('');
+    setSenhaConfirmacao('');
+    setFile(null);
+    setFileName('');
+    setCsvRows([]);
+    setImportMessage('');
+    setImportResult(null);
+  }
+
+  function requestTabChange(next: TabName) {
+    if (next === activeTab) return;
+    if (!isDirty) {
+      setActiveTab(next);
+      return;
+    }
+    setPendingTab(next);
+  }
+
   async function saveSettings() {
     setSaving(true);
     try {
@@ -200,6 +313,7 @@ export default function SettingsPage() {
         { method: 'PATCH', data: form, schema: settingsResponseSchema },
       );
       setForm(response.configuracoes);
+      setSavedForm(response.configuracoes);
       setStoreSettings(response.configuracoes);
       toast.success('Configurações salvas.');
     } catch (reason) {
@@ -229,6 +343,8 @@ export default function SettingsPage() {
         nome: response.nutricionista.nome,
         crn: response.nutricionista.crn,
       });
+      setSavedNome(response.nutricionista.nome);
+      setSavedCrn(somenteDigitos(response.nutricionista.crn ?? ''));
       toast.success('Dados da conta atualizados.');
     } catch (reason) {
       toast.error(
@@ -359,7 +475,7 @@ export default function SettingsPage() {
             {TABS_MINHAS.map(({ name, icon: Icon, desc }) => (
               <button
                 key={name}
-                onClick={() => setActiveTab(name)}
+                onClick={() => requestTabChange(name)}
                 className={`flex w-full items-start gap-3 rounded-xl px-3 py-3 text-left transition ${activeTab === name ? 'bg-[#eef6ef] text-[#287653]' : 'text-[#718278] hover:bg-[#f8faf8]'}`}
               >
                 <Icon size={17} className="mt-0.5 shrink-0" />
@@ -384,7 +500,7 @@ export default function SettingsPage() {
                   ADMINISTRAÇÃO
                 </div>
                 <button
-                  onClick={() => setActiveTab(TAB_IMPORTACAO.name)}
+                  onClick={() => requestTabChange(TAB_IMPORTACAO.name)}
                   className={`flex w-full items-start gap-3 rounded-xl px-3 py-3 text-left transition ${activeTab === TAB_IMPORTACAO.name ? 'bg-[#eef6ef] text-[#287653]' : 'text-[#718278] hover:bg-[#f8faf8]'}`}
                 >
                   <Database size={17} className="mt-0.5 shrink-0" />
@@ -449,8 +565,7 @@ export default function SettingsPage() {
                             step="0.01"
                             value={form.valorConsultaBase ?? ''}
                             onChange={(e) =>
-                              set(
-                                'valorConsultaBase',
+                              handleValorConsultaChange(
                                 e.target.value === ''
                                   ? null
                                   : Number(e.target.value),
@@ -470,25 +585,43 @@ export default function SettingsPage() {
                             Valor separado para consultas de retorno.
                           </div>
                         </div>
-                        <label className="flex items-center gap-2 text-[11px] text-[#53665a] sm:w-[220px]">
-                          R$
-                          <input
-                            type="number"
-                            min={0}
-                            step="0.01"
-                            value={form.valorRetornoBase ?? ''}
-                            onChange={(e) =>
-                              set(
-                                'valorRetornoBase',
-                                e.target.value === ''
-                                  ? null
-                                  : Number(e.target.value),
-                              )
-                            }
-                            placeholder="Ex.: 100,00"
-                            className="w-full rounded-lg border border-[#e3eae4] bg-white px-3 py-2.5 text-[11px] text-[#53665a]"
-                          />
-                        </label>
+                        <div className="sm:w-[220px]">
+                          <label className="flex items-center gap-2 text-[11px] text-[#53665a]">
+                            R$
+                            <input
+                              type="number"
+                              min={0}
+                              step="0.01"
+                              value={
+                                form.valorRetornoUsaBase
+                                  ? (form.valorConsultaBase ?? '')
+                                  : (form.valorRetornoBase ?? '')
+                              }
+                              onChange={(e) =>
+                                handleValorRetornoChange(
+                                  e.target.value === ''
+                                    ? null
+                                    : Number(e.target.value),
+                                )
+                              }
+                              placeholder="Ex.: 100,00"
+                              className="w-full rounded-lg border border-[#e3eae4] bg-white px-3 py-2.5 text-[11px] text-[#53665a]"
+                            />
+                          </label>
+                          <label className="mt-2 flex items-center gap-2 text-[11px] text-[#53665a]">
+                            <input
+                              type="checkbox"
+                              checked={form.valorRetornoUsaBase}
+                              onChange={(e) =>
+                                handleValorRetornoUsaBaseChange(
+                                  e.target.checked,
+                                )
+                              }
+                              className="accent-[#39865b]"
+                            />
+                            Usar o mesmo valor da consulta
+                          </label>
+                        </div>
                       </div>
                       <div className="flex flex-col gap-3 py-5 sm:flex-row sm:items-center sm:justify-between">
                         <div>
@@ -500,26 +633,33 @@ export default function SettingsPage() {
                             antes de serem criados.
                           </div>
                         </div>
-                        <div className="flex items-center gap-2 sm:w-[220px]">
-                          <input
-                            type="time"
-                            aria-label="Início do expediente"
-                            value={form.horaInicioExpediente}
-                            onChange={(e) =>
-                              set('horaInicioExpediente', e.target.value)
-                            }
-                            className="w-full rounded-lg border border-[#e3eae4] bg-white px-3 py-2.5 text-[11px] text-[#53665a]"
-                          />
-                          <span className="text-[11px] text-[#87948b]">até</span>
-                          <input
-                            type="time"
-                            aria-label="Fim do expediente"
-                            value={form.horaFimExpediente}
-                            onChange={(e) =>
-                              set('horaFimExpediente', e.target.value)
-                            }
-                            className="w-full rounded-lg border border-[#e3eae4] bg-white px-3 py-2.5 text-[11px] text-[#53665a]"
-                          />
+                        <div className="sm:w-[220px]">
+                          <div className="flex items-center gap-2">
+                            <input
+                              type="time"
+                              aria-label="Início do expediente"
+                              value={form.horaInicioExpediente}
+                              onChange={(e) =>
+                                set('horaInicioExpediente', e.target.value)
+                              }
+                              className="w-full rounded-lg border border-[#e3eae4] bg-white px-3 py-2.5 text-[11px] text-[#53665a]"
+                            />
+                            <span className="text-[11px] text-[#87948b]">até</span>
+                            <input
+                              type="time"
+                              aria-label="Fim do expediente"
+                              value={form.horaFimExpediente}
+                              onChange={(e) =>
+                                set('horaFimExpediente', e.target.value)
+                              }
+                              className="w-full rounded-lg border border-[#e3eae4] bg-white px-3 py-2.5 text-[11px] text-[#53665a]"
+                            />
+                          </div>
+                          <p
+                            className={`mt-2 text-[11px] ${expediente.valido ? 'text-[#87948b]' : 'text-[#b65c50]'}`}
+                          >
+                            {expediente.texto}
+                          </p>
                         </div>
                       </div>
                       <div className="flex flex-col gap-3 py-5 sm:flex-row sm:items-center sm:justify-between">
@@ -785,7 +925,7 @@ export default function SettingsPage() {
                           ).map(([key, label]) => (
                             <label
                               key={key}
-                              className="flex items-center justify-between gap-2 text-[11px] text-[#53665a]"
+                              className="block text-[11px] text-[#53665a]"
                             >
                               {label}
                               <input
@@ -800,7 +940,7 @@ export default function SettingsPage() {
                                     [key]: Number(e.target.value),
                                   })
                                 }
-                                className="w-[110px] rounded-lg border border-[#e3eae4] bg-white px-3 py-2.5 text-[11px] text-[#53665a]"
+                                className="mt-1.5 w-full rounded-lg border border-[#e3eae4] bg-white px-3 py-2.5 text-[11px] text-[#53665a]"
                               />
                             </label>
                           ))}
@@ -871,9 +1011,11 @@ export default function SettingsPage() {
                         </div>
                         <input
                           type="text"
+                          inputMode="numeric"
+                          maxLength={6}
                           value={crn}
-                          onChange={(e) => setCrn(e.target.value)}
-                          placeholder="Ex.: CRN-1 12345"
+                          onChange={(e) => setCrn(somenteDigitos(e.target.value))}
+                          placeholder="Ex.: 123456"
                           className="rounded-lg border border-[#e3eae4] bg-white px-3 py-2.5 text-[11px] text-[#53665a] sm:w-[220px]"
                         />
                       </div>
@@ -1358,6 +1500,44 @@ export default function SettingsPage() {
           </section>
         </div>
       </div>
+      {pendingTab !== null && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Alterações não salvas"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+        >
+          <div className="w-full max-w-sm rounded-2xl bg-white p-5 shadow-lg">
+            <h2 className="text-[14px] font-semibold text-[#304638]">
+              Alterações não salvas
+            </h2>
+            <p className="mt-2 text-[12px] leading-5 text-[#87948b]">
+              Você alterou as configurações e ainda não salvou. Se trocar de
+              aba agora, as alterações serão descartadas.
+            </p>
+            <div className="mt-4 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setPendingTab(null)}
+                className="rounded-lg border border-[#e3eae4] px-4 py-2 text-[11px] font-semibold text-[#53665a]"
+              >
+                Continuar editando
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  discardChanges();
+                  setActiveTab(pendingTab);
+                  setPendingTab(null);
+                }}
+                className="rounded-lg bg-[#b65c50] px-4 py-2 text-[11px] font-semibold text-white"
+              >
+                Descartar alterações
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

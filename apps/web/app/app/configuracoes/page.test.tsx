@@ -1,0 +1,285 @@
+// @vitest-environment jsdom
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import "@testing-library/jest-dom/vitest";
+import {
+  DEFAULT_SETTINGS,
+  type Settings,
+  type User,
+} from "@salgaapp/shared";
+import { useAuthStore } from "../../../stores/auth-store";
+import SettingsPage from "./page";
+
+const { apiMock, FakeApiError } = vi.hoisted(() => {
+  class FakeApiError extends Error {
+    status?: number;
+    constructor(message: string, status?: number) {
+      super(message);
+      this.status = status;
+    }
+  }
+  return {
+    apiMock: { apiRequest: vi.fn() },
+    FakeApiError,
+  };
+});
+
+vi.mock("../../../lib/api", () => ({
+  apiRequest: apiMock.apiRequest,
+  ApiError: FakeApiError,
+}));
+
+vi.mock("sonner", () => ({
+  toast: { error: vi.fn(), success: vi.fn() },
+}));
+
+const user: User = {
+  id: "nutri-1",
+  nome: "Ana Souza",
+  email: "ana@example.com",
+  role: "NUTRICIONISTA",
+  crn: "CRN-1 12345",
+  avatarUrl: null,
+  logoPath: null,
+};
+
+const settings: Settings = {
+  ...DEFAULT_SETTINGS,
+  valorConsultaBase: 150,
+  valorRetornoBase: 100,
+  valorRetornoUsaBase: false,
+  horaInicioExpediente: "08:00",
+  horaFimExpediente: "16:00",
+};
+
+function renderPage() {
+  return render(<SettingsPage />);
+}
+
+async function waitForLoaded() {
+  await waitFor(() =>
+    expect(screen.getByText("Valor base da consulta")).toBeInTheDocument()
+  );
+}
+
+describe("SettingsPage — valor do retorno", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    useAuthStore.setState({ user, isAuthenticated: true });
+    apiMock.apiRequest.mockImplementation(async (path: string) => {
+      if (path === "/me/settings") return { configuracoes: settings };
+      throw new Error(`rota não mockada: ${path}`);
+    });
+  });
+
+  it("o checkbox faz o retorno espelhar o valor base", async () => {
+    renderPage();
+    await waitForLoaded();
+
+    const retorno = screen.getByPlaceholderText("Ex.: 100,00");
+    const base = screen.getByPlaceholderText("Ex.: 150,00");
+    expect(retorno).toHaveValue(100);
+
+    fireEvent.click(screen.getByLabelText("Usar o mesmo valor da consulta"));
+    expect(retorno).toHaveValue(150);
+
+    fireEvent.change(base, { target: { value: "200" } });
+    expect(retorno).toHaveValue(200);
+  });
+
+  it("editar o retorno desmarca o checkbox", async () => {
+    renderPage();
+    await waitForLoaded();
+
+    const checkbox = screen.getByLabelText("Usar o mesmo valor da consulta");
+    const retorno = screen.getByPlaceholderText("Ex.: 100,00");
+
+    fireEvent.click(checkbox);
+    expect(retorno).toHaveValue(150);
+
+    fireEvent.change(retorno, { target: { value: "120" } });
+    expect(checkbox).not.toBeChecked();
+    expect(retorno).toHaveValue(120);
+  });
+});
+
+describe("SettingsPage — expediente", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    useAuthStore.setState({ user, isAuthenticated: true });
+    apiMock.apiRequest.mockImplementation(async (path: string) => {
+      if (path === "/me/settings") return { configuracoes: settings };
+      throw new Error(`rota não mockada: ${path}`);
+    });
+  });
+
+  it("mostra o total de horas e avisa quando o horário é inválido", async () => {
+    renderPage();
+    await waitForLoaded();
+
+    expect(screen.getByText("8 horas de expediente")).toBeInTheDocument();
+
+    const fim = screen.getByLabelText("Fim do expediente");
+    fireEvent.change(fim, { target: { value: "18:00" } });
+    expect(screen.getByText("10 horas de expediente")).toBeInTheDocument();
+
+    fireEvent.change(fim, { target: { value: "08:00" } });
+    expect(
+      screen.getByText("Horário inválido: o fim precisa ser depois do início.")
+    ).toBeInTheDocument();
+  });
+});
+
+describe("SettingsPage — alterações não salvas", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    useAuthStore.setState({ user, isAuthenticated: true });
+    apiMock.apiRequest.mockImplementation(async (path: string) => {
+      if (path === "/me/settings") return { configuracoes: settings };
+      throw new Error(`rota não mockada: ${path}`);
+    });
+  });
+
+  it("troca de aba sem sujeira não mostra o diálogo", async () => {
+    renderPage();
+    await waitForLoaded();
+
+    fireEvent.click(screen.getByRole("button", { name: /Cálculos/ }));
+    expect(screen.getByText("Fórmula padrão")).toBeInTheDocument();
+    expect(
+      screen.queryByText("Alterações não salvas")
+    ).not.toBeInTheDocument();
+  });
+
+  it("trocar de aba com sujeira pede confirmação; descartar restaura os valores", async () => {
+    renderPage();
+    await waitForLoaded();
+
+    fireEvent.change(screen.getByPlaceholderText("Ex.: 150,00"), {
+      target: { value: "180" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Cálculos/ }));
+
+    expect(screen.getByText("Alterações não salvas")).toBeInTheDocument();
+    // ainda na aba Consultório até decidir
+    expect(screen.getByText("Valor base da consulta")).toBeInTheDocument();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Descartar alterações" })
+    );
+    expect(screen.getByText("Fórmula padrão")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /Consultório/ }));
+    expect(screen.getByPlaceholderText("Ex.: 150,00")).toHaveValue(150);
+  });
+
+  it("continuar editando fecha o diálogo e mantém a aba e o valor", async () => {
+    renderPage();
+    await waitForLoaded();
+
+    fireEvent.change(screen.getByPlaceholderText("Ex.: 150,00"), {
+      target: { value: "180" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Cálculos/ }));
+    expect(screen.getByText("Alterações não salvas")).toBeInTheDocument();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Continuar editando" })
+    );
+    expect(
+      screen.queryByText("Alterações não salvas")
+    ).not.toBeInTheDocument();
+    expect(screen.getByPlaceholderText("Ex.: 150,00")).toHaveValue(180);
+  });
+
+  it("clicar num link da sidebar com sujeira pede confirmação", async () => {
+    const confirmSpy = vi
+      .spyOn(window, "confirm")
+      .mockReturnValue(false);
+    renderPage();
+    await waitForLoaded();
+
+    fireEvent.change(screen.getByPlaceholderText("Ex.: 150,00"), {
+      target: { value: "180" },
+    });
+
+    const anchor = document.createElement("a");
+    anchor.href = "/app/agenda";
+    anchor.textContent = "Agenda";
+    document.body.appendChild(anchor);
+    fireEvent.click(anchor);
+    document.body.removeChild(anchor);
+
+    expect(confirmSpy).toHaveBeenCalledWith(
+      "Você tem alterações não salvas. Sair sem salvar?"
+    );
+    confirmSpy.mockRestore();
+  });
+
+  it("clicar num link da sidebar sem sujeira não pede confirmação", async () => {
+    const confirmSpy = vi
+      .spyOn(window, "confirm")
+      .mockReturnValue(false);
+    renderPage();
+    await waitForLoaded();
+
+    const anchor = document.createElement("a");
+    anchor.href = "/app/agenda";
+    anchor.textContent = "Agenda";
+    document.body.appendChild(anchor);
+    fireEvent.click(anchor);
+    document.body.removeChild(anchor);
+
+    expect(confirmSpy).not.toHaveBeenCalled();
+    confirmSpy.mockRestore();
+  });
+});
+
+describe("SettingsPage — fatores de atividade", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    useAuthStore.setState({ user, isAuthenticated: true });
+    apiMock.apiRequest.mockImplementation(async (path: string) => {
+      if (path === "/me/settings") return { configuracoes: settings };
+      throw new Error(`rota não mockada: ${path}`);
+    });
+  });
+
+  it("cada label fica junto do seu input (label em bloco acima do input)", async () => {
+    renderPage();
+    await waitForLoaded();
+    fireEvent.click(screen.getByRole("button", { name: /Cálculos/ }));
+
+    const sedentario = screen.getByLabelText("Sedentário");
+    expect(sedentario).toHaveValue(1.2);
+    expect(sedentario.closest("label")).toHaveClass("block");
+    expect(screen.getByLabelText("Muito ativo")).toHaveValue(1.9);
+  });
+});
+
+describe("SettingsPage — máscara do CRN", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    useAuthStore.setState({ user, isAuthenticated: true });
+    apiMock.apiRequest.mockImplementation(async (path: string) => {
+      if (path === "/me/settings") return { configuracoes: settings };
+      throw new Error(`rota não mockada: ${path}`);
+    });
+  });
+
+  it("sanitiza o CRN carregado e filtra letras e símbolos ao digitar", async () => {
+    renderPage();
+    await waitForLoaded();
+    fireEvent.click(screen.getByRole("button", { name: /Conta/ }));
+
+    const crn = screen.getByPlaceholderText("Ex.: 123456");
+    // "CRN-1 12345" carregado vira só o número
+    expect(crn).toHaveValue("12345");
+
+    fireEvent.change(crn, { target: { value: "CRN-1 123456" } });
+    expect(crn).toHaveValue("123456");
+
+    fireEvent.change(crn, { target: { value: "abc1234567" } });
+    expect(crn).toHaveValue("123456");
+  });
+});
