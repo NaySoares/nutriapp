@@ -5,9 +5,12 @@ type WeekNavigatorProps = {
   onPrevious: () => void;
   onNext: () => void;
   onToday: () => void;
+  /** Rótulos de acessibilidade; a agenda passa os do mês na visão de mês. */
+  previousLabel?: string;
+  nextLabel?: string;
 };
 
-export function WeekNavigator({ rangeLabel, onPrevious, onNext, onToday }: WeekNavigatorProps) {
+export function WeekNavigator({ rangeLabel, onPrevious, onNext, onToday, previousLabel = 'Semana anterior', nextLabel = 'Próxima semana' }: WeekNavigatorProps) {
   return (
     <div className="flex items-center gap-2">
       <button type="button" className="agenda-secondary" onClick={onToday}>
@@ -16,7 +19,7 @@ export function WeekNavigator({ rangeLabel, onPrevious, onNext, onToday }: WeekN
       <div className="flex items-center rounded-lg border border-[#e4eae4] bg-white">
         <button
           type="button"
-          aria-label="Semana anterior"
+          aria-label={previousLabel}
           className="p-2.5 text-[#718278] hover:text-[#287653]"
           onClick={onPrevious}
         >
@@ -30,7 +33,7 @@ export function WeekNavigator({ rangeLabel, onPrevious, onNext, onToday }: WeekN
         </span>
         <button
           type="button"
-          aria-label="Próxima semana"
+          aria-label={nextLabel}
           className="p-2.5 text-[#718278] hover:text-[#287653]"
           onClick={onNext}
         >

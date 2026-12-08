@@ -24,6 +24,42 @@ export function getWeekDates(
   return weekDates;
 }
 
+/**
+ * Devolve a grade do mês da data de referência, no formato YYYY-MM-DD:
+ * uma lista de semanas (7 datas cada), começando na semana que contém o
+ * dia 1 e terminando na semana que contém o último dia do mês. Dias fora
+ * do mês entram na grade — a tela os mostra esmaecidos.
+ * O primeiro dia da semana vem das configurações (padrão: domingo).
+ * Usa UTC para somar dias, sem depender de fuso nem de horário de verão.
+ */
+export function getMonthDates(
+  referenceDate: string,
+  primeiroDia: PrimeiroDiaSemana = "domingo",
+): string[][] {
+  const [ano, mes] = referenceDate.split("-").map(Number);
+  if (!ano || !mes) return [];
+
+  const primeiroDiaDoMes = `${referenceDate.slice(0, 7)}-01`;
+  const primeiroDiaDaGrade = getWeekDates(primeiroDiaDoMes, primeiroDia)[0]!;
+
+  const ultimoDiaDoMes = new Date(Date.UTC(ano, mes, 0)).getUTCDate();
+  const ultimoDia = `${referenceDate.slice(0, 7)}-${String(ultimoDiaDoMes).padStart(2, "0")}`;
+  const ultimoDiaDaGrade = getWeekDates(ultimoDia, primeiroDia)[6]!;
+
+  const semanas: string[][] = [];
+  let cursor = new Date(`${primeiroDiaDaGrade}T00:00:00Z`);
+  const fim = new Date(`${ultimoDiaDaGrade}T00:00:00Z`);
+  while (cursor <= fim) {
+    const semana: string[] = [];
+    for (let i = 0; i < 7; i++) {
+      semana.push(cursor.toISOString().slice(0, 10));
+      cursor.setUTCDate(cursor.getUTCDate() + 1);
+    }
+    semanas.push(semana);
+  }
+  return semanas;
+}
+
 
 
 export function getCurrentDay() {
