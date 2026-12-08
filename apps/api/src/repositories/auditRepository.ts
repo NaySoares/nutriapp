@@ -64,15 +64,6 @@ export function createAuditRepository(db: Db) {
       ate?: Date;
       nutricionistaId?: string;
     }) {
-      // O `groupBy` do Prisma rejeita esta chamada no `tsc` do CI: a
-      // maquinaria genérica de validação dos argumentos (`InputErrors`)
-      // não aceita o objeto `{ by, where }` inferido — o parâmetro
-      // colapsa para `never` — mesmo com o `where` já tipado como
-      // `Prisma.AuditoriaAcessoWhereInput`, que o `findMany` e o
-      // `count` aceitam sem problema no mesmo arquivo. Como aqui só
-      // precisamos dos ids distintos de nutricionista que têm eventos
-      // no período, um `findMany` com `distinct` devolve exatamente o
-      // mesmo conjunto, sem depender do `groupBy`.
       const rows: Array<{ nutricionistaId: string | null }> =
         await db.auditoriaAcesso.findMany({
           where: whereFor(filters),

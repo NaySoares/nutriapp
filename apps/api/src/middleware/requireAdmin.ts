@@ -3,11 +3,8 @@ import { requireSession } from "./authenticate.js";
 import type { SessionRepository } from "../repositories/sessionRepository.js";
 import type { NutritionistRepository } from "../repositories/nutritionistRepository.js";
 
-// Guarda de administrador: roda depois do `authenticate` (que já garante
-// uma sessão válida e preenche `request.authSession`). Resolve o dono da
-// sessão e só deixa passar quem tem papel ADMINISTRADOR; qualquer outro
-// recebe 403 com codigo ACESSO_NEGADO — a proteção é no backend, não só
-// na sidebar do web.
+// Guarda de administrador: roda depois do `authenticate`,
+// 403 ACESSO_NEGADO para qualquer um sem papel ADMINISTRADOR
 export function createRequireAdmin({
   sessions,
   nutritionists,

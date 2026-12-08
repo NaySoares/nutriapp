@@ -69,8 +69,6 @@ export default function AuditoriaPage() {
   const setStoreUser = useAuthStore((state) => state.setUser);
 
   const isAdmin = user?.role === 'ADMINISTRADOR';
-  // Sem usuário carregado (ou sem papel de admin) a tela não chama a API:
-  // a proteção real é a guarda requireAdmin no backend.
   const accessDenied = !loadingUser && (!user || !isAdmin || forbidden);
 
   useEffect(() => {

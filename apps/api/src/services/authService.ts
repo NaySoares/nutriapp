@@ -16,8 +16,6 @@ type AuthServiceDependencies = {
   nutritionists: NutritionistRepository;
   sessions: SessionRepository;
   passwordResets: PasswordResetRepository;
-  // Opcional: sem ele o serviço funciona, só não registra auditoria
-  // (é como os testes unitários o constroem).
   audit?: AuditRecorder;
 };
 
@@ -48,8 +46,7 @@ export function createAuthService({ nutritionists, sessions, passwordResets, aud
       const nutricionista = await nutritionists.findNutritionistByEmail(input.email.toLowerCase());
       if (!nutricionista || !(await argon2.verify(nutricionista.senhaHash, input.senha))) {
         // Falha de login é registrada mesmo sem usuário conhecido (é o
-        // evento que alimenta o KPI de falhas da tela de auditoria); nunca
-        // grava senha nem hash — só o e-mail tentado.
+        // evento que alimenta o KPI de falhas da tela de auditoria);
         await audit?.record({
           nutricionistaId: nutricionista?.id ?? null,
           acao: "LOGIN_FALHA",

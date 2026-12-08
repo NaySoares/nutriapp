@@ -56,8 +56,7 @@ export async function buildApp(
   void app.register(multipart, { limits: { fileSize: 5 * 1024 * 1024, files: 1 } });
   // O `await` é obrigatório: o plugin instala um hook `onRoute` que lê o
   // `config.rateLimit` de cada rota no momento em que ela é declarada.
-  // Sem o `await`, o plugin só carregaria no `ready()` — depois das rotas
-  // de auth — e o limite seria silenciosamente ignorado.
+  // NÃO REMOVER, risto do rate limit ser ignorado silenciosamente.
   await app.register(rateLimit, rateLimitOptions);
 
   const repositories = createRepositories(prisma);

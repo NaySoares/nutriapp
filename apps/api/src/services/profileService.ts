@@ -92,6 +92,7 @@ export function createProfileService({
   };
 }
 
+// Todo: padronizar em um idioma só
 // O banco guarda `papel` (enum PapelNutricionista); na API e no web o
 // campo se chama `role` (ver `User` no shared). Não há coluna de logo no
 // banco, então `logoPath` é sempre null até existir persistência de logo.

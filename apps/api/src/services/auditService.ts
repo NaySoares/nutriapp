@@ -4,9 +4,8 @@ import type {
   AuditRepository,
 } from "../repositories/auditRepository.js";
 
-// O que os outros serviços recebem para registrar auditoria: só o
-// `record`. A gravação é best-effort e nunca lança — um erro ao gravar o
-// evento (ex.: banco indisponível no momento) não pode quebrar o fluxo
+// Serviços recebem apenas o `record`. A gravação é best-effort
+// e nunca lança um erro ao gravar para não quebrar o fluxo
 // principal (login, cadastro etc.).
 export type AuditRecorder = {
   record: (input: AuditRecordInput) => Promise<unknown>;
@@ -18,8 +17,7 @@ export function createAuditService({ audit }: { audit: AuditRepository }) {
       try {
         await audit.record(input);
       } catch {
-        // Auditoria é best-effort (ver acima): a falha fica só no log da
-        // API, sem derrubar quem chamou.
+        // best-effort (ver acima): a falha fica só no log da API.
       }
     },
 

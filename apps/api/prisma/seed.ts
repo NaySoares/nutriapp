@@ -236,9 +236,7 @@ async function seed() {
     update: { senhaHash, nome: "Dra. Ana Nutricionista", crn: "CRN-3 12345" },
   });
 
-  // Perfil administrador (demonstração): único papel que acessa
-  // GET /admin/auditoria e a tela /app/auditoria. A senha está documentada
-  // no README e na descrição da PR; nunca use em produção.
+  // Perfil administrador (demonstração): único papel que acessa auditoria. A senha está documentada
   const adminSenhaHash = await argon2.hash(adminPassword, { type: argon2.argon2id });
   const admin = await prisma.nutricionista.upsert({
     where: { email: adminEmail },

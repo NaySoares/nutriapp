@@ -13,8 +13,6 @@ type NavItem = {
   icon: LucideIcon;
   href: string;
   disabled?: boolean;
-  // Só administradores veem o item (a proteção real é a guarda
-  // requireAdmin no backend — aqui é só navegação).
   adminOnly?: boolean;
 };
 
@@ -35,8 +33,6 @@ const navGroups: { title: string; items: NavItem[] }[] = [
     items: [
       { label: "Financeiro", icon: Wallet, href: "/app/financeiro", disabled: true },
       { label: "Relatórios", icon: FileText, href: "/app/relatorios", disabled: true },
-      // Só administradores veem a auditoria (a proteção real é a guarda
-      // requireAdmin no backend — aqui é só navegação).
       { label: "Auditoria", icon: ShieldCheck, href: "/app/auditoria", adminOnly: true },
     ]
   }
@@ -60,10 +56,9 @@ export function SideBar({ open, onClose }: { open: boolean; onClose: () => void 
     router.push(href);
   };
 
-  // Encerra a sessão no servidor (revoga refresh token e limpa os cookies)
-  // e limpa o estado local. Se a API falhar, o estado local é limpo mesmo
-  // assim para o usuário não ficar preso logado — a sessão do servidor
-  // expira sozinha (access token em 15 min).
+  // Encerra a sessão no servidor e limpa o estado local. Se a API falhar,
+  // o estado local é limpo mesmo assim para o usuário não ficar preso logado,
+  // a sessão do servidor expira sozinha (access token em 15 min).
   const handleLogout = async () => {
     try {
       await apiRequest("/auth/logout", { method: "POST", data: {} });
