@@ -166,20 +166,15 @@ export function SideBar({ open, onClose }: { open: boolean; onClose: () => void 
               <div className="grid h-9 w-9 place-items-center rounded-full bg-[var(--green-soft)] text-[11px] font-bold text-[var(--ink-soft)]">
                 {getInitials(user.nome)}
               </div>
-              <div className="min-w-0 flex-1"><div className="truncate text-[12px] font-bold">
-                {user.nome}
-              </div>
-              <div className="mt-0.5 text-[10px] text-[var(--muted)]">
-                {user.role === "ADMINISTRADOR" ? "Administrador" : "Nutricionista clínico"}
+              <div className="min-w-0 flex-1">
+                <div className="truncate text-[12px] font-bold">
+                  {user.nome}
+                </div>
+                <div className="mt-0.5 text-[10px] text-[var(--muted)]">
+                  {user.role === "ADMINISTRADOR" ? "Administrador" : "Nutricionista clínico"}
+                </div>
               </div>
             </div>
-            <button
-              aria-label="Opções do perfil"
-              onClick={() => toast.error("Área ainda não disponível.")}
-              className="text-[var(--muted)]"
-            >
-              <MoreHorizontal size={18} />
-            </button>
           }
       </div>
       <style jsx>{`
