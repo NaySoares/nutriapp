@@ -35,6 +35,7 @@ import {
 } from '../../../lib/pdf-cabecalho';
 import {
   construirCsv,
+  detalheErroRelatorio,
   formatarDataBr,
   formatarMoeda,
   formatarTaxa,
@@ -80,6 +81,10 @@ export default function ReportsPage() {
   const [relatorio, setRelatorio] = useState<VisaoGeralRelatorio | null>(null);
   const [loading, setLoading] = useState(false);
   const [erro, setErro] = useState('');
+  const [detalheErro, setDetalheErro] = useState('');
+  // Contador de tentativas: o botão "Tentar novamente" dispara um novo
+  // carregamento sem precisar trocar o período.
+  const [recarregar, setRecarregar] = useState(0);
   const [evolucao, setEvolucao] = useState<EvolucaoClinica | null>(null);
   const [erroEvolucao, setErroEvolucao] = useState('');
   const [pacientes, setPacientes] = useState<PatientListRecord[]>([]);
@@ -105,12 +110,14 @@ export default function ReportsPage() {
     if (!inicio || !fim) return;
     setLoading(true);
     setErro('');
+    setDetalheErro('');
     apiRequest(`/reports/overview?inicio=${inicio}&fim=${fim}`, {
       schema: relatorioOverviewResponseSchema,
     })
       .then((response) => setRelatorio(response.relatorio))
-      .catch(() => {
+      .catch((reason: unknown) => {
         setErro('Não foi possível carregar o relatório. Tente novamente.');
+        setDetalheErro(detalheErroRelatorio(reason));
         setRelatorio(null);
       })
       .finally(() => setLoading(false));
@@ -123,7 +130,7 @@ export default function ReportsPage() {
         setErroEvolucao('Não foi possível carregar a evolução clínica.');
         setEvolucao(null);
       });
-  }, [inicio, fim]);
+  }, [inicio, fim, recarregar]);
 
   // Lista de pacientes para o seletor do relatório por paciente.
   useEffect(() => {
@@ -328,20 +335,24 @@ export default function ReportsPage() {
             </div>
 
             <div className="relative flex items-center gap-1.5 rounded-lg border border-[#e5ebe6] bg-white p-1">
-              <button
-                className="btn-secondary"
-                onClick={() => setShowPeriodMenu((current) => !current)}
-              >
-                <CalendarDays size={14} />
-                <span className="hidden sm:inline">
-                  {inicio && fim ? rotuloPeriodo(inicio, fim) : preset}
-                </span>
-                <span className="sm:hidden">Período</span>
-                <ChevronDown size={13} />
-              </button>
+              {/* O botão do período e o menu têm o próprio contêiner
+                  `relative`: antes o menu era `absolute` em relação à barra
+                  inteira (botão + abas) e abria longe do botão. */}
+              <div className="relative">
+                <button
+                  className="btn-secondary"
+                  onClick={() => setShowPeriodMenu((current) => !current)}
+                >
+                  <CalendarDays size={14} />
+                  <span className="hidden sm:inline">
+                    {inicio && fim ? rotuloPeriodo(inicio, fim) : preset}
+                  </span>
+                  <span className="sm:hidden">Período</span>
+                  <ChevronDown size={13} />
+                </button>
 
-              {showPeriodMenu && (
-                <div className="absolute right-0 top-11 z-20 w-56 rounded-xl border border-[#e5ebe6] bg-white p-1.5 shadow-lg">
+                {showPeriodMenu && (
+                  <div className="absolute left-0 top-11 z-20 w-56 rounded-xl border border-[#e5ebe6] bg-white p-1.5 shadow-lg">
                   {PERIODOS.map((item) => (
                     <button
                       key={item}
@@ -383,6 +394,7 @@ export default function ReportsPage() {
                   )}
                 </div>
               )}
+              </div>
 
               {(
                 [
@@ -414,7 +426,19 @@ export default function ReportsPage() {
               <div className="mt-0.5 text-[#b85c52]">
                 <CircleAlert size={15} />
               </div>
-              <p className="text-[11px] leading-5 text-[#7a4a45]">{erro}</p>
+              <div className="flex-1">
+                <p className="text-[11px] leading-5 text-[#7a4a45]">{erro}</p>
+                {detalheErro && (
+                  <p className="mt-1 text-[11px] leading-5 text-[#7a4a45]">{detalheErro}</p>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setRecarregar((current) => current + 1)}
+                  className="btn-secondary mt-2"
+                >
+                  Tentar novamente
+                </button>
+              </div>
             </div>
           )}
 

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   construirCsv,
+  detalheErroRelatorio,
   formatarDataBr,
   formatarVariacao,
   intervaloDoMes,
@@ -150,5 +151,48 @@ describe("construirCsv", () => {
     expect(csv).toContain('"Não informada";"150"');
     expect(csv).toContain('"Ana Souza";"ana@example.com";"Nunca atendido"');
     expect(csv).not.toContain("demonstrativ");
+  });
+});
+
+describe("detalheErroRelatorio", () => {
+  it("aponta API desatualizada no 404", () => {
+    expect(
+      detalheErroRelatorio({
+        response: {
+          status: 404,
+          data: {
+            statusCode: 404,
+            error: "Not Found",
+            message: "Route GET:/reports/overview not found",
+          },
+        },
+      }),
+    ).toContain("HTTP 404");
+  });
+
+  it("aponta sessão expirada no 401", () => {
+    expect(
+      detalheErroRelatorio({ response: { status: 401, data: {} } }),
+    ).toContain("HTTP 401");
+  });
+
+  it("mostra o status e a mensagem da API no 500", () => {
+    expect(
+      detalheErroRelatorio({
+        response: {
+          status: 500,
+          data: { codigo: "ERRO_INTERNO", mensagem: "Ocorreu um erro interno." },
+        },
+      }),
+    ).toContain("HTTP 500");
+  });
+
+  it("distingue resposta inválida de falha de rede", () => {
+    const zod = new Error("falha de validação");
+    zod.name = "ZodError";
+    expect(detalheErroRelatorio(zod)).toContain("não passou na validação");
+    expect(detalheErroRelatorio(new Error("Network Error"))).toContain(
+      "não foi possível falar com a API",
+    );
   });
 });
