@@ -1,4 +1,5 @@
 import "dotenv/config";
+import { randomUUID } from "node:crypto";
 import argon2 from "argon2";
 import { PrismaClient } from "@prisma/client";
 import {
@@ -649,6 +650,7 @@ async function seed() {
   await prisma.configuracaoNutricionista.upsert({
     where: { nutricionistaId: admin.id },
     create: {
+      id: randomUUID(),
       nutricionistaId: admin.id,
       formulaPadrao: formula,
       fatoresAtividade: { ...DEFAULT_ACTIVITY_FACTORS },
@@ -663,6 +665,7 @@ async function seed() {
     await tx.configuracaoNutricionista.upsert({
       where: { nutricionistaId: nutritionist.id },
       create: {
+        id: randomUUID(),
         nutricionistaId: nutritionist.id,
         formulaPadrao: formula,
         fatoresAtividade: { ...DEFAULT_ACTIVITY_FACTORS },
@@ -676,6 +679,7 @@ async function seed() {
     await tx.configuracaoNutricionista.upsert({
       where: { nutricionistaId: secondNutritionist.id },
       create: {
+        id: randomUUID(),
         nutricionistaId: secondNutritionist.id,
         formulaPadrao: formula,
         fatoresAtividade: { ...DEFAULT_ACTIVITY_FACTORS },

@@ -524,7 +524,8 @@ model Assinatura {
   @@map("assinaturas")
 }
 
-model ConfiguracaoNutricionista {  id String @id @default(uuid()) @db.Uuid
+model ConfiguracaoNutricionista {
+  id String @id @default(uuid()) @db.Uuid
 
   nutricionistaId String @unique @map("nutricionista_id") @db.Uuid
 
