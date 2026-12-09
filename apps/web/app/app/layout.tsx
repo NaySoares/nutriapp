@@ -23,10 +23,14 @@ export default function AppLayout({ children }: Readonly<{ children: React.React
       </head>
       <body>
         <AuthBoundary>
-          <Toaster position="top-right" richColors theme={theme} />
-          <ModalHost />
+          {/* .app-theme é o escopo do dark mode (ver app/globals.css): só a
+              área logada recebe os tokens escuros; Toaster e ModalHost ficam
+              dentro para herdarem o tema. Rotas públicas não têm .app-theme
+              e permanecem sempre claras. */}
+          <div className="app-theme min-h-screen">
+            <Toaster position="top-right" richColors theme={theme} />
+            <ModalHost />
 
-          <div className="min-h-screen">
             <SideBar open={sidebarOpen} onClose={() => setSidebarOpen(!sidebarOpen)} />
             <div>
               <HeaderApp onMenuClick={() => setSidebarOpen(!sidebarOpen)} />

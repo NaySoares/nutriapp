@@ -292,8 +292,13 @@ button { cursor: pointer; }
     padding-bottom: 6px;
   }
 }
+.app-theme { background: var(--bg); color: var(--ink); }
+
 /* ------------------------------------------------------------------ */
 /* Tema escuro Hallmark: ativado por [data-theme="dark"] no <html>    */
+/* e com escopo restrito a .app-theme (só a área logada /app).     */
+/* Rotas públicas (login, cadastro, landing) não têm .app-theme e  */
+/* ficam sempre claras, mesmo com data-theme="dark" no <html>.     */
 /* (ver stores/theme-store.ts e o script anti-flash em               */
 /* app/layout.tsx). Cada token abaixo foi re-derivado do valor claro  */
 /* pela receita de dark-mode.md (Nutlope/hallmark): o matiz âncora    */
@@ -308,7 +313,7 @@ button { cursor: pointer; }
 /* invert/brightness em imagens.                                      */
 /* ------------------------------------------------------------------ */
 
-[data-theme="dark"] {
+[data-theme="dark"] .app-theme {
   --bg: #070d09;
   --panel: #0d1310;
   --panel-soft: #141a16;
@@ -337,50 +342,51 @@ button { cursor: pointer; }
   --pink-soft: #1c111e;
   --pink-text: #bc9fc2;
   color-scheme: dark;
+  /* Hallmark: corpo 50 unidades mais leve no escuro (400 → 350). */
+  font-weight: 350;
 }
 
-/* Hallmark: corpo 50 unidades mais leve no escuro (400 → 350). */
-[data-theme="dark"] body { font-weight: 350; }
 
 /* Hallmark: sombras desligadas no escuro — elevação é claridade. */
-[data-theme="dark"] .sidebar { box-shadow: none; }
-[data-theme="dark"] .agenda-panel { box-shadow: none; }
-[data-theme="dark"] .appointment-card:hover { box-shadow: inset 0 0 0 1px var(--line-strong); }
+[data-theme="dark"] .app-theme .sidebar { box-shadow: none; }
+[data-theme="dark"] .app-theme .panel { box-shadow: none; }
+[data-theme="dark"] .app-theme .agenda-panel { box-shadow: none; }
+[data-theme="dark"] .app-theme .appointment-card:hover { box-shadow: inset 0 0 0 1px var(--line-strong); }
 
-[data-theme="dark"] .sidebar { background: var(--panel); }
-[data-theme="dark"] .nav-item { color: var(--muted); }
-[data-theme="dark"] .nav-item:hover { background: var(--panel-soft); color: var(--green-text); }
-[data-theme="dark"] .nav-item.active { color: var(--green-text); background: var(--green-soft); }
-[data-theme="dark"] .topbar { background: rgba(7, 13, 9, 0.85); }
-[data-theme="dark"] .btn-secondary { background: var(--panel); color: var(--ink-soft); }
-[data-theme="dark"] .btn-secondary:hover { background: var(--panel-soft); }
-[data-theme="dark"] .table-row { border-bottom-color: var(--line); }
-[data-theme="dark"] .kpi-label { color: var(--muted); }
-[data-theme="dark"] .section-subtitle { color: var(--muted); }
-[data-theme="dark"] .avatar { background: var(--panel-soft); color: var(--green-text); }
-[data-theme="dark"] .avatar.alt1 { background: var(--amber-soft); color: var(--amber-text); }
-[data-theme="dark"] .avatar.alt2 { background: var(--blue-soft); color: var(--blue-text); }
-[data-theme="dark"] .avatar.alt3 { background: var(--pink-soft); color: var(--pink-text); }
-[data-theme="dark"] .bar-track { background: var(--panel-soft); }
-[data-theme="dark"] .agenda-select { background: var(--panel); color: var(--ink-soft); border-color: var(--line); }
-[data-theme="dark"] .agenda-select:focus { border-color: var(--line-strong); }
-[data-theme="dark"] .agenda-primary:hover { background: var(--green-dark); }
-[data-theme="dark"] .agenda-secondary { background: var(--panel); color: var(--ink-soft); border-color: var(--line); }
-[data-theme="dark"] .agenda-secondary:hover { background: var(--panel-soft); }
-[data-theme="dark"] .agenda-panel { background: var(--panel); border-color: var(--line); }
-[data-theme="dark"] .appointment-card { background: var(--panel-soft); border-color: var(--line); border-left-color: var(--green); }
-[data-theme="dark"] .appointment-card.blue { background: var(--blue-soft); border-left-color: var(--blue); }
-[data-theme="dark"] .appointment-card.gray { background: var(--panel-soft); border-left-color: var(--muted); }
-[data-theme="dark"] .appointment-card.lilac { background: var(--red-soft); border-left-color: var(--red); }
-[data-theme="dark"] .appointment-card.peach { background: var(--amber-soft); border-left-color: var(--amber); }
-[data-theme="dark"] .status-confirmed { background: var(--green-soft); color: var(--green-text); }
-[data-theme="dark"] .status-waiting { background: var(--amber-soft); color: var(--amber-text); }
-[data-theme="dark"] .status-done { background: var(--blue-soft); color: var(--blue-text); }
-[data-theme="dark"] .status-missed { background: var(--red-soft); color: var(--red-text); }
-[data-theme="dark"] .status-cancelled { background: var(--panel-soft); color: var(--muted); }
-[data-theme="dark"] .agenda-avatar { background: var(--green-soft); color: var(--green-text); }
-[data-theme="dark"] .agenda-avatar.blue { background: var(--blue-soft); color: var(--blue-text); }
-[data-theme="dark"] .agenda-avatar.lilac { background: var(--purple-soft); color: var(--purple-text); }
-[data-theme="dark"] .agenda-avatar.peach { background: var(--amber-soft); color: var(--amber-text); }
-[data-theme="dark"] .agenda-avatar.sage { background: var(--green-soft); color: var(--green-text); }
-[data-theme="dark"] .agenda-avatar.gray { background: var(--panel-soft); color: var(--muted); }
+[data-theme="dark"] .app-theme .sidebar { background: var(--panel); }
+[data-theme="dark"] .app-theme .nav-item { color: var(--muted); }
+[data-theme="dark"] .app-theme .nav-item:hover { background: var(--panel-soft); color: var(--green-text); }
+[data-theme="dark"] .app-theme .nav-item.active { color: var(--green-text); background: var(--green-soft); }
+[data-theme="dark"] .app-theme .topbar { background: rgba(7, 13, 9, 0.85); }
+[data-theme="dark"] .app-theme .btn-secondary { background: var(--panel); color: var(--ink-soft); }
+[data-theme="dark"] .app-theme .btn-secondary:hover { background: var(--panel-soft); }
+[data-theme="dark"] .app-theme .table-row { border-bottom-color: var(--line); }
+[data-theme="dark"] .app-theme .kpi-label { color: var(--muted); }
+[data-theme="dark"] .app-theme .section-subtitle { color: var(--muted); }
+[data-theme="dark"] .app-theme .avatar { background: var(--panel-soft); color: var(--green-text); }
+[data-theme="dark"] .app-theme .avatar.alt1 { background: var(--amber-soft); color: var(--amber-text); }
+[data-theme="dark"] .app-theme .avatar.alt2 { background: var(--blue-soft); color: var(--blue-text); }
+[data-theme="dark"] .app-theme .avatar.alt3 { background: var(--pink-soft); color: var(--pink-text); }
+[data-theme="dark"] .app-theme .bar-track { background: var(--panel-soft); }
+[data-theme="dark"] .app-theme .agenda-select { background: var(--panel); color: var(--ink-soft); border-color: var(--line); }
+[data-theme="dark"] .app-theme .agenda-select:focus { border-color: var(--line-strong); }
+[data-theme="dark"] .app-theme .agenda-primary:hover { background: var(--green-dark); }
+[data-theme="dark"] .app-theme .agenda-secondary { background: var(--panel); color: var(--ink-soft); border-color: var(--line); }
+[data-theme="dark"] .app-theme .agenda-secondary:hover { background: var(--panel-soft); }
+[data-theme="dark"] .app-theme .agenda-panel { background: var(--panel); border-color: var(--line); }
+[data-theme="dark"] .app-theme .appointment-card { background: var(--panel-soft); border-color: var(--line); border-left-color: var(--green); }
+[data-theme="dark"] .app-theme .appointment-card.blue { background: var(--blue-soft); border-left-color: var(--blue); }
+[data-theme="dark"] .app-theme .appointment-card.gray { background: var(--panel-soft); border-left-color: var(--muted); }
+[data-theme="dark"] .app-theme .appointment-card.lilac { background: var(--red-soft); border-left-color: var(--red); }
+[data-theme="dark"] .app-theme .appointment-card.peach { background: var(--amber-soft); border-left-color: var(--amber); }
+[data-theme="dark"] .app-theme .status-confirmed { background: var(--green-soft); color: var(--green-text); }
+[data-theme="dark"] .app-theme .status-waiting { background: var(--amber-soft); color: var(--amber-text); }
+[data-theme="dark"] .app-theme .status-done { background: var(--blue-soft); color: var(--blue-text); }
+[data-theme="dark"] .app-theme .status-missed { background: var(--red-soft); color: var(--red-text); }
+[data-theme="dark"] .app-theme .status-cancelled { background: var(--panel-soft); color: var(--muted); }
+[data-theme="dark"] .app-theme .agenda-avatar { background: var(--green-soft); color: var(--green-text); }
+[data-theme="dark"] .app-theme .agenda-avatar.blue { background: var(--blue-soft); color: var(--blue-text); }
+[data-theme="dark"] .app-theme .agenda-avatar.lilac { background: var(--purple-soft); color: var(--purple-text); }
+[data-theme="dark"] .app-theme .agenda-avatar.peach { background: var(--amber-soft); color: var(--amber-text); }
+[data-theme="dark"] .app-theme .agenda-avatar.sage { background: var(--green-soft); color: var(--green-text); }
+[data-theme="dark"] .app-theme .agenda-avatar.gray { background: var(--panel-soft); color: var(--muted); }

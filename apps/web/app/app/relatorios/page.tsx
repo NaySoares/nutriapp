@@ -1031,27 +1031,11 @@ export default function ReportsPage() {
                 </section>
               )}
 
-              <div className="flex flex-col gap-2 border-t border-[var(--line)] py-4 sm:flex-row sm:items-center sm:justify-between">
+              <div className="border-t border-[var(--line)] py-4">
                 <p className="text-[10px] text-[var(--muted)]">
                   Dados reais do consultório no período selecionado
                   {inicio && fim ? ` (${rotuloPeriodo(inicio, fim)})` : ''}.
                 </p>
-                <div className="flex items-center gap-3">
-                  <button
-                    onClick={exportarCsv}
-                    className="flex items-center gap-1.5 text-[10px] font-semibold text-[var(--green-text)]"
-                  >
-                    <FileSpreadsheet size={13} />
-                    Exportar CSV
-                  </button>
-                  <button
-                    onClick={exportarPdf}
-                    className="flex items-center gap-1.5 text-[10px] font-semibold text-[var(--muted)]"
-                  >
-                    <FileText size={13} />
-                    Exportar PDF
-                  </button>
-                </div>
               </div>
             </>
           )}

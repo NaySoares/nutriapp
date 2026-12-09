@@ -74,7 +74,7 @@ function lightness(hex: string): number {
 
 const css = readFileSync(CSS_PATH, "utf-8");
 const light = parseBlock(css, /:root\s*\{/);
-const dark = parseBlock(css, /\[data-theme="dark"\]\s*\{/);
+const dark = parseBlock(css, /\[data-theme="dark"\]\s+\.app-theme\s*\{/);
 
 // Pares texto/fundo verificados (fg, bg). O piso é o contraste do modo
 // claro: o escuro precisa manter ou melhorar cada par (paridade Hallmark).
@@ -84,6 +84,7 @@ const PAIRS: Array<[string, string, string]> = [
   ["muted", "bg", "texto discreto/fundo"],
   ["ink", "panel", "texto/painel"],
   ["muted", "panel", "texto discreto/painel"],
+  ["ink-soft", "panel", "atalho (kbd)/painel"],
   ["green-text", "green-soft", "texto verde/fundo verde"],
   ["green-text", "panel", "texto verde/painel"],
   ["red-text", "red-soft", "texto vermelho/fundo vermelho"],
@@ -146,6 +147,9 @@ describe("dark mode Hallmark — tokens e contraste", () => {
     // Botões no claro mantêm o piso.
     expect(contrastRatio(light["on-green"]!, light["green"]!)).toBeGreaterThanOrEqual(4.5);
     expect(contrastRatio(light["on-red"]!, light["red"]!)).toBeGreaterThanOrEqual(4.5);
+    // Atalho de teclado (kbd) e página ativa da paginação, nos dois modos.
+    expect(contrastRatio(light["ink-soft"]!, light["panel"]!)).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio(dark["ink-soft"]!, dark["panel"]!)).toBeGreaterThanOrEqual(4.5);
   });
 
   it("hairlines sobrevivem no fundo escuro (linha vs. painel)", () => {

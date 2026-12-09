@@ -1927,7 +1927,7 @@ export default function SettingsPage() {
                   setActiveTab(pendingTab);
                   setPendingTab(null);
                 }}
-                className="rounded-lg bg-[var(--red)] px-4 py-2 text-[11px] font-semibold text-white"
+                className="rounded-lg bg-[var(--red)] px-4 py-2 text-[11px] font-semibold text-[var(--on-red)]"
               >
                 Descartar alterações
               </button>

@@ -80,7 +80,7 @@ export function TablePagination({
               aria-current={page === item ? "page" : undefined}
               className={`flex h-7 min-w-7 items-center justify-center rounded-md px-2 text-[9px] transition ${
                 page === item
-                  ? "bg-green-700 font-semibold text-white"
+                  ? "bg-[var(--green)] font-semibold text-[var(--on-green)]"
                   : "text-[var(--ink-soft)] hover:bg-[var(--panel-soft)]"
               }`}
             >

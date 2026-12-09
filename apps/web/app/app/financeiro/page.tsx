@@ -1560,7 +1560,7 @@ export default function FinancePage() {
                 Cancelar
               </button>
               <button
-                className="rounded-lg bg-[var(--red)] px-4 py-2 text-[12px] font-semibold text-white"
+                className="rounded-lg bg-[var(--red)] px-4 py-2 text-[12px] font-semibold text-[var(--on-red)]"
                 onClick={() => void deleteEntry(deleteTarget)}
               >
                 Excluir lançamento
@@ -1772,7 +1772,7 @@ export default function FinancePage() {
                 Cancelar
               </button>
               <button
-                className="rounded-lg bg-[var(--red)] px-4 py-2 text-[12px] font-semibold text-white"
+                className="rounded-lg bg-[var(--red)] px-4 py-2 text-[12px] font-semibold text-[var(--on-red)]"
                 onClick={() => void deleteRecurring(deleteRecurringTarget)}
               >
                 Excluir recorrência
@@ -1790,8 +1790,8 @@ export default function FinancePage() {
           display: flex;
           width: 238px;
           flex-direction: column;
-          border-right: 1px solid #e9eee9;
-          background: #fff;
+          border-right: 1px solid var(--line);
+          background: var(--panel);
           padding: 27px 17px 18px;
         }
         .main {
@@ -1807,8 +1807,8 @@ export default function FinancePage() {
           align-items: center;
           justify-content: space-between;
           gap: 16px;
-          border-bottom: 1px solid #e9eee9;
-          background: rgba(255, 255, 255, 0.94);
+          border-bottom: 1px solid var(--line);
+          background: var(--panel);
           padding: 14px 30px;
           backdrop-filter: blur(12px);
         }
@@ -1823,8 +1823,8 @@ export default function FinancePage() {
           height: 37px;
           place-items: center;
           border-radius: 12px;
-          background: #e7f2e9;
-          color: #287653;
+          background: var(--green-soft);
+          color: var(--green-text);
         }
         .nav-item {
           display: flex;
@@ -1832,7 +1832,7 @@ export default function FinancePage() {
           gap: 11px;
           border-radius: 9px;
           padding: 10px 12px;
-          color: #7d8b83;
+          color: var(--muted);
           font-size: 12px;
           font-weight: 500;
           transition:
@@ -1840,30 +1840,30 @@ export default function FinancePage() {
             color 0.15s;
         }
         .nav-item:hover {
-          background: #f6f9f6;
-          color: #365b43;
+          background: var(--panel-soft);
+          color: var(--green-text);
         }
         .nav-item.active {
-          background: #eaf4ec;
-          color: #287653;
+          background: var(--green-soft);
+          color: var(--green-text);
           font-weight: 700;
         }
         .panel {
-          border: 1px solid #e8eee9;
+          border: 1px solid var(--line);
           border-radius: 14px;
-          background: #fff;
+          background: var(--panel);
           box-shadow: 0 1px 2px rgba(29, 56, 38, 0.015);
         }
         .section-title {
           font-size: 13px;
           font-weight: 700;
           letter-spacing: -0.2px;
-          color: #304638;
+          color: var(--ink);
         }
         .section-subtitle {
           margin-top: 4px;
           font-size: 10px;
-          color: #87948b;
+          color: var(--muted);
         }
         .btn-primary {
           display: inline-flex;
@@ -1871,17 +1871,17 @@ export default function FinancePage() {
           justify-content: center;
           gap: 7px;
           white-space: nowrap;
-          border: 1px solid #287653;
+          border: 1px solid var(--green);
           border-radius: 9px;
-          background: #287653;
+          background: var(--green);
           padding: 10px 13px;
-          color: #fff;
+          color: var(--on-green);
           font-size: 11px;
           font-weight: 650;
           transition: background 0.15s;
         }
         .btn-primary:hover {
-          background: #1f6445;
+          background: var(--green-dark);
         }
         .btn-secondary {
           display: inline-flex;
@@ -1889,17 +1889,17 @@ export default function FinancePage() {
           justify-content: center;
           gap: 7px;
           white-space: nowrap;
-          border: 1px solid #e3eae4;
+          border: 1px solid var(--line);
           border-radius: 9px;
-          background: #fff;
+          background: var(--panel);
           padding: 9px 11px;
-          color: #617267;
+          color: var(--ink-soft);
           font-size: 11px;
           font-weight: 600;
           transition: background 0.15s;
         }
         .btn-secondary:hover {
-          background: #f7f9f6;
+          background: var(--panel-soft);
         }
         .pill {
           display: inline-flex;

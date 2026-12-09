@@ -786,7 +786,7 @@ export default function AgendaPage() {
                 Voltar
               </Button>
               <button
-                className="rounded-lg bg-[var(--red)] px-4 py-2 text-[12px] font-semibold text-white"
+                className="rounded-lg bg-[var(--red)] px-4 py-2 text-[12px] font-semibold text-[var(--on-red)]"
                 onClick={() => void doUpdateStatus(pendingCancel, "cancelada")}
               >
                 Cancelar consulta
