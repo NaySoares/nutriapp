@@ -1,4 +1,4 @@
-import type { FoodCreateInput, FoodUpdateInput, ListFoodResult, ListFoodByIdsResult, CreateFoodResult, UpdateFoodResult, DeleteFoodResult, ArchiveFoodResult, MergeFoodsResult, ImportFoodsResult, FoodImportError, FoodRecord, FoodUsage } from "@salgaapp/shared";
+import type { FoodCreateInput, FoodUpdateInput, ListFoodResult, ListFoodGroupsResult, ListFoodByIdsResult, CreateFoodResult, UpdateFoodResult, DeleteFoodResult, ArchiveFoodResult, MergeFoodsResult, ImportFoodsResult, FoodImportError, FoodRecord, FoodUsage } from "@salgaapp/shared";
 import { normalizeSearchName, parseFoodCsv, palavraChave, buscarSimilares } from "@salgaapp/shared";
 import type { SessionRepository } from "../repositories/sessionRepository.js";
 import type { FoodFilters, FoodRepository } from "../repositories/foodRepository.js";
@@ -75,6 +75,14 @@ export function createFoodService({
       const result = await foods.list(filters);
       return { success: true, data: result };
 
+    },
+
+    async listGrupos(sessionId: string): Promise<ListFoodGroupsResult> {
+      const ownerId = await sessions.findSessionOwner(sessionId);
+      if (!ownerId) return { success: false, reason: "UNAUTHORIZED" };
+
+      const grupos = await foods.listGrupos();
+      return { success: true, data: grupos };
     },
 
     async listByIds(sessionId: string, ids: string[]): Promise<ListFoodByIdsResult> {

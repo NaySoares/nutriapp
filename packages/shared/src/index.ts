@@ -81,6 +81,7 @@ export type {
   FoodUpdateInput,
   FoodUsage,
   ListFoodResult,
+  ListFoodGroupsResult,
   ListFoodByIdsResult,
   CreateFoodResult,
   UpdateFoodResult,

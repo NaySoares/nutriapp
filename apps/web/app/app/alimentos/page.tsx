@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Archive, ArchiveRestore, Database, Filter, GitMerge, Pencil, Plus, Search, Trash2, X } from "lucide-react";
 import { useHeaderStore } from "../../../stores/header-store";
 import { useAuthStore } from "../../../stores/auth-store";
@@ -130,10 +130,22 @@ function ModalMergeFood({
 export default function FoodsPage() {
   const [foods, setFoods] = useState<FoodRecord[]>([]);
   const [query, setQuery] = useState("");
+  const [debouncedQuery, setDebouncedQuery] = useState("");
   const [pagination, setPagination] = useState({ page: 1, pageSize: 50, totalItems: 0 });
   const [category, setCategory] = useState("Todas as categorias");
   const [loading, setLoading] = useState(false);
   const [incluirArquivados, setIncluirArquivados] = useState(false);
+  /**
+   * Grupos reais do catálogo (`GET /foods/grupos`): os valores vêm da TACO
+   * ("Frutas e derivados", "Carnes e derivados", ...) e não coincidem com a
+   * lista fixa `FOOD_CATEGORIES` — o filtro de categoria só casa com os
+   * valores que existem no banco. Enquanto a lista não carrega (ou se a
+   * requisição falhar), a lista fixa é usada como fallback.
+   */
+  const [grupos, setGrupos] = useState<string[]>([]);
+  const opcoesCategoria = grupos.length > 0 ? grupos : [...FOOD_CATEGORIES];
+  /** Filtros ativos: o total passa a ser o total filtrado, não do catálogo. */
+  const filtrosAtivos = debouncedQuery !== "" || category !== "Todas as categorias";
 
   const user = useAuthStore((state) => state.user);
   const isAdmin = user?.role === "ADMINISTRADOR";
@@ -173,12 +185,20 @@ export default function FoodsPage() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [setConfig, reset]);
 
-  async function loadFoods(page: number, arquivados = incluirArquivados) {
+  /**
+   * Filtros no servidor (`q` e `grupo`): a API já os suportava, mas a página
+   * nunca os enviava — busca e categoria eram filtradas em memória sobre a
+   * única página carregada (50 itens), então quase todo o catálogo era
+   * invisível para os filtros. A ordenação vem da API (`nomeBusca`).
+   */
+  async function loadFoods(page: number) {
     const params = new URLSearchParams({
       page: String(page),
       pageSize: String(pagination.pageSize),
     });
-    if (arquivados) params.set("incluirArquivados", "true");
+    if (debouncedQuery) params.set("q", debouncedQuery);
+    if (category !== "Todas as categorias") params.set("grupo", category);
+    if (incluirArquivados) params.set("incluirArquivados", "true");
     const response = await apiRequest<FoodPage>(`/foods?${params.toString()}`);
 
     setFoods(response.items);
@@ -190,6 +210,28 @@ export default function FoodsPage() {
     });
   }
 
+  // Busca com debounce: evita uma requisição por tecla digitada.
+  useEffect(() => {
+    const timer = setTimeout(() => setDebouncedQuery(query.trim()), 300);
+    return () => clearTimeout(timer);
+  }, [query]);
+
+  // Grupos reais do catálogo para o filtro de categoria.
+  useEffect(() => {
+    apiRequest<{ grupos: string[] }>("/foods/grupos")
+      .then((response) => {
+        setGrupos(response.grupos);
+        setCategory((atual) =>
+          atual !== "Todas as categorias" && !response.grupos.includes(atual)
+            ? "Todas as categorias"
+            : atual
+        );
+      })
+      .catch(() => {
+        // Sem grupos da API, o select usa FOOD_CATEGORIES como fallback.
+      });
+  }, []);
+
   useEffect(() => {
     setLoading(true);
     loadFoods(1).catch((reason) => {
@@ -198,22 +240,13 @@ export default function FoodsPage() {
       setLoading(false);
     });
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [incluirArquivados]);
+  }, [debouncedQuery, category, incluirArquivados]);
 
   const handleOpenShortcuts = useCallback(() => {
     openModal(<FormsNewFood onClose={() => { closeModal(); }} />);
   }, [openModal, closeModal]);
 
   useKeyboardShortcut("n", handleOpenShortcuts);
-
-  const filtered = useMemo(() => {
-    return (
-      foods.filter(f => f.nome.toLocaleLowerCase("pt-BR")
-        .includes(query.toLocaleLowerCase("pt-BR")))
-        .filter(f => category === "Todas as categorias" || f.grupo === category)
-        .sort((a,b) => a.nome.localeCompare(b.nome,"pt-BR"))
-    );
-  }, [foods, query, category]);
 
   async function removeFood(food: FoodRecord) {
     try {
@@ -319,7 +352,7 @@ export default function FoodsPage() {
             Base atualizada
           </div>
           <div className="mt-1 text-[10px] text-[var(--muted)]">
-            {pagination.totalItems} alimentos cadastrados
+            {pagination.totalItems} {filtrosAtivos ? (pagination.totalItems === 1 ? "resultado" : "resultados") : "alimentos cadastrados"}
           </div>
         </div>
       </div>
@@ -332,7 +365,7 @@ export default function FoodsPage() {
               Alimentos cadastrados
             </h2>
             <p className="section-subtitle">
-              Valores de referência por porção indicada · {filtered.length} resultados listados
+              Valores de referência por porção indicada · {pagination.totalItems} resultados listados
             </p>
           </div>
           <label className="flex items-center gap-2 rounded-lg border border-[var(--line)] bg-[var(--panel-soft)] px-3 py-2.5 text-[var(--muted)] sm:w-[280px]">
@@ -357,7 +390,7 @@ export default function FoodsPage() {
             className="rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2 text-[11px] text-[var(--ink-soft)] outline-none"
           >
             <option>Todas as categorias</option>
-            {FOOD_CATEGORIES.map(c=><option key={c}>{c}</option>)}
+            {opcoesCategoria.map(c=><option key={c}>{c}</option>)}
           </select>
           <label className="flex items-center gap-1.5 text-[11px] text-[var(--ink-soft)]">
             <input
@@ -413,7 +446,7 @@ export default function FoodsPage() {
           <tbody className="divide-y divide-[var(--line)]">
             {loading ? skeletonRows :
             <>
-            {filtered.map(f=>
+            {foods.map(f=>
               <tr key={f.id} className="group hover:bg-[var(--panel-soft)]">
                 <td className="px-5 py-3.5">
                   <div className="flex items-center gap-2 text-[12px] font-semibold text-[var(--ink)]">
@@ -527,7 +560,13 @@ export default function FoodsPage() {
             }
           </tbody>
         </table>
-        {loading && filtered.length === 0 &&
+        {/*
+          * Antes: `loading && filtered.length === 0` — a mensagem de "nenhum
+          * alimento" só aparecia durante o carregamento; com o resultado
+          * (filtrado no servidor) vazio e sem loading, a tabela ficava em
+          * branco sem nenhuma mensagem.
+          */}
+        {!loading && foods.length === 0 &&
           <div className="px-6 py-12 text-center">
             <Search size={22} className="mx-auto mb-3 text-[var(--muted)]"/>
             <p className="text-[13px] font-semibold text-[var(--ink)]">

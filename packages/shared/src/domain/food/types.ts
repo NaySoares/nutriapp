@@ -52,6 +52,10 @@ export type ListFoodResult =
   | { success: true; data: FoodPage }
   | { success: false; reason: "UNAUTHORIZED" };
 
+export type ListFoodGroupsResult =
+  | { success: true; data: string[] }
+  | { success: false; reason: "UNAUTHORIZED" };
+
 export type ListFoodByIdsResult =
   | { success: true; data: FoodRecord[] }
   | { success: false; reason: "UNAUTHORIZED" };

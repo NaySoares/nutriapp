@@ -30,6 +30,20 @@ export function createFoodController(service: FoodService) {
       return reply.send(result.data);
     },
 
+    /**
+     * Grupos (categorias) reais do catálogo, para o filtro da tela de
+     * Alimentos. Rota estática antes de `/foods/:id` (não há GET por id,
+     * mas a ordem deixa a intenção explícita).
+     */
+    listGrupos: async (request: FastifyRequest, reply: FastifyReply) => {
+      const sessionId = requireSession(request);
+
+      const result = await service.listGrupos(sessionId);
+
+      if (!result.success) return sendErrorReply(result, reply);
+      return reply.send({ grupos: result.data });
+    },
+
     create: async (request: FastifyRequest, reply: FastifyReply) => {
       const sessionId = requireSession(request);
 

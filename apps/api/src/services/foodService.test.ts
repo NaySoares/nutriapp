@@ -103,6 +103,7 @@ function foodsMock(overrides: Partial<FoodRepository> = {}): FoodRepository {
     create: async () => foodRecord(),
     listByIds: async () => [foodRecord()],
     list: async () => ({ items: [foodRecord()], total: 1, page: 1, pageSize: 50 }),
+    listGrupos: async () => ["Cereais e derivados", "Frutas e derivados"],
     update: async () => foodRecord(),
     remove: async () => true,
     archive: async () => foodRecord({ arquivadoEm: new Date("2026-12-08T10:00:00.000Z") }),
@@ -154,6 +155,24 @@ describe("foodService.list", () => {
     if (!result.success) return;
     expect(result.data.items).toHaveLength(1);
     expect(result.data.items[0]?.nome).toBe("Arroz branco");
+  });
+});
+
+describe("foodService.listGrupos", () => {
+  it("responde UNAUTHORIZED quando a sessão não tem dono", async () => {
+    const result = await service({ sessions: sessionsMock(null) }).listGrupos(
+      SESSION_ID,
+    );
+
+    expect(result).toEqual({ success: false, reason: "UNAUTHORIZED" });
+  });
+
+  it("devolve os grupos do catálogo", async () => {
+    const result = await service().listGrupos(SESSION_ID);
+
+    expect(result.success).toBe(true);
+    if (!result.success) return;
+    expect(result.data).toEqual(["Cereais e derivados", "Frutas e derivados"]);
   });
 });
 
