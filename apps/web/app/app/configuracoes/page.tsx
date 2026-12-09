@@ -1414,13 +1414,13 @@ export default function SettingsPage() {
                             )}
                           <div className="py-5">
                             <div className="text-[12px] font-semibold text-[var(--ink)]">
-                              Planos disponíveis
+                              Plano disponível
                             </div>
                             <p className="mt-1 text-[11px] text-[var(--muted)]">
-                              O valor é exibido na página de pagamento do
-                              Stripe.
+                              Assinatura única com acesso a tudo no sistema.
+                              A cobrança é gerenciada pelo Stripe.
                             </p>
-                            <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                            <div className="mt-4 grid gap-3">
                               {planosAssinatura.map((plano) => {
                                 const isCurrent =
                                   assinatura.planoId === plano.id;
@@ -1441,6 +1441,9 @@ export default function SettingsPage() {
                                     </div>
                                     <p className="mt-1 text-[11px] leading-5 text-[var(--muted)]">
                                       {plano.descricao}
+                                    </p>
+                                    <p className="mt-2 text-[13px] font-bold text-[var(--ink)]">
+                                      {plano.preco}
                                     </p>
                                     <ul className="mt-3 space-y-1.5">
                                       {plano.recursos.map((recurso) => (
@@ -1473,9 +1476,7 @@ export default function SettingsPage() {
                                         ? 'Abrindo...'
                                         : isCurrent
                                           ? 'Plano atual'
-                                          : assinatura.planoId
-                                            ? 'Trocar de plano'
-                                            : 'Assinar plano'}
+                                          : 'Assinar plano'}
                                     </button>
                                   </div>
                                 );

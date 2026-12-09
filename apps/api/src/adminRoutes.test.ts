@@ -57,7 +57,7 @@ function baseUsers(): StubUser[] {
       criadoEm: new Date("2026-12-01T10:00:00.000Z"),
       atualizadoEm: new Date("2026-12-01T10:00:00.000Z"),
       assinatura: {
-        planoId: "profissional",
+        planoId: "unico",
         status: "ativa",
         currentPeriodEnd: new Date("2027-01-01T00:00:00.000Z"),
       },
@@ -173,7 +173,7 @@ describe("GET /admin/usuarios", () => {
       statusPagamento: "sem_plano",
     });
     expect(body.usuarios.items[1].statusPagamento).toBe("ativa");
-    expect(body.usuarios.items[1].planoNome).toBe("Profissional");
+    expect(body.usuarios.items[1].planoNome).toBe("Único");
   });
 
   it("responde 403 para nutricionista comum", async () => {

@@ -16,8 +16,7 @@ function config(
     secretKey: SECRET,
     webhookSecret: WEBHOOK_SECRET,
     priceByPlan: {
-      essencial: "price_essencial",
-      profissional: "price_profissional",
+      unico: "price_unico",
     },
     appUrl: "https://app.exemplo.com",
     ...overrides,
@@ -55,12 +54,11 @@ describe("stripeGateway — configuração", () => {
     const parsed = readStripeConfig({
       STRIPE_SECRET_KEY: SECRET,
       STRIPE_WEBHOOK_SECRET: WEBHOOK_SECRET,
-      STRIPE_PRICE_ESSENCIAL: "price_essencial",
-      STRIPE_PRICE_PROFISSIONAL: "price_profissional",
+      STRIPE_PRICE_UNICO: "price_unico",
       APP_URL: "https://app.exemplo.com",
     } as NodeJS.ProcessEnv);
     expect(parsed.secretKey).toBe(SECRET);
-    expect(parsed.priceByPlan.essencial).toBe("price_essencial");
+    expect(parsed.priceByPlan.unico).toBe("price_unico");
     expect(parsed.appUrl).toBe("https://app.exemplo.com");
   });
 
@@ -77,8 +75,8 @@ describe("stripeGateway — configuração", () => {
       config(),
       fetchStub({}).fetchFn,
     );
-    expect(gateway.priceIdForPlan("essencial")).toBe("price_essencial");
-    expect(gateway.planIdForPrice("price_profissional")).toBe("profissional");
+    expect(gateway.priceIdForPlan("unico")).toBe("price_unico");
+    expect(gateway.planIdForPrice("price_unico")).toBe("unico");
     expect(gateway.planIdForPrice("price_desconhecido")).toBeNull();
     expect(gateway.planIdForPrice(null)).toBeNull();
   });
@@ -93,7 +91,7 @@ describe("stripeGateway — checkout e portal", () => {
 
     const result = await gateway.createCheckoutSession({
       customerId: "cus_123",
-      priceId: "price_profissional",
+      priceId: "price_unico",
       nutricionistaId: "nutri-1",
     });
 
@@ -104,7 +102,7 @@ describe("stripeGateway — checkout e portal", () => {
     );
     const body = new URLSearchParams(calls[0]!.init.body as string);
     expect(body.get("mode")).toBe("subscription");
-    expect(body.get("line_items[0][price]")).toBe("price_profissional");
+    expect(body.get("line_items[0][price]")).toBe("price_unico");
     expect(body.get("customer")).toBe("cus_123");
     expect(body.get("client_reference_id")).toBe("nutri-1");
     expect(body.get("success_url")).toBe(
@@ -123,7 +121,7 @@ describe("stripeGateway — checkout e portal", () => {
 
     await gateway.createCheckoutSession({
       customerId: null,
-      priceId: "price_essencial",
+      priceId: "price_unico",
       nutricionistaId: "nutri-1",
     });
 
@@ -175,7 +173,7 @@ describe("stripeGateway — checkout e portal", () => {
       customer: "cus_123",
       current_period_end: 1770000000,
       cancel_at_period_end: true,
-      items: { data: [{ price: { id: "price_profissional" } }] },
+      items: { data: [{ price: { id: "price_unico" } }] },
     });
     const gateway = createStripeHttpGateway(config(), fetchFn);
 
@@ -187,7 +185,7 @@ describe("stripeGateway — checkout e portal", () => {
       customerId: "cus_123",
       currentPeriodEnd: new Date(1770000000 * 1000),
       cancelAtPeriodEnd: true,
-      priceId: "price_profissional",
+      priceId: "price_unico",
     });
   });
 });
