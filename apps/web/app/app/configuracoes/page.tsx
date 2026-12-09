@@ -20,7 +20,8 @@ import {
   UploadCloud,
   X,
 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { useHeaderStore } from '../../../stores/header-store';
 import { useAuthStore } from '../../../stores/auth-store';
 import { useSettingsStore } from '../../../stores/settings-store';
@@ -125,7 +126,7 @@ function Toggle({
   );
 }
 
-export default function SettingsPage() {
+function SettingsPageContent() {
   const [activeTab, setActiveTab] = useState<TabName>('Consultório');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -402,6 +403,24 @@ export default function SettingsPage() {
     }
     setPendingTab(next);
   }
+
+  // Aba inicial por query string (?aba=Plano): o card de pagamento da
+  // sidebar navega para cá. Vale também quando a página já está aberta
+  // (o clique muda só a query). Valor inválido é ignorado (fica a aba
+  // inicial, Consultório). Passa por requestTabChange para respeitar o
+  // aviso de alterações não salvas, como o clique na aba.
+  const searchParams = useSearchParams();
+  const abaParam = searchParams?.get('aba');
+  useEffect(() => {
+    if (
+      abaParam &&
+      (TABS_MINHAS.some((tab) => tab.name === abaParam) ||
+        abaParam === TAB_IMPORTACAO.name)
+    ) {
+      requestTabChange(abaParam as TabName);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [abaParam]);
 
   async function saveSettings() {
     setSaving(true);
@@ -1936,5 +1955,17 @@ export default function SettingsPage() {
         </div>
       )}
     </div>
+  );
+}
+
+// O `useSearchParams()` da página exige um Suspense boundary para o
+// `next build` com `output: 'export'` conseguir pré-renderizar a página
+// estática (a aba vem por query string, sem valor em build) — mesmo
+// padrão da ficha do paciente.
+export default function SettingsPage() {
+  return (
+    <Suspense>
+      <SettingsPageContent />
+    </Suspense>
   );
 }

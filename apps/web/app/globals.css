@@ -49,6 +49,13 @@ button { cursor: pointer; }
 
 .sidebar { width: 244px; background: var(--panel); border-right: 1px solid var(--line); position: fixed; inset: 0 auto 0 0; display: flex; flex-direction: column; padding: 27px 16px 18px; z-index: 20; }
 
+/* Região rolável da sidebar: só a lista de navegação rola — cabeçalho e
+   rodapé (aviso de pagamento, Configurações, Sair, usuário) ficam fixos.
+   Sem ela, com muitos itens (administrador: Auditoria e Administração
+   extras) a lista passava da viewport e não havia como rolar, porque o
+   <aside> é flex com altura da viewport e sem overflow. */
+.sidebar-nav { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+
 .brand-mark {
   width: 36px;
   height: 36px;
