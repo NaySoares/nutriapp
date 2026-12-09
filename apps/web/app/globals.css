@@ -49,6 +49,13 @@ button { cursor: pointer; }
 
 .sidebar { width: 244px; background: var(--panel); border-right: 1px solid var(--line); position: fixed; inset: 0 auto 0 0; display: flex; flex-direction: column; padding: 27px 16px 18px; z-index: 20; }
 
+/* Região rolável da sidebar: só a lista de navegação rola — cabeçalho e
+   rodapé (aviso de pagamento, Configurações, Sair, usuário) ficam fixos.
+   Sem ela, com muitos itens (administrador: Auditoria e Administração
+   extras) a lista passava da viewport e não havia como rolar, porque o
+   <aside> é flex com altura da viewport e sem overflow. */
+.sidebar-nav { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+
 .brand-mark {
   width: 36px;
   height: 36px;
@@ -310,6 +317,22 @@ button { cursor: pointer; }
 }
 .app-theme { background: var(--bg); color: var(--ink); }
 
+/* Fundo do <body> no dark (só na área logada): o `body { background:
+   var(--bg) }` acima resolve --bg no :root (claro, #f6f8f5), porque o
+   bloco escuro redefine as variáveis só dentro de
+   [data-theme="dark"] .app-theme — e o body está fora desse escopo. O
+   .app-theme cobre a viewport (min-h-screen), mas o fundo do body é o
+   que o navegador propaga para o canvas: numa página curta ou no
+   overscroll, a borda clara aparecia por trás do container escuro.
+   `:has(.app-theme)` mantém o escopo restrito à área logada: rotas
+   públicas não têm .app-theme e o body segue claro (o fundo escuro de
+   login/cadastro é o bg-slate-950 do AuthShell, não o body). O valor é
+   o mesmo --bg escuro da #37 (#070d09) — não pode ser var(--bg),
+   porque fora de .app-theme ele resolveria para o claro; se o token
+   mudar, atualize aqui junto (o teste em lib/theme-scope.test.ts
+   afirma que os dois valores são iguais). */
+html[data-theme="dark"]:has(.app-theme) body { background: #070d09; }
+
 /* ------------------------------------------------------------------ */
 /* Tema escuro Hallmark: ativado por [data-theme="dark"] no <html>    */
 /* e com escopo restrito a .app-theme (só a área logada /app).     */
@@ -369,6 +392,7 @@ button { cursor: pointer; }
 [data-theme="dark"] .app-theme .sidebar { box-shadow: none; }
 [data-theme="dark"] .app-theme .panel { box-shadow: none; }
 [data-theme="dark"] .app-theme .agenda-panel { box-shadow: none; }
+[data-theme="dark"] .app-theme .notifications-panel { box-shadow: none; }
 [data-theme="dark"] .app-theme .appointment-card:hover { box-shadow: inset 0 0 0 1px var(--line-strong); }
 
 [data-theme="dark"] .app-theme .sidebar { background: var(--panel); }

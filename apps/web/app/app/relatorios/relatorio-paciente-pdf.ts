@@ -10,6 +10,7 @@ import {
   type PerfilConsultorio,
 } from "../../../lib/pdf-cabecalho";
 import { formatarDataBr, rotuloPeriodo } from "./relatorios-utils";
+import { formatarDataNascimento } from "../../../utils/date";
 
 const MARGEM = 20;
 const LARGURA_UTIL = 210 - MARGEM * 2;
@@ -74,7 +75,7 @@ export async function gerarRelatorioPacientePdf(
 
   titulo("Paciente");
   linha(`Nome: ${paciente.nome}`);
-  linha(`Data de nascimento: ${paciente.dataNascimento}`);
+  linha(`Data de nascimento: ${formatarDataNascimento(paciente.dataNascimento)}`);
   linha(`Sexo: ${SEX_LABELS[paciente.sexo]}`);
   linha(`Contato: ${paciente.contato}`);
   if (paciente.email) linha(`E-mail: ${paciente.email}`);
