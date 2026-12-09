@@ -9,6 +9,7 @@ import {
   calculateRcq,
   calculateTmb,
   classificarImc,
+  listarDadosAusentes,
   nutrientesParaGramas,
   somarNutrientes,
 } from "./index.js";
@@ -305,5 +306,51 @@ describe("somarNutrientes", () => {
       fibraG: 0,
       sodioMg: 0,
     });
+  });
+});
+
+describe("listarDadosAusentes", () => {
+  it("lista um item por nutriente null, com o nome do alimento", () => {
+    expect(
+      listarDadosAusentes([
+        {
+          alimentoNome: "Arroz branco",
+          energiaKcal: 130,
+          proteinaG: null,
+          lipidiosG: 0.3,
+          carboidratoG: 28,
+          fibraG: null,
+          sodioMg: 1,
+        },
+        {
+          alimentoNome: "Feijão",
+          energiaKcal: 76,
+          proteinaG: 4.8,
+          lipidiosG: 0.5,
+          carboidratoG: 13.6,
+          fibraG: 8.4,
+          sodioMg: 2,
+        },
+      ])
+    ).toEqual([
+      { alimento: "Arroz branco", nutriente: "Proteína" },
+      { alimento: "Arroz branco", nutriente: "Fibra" },
+    ]);
+  });
+
+  it("devolve lista vazia quando nenhum nutriente é null", () => {
+    expect(
+      listarDadosAusentes([
+        {
+          alimentoNome: "Ovo",
+          energiaKcal: 155,
+          proteinaG: 13,
+          lipidiosG: 11,
+          carboidratoG: 1.1,
+          fibraG: 0,
+          sodioMg: 124,
+        },
+      ])
+    ).toEqual([]);
   });
 });

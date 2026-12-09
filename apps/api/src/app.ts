@@ -32,6 +32,8 @@ import { createMealService } from "./services/mealService.js";
 import { createMealController } from "./controllers/mealController.js";
 import { createPlanService } from "./services/planService.js";
 import { createPlanController } from "./controllers/planController.js";
+import { createPatientPlanService } from "./services/patientPlanService.js";
+import { createPatientPlanController } from "./controllers/patientPlanController.js";
 
 export async function buildApp(
   prisma = new PrismaClient(),
@@ -146,6 +148,13 @@ export async function buildApp(
     patients: repositories.patients,
   }));
 
+  const patientPlans = createPatientPlanController(createPatientPlanService({
+    sessions: repositories.sessions,
+    patientPlans: repositories.patientPlans,
+    patients: repositories.patients,
+    measurements: repositories.measurements,
+  }));
+
   // Rotas Públicas
   app.get("/health", async () => healthResponseSchema.parse({ status: "ok", service: "api" }));
 
@@ -220,6 +229,18 @@ export async function buildApp(
     privateApp.delete("/plan-templates/:id", plans.remove);
     privateApp.post("/plan-templates/:id/duplicate", plans.duplicate);
     privateApp.post("/plan-templates/:id/aplicar", plans.aplicar);
+
+    // Planos do paciente (item 3 do roadmap): privados de quem criou,
+    // visíveis só na ficha do paciente. As refeições guardam snapshot do
+    // conteúdo de receitas e alimentos (ver planService).
+    privateApp.get("/patients/:id/plans", patientPlans.list);
+    privateApp.post("/patients/:id/plans", patientPlans.create);
+    privateApp.get("/plans/:id", patientPlans.get);
+    privateApp.patch("/plans/:id", patientPlans.update);
+    privateApp.delete("/plans/:id", patientPlans.remove);
+    privateApp.post("/plans/:id/duplicate", patientPlans.duplicate);
+    privateApp.put("/plans/:id/meals", patientPlans.replaceMeals);
+    privateApp.get("/plans/:id/summary", patientPlans.summary);
   });
 
   // Rotas de administração: autenticadas E com papel ADMINISTRADOR.

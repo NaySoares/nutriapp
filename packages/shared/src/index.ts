@@ -176,6 +176,30 @@ export {
 } from "./domain/plan/index.js";
 
 export type {
+  PlanoPacienteCreateInput,
+  PlanoPacienteUpdateInput,
+  PlanoPacienteMealsInput,
+  PlanoPacienteRecord,
+  PlanoPacientePage,
+  PlanoPacienteResumo,
+  ListPlanosPacienteResult,
+  GetPlanoPacienteResult,
+  CreatePlanoPacienteResult,
+  UpdatePlanoPacienteResult,
+  DeletePlanoPacienteResult,
+  DuplicatePlanoPacienteResult,
+  ReplacePlanoPacienteMealsResult,
+  GetPlanoPacienteResumoResult,
+} from "./domain/patient-plan/index.js";
+export {
+  planoPacienteCreateSchema,
+  planoPacienteUpdateSchema,
+  planoPacienteMealsSchema,
+  planoPacienteIdSchema,
+  planoPacienteFiltersSchema,
+} from "./domain/patient-plan/index.js";
+
+export type {
   NutritionistCreate,
   NutritionistUpdate,
 } from "./domain/nutritionist/index.js";
@@ -198,12 +222,14 @@ export {
   classificarImc,
   CLASSIFICACAO_IMC_LABELS,
   FORMULA_GORDURA_LABELS,
+  listarDadosAusentes,
   nutrientesParaGramas,
   somarNutrientes,
 } from "./nutri-calc/index.js";
 export type {
   Circunferencias,
   ClassificacaoImc,
+  DadoAusente,
   DobrasCutaneas,
   FormulaGordura,
   GetInput,
