@@ -370,3 +370,80 @@ describe("PatientDetailPage — aba Anamnese", () => {
     expect(screen.queryByDisplayValue("1990-03-15")).not.toBeInTheDocument();
   });
 });
+
+describe("PatientDetailPage — aba Plano alimentar antigo", () => {
+  it("exibe a versão antiga com dados fictícios (Mariana Costa)", async () => {
+    render(<PatientDetailPage />);
+
+    await screen.findAllByText("Maria Silva");
+    fireEvent.click(
+      screen.getByRole("button", { name: "Plano alimentar antigo" }),
+    );
+
+    expect(
+      screen.getByText("Plano alimentar individual"),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/Mariana Costa/)).toBeInTheDocument();
+    expect(screen.getByText("Rascunho editável")).toBeInTheDocument();
+    expect(
+      screen.getByText("Versão antiga · dados fictícios"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("Necessidade energética e macros"),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Refeições do dia")).toBeInTheDocument();
+    expect(screen.getByText("Café da manhã")).toBeInTheDocument();
+    expect(screen.getByText("Almoço")).toBeInTheDocument();
+    expect(screen.getByText("2.450")).toBeInTheDocument();
+  });
+
+  it("não chama a API ao abrir a aba antiga", async () => {
+    render(<PatientDetailPage />);
+
+    await screen.findAllByText("Maria Silva");
+    const chamadasAntes = apiMock.apiRequest.mock.calls.length;
+    fireEvent.click(
+      screen.getByRole("button", { name: "Plano alimentar antigo" }),
+    );
+
+    expect(
+      screen.getByText("Plano alimentar individual"),
+    ).toBeInTheDocument();
+    expect(apiMock.apiRequest.mock.calls.length).toBe(chamadasAntes);
+  });
+
+  it("a aba atual Plano alimentar continua intacta", async () => {
+    render(<PatientDetailPage />);
+
+    await screen.findAllByText("Maria Silva");
+    fireEvent.click(screen.getByRole("button", { name: "Plano alimentar" }));
+
+    expect(
+      await screen.findByText("Emagrecimento — semana 1"),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText("Versão antiga · dados fictícios"),
+    ).not.toBeInTheDocument();
+    // O botão do rodapé some quando já se está na aba atual.
+    expect(
+      screen.queryByRole("button", { name: /Montar plano alimentar/ }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("cria uma refeição nova na aba antiga (só estado local)", async () => {
+    render(<PatientDetailPage />);
+
+    await screen.findAllByText("Maria Silva");
+    fireEvent.click(
+      screen.getByRole("button", { name: "Plano alimentar antigo" }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Nova refeição" }));
+
+    expect(
+      screen.getByText("Você poderá adicionar alimentos após criar."),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Criar refeição/ }));
+
+    expect(await screen.findByText("20:30 · 0 alimentos")).toBeInTheDocument();
+  });
+});

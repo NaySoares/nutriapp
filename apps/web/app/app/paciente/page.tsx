@@ -62,13 +62,20 @@ import {
 import { InputSex } from '../../../components/ui/input';
 import MedicoesTab from '../../../components/paciente/medicoes';
 import { PlanosPacienteTab } from '../../../components/paciente/planos-paciente';
+import { PlanoAntigoTab } from '../../../components/paciente/plano-antigo';
 
-type Tab = 'Resumo' | 'Anamnese' | 'Antropometria' | 'Plano alimentar';
+type Tab =
+  | 'Resumo'
+  | 'Anamnese'
+  | 'Antropometria'
+  | 'Plano alimentar'
+  | 'Plano alimentar antigo';
 const tabs: Tab[] =[
   'Resumo',
   'Anamnese',
   'Antropometria',
   'Plano alimentar',
+  'Plano alimentar antigo',
 ]
 const fmt = (value: number, digits = 0) =>
   value.toLocaleString('pt-BR', {
@@ -372,7 +379,8 @@ function PatientDetailPageContent() {
                 onClick={() => setTab(item)}
                 className={`whitespace-nowrap border-b-2 px-4 py-3 text-[12px] font-semibold transition ${tab === item ? 'border-[var(--line-strong)] text-[var(--green-text)]' : 'border-transparent text-[var(--muted)] hover:text-[var(--ink-soft)]'}`}
               >
-                {item === 'Plano alimentar' && (
+                {(item === 'Plano alimentar' ||
+                  item === 'Plano alimentar antigo') && (
                   <Utensils size={14} className="mr-1.5 inline" />
                 )}
                 {item === 'Antropometria' && (
@@ -862,6 +870,8 @@ function PatientDetailPageContent() {
           {tab === 'Plano alimentar' && (
             <PlanosPacienteTab pacienteId={patientId ?? ''} />
           )}
+
+          {tab === 'Plano alimentar antigo' && <PlanoAntigoTab />}
 
           <div className="mt-5 flex flex-wrap items-center justify-between gap-3 print:hidden">
             <div className="text-[10px] text-[var(--muted)]">
