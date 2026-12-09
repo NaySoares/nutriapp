@@ -10,8 +10,14 @@ const { apiMock } = vi.hoisted(() => ({
   apiMock: { apiRequest: vi.fn() },
 }));
 
+const { pushMock } = vi.hoisted(() => ({ pushMock: vi.fn() }));
+
 vi.mock("../../../lib/api", () => ({
   apiRequest: apiMock.apiRequest,
+}));
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: pushMock }),
 }));
 
 vi.mock("./relatorio-pdf", () => ({
@@ -365,6 +371,35 @@ describe("ReportsPage", () => {
         screen.getByText(/Nenhuma medição registrada no período\./),
       ).toBeInTheDocument();
     });
+  });
+
+  it("leva para a Agenda com o filtro de falta ao revisar faltas e cancelamentos", async () => {
+    render(<ReportsPage />);
+
+    await waitFor(() => {
+      expect(screen.getByText("Ana Souza")).toBeInTheDocument();
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: /Revisar faltas e cancelamentos/ }),
+    );
+    expect(pushMock).toHaveBeenCalledWith("/app/agenda?status=falta");
+  });
+
+  it("destaca o card de pacientes em risco ao retomar contato, mesmo já estando na aba Pacientes", async () => {
+    render(<ReportsPage />);
+    fireEvent.click(screen.getByRole("button", { name: "Pacientes" }));
+
+    await waitFor(() => {
+      expect(screen.getByTestId("pacientes-em-risco")).toBeInTheDocument();
+    });
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: /Retomar contato com pacientes em risco/,
+      }),
+    );
+    expect(screen.getByTestId("pacientes-em-risco")).toHaveClass(
+      "destaque-risco",
+    );
   });
 
   it("gera o PDF do relatório por paciente", async () => {

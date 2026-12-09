@@ -65,14 +65,14 @@ const metricasResponse: AdminMetricasResponse = {
           id: "nutri-2",
           nome: "Bruno",
           email: "bruno@example.com",
-          planoNome: "Essencial",
+          planoNome: "Único",
           renovacaoEm: "2026-12-20T00:00:00.000Z",
         },
       ],
     },
     porPlano: [
-      { planoId: "essencial", planoNome: "Essencial", total: 1 },
-      { planoId: "profissional", planoNome: "Profissional", total: 1 },
+      { planoId: "unico", planoNome: "Único", total: 1 },
+      { planoId: "unico", planoNome: "Único", total: 1 },
     ],
     porStatus: [
       { status: "sem_plano", total: 1 },
@@ -106,8 +106,8 @@ const usuariosResponse: AdminUsuariosResponse = {
         crn: "CRN-123",
         papel: "NUTRICIONISTA",
         criadoEm: "2026-12-01T10:00:00.000Z",
-        planoId: "profissional",
-        planoNome: "Profissional",
+        planoId: "unico",
+        planoNome: "Único",
         statusPagamento: "ativa",
       },
       {
@@ -117,8 +117,8 @@ const usuariosResponse: AdminUsuariosResponse = {
         crn: null,
         papel: "NUTRICIONISTA",
         criadoEm: "2026-12-05T10:00:00.000Z",
-        planoId: "essencial",
-        planoNome: "Essencial",
+        planoId: "unico",
+        planoNome: "Único",
         statusPagamento: "inadimplente",
       },
     ],
@@ -169,7 +169,8 @@ describe("AdminPage — admin", () => {
     expect(screen.getByText("3", { selector: "div" })).toBeInTheDocument();
     expect(screen.getByText("Ana Souza")).toBeInTheDocument();
     expect(screen.getByText("ana@example.com")).toBeInTheDocument();
-    expect(screen.getByText("Profissional")).toBeInTheDocument();
+    // "Único" aparece no detalhamento por plano e nas duas linhas da tabela.
+    expect(screen.getAllByText("Único")).toHaveLength(3);
     expect(screen.getAllByText("Inadimplente")).toHaveLength(2);
     expect(screen.getAllByText("Bruno")).toHaveLength(2);
     expect(screen.getAllByText("Tornar admin")).toHaveLength(2);

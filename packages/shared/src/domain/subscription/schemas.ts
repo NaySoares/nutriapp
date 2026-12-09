@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-export const planoAssinaturaIdSchema = z.enum(["essencial", "profissional"]);
+export const planoAssinaturaIdSchema = z.enum(["unico"]);
 
 /**
  * Status da assinatura como a API devolve. `sem_plano` é a ausência de
@@ -19,6 +19,8 @@ export const planoAssinaturaSchema = z.object({
   nome: z.string(),
   descricao: z.string(),
   recursos: z.array(z.string()),
+  /** Preço mensal exibido na tela (o Stripe cobra o preço do `price_...`). */
+  preco: z.string(),
 });
 
 export const assinaturaSchema = z.object({

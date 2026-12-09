@@ -363,6 +363,19 @@ describe("FinancePage", () => {
     });
   });
 
+  it("exibe tooltip explicando o botão de recibo ao passar o mouse", async () => {
+    await renderPage();
+
+    expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
+
+    const button = screen.getByLabelText("Recibo de Maria Silva");
+    fireEvent.mouseEnter(button.parentElement as HTMLElement);
+
+    expect(
+      await screen.findByRole("tooltip", { name: "Baixar recibo em PDF" }),
+    ).toBeInTheDocument();
+  });
+
   it("exporta o mês filtrado em CSV", async () => {
     await renderPage();
 

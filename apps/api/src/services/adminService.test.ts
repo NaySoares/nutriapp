@@ -84,7 +84,7 @@ describe("adminService.listUsers", () => {
     const rows = [
       adminRow({
         assinatura: {
-          planoId: "profissional",
+          planoId: "unico",
           status: "ativa",
           currentPeriodEnd: new Date("2027-01-01T00:00:00.000Z"),
         },
@@ -121,8 +121,8 @@ describe("adminService.listUsers", () => {
       crn: "CRN-3 12345",
       papel: "NUTRICIONISTA",
       criadoEm: "2026-12-01T10:00:00.000Z",
-      planoId: "profissional",
-      planoNome: "Profissional",
+      planoId: "unico",
+      planoNome: "Único",
       statusPagamento: "ativa",
     });
     expect(result.data.usuarios.items[1]!.statusPagamento).toBe("sem_plano");
@@ -317,7 +317,7 @@ describe("calcularMetricasAdmin", () => {
     const rows = [
       adminRow({
         assinatura: {
-          planoId: "profissional",
+          planoId: "unico",
           status: "ativa",
           currentPeriodEnd: new Date("2027-01-01T00:00:00.000Z"),
         },
@@ -329,7 +329,7 @@ describe("calcularMetricasAdmin", () => {
         criadoEm: new Date("2026-12-05T10:00:00.000Z"),
         atualizadoEm: new Date("2026-12-05T10:00:00.000Z"),
         assinatura: {
-          planoId: "essencial",
+          planoId: "unico",
           status: "inadimplente",
           currentPeriodEnd: new Date("2026-12-20T00:00:00.000Z"),
         },
@@ -341,7 +341,7 @@ describe("calcularMetricasAdmin", () => {
         criadoEm: new Date("2026-11-20T10:00:00.000Z"),
         atualizadoEm: new Date("2026-12-03T10:00:00.000Z"),
         assinatura: {
-          planoId: "essencial",
+          planoId: "unico",
           status: "cancelada",
           currentPeriodEnd: null,
         },
@@ -367,12 +367,11 @@ describe("calcularMetricasAdmin", () => {
       id: rows[1]!.id,
       nome: "Bruno",
       email: "bruno@example.com",
-      planoNome: "Essencial",
+      planoNome: "Único",
       renovacaoEm: "2026-12-20T00:00:00.000Z",
     });
     expect(metricas.porPlano).toEqual([
-      { planoId: "essencial", planoNome: "Essencial", total: 2 },
-      { planoId: "profissional", planoNome: "Profissional", total: 1 },
+      { planoId: "unico", planoNome: "Único", total: 3 },
     ]);
     expect(metricas.porStatus).toEqual([
       { status: "sem_plano", total: 1 },
@@ -386,7 +385,7 @@ describe("calcularMetricasAdmin", () => {
         id: rows[2]!.id,
         nome: "Carla",
         email: "carla@example.com",
-        planoNome: "Essencial",
+        planoNome: "Único",
         atualizadoEm: "2026-12-03T10:00:00.000Z",
       },
     ]);
@@ -400,7 +399,7 @@ describe("calcularMetricasAdmin", () => {
         email: `usuario${index}@example.com`,
         atualizadoEm: new Date(`2026-12-0${index + 1}T10:00:00.000Z`),
         assinatura: {
-          planoId: "essencial",
+          planoId: "unico",
           status: "cancelada",
           currentPeriodEnd: null,
         },
@@ -423,7 +422,7 @@ describe("adminService.metrics", () => {
     const rows = [
       adminRow({
         assinatura: {
-          planoId: "profissional",
+          planoId: "unico",
           status: "ativa",
           currentPeriodEnd: new Date("2027-01-01T00:00:00.000Z"),
         },

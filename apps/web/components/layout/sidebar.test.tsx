@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
 import type { User } from "@salgaapp/shared";
+import { toast } from "sonner";
 import { useAuthStore } from "../../stores/auth-store";
 import { SideBar } from "./sidebar";
 
@@ -26,6 +27,11 @@ vi.mock("../../lib/api", () => ({
 
 vi.mock("sonner", () => ({
   toast: { error: vi.fn(), info: vi.fn() },
+}));
+
+const subscriptionState = vi.hoisted(() => ({
+  status: "ativa",
+  shouldFail: false,
 }));
 
 const user: User = {
@@ -52,10 +58,47 @@ function renderSidebar() {
   return render(<SideBar open={false} onClose={() => {}} />);
 }
 
+/** Responde /me/subscription conforme subscriptionState e { status: "ok" } nas demais rotas. */
+function mockSubscriptionApi() {
+  apiMock.apiRequest.mockImplementation(async (path: string) => {
+    if (path === "/me/subscription") {
+      if (subscriptionState.shouldFail) throw new Error("falha de rede");
+      return {
+        assinatura: {
+          planoId: null,
+          planoNome: null,
+          status: subscriptionState.status,
+          renovacaoEm: null,
+          cancelamentoAgendado: false,
+          stripeConfigurado: false,
+        },
+        planos: [],
+      };
+    }
+    return { status: "ok" };
+  });
+}
+
+async function waitForSubscriptionFetch() {
+  await waitFor(() =>
+    expect(
+      apiMock.apiRequest.mock.calls.some(([path]) => path === "/me/subscription"),
+    ).toBe(true),
+  );
+}
+
+function logoutCalls() {
+  return apiMock.apiRequest.mock.calls.filter(
+    ([path]) => path === "/auth/logout",
+  );
+}
+
 describe("SideBar — logout", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    apiMock.apiRequest.mockResolvedValue({ status: "ok" });
+    subscriptionState.status = "ativa";
+    subscriptionState.shouldFail = false;
+    mockSubscriptionApi();
     useAuthStore.setState({ user, isAuthenticated: true });
   });
 
@@ -69,7 +112,7 @@ describe("SideBar — logout", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Sair" }));
 
-    await waitFor(() => expect(apiMock.apiRequest).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(logoutCalls()).toHaveLength(1));
     expect(apiMock.apiRequest).toHaveBeenCalledWith("/auth/logout", {
       method: "POST",
       data: {},
@@ -80,12 +123,16 @@ describe("SideBar — logout", () => {
   });
 
   it("limpa a store e redireciona mesmo quando a API falha", async () => {
-    apiMock.apiRequest.mockRejectedValueOnce(new Error("falha de rede"));
+    apiMock.apiRequest.mockImplementation(async (path: string) => {
+      if (path === "/auth/logout") throw new Error("falha de rede");
+      if (path === "/me/subscription") return { assinatura: { status: "ativa" }, planos: [] };
+      return { status: "ok" };
+    });
     renderSidebar();
 
     fireEvent.click(screen.getByRole("button", { name: "Sair" }));
 
-    await waitFor(() => expect(apiMock.apiRequest).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(logoutCalls()).toHaveLength(1));
     await waitFor(() => expect(routerMock.replace).toHaveBeenCalledWith("/login"));
     expect(useAuthStore.getState().user).toBeNull();
     expect(useAuthStore.getState().isAuthenticated).toBe(false);
@@ -95,7 +142,9 @@ describe("SideBar — logout", () => {
 describe("SideBar — Auditoria (admin)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    apiMock.apiRequest.mockResolvedValue({ status: "ok" });
+    subscriptionState.status = "ativa";
+    subscriptionState.shouldFail = false;
+    mockSubscriptionApi();
   });
 
   it("exibe o item Auditoria para administrador", () => {
@@ -146,5 +195,114 @@ describe("SideBar — Auditoria (admin)", () => {
     renderSidebar();
 
     expect(screen.getByText("Nutricionista clínico")).toBeInTheDocument();
+  });
+});
+
+describe("SideBar — rolagem e selo da Agenda", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    subscriptionState.status = "ativa";
+    subscriptionState.shouldFail = false;
+    mockSubscriptionApi();
+    useAuthStore.setState({ user: adminUser, isAuthenticated: true });
+  });
+
+  it("envolve a navegação numa região rolável (.sidebar-nav)", () => {
+    const { container } = renderSidebar();
+    const nav = container.querySelector(".sidebar-nav");
+    expect(nav).not.toBeNull();
+    expect(
+      within(nav as HTMLElement).getByRole("button", { name: "Pacientes" }),
+    ).toBeInTheDocument();
+  });
+
+  it("não exibe selo com número fixo no item Agenda", () => {
+    renderSidebar();
+    const agenda = screen.getByRole("button", { name: "Agenda" });
+    expect(within(agenda).queryByText("2")).not.toBeInTheDocument();
+  });
+});
+
+describe("SideBar — card de pagamento da assinatura", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    subscriptionState.status = "ativa";
+    subscriptionState.shouldFail = false;
+    mockSubscriptionApi();
+    useAuthStore.setState({ user, isAuthenticated: true });
+  });
+
+  it("não exibe o card com assinatura ativa", async () => {
+    renderSidebar();
+    await waitForSubscriptionFetch();
+    expect(
+      screen.queryByText("Pagamentos em atraso!"),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText("Sem plano ativo")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Ir para a área de pagamentos" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("exibe o card com assinatura inadimplente e o link leva à aba Plano das Configurações", async () => {
+    subscriptionState.status = "inadimplente";
+    renderSidebar();
+
+    expect(
+      await screen.findByText("Pagamentos em atraso!"),
+    ).toBeInTheDocument();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Ir para a área de pagamentos" }),
+    );
+    expect(routerMock.push).toHaveBeenCalledWith(
+      "/app/configuracoes?aba=Plano",
+    );
+    expect(toast.error).not.toHaveBeenCalled();
+  });
+
+  it("exibe o card sem plano ativo, com texto próprio", async () => {
+    subscriptionState.status = "sem_plano";
+    renderSidebar();
+
+    expect(await screen.findByText("Sem plano ativo")).toBeInTheDocument();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Ir para a área de pagamentos" }),
+    );
+    expect(routerMock.push).toHaveBeenCalledWith(
+      "/app/configuracoes?aba=Plano",
+    );
+  });
+
+  it("ocultar esconde o card até remontar (próximo login)", async () => {
+    subscriptionState.status = "inadimplente";
+    const { unmount } = renderSidebar();
+
+    expect(
+      await screen.findByText("Pagamentos em atraso!"),
+    ).toBeInTheDocument();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Ocultar aviso de pagamento" }),
+    );
+    expect(
+      screen.queryByText("Pagamentos em atraso!"),
+    ).not.toBeInTheDocument();
+
+    unmount();
+    renderSidebar();
+    expect(
+      await screen.findByText("Pagamentos em atraso!"),
+    ).toBeInTheDocument();
+  });
+
+  it("não exibe o card quando a assinatura não carrega", async () => {
+    subscriptionState.shouldFail = true;
+    renderSidebar();
+    await waitForSubscriptionFetch();
+    expect(
+      screen.queryByText("Pagamentos em atraso!"),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Ir para a área de pagamentos" }),
+    ).not.toBeInTheDocument();
   });
 });
