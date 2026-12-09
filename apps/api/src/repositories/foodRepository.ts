@@ -1,6 +1,6 @@
 import { Prisma, type FonteAlimento, type PrismaClient } from "@prisma/client";
 import type { FoodCreateInput } from "@salgaapp/shared";
-import { DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE, FoodRecord, FoodPage, FoodUsage } from "@salgaapp/shared";
+import { DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE, FoodRecord, FoodPage, FoodUsage, normalizeSearchName } from "@salgaapp/shared";
 
 type Db = Pick<PrismaClient, "alimento" | "itemRefeicao" | "itemRefeicaoPlano" | "medidaCaseira"> & {
   $transaction: PrismaClient["$transaction"];
@@ -97,13 +97,36 @@ export function createFoodRepository(db: Db) {
       return rows.map(toRecord);
     },
 
+    /**
+     * Grupos reais do catálogo (valores distintos de `grupo` entre os
+     * alimentos ativos), para o filtro da tela de Alimentos. Os valores vêm
+     * da TACO ("Frutas e derivados", "Carnes e derivados", ...) e não
+     * coincidem com a lista fixa da UI — por isso o filtro de categoria era
+     * alimentado por eles em vez de uma lista estática.
+     */
+    async listGrupos(): Promise<string[]> {
+      const rows = await db.alimento.groupBy({
+        by: ["grupo"],
+        where: { arquivadoEm: null, grupo: { not: null } },
+        orderBy: { grupo: "asc" },
+      });
+      const grupos = rows
+        .map((row) => row.grupo?.trim() ?? "")
+        .filter((grupo) => grupo !== "");
+      return [...new Set(grupos)].sort((a, b) => a.localeCompare(b, "pt-BR"));
+    },
+
     async list(filters: Omit<FoodFilters, "ids"> = {}): Promise<FoodPage> {
       const pageSize = Math.min(Math.max(filters.pageSize ?? DEFAULT_PAGE_SIZE, 1), MAX_PAGE_SIZE);
       const page = Math.max(filters.page ?? 1, 1);
 
+      // `nomeBusca` é gravado sem acento (mesma regra do import da TACO), então
+      // a busca precisa ser normalizada do mesmo jeito: sem isso, "açaí" nunca
+      // casaria com "acai". Busca só com espaços vira filtro vazio.
+      const busca = filters.q ? normalizeSearchName(filters.q) : "";
       const where: Prisma.AlimentoWhereInput = {
         ...(filters.incluirArquivados ? {} : { arquivadoEm: null }),
-        ...(filters.q ? { nomeBusca: { contains: filters.q, mode: "insensitive" } } : {}),
+        ...(busca ? { nomeBusca: { contains: busca, mode: "insensitive" } } : {}),
         ...(filters.fonte ? { fonte: filters.fonte } : {}),
         ...(filters.grupo ? { grupo: filters.grupo } : {}),
       };
