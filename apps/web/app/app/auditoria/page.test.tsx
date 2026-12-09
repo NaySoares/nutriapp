@@ -135,6 +135,50 @@ describe("AuditoriaPage — admin", () => {
     expect(screen.getAllByText("Falha de login")).toHaveLength(2);
     expect(screen.getByText("Usuário desconhecido")).toBeInTheDocument();
     expect(screen.getByText("tentativa@exemplo.local")).toBeInTheDocument();
+    // Entidade exibe o rótulo legível, não o valor bruto do banco
+    expect(screen.getByText("Nutricionista")).toBeInTheDocument();
+    expect(screen.getByText("Autenticação")).toBeInTheDocument();
+  });
+
+  it("exibe o rótulo da entidade e o detalhe completo do evento", async () => {
+    apiMock.apiRequest.mockImplementation(async (path: string) => {
+      if (path === "/me") return { nutricionista: adminUser };
+      if (path === "/admin/auditoria")
+        return {
+          auditoria: {
+            items: [
+              {
+                id: "audit-3",
+                nutricionistaId: "nutri-1",
+                acao: "PACIENTE_CRIADO",
+                entidade: "paciente",
+                entidadeId: "pac-1",
+                sucesso: true,
+                detalhes: "Rafael Almeida",
+                ocorridoEm: "2026-12-06T13:00:00.000Z",
+                nutricionista: {
+                  id: "nutri-1",
+                  nome: "Ana Souza",
+                  email: "ana@example.com",
+                },
+              },
+            ],
+            page: 1,
+            pageSize: 20,
+            total: 1,
+          },
+          resumo: auditResponse.resumo,
+        };
+      throw new Error(`rota não mockada: ${path}`);
+    });
+    renderPage();
+
+    await waitFor(() =>
+      expect(screen.getByText("Rafael Almeida")).toBeInTheDocument()
+    );
+    expect(screen.getByText("Paciente")).toBeInTheDocument();
+    // "Paciente criado" aparece no filtro de ação e na pill da tabela
+    expect(screen.getAllByText("Paciente criado")).toHaveLength(2);
   });
 
   it("exibe o estado vazio quando não há eventos", async () => {

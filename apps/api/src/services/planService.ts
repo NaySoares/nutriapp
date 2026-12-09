@@ -19,12 +19,15 @@ import type {
 import type { NutritionistRepository } from "../repositories/nutritionistRepository.js";
 import type { PatientRepository } from "../repositories/patientRepository.js";
 import { resolverRefeicoesParaSnapshot } from "./mealSnapshotResolver.js";
+import type { AuditRecorder } from "./auditService.js";
 
 type PlanServiceDependencies = {
   sessions: SessionRepository;
   plans: PlanRepository;
   nutritionists: NutritionistRepository;
   patients: PatientRepository;
+  // Opcional: sem ele o serviço funciona, só não registra auditoria.
+  audit?: AuditRecorder;
 };
 
 export function createPlanService({
@@ -32,6 +35,7 @@ export function createPlanService({
   plans,
   nutritionists,
   patients,
+  audit,
 }: PlanServiceDependencies) {
   const isAdmin = async (ownerId: string): Promise<boolean> => {
     const profile = await nutritionists.findProfile(ownerId);
@@ -85,6 +89,13 @@ export function createPlanService({
         },
         ownerId,
       );
+      await audit?.record({
+        nutricionistaId: ownerId,
+        acao: "PLANO_MODELO_CRIADO",
+        entidade: "plano_modelo",
+        entidadeId: result.id,
+        detalhes: result.nome,
+      });
       return { success: true, data: result };
     },
 
@@ -117,6 +128,13 @@ export function createPlanService({
         restricoes: input.restricoes,
         refeicoes,
       });
+      await audit?.record({
+        nutricionistaId: ownerId,
+        acao: "PLANO_MODELO_ATUALIZADO",
+        entidade: "plano_modelo",
+        entidadeId: result.id,
+        detalhes: result.nome,
+      });
       return { success: true, data: result };
     },
 
@@ -131,6 +149,13 @@ export function createPlanService({
       // Planos de paciente copiados do modelo não são apagados: a cópia é
       // independente e o versaoDe vira null (FK SET NULL).
       await plans.removeTemplate(id);
+      await audit?.record({
+        nutricionistaId: ownerId,
+        acao: "PLANO_MODELO_EXCLUIDO",
+        entidade: "plano_modelo",
+        entidadeId: id,
+        detalhes: existing.nome,
+      });
       return { success: true };
     },
 
@@ -140,6 +165,13 @@ export function createPlanService({
 
       const result = await plans.duplicateTemplate(id, ownerId);
       if (!result) return { success: false, reason: "NOT_FOUND" };
+      await audit?.record({
+        nutricionistaId: ownerId,
+        acao: "PLANO_MODELO_DUPLICADO",
+        entidade: "plano_modelo",
+        entidadeId: result.id,
+        detalhes: result.nome,
+      });
       return { success: true, data: result };
     },
 
@@ -160,6 +192,13 @@ export function createPlanService({
 
       const result = await plans.aplicarTemplate(id, pacienteId, ownerId);
       if (!result) return { success: false, reason: "NOT_FOUND" };
+      await audit?.record({
+        nutricionistaId: ownerId,
+        acao: "PLANO_MODELO_APLICADO",
+        entidade: "plano_modelo",
+        entidadeId: id,
+        detalhes: `“${template.nome}” aplicado a ${paciente.nome}`,
+      });
       return { success: true, data: result };
     },
   };

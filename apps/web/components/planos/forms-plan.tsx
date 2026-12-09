@@ -393,17 +393,17 @@ export function FormsNewPlan({ data, onClose, onCreated }: FormsNewPlanProps) {
     <div
       role="dialog"
       aria-modal="true"
-      className="my-auto w-full max-w-[720px] rounded-2xl border border-[#e8eee9] bg-white p-5 shadow-xl sm:p-6"
+      className="my-auto w-full max-w-[720px] rounded-2xl border border-[var(--line)] bg-[var(--panel)] p-5 shadow-xl sm:p-6"
     >
       <div className="mb-5 flex items-start justify-between">
         <div>
-          <div className="mb-1 text-[10px] font-bold uppercase tracking-[1px] text-[#7c8c81]">
+          <div className="mb-1 text-[10px] font-bold uppercase tracking-[1px] text-[var(--muted)]">
             PLANOS ALIMENTARES
           </div>
-          <h2 className="text-[20px] font-bold text-[#20352c]">
+          <h2 className="text-[20px] font-bold text-[var(--ink)]">
             {isEditing ? "Editar modelo" : "Novo modelo de plano"}
           </h2>
-          <p className="mt-1 text-[11px] text-[#87948b]">
+          <p className="mt-1 text-[11px] text-[var(--muted)]">
             Modelos são compartilhados entre todos os nutricionistas. Ao
             salvar, o conteúdo das receitas é copiado para o modelo — editar
             ou apagar a receita depois não quebra os planos.
@@ -462,7 +462,7 @@ export function FormsNewPlan({ data, onClose, onCreated }: FormsNewPlanProps) {
             placeholder="Ex.: sem lactose, sem glúten"
           />
         </div>
-        <label className="flex items-center gap-2 text-[12px] text-[#53665a]">
+        <label className="flex items-center gap-2 text-[12px] text-[var(--ink-soft)]">
           <input
             type="checkbox"
             checked={publicado}
@@ -473,7 +473,7 @@ export function FormsNewPlan({ data, onClose, onCreated }: FormsNewPlanProps) {
 
         <div>
           <div className="mb-2 flex items-center justify-between">
-            <span className="text-[11px] font-semibold text-[#53665a]">
+            <span className="text-[11px] font-semibold text-[var(--ink-soft)]">
               Refeições do modelo
             </span>
             <button type="button" onClick={addRefeicao} className="btn-secondary">
@@ -503,11 +503,11 @@ export function FormsNewPlan({ data, onClose, onCreated }: FormsNewPlanProps) {
           </div>
         </div>
 
-        <div className="rounded-xl bg-[#f6f9f6] p-3">
-          <div className="text-[11px] font-semibold text-[#355743]">
+        <div className="rounded-xl bg-[var(--panel-soft)] p-3">
+          <div className="text-[11px] font-semibold text-[var(--ink-soft)]">
             Total do modelo
           </div>
-          <div className="mt-1 text-[12px] text-[#53665a]">
+          <div className="mt-1 text-[12px] text-[var(--ink-soft)]">
             {Math.round(totais.energiaKcal)} kcal · {totais.proteinaG.toFixed(1)} g
             proteína · {totais.carboidratoG.toFixed(1)} g carboidrato ·{" "}
             {totais.lipidiosG.toFixed(1)} g gordura
@@ -515,7 +515,7 @@ export function FormsNewPlan({ data, onClose, onCreated }: FormsNewPlanProps) {
           </div>
         </div>
 
-        <div className="flex justify-end gap-2 border-t border-[#edf1ed] pt-4">
+        <div className="flex justify-end gap-2 border-t border-[var(--line)] pt-4">
           <button type="button" className="btn-secondary" onClick={onClose}>
             Cancelar
           </button>
@@ -547,7 +547,7 @@ function RefeicaoEditorCard({
   onRemoveItem: (itemKey: string) => void;
 }) {
   return (
-    <div className="rounded-xl border border-[#e5ebe6] p-3">
+    <div className="rounded-xl border border-[var(--line)] p-3">
       <div className="flex items-start justify-between gap-2">
         <div className="flex gap-2">
           <button
@@ -555,14 +555,14 @@ function RefeicaoEditorCard({
             onClick={() =>
               onChange({ origem: "receita", refeicaoId: null, receita: undefined })
             }
-            className={`rounded-lg px-3 py-1.5 text-[11px] font-semibold ${refeicao.origem === "receita" ? "bg-[#287653] text-white" : "bg-[#f0f3f0] text-[#53665a]"}`}
+            className={`rounded-lg px-3 py-1.5 text-[11px] font-semibold ${refeicao.origem === "receita" ? "bg-[var(--green)] text-white" : "bg-[var(--panel-soft)] text-[var(--ink-soft)]"}`}
           >
             Receita existente
           </button>
           <button
             type="button"
             onClick={() => onChange({ origem: "livre", refeicaoId: null })}
-            className={`rounded-lg px-3 py-1.5 text-[11px] font-semibold ${refeicao.origem === "livre" ? "bg-[#287653] text-white" : "bg-[#f0f3f0] text-[#53665a]"}`}
+            className={`rounded-lg px-3 py-1.5 text-[11px] font-semibold ${refeicao.origem === "livre" ? "bg-[var(--green)] text-white" : "bg-[var(--panel-soft)] text-[var(--ink-soft)]"}`}
           >
             Refeição livre
           </button>
@@ -571,7 +571,7 @@ function RefeicaoEditorCard({
           type="button"
           aria-label="Remover refeição"
           onClick={onRemove}
-          className="rounded-lg p-1.5 text-[#a0aaa2] hover:bg-white hover:text-[#b65c50]"
+          className="rounded-lg p-1.5 text-[var(--muted)] hover:bg-[var(--panel)] hover:text-[var(--red-text)]"
         >
           <Trash2 size={14} />
         </button>
@@ -595,7 +595,7 @@ function RefeicaoEditorCard({
             }
           />
           {refeicao.refeicaoId && (
-            <p className="mt-2 text-[11px] text-[#87948b]">
+            <p className="mt-2 text-[11px] text-[var(--muted)]">
               Ao salvar, o conteúdo atual da receita é copiado para o modelo.
             </p>
           )}
@@ -627,7 +627,7 @@ function RefeicaoEditorCard({
           </div>
           <FoodPicker onAdd={onAddItem} />
           {refeicao.itens.length > 0 && (
-            <ul className="divide-y divide-[#f0f3f0]">
+            <ul className="divide-y divide-[var(--line)]">
               {refeicao.itens.map((item) => {
                 const kcal = item.alimento
                   ? nutrientesParaGramas(
@@ -648,7 +648,7 @@ function RefeicaoEditorCard({
                     key={item.key}
                     className="flex items-center gap-2 py-2 text-[12px]"
                   >
-                    <span className="flex-1 text-[#304638]">{item.alimentoNome}</span>
+                    <span className="flex-1 text-[var(--ink)]">{item.alimentoNome}</span>
                     <input
                       aria-label={`Gramas de ${item.alimentoNome}`}
                       type="number"
@@ -658,17 +658,17 @@ function RefeicaoEditorCard({
                       onChange={(e) =>
                         onUpdateItem(item.key, Number(e.target.value) || 0)
                       }
-                      className="w-[70px] rounded-lg border border-[#e3eae4] px-2 py-1.5 text-[12px] outline-none"
+                      className="w-[70px] rounded-lg border border-[var(--line)] px-2 py-1.5 text-[12px] outline-none"
                     />
-                    <span className="w-[36px] text-[11px] text-[#87948b]">g</span>
-                    <span className="w-[70px] text-right text-[11px] text-[#53665a]">
+                    <span className="w-[36px] text-[11px] text-[var(--muted)]">g</span>
+                    <span className="w-[70px] text-right text-[11px] text-[var(--ink-soft)]">
                       {kcal === null ? "—" : `${Math.round(kcal)} kcal`}
                     </span>
                     <button
                       type="button"
                       aria-label={`Remover ${item.alimentoNome}`}
                       onClick={() => onRemoveItem(item.key)}
-                      className="rounded-lg p-1 text-[#a0aaa2] hover:text-[#b65c50]"
+                      className="rounded-lg p-1 text-[var(--muted)] hover:text-[var(--red-text)]"
                     >
                       <X size={13} />
                     </button>
@@ -680,7 +680,7 @@ function RefeicaoEditorCard({
         </div>
       )}
 
-      <p className="mt-3 text-[11px] text-[#53665a]">
+      <p className="mt-3 text-[11px] text-[var(--ink-soft)]">
         {macros.energiaKcal === null
           ? "Sem valores nutricionais"
           : `${Math.round(macros.energiaKcal)} kcal · ${macros.proteinaG?.toFixed(1) ?? "—"} g proteína · ${macros.carboidratoG?.toFixed(1) ?? "—"} g carboidrato · ${macros.lipidiosG?.toFixed(1) ?? "—"} g gordura`}
@@ -721,10 +721,10 @@ function RecipePicker({
   return (
     <div>
       {selected ? (
-        <div className="flex items-center justify-between rounded-lg bg-[#f6f9f6] px-3 py-2">
-          <span className="text-[12px] font-semibold text-[#304638]">
+        <div className="flex items-center justify-between rounded-lg bg-[var(--panel-soft)] px-3 py-2">
+          <span className="text-[12px] font-semibold text-[var(--ink)]">
             {selected.nome}
-            <span className="ml-2 text-[11px] font-normal text-[#87948b]">
+            <span className="ml-2 text-[11px] font-normal text-[var(--muted)]">
               {Math.round(selected.energiaKcal ?? 0)} kcal · {selected.tipo}
             </span>
           </span>
@@ -735,30 +735,30 @@ function RecipePicker({
               setResultados([]);
               onClear();
             }}
-            className="text-[11px] font-semibold text-[#287653]"
+            className="text-[11px] font-semibold text-[var(--green-text)]"
           >
             Trocar
           </button>
         </div>
       ) : (
         <label className="block">
-          <span className="mb-1.5 block text-[11px] font-semibold text-[#53665a]">
+          <span className="mb-1.5 block text-[11px] font-semibold text-[var(--ink-soft)]">
             Buscar receita
           </span>
-          <span className="flex items-center gap-2 rounded-lg border border-[#e7ece7] bg-[#fbfcfb] px-3 py-2.5 text-[#98a39b]">
+          <span className="flex items-center gap-2 rounded-lg border border-[var(--line)] bg-[var(--panel-soft)] px-3 py-2.5 text-[var(--muted)]">
             <Search size={15} />
             <input
               aria-label="Buscar receita"
               value={busca}
               onChange={(e) => setBusca(e.target.value)}
               placeholder={selectedName || "Buscar receita..."}
-              className="w-full bg-transparent text-[12px] outline-none placeholder:text-[#9ba69e]"
+              className="w-full bg-transparent text-[12px] outline-none placeholder:text-[var(--muted)]"
             />
           </span>
         </label>
       )}
       {!selected && resultados.length > 0 && (
-        <ul className="mt-2 divide-y divide-[#f0f3f0] rounded-xl border border-[#e5ebe6]">
+        <ul className="mt-2 divide-y divide-[var(--line)] rounded-xl border border-[var(--line)]">
           {resultados.map((receita) => (
             <li key={receita.id}>
               <button
@@ -768,10 +768,10 @@ function RecipePicker({
                   setBusca("");
                   setResultados([]);
                 }}
-                className="w-full px-3 py-2 text-left text-[12px] text-[#304638] hover:bg-[#fbfdfb]"
+                className="w-full px-3 py-2 text-left text-[12px] text-[var(--ink)] hover:bg-[var(--panel-soft)]"
               >
                 {receita.nome}
-                <span className="ml-2 text-[10px] text-[#87948b]">
+                <span className="ml-2 text-[10px] text-[var(--muted)]">
                   {Math.round(receita.energiaKcal ?? 0)} kcal · {receita.tipo}
                 </span>
               </button>
@@ -803,22 +803,22 @@ function FoodPicker({ onAdd }: { onAdd: (alimento: FoodRecord) => void }) {
   return (
     <div>
       <label className="block">
-        <span className="mb-1.5 block text-[11px] font-semibold text-[#53665a]">
+        <span className="mb-1.5 block text-[11px] font-semibold text-[var(--ink-soft)]">
           Adicionar alimento
         </span>
-        <span className="flex items-center gap-2 rounded-lg border border-[#e7ece7] bg-[#fbfcfb] px-3 py-2.5 text-[#98a39b]">
+        <span className="flex items-center gap-2 rounded-lg border border-[var(--line)] bg-[var(--panel-soft)] px-3 py-2.5 text-[var(--muted)]">
           <Search size={15} />
           <input
             aria-label="Buscar alimento"
             value={busca}
             onChange={(e) => setBusca(e.target.value)}
             placeholder="Buscar alimento..."
-            className="w-full bg-transparent text-[12px] outline-none placeholder:text-[#9ba69e]"
+            className="w-full bg-transparent text-[12px] outline-none placeholder:text-[var(--muted)]"
           />
         </span>
       </label>
       {resultados.length > 0 && (
-        <ul className="mt-2 divide-y divide-[#f0f3f0] rounded-xl border border-[#e5ebe6]">
+        <ul className="mt-2 divide-y divide-[var(--line)] rounded-xl border border-[var(--line)]">
           {resultados.map((alimento) => (
             <li key={alimento.id}>
               <button
@@ -828,10 +828,10 @@ function FoodPicker({ onAdd }: { onAdd: (alimento: FoodRecord) => void }) {
                   setBusca("");
                   setResultados([]);
                 }}
-                className="w-full px-3 py-2 text-left text-[12px] text-[#304638] hover:bg-[#fbfdfb]"
+                className="w-full px-3 py-2 text-left text-[12px] text-[var(--ink)] hover:bg-[var(--panel-soft)]"
               >
                 {alimento.nome}
-                <span className="ml-2 text-[10px] text-[#87948b]">
+                <span className="ml-2 text-[10px] text-[var(--muted)]">
                   {alimento.energiaKcal} kcal / {alimento.porcaoReferencia} g
                 </span>
               </button>

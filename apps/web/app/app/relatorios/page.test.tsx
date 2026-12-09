@@ -254,6 +254,61 @@ describe("ReportsPage", () => {
     });
   });
 
+  it("mostra o detalhe do erro (rota não encontrada) e permite tentar de novo", async () => {
+    apiMock.apiRequest.mockImplementation(async (url: string) => {
+      if (url.startsWith("/reports/overview")) {
+        throw {
+          response: {
+            status: 404,
+            data: { message: "Route GET:/reports/overview not found" },
+          },
+        };
+      }
+      if (url.startsWith("/reports/clinical-evolution")) {
+        return { evolucao: evolucaoExemplo() };
+      }
+      if (url.startsWith("/patients")) {
+        return { pacientes: pacientesExemplo() };
+      }
+      throw new Error(`URL não mockada: ${url}`);
+    });
+    render(<ReportsPage />);
+
+    await waitFor(() => {
+      expect(
+        screen.getByText("Não foi possível carregar o relatório. Tente novamente."),
+      ).toBeInTheDocument();
+    });
+    expect(screen.getByText(/HTTP 404/)).toBeInTheDocument();
+
+    const chamadasAntes = apiMock.apiRequest.mock.calls.filter(([url]) =>
+      String(url).startsWith("/reports/overview"),
+    ).length;
+    fireEvent.click(screen.getByRole("button", { name: "Tentar novamente" }));
+    await waitFor(() => {
+      const chamadasDepois = apiMock.apiRequest.mock.calls.filter(([url]) =>
+        String(url).startsWith("/reports/overview"),
+      ).length;
+      expect(chamadasDepois).toBeGreaterThan(chamadasAntes);
+    });
+  });
+
+  it("abre o menu do período ancorado ao botão, não à barra inteira", async () => {
+    render(<ReportsPage />);
+    const botaoPeriodo = screen.getByRole("button", { name: /Período/ });
+    fireEvent.click(botaoPeriodo);
+
+    const itemMenu = screen.getByRole("button", { name: "Trimestre atual" });
+    const menu = itemMenu.closest("div.absolute");
+    expect(menu).not.toBeNull();
+    // O menu é filho do contêiner do botão: o botão está dentro do mesmo
+    // contêiner e as abas (ex.: Financeiro) estão fora dele.
+    expect(menu!.parentElement).toContainElement(botaoPeriodo);
+    expect(menu!.parentElement).not.toContainElement(
+      screen.getByRole("button", { name: "Financeiro" }),
+    );
+  });
+
   it("mostra a evolução clínica média na aba Pacientes", async () => {
     render(<ReportsPage />);
     fireEvent.click(screen.getByRole("button", { name: "Pacientes" }));

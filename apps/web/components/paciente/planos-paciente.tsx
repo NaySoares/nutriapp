@@ -161,10 +161,10 @@ export function PlanosPacienteTab({ pacienteId }: { pacienteId: string }) {
         <div className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
           <div>
             <div className="flex items-center gap-2">
-              <Utensils size={17} className="text-[#39835b]" />
+              <Utensils size={17} className="text-[var(--green-text)]" />
               <h2 className="text-[15px] font-bold">Planos alimentares</h2>
             </div>
-            <p className="mt-1 text-[11px] text-[#849188]">
+            <p className="mt-1 text-[11px] text-[var(--muted)]">
               Planos deste paciente, privados para você. Crie um plano do zero
               ou aplique um modelo da biblioteca — a cópia é independente do
               modelo.
@@ -183,11 +183,11 @@ export function PlanosPacienteTab({ pacienteId }: { pacienteId: string }) {
         </div>
       </section>
 
-      {loading && <p className="text-[12px] text-[#849188]">Carregando planos…</p>}
+      {loading && <p className="text-[12px] text-[var(--muted)]">Carregando planos…</p>}
 
       {!loading && planos.length === 0 && (
         <section className="panel p-4">
-          <p className="text-[12px] text-[#53665a]">
+          <p className="text-[12px] text-[var(--ink-soft)]">
             Nenhum plano alimentar ainda. Crie um plano ou aplique um modelo
             da biblioteca para começar.
           </p>
@@ -201,11 +201,11 @@ export function PlanosPacienteTab({ pacienteId }: { pacienteId: string }) {
               <div className="min-w-0">
                 <button
                   onClick={() => setSelecionado(plano)}
-                  className="text-left text-[13px] font-bold text-[#20352c] hover:underline"
+                  className="text-left text-[13px] font-bold text-[var(--ink)] hover:underline"
                 >
                   {plano.nome}
                 </button>
-                <p className="mt-0.5 text-[11px] text-[#849188]">
+                <p className="mt-0.5 text-[11px] text-[var(--muted)]">
                   {plano.refeicoes.length}{" "}
                   {plano.refeicoes.length === 1 ? "refeição" : "refeições"} ·{" "}
                   {fmt(plano.totais.energiaKcal)} kcal/dia
@@ -214,7 +214,7 @@ export function PlanosPacienteTab({ pacienteId }: { pacienteId: string }) {
                   {` · criado em ${formatarData(plano.criadoEm)}`}
                 </p>
                 {plano.descricao && (
-                  <p className="mt-1 text-[11px] text-[#53665a]">{plano.descricao}</p>
+                  <p className="mt-1 text-[11px] text-[var(--ink-soft)]">{plano.descricao}</p>
                 )}
               </div>
               <div className="flex flex-wrap items-center gap-1.5">
@@ -228,24 +228,24 @@ export function PlanosPacienteTab({ pacienteId }: { pacienteId: string }) {
                 <button
                   aria-label={`Editar ${plano.nome}`}
                   onClick={() => setEditando(plano)}
-                  className="rounded-lg p-2 text-[#53665a] hover:bg-[#eef5ef] hover:text-[#287653]"
+                  className="rounded-lg p-2 text-[var(--ink-soft)] hover:bg-[var(--panel-soft)] hover:text-[var(--green-text)]"
                 >
                   <Pencil size={14} />
                 </button>
                 <button
                   aria-label={`Duplicar ${plano.nome}`}
                   onClick={() => void duplicar(plano)}
-                  className="rounded-lg p-2 text-[#53665a] hover:bg-[#eef5ef] hover:text-[#287653]"
+                  className="rounded-lg p-2 text-[var(--ink-soft)] hover:bg-[var(--panel-soft)] hover:text-[var(--green-text)]"
                 >
                   <Copy size={14} />
                 </button>
                 <button
                   aria-label={`Excluir ${plano.nome}`}
                   onClick={() => void excluir(plano)}
-                  className={`rounded-lg p-2 hover:bg-[#fbeeee] hover:text-[#b44b4b] ${
+                  className={`rounded-lg p-2 hover:bg-[var(--red-soft)] hover:text-[var(--red-text)] ${
                     excluirArmado === plano.id
-                      ? "bg-[#fbeeee] font-semibold text-[#b44b4b]"
-                      : "text-[#53665a]"
+                      ? "bg-[var(--red-soft)] font-semibold text-[var(--red-text)]"
+                      : "text-[var(--ink-soft)]"
                   }`}
                 >
                   {excluirArmado === plano.id ? (
@@ -310,7 +310,7 @@ function AplicarModeloPanel({
         <div className="flex items-start justify-between gap-3">
           <div>
             <h2 className="text-[15px] font-bold">Usar modelo</h2>
-            <p className="mt-1 text-[11px] text-[#849188]">
+            <p className="mt-1 text-[11px] text-[var(--muted)]">
               Escolha um modelo publicado da biblioteca. O plano do paciente é
               criado como cópia — mudar o modelo depois não altera este plano.
             </p>
@@ -321,11 +321,11 @@ function AplicarModeloPanel({
         </div>
       </section>
 
-      {loading && <p className="text-[12px] text-[#849188]">Carregando modelos…</p>}
+      {loading && <p className="text-[12px] text-[var(--muted)]">Carregando modelos…</p>}
 
       {!loading && modelos.length === 0 && (
         <section className="panel p-4">
-          <p className="text-[12px] text-[#53665a]">
+          <p className="text-[12px] text-[var(--ink-soft)]">
             Nenhum modelo publicado na biblioteca.
           </p>
         </section>
@@ -336,17 +336,17 @@ function AplicarModeloPanel({
           <article key={modelo.id} className="panel p-4">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
-                <div className="text-[13px] font-bold text-[#20352c]">
+                <div className="text-[13px] font-bold text-[var(--ink)]">
                   {modelo.nome}
                 </div>
-                <p className="mt-0.5 text-[11px] text-[#849188]">
+                <p className="mt-0.5 text-[11px] text-[var(--muted)]">
                   {modelo.refeicoes.length}{" "}
                   {modelo.refeicoes.length === 1 ? "refeição" : "refeições"} ·{" "}
                   {fmt(modelo.totais.energiaKcal)} kcal/dia
                   {modelo.metaKcal ? ` · meta ${fmt(modelo.metaKcal)} kcal` : ""}
                 </p>
                 {modelo.descricao && (
-                  <p className="mt-1 text-[11px] text-[#53665a]">{modelo.descricao}</p>
+                  <p className="mt-1 text-[11px] text-[var(--ink-soft)]">{modelo.descricao}</p>
                 )}
               </div>
               <button
@@ -398,14 +398,14 @@ function PlanoPacienteDetail({
         <div className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
           <div>
             <div className="flex items-center gap-2">
-              <Utensils size={17} className="text-[#39835b]" />
+              <Utensils size={17} className="text-[var(--green-text)]" />
               <h2 className="text-[15px] font-bold">{plano.nome}</h2>
               {plano.versaoDe && (
                 <span className="pill pill-success">Aplicado de modelo</span>
               )}
             </div>
             {plano.descricao && (
-              <p className="mt-1 text-[11px] text-[#849188]">{plano.descricao}</p>
+              <p className="mt-1 text-[11px] text-[var(--muted)]">{plano.descricao}</p>
             )}
           </div>
           <div className="flex flex-wrap gap-2 print:hidden">
@@ -422,7 +422,7 @@ function PlanoPacienteDetail({
               Editar
             </button>
             <button
-              className={`btn-secondary ${excluirArmado ? "bg-[#fbeeee] font-semibold text-[#b44b4b]" : ""}`}
+              className={`btn-secondary ${excluirArmado ? "bg-[var(--red-soft)] font-semibold text-[var(--red-text)]" : ""}`}
               onClick={onExcluir}
             >
               <Trash2 size={14} />
@@ -432,15 +432,15 @@ function PlanoPacienteDetail({
         </div>
 
         <div className="mt-5 grid grid-cols-2 gap-3 md:grid-cols-4">
-          <div className="rounded-xl bg-[#f6f9f6] p-3">
-            <div className="text-[10px] text-[#849188]">Energia do plano</div>
+          <div className="rounded-xl bg-[var(--panel-soft)] p-3">
+            <div className="text-[10px] text-[var(--muted)]">Energia do plano</div>
             <div className="mt-1 text-[18px] font-bold">
               {fmt(plano.totais.energiaKcal)}{" "}
               <span className="text-[10px] font-medium">kcal</span>
             </div>
           </div>
-          <div className="rounded-xl bg-[#f6f9f6] p-3">
-            <div className="text-[10px] text-[#849188]">Meta energética</div>
+          <div className="rounded-xl bg-[var(--panel-soft)] p-3">
+            <div className="text-[10px] text-[var(--muted)]">Meta energética</div>
             <div className="mt-1 text-[18px] font-bold">
               {plano.metaKcal ? (
                 <>
@@ -452,12 +452,12 @@ function PlanoPacienteDetail({
               )}
             </div>
           </div>
-          <div className="rounded-xl bg-[#f6f9f6] p-3">
-            <div className="text-[10px] text-[#849188]">Refeições</div>
+          <div className="rounded-xl bg-[var(--panel-soft)] p-3">
+            <div className="text-[10px] text-[var(--muted)]">Refeições</div>
             <div className="mt-1 text-[18px] font-bold">{plano.refeicoes.length}</div>
           </div>
-          <div className="rounded-xl bg-[#fff8ee] p-3">
-            <div className="text-[10px] text-[#a0784c]">Diferença para o alvo</div>
+          <div className="rounded-xl bg-[var(--amber-soft)] p-3">
+            <div className="text-[10px] text-[var(--amber-text)]">Diferença para o alvo</div>
             <div className="mt-1 text-[18px] font-bold">
               {resumo && resumo.diferencaKcal !== null ? (
                 <>
@@ -473,7 +473,7 @@ function PlanoPacienteDetail({
         </div>
 
         {resumo && (
-          <p className="mt-3 text-[11px] leading-5 text-[#53665a]">
+          <p className="mt-3 text-[11px] leading-5 text-[var(--ink-soft)]">
             {resumo.alvoKcal !== null ? (
               <>
                 Alvo energético: {fmt(resumo.alvoKcal)} kcal/dia (
@@ -489,7 +489,7 @@ function PlanoPacienteDetail({
         )}
 
         {resumo && resumo.dadosAusentes.length > 0 && (
-          <p className="mt-2 rounded-lg bg-[#fff8ee] p-3 text-[11px] leading-5 text-[#a0784c]">
+          <p className="mt-2 rounded-lg bg-[var(--amber-soft)] p-3 text-[11px] leading-5 text-[var(--amber-text)]">
             Dados nutricionais ausentes (não somados como zero):{" "}
             {resumo.dadosAusentes
               .map((item) => `${item.alimento} — ${item.nutriente}`)
@@ -502,14 +502,14 @@ function PlanoPacienteDetail({
       <div className="space-y-4">
         {plano.refeicoes.map((refeicao) => (
           <section key={refeicao.id} className="panel overflow-hidden p-4">
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#edf1ed] bg-[#fbfdfb] px-4 py-3">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--line)] bg-[var(--panel-soft)] px-4 py-3">
               <div className="flex items-center gap-3">
-                <div className="grid h-9 w-9 place-items-center rounded-lg bg-[#e8f2e9] text-[#39835b]">
+                <div className="grid h-9 w-9 place-items-center rounded-lg bg-[var(--green-soft)] text-[var(--green-text)]">
                   <Utensils size={16} />
                 </div>
                 <div>
                   <div className="text-[12px] font-bold">{refeicao.nome}</div>
-                  <div className="mt-0.5 flex items-center gap-1 text-[10px] text-[#849188]">
+                  <div className="mt-0.5 flex items-center gap-1 text-[10px] text-[var(--muted)]">
                     <Clock3 size={11} />
                     {refeicao.horario ?? "sem horário"} · {refeicao.itens.length}{" "}
                     {refeicao.itens.length === 1 ? "item" : "itens"}
@@ -522,7 +522,7 @@ function PlanoPacienteDetail({
                     ? "—"
                     : `${fmt(refeicao.energiaKcal)} kcal`}
                 </div>
-                <div className="text-[10px] text-[#849188]">
+                <div className="text-[10px] text-[var(--muted)]">
                   P {refeicao.proteinaG === null ? "—" : fmt(refeicao.proteinaG, 1)}g · C{" "}
                   {refeicao.carboidratoG === null ? "—" : fmt(refeicao.carboidratoG, 1)}g
                   · L {refeicao.lipidiosG === null ? "—" : fmt(refeicao.lipidiosG, 1)}g
@@ -533,15 +533,15 @@ function PlanoPacienteDetail({
               {refeicao.itens.map((item) => (
                 <li
                   key={item.id}
-                  className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#edf1ed] p-3 text-[11px]"
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--line)] p-3 text-[11px]"
                 >
-                  <span className="font-semibold text-[#304638]">
+                  <span className="font-semibold text-[var(--ink)]">
                     {item.alimentoNome}
-                    <span className="ml-2 font-normal text-[#849188]">
+                    <span className="ml-2 font-normal text-[var(--muted)]">
                       {fmt(item.gramas)} g
                     </span>
                   </span>
-                  <span className="text-[#53665a]">
+                  <span className="text-[var(--ink-soft)]">
                     {item.energiaKcal === null
                       ? "—"
                       : `${fmt(item.energiaKcal)} kcal`}
@@ -553,7 +553,7 @@ function PlanoPacienteDetail({
                 </li>
               ))}
               {refeicao.itens.length === 0 && (
-                <li className="text-[11px] text-[#849188]">
+                <li className="text-[11px] text-[var(--muted)]">
                   Refeição sem itens registrados.
                 </li>
               )}
@@ -565,26 +565,26 @@ function PlanoPacienteDetail({
       <section className="panel p-4">
         <div className="mb-3 flex items-center justify-between">
           <div className="text-[12px] font-bold">Total diário do plano</div>
-          <div className="text-[17px] font-bold text-[#287653]">
+          <div className="text-[17px] font-bold text-[var(--green-text)]">
             {fmt(plano.totais.energiaKcal)} kcal
           </div>
         </div>
         <div className="grid grid-cols-3 gap-2">
-          <div className="rounded-lg bg-[#f6f9f6] p-2 text-center text-[11px]">
+          <div className="rounded-lg bg-[var(--panel-soft)] p-2 text-center text-[11px]">
             Proteínas
             <div className="font-bold">{fmt(plano.totais.proteinaG, 1)} g</div>
           </div>
-          <div className="rounded-lg bg-[#f6f9f6] p-2 text-center text-[11px]">
+          <div className="rounded-lg bg-[var(--panel-soft)] p-2 text-center text-[11px]">
             Carboidratos
             <div className="font-bold">{fmt(plano.totais.carboidratoG, 1)} g</div>
           </div>
-          <div className="rounded-lg bg-[#f6f9f6] p-2 text-center text-[11px]">
+          <div className="rounded-lg bg-[var(--panel-soft)] p-2 text-center text-[11px]">
             Lipídios
             <div className="font-bold">{fmt(plano.totais.lipidiosG, 1)} g</div>
           </div>
         </div>
         {resumo && resumo.ultimaMedicaoEm && (
-          <p className="mt-3 text-[10px] leading-5 text-[#849188]">
+          <p className="mt-3 text-[10px] leading-5 text-[var(--muted)]">
             GET e TMB da última medição (
             {formatarData(resumo.ultimaMedicaoEm)}). O construtor detalhado do
             plano, com ajuste fino por refeição, chega no próximo passo do

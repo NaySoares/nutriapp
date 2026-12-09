@@ -8,6 +8,43 @@ export function hojeLocal(): string {
   return new Date().toLocaleDateString("en-CA");
 }
 
+/**
+ * Detalhe legível da falha ao carregar o relatório, para o box de erro da
+ * tela (a mensagem genérica escondia a causa: rota inexistente na API,
+ * sessão expirada, erro do servidor ou resposta inválida pareciam o mesmo
+ * erro). O `apiRequest` devolve o erro do axios (com `response.status` e
+ * o corpo `{ codigo, mensagem }` da API) ou o ZodError da validação.
+ */
+export function detalheErroRelatorio(erro: unknown): string {
+  const resposta = (erro as {
+    response?: {
+      status?: number;
+      data?: { mensagem?: string; message?: string };
+    };
+  } | null)?.response;
+  const status = resposta?.status;
+  if (typeof status === "number") {
+    if (status === 404) {
+      return "Detalhe: rota não encontrada (HTTP 404) — a API pode estar desatualizada; reconstrua a API (docker compose up --build) e recarregue a página.";
+    }
+    if (status === 401) {
+      return "Detalhe: sessão expirada (HTTP 401) — faça login novamente.";
+    }
+    if (status === 429) {
+      return "Detalhe: muitas tentativas (HTTP 429) — aguarde um pouco e tente novamente.";
+    }
+    const mensagem = resposta?.data?.mensagem ?? resposta?.data?.message;
+    return `Detalhe: erro do servidor (HTTP ${status})${mensagem ? ` — ${mensagem}` : ""}.`;
+  }
+  if (
+    erro instanceof Error &&
+    (erro.name === "ZodError" || erro.message.includes("ZodError"))
+  ) {
+    return "Detalhe: a resposta da API não passou na validação.";
+  }
+  return "Detalhe: não foi possível falar com a API (rede ou servidor indisponível).";
+}
+
 export const PERIODOS: PeriodoPreset[] = [
   "Este mês",
   "Trimestre atual",

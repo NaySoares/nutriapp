@@ -21,6 +21,8 @@ import { PatientRepository } from "../repositories/patientRepository.js";
 import { SettingsRepository } from "../repositories/settingsRepository.js";
 import { AppointmentRepository } from "../repositories/appointmentRepository.js";
 import type { MeasurementRecord } from "../types/measurement.js";
+import type { AuditRecorder } from "./auditService.js";
+import { formatarDataBR, formatarUmaCasa } from "./auditDetails.js";
 
 type MeasurementServiceDependencies = {
   sessions: SessionRepository;
@@ -28,6 +30,8 @@ type MeasurementServiceDependencies = {
   patients: PatientRepository;
   settings: SettingsRepository;
   appointments: AppointmentRepository;
+  // Opcional: sem ele o serviço funciona, só não registra auditoria.
+  audit?: AuditRecorder;
 };
 
 export function createMeasurementService({
@@ -36,6 +40,7 @@ export function createMeasurementService({
   patients,
   settings,
   appointments,
+  audit,
 }: MeasurementServiceDependencies) {
   return {
     async list(
@@ -99,7 +104,15 @@ export function createMeasurementService({
         consultaId: input.consultaId ?? null,
         registradoPorId: ownerId,
       });
-      return { success: true, data: toRecord(row) };
+      const record = toRecord(row);
+      await audit?.record({
+        nutricionistaId: ownerId,
+        acao: "MEDICAO_CRIADA",
+        entidade: "medicao",
+        entidadeId: record.id,
+        detalhes: `${patient.nome} — ${formatarDataBR(record.data)}, ${record.pesoKg} kg (IMC ${formatarUmaCasa(record.imc)})`,
+      });
+      return { success: true, data: record };
     },
 
     async update(
@@ -190,7 +203,15 @@ export function createMeasurementService({
         },
       );
       if (!row) return { success: false, reason: "MEASUREMENT_NOT_FOUND" };
-      return { success: true, data: toRecord(row) };
+      const record = toRecord(row);
+      await audit?.record({
+        nutricionistaId: ownerId,
+        acao: "MEDICAO_ATUALIZADA",
+        entidade: "medicao",
+        entidadeId: record.id,
+        detalhes: `${patient.nome} — ${formatarDataBR(record.data)}, ${record.pesoKg} kg (IMC ${formatarUmaCasa(record.imc)})`,
+      });
+      return { success: true, data: record };
     },
 
     async remove(
@@ -199,11 +220,27 @@ export function createMeasurementService({
     ): Promise<DeleteMeasurementResult> {
       const ownerId = await sessions.findSessionOwner(sessionId);
       if (!ownerId) return { success: false, reason: "UNAUTHORIZED" };
+      const existing = await measurements.findMeasurement(
+        ownerId,
+        measurementId,
+      );
+      if (!existing) return { success: false, reason: "MEASUREMENT_NOT_FOUND" };
+      const patient = await patients.findPatientOwner(
+        ownerId,
+        existing.pacienteId,
+      );
       const removed = await measurements.deleteMeasurement(
         ownerId,
         measurementId,
       );
       if (!removed) return { success: false, reason: "MEASUREMENT_NOT_FOUND" };
+      await audit?.record({
+        nutricionistaId: ownerId,
+        acao: "MEDICAO_EXCLUIDA",
+        entidade: "medicao",
+        entidadeId: measurementId,
+        detalhes: `${patient?.nome ?? "Paciente"} — ${formatarDataBR(formatDate(existing.data))}, ${existing.pesoKg.toNumber()} kg`,
+      });
       return { success: true };
     },
   };

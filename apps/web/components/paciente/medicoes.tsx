@@ -398,7 +398,7 @@ export default function MedicoesTab({ pacienteId }: { pacienteId: string }) {
   return (
     <div className="space-y-5">
       {carregando ? (
-        <div className="panel p-4 text-[12px] text-[#849188]">
+        <div className="panel p-4 text-[12px] text-[var(--muted)]">
           Carregando medições…
         </div>
       ) : ultima ? (
@@ -440,7 +440,7 @@ export default function MedicoesTab({ pacienteId }: { pacienteId: string }) {
           <div className="text-[12px] font-semibold">
             Nenhuma medição registrada
           </div>
-          <p className="mt-1 text-[11px] leading-5 text-[#849188]">
+          <p className="mt-1 text-[11px] leading-5 text-[var(--muted)]">
             Registre a primeira avaliação para acompanhar a evolução do
             paciente. Peso, altura e nível de atividade são obrigatórios; o
             sistema calcula IMC, relação cintura/quadril, % de gordura, TMB e
@@ -450,7 +450,7 @@ export default function MedicoesTab({ pacienteId }: { pacienteId: string }) {
       )}
 
       {ultima && bioimpedanciaTexto(ultima) && (
-        <p className="-mt-2 text-[11px] text-[#6d8e76]">
+        <p className="-mt-2 text-[11px] text-[var(--muted)]">
           Bioimpedância da última medição: {bioimpedanciaTexto(ultima)}
         </p>
       )}
@@ -459,10 +459,10 @@ export default function MedicoesTab({ pacienteId }: { pacienteId: string }) {
         <div className="mb-3 flex items-start justify-between gap-3">
           <div>
             <div className="flex items-center gap-2 text-[12px] font-bold">
-              <Target size={14} className="text-[#4d8b61]" />
+              <Target size={14} className="text-[var(--green-text)]" />
               Meta de peso
             </div>
-            <p className="mt-1 text-[11px] text-[#87948b]">
+            <p className="mt-1 text-[11px] text-[var(--muted)]">
               O progresso é medido da primeira medição até a meta.
             </p>
           </div>
@@ -519,11 +519,11 @@ export default function MedicoesTab({ pacienteId }: { pacienteId: string }) {
           </div>
         ) : paciente?.metaPesoKg === null ||
           paciente?.metaPesoKg === undefined ? (
-          <p className="text-[11px] leading-5 text-[#849188]">
+          <p className="text-[11px] leading-5 text-[var(--muted)]">
             Nenhuma meta de peso definida para este paciente.
           </p>
         ) : progressoMeta === null ? (
-          <p className="text-[11px] leading-5 text-[#849188]">
+          <p className="text-[11px] leading-5 text-[var(--muted)]">
             Meta: {fmt(paciente.metaPesoKg, 1)} kg
             {paciente.metaPesoData
               ? ` até ${formatarDataBr(paciente.metaPesoData)}`
@@ -554,7 +554,7 @@ export default function MedicoesTab({ pacienteId }: { pacienteId: string }) {
               )}
             </div>
             <div
-              className="mt-3 h-2.5 w-full overflow-hidden rounded-full bg-[#e8eee8]"
+              className="mt-3 h-2.5 w-full overflow-hidden rounded-full bg-[var(--panel-soft)]"
               role="progressbar"
               aria-valuenow={Math.round(progressoMeta.progressoPct)}
               aria-valuemin={0}
@@ -562,11 +562,11 @@ export default function MedicoesTab({ pacienteId }: { pacienteId: string }) {
               aria-label="Progresso da meta de peso"
             >
               <div
-                className="h-full rounded-full bg-[#287653]"
+                className="h-full rounded-full bg-[var(--green)]"
                 style={{ width: `${progressoMeta.progressoPct}%` }}
               />
             </div>
-            <p className="mt-2 text-[11px] text-[#6d8e76]">
+            <p className="mt-2 text-[11px] text-[var(--muted)]">
               {fmt(progressoMeta.progressoPct, 0)}% da meta
               {progressoMeta.progressoPct >= 100 ? ' — meta atingida!' : ''}
             </p>
@@ -579,10 +579,10 @@ export default function MedicoesTab({ pacienteId }: { pacienteId: string }) {
           <div className="mb-4 flex items-start justify-between gap-3">
             <div>
               <div className="flex items-center gap-2 text-[12px] font-bold">
-                <Ruler size={14} className="text-[#4d8b61]" />
+                <Ruler size={14} className="text-[var(--green-text)]" />
                 {editandoId ? 'Editar medição' : 'Nova medição'}
               </div>
-              <p className="mt-1 text-[11px] text-[#87948b]">
+              <p className="mt-1 text-[11px] text-[var(--muted)]">
                 {editandoId
                   ? 'Corrija os valores; os indicadores são recalculados.'
                   : 'Os indicadores são calculados automaticamente ao salvar.'}
@@ -681,7 +681,7 @@ export default function MedicoesTab({ pacienteId }: { pacienteId: string }) {
               <div>
                 <div className="mb-2 text-[11px] font-bold">
                   Dobras cutâneas
-                  <span className="ml-1 font-medium text-[#87948b]">
+                  <span className="ml-1 font-medium text-[var(--muted)]">
                     (mm — as 4 são necessárias para o % de gordura
                     {form.formulaGordura === 'jackson_pollock_7'
                       ? '; a de 7 dobras exige também peitoral, axilar média e coxa'
@@ -756,7 +756,7 @@ export default function MedicoesTab({ pacienteId }: { pacienteId: string }) {
               <div>
                 <div className="mb-2 text-[11px] font-bold">
                   Bioimpedância
-                  <span className="ml-1 font-medium text-[#87948b]">
+                  <span className="ml-1 font-medium text-[var(--muted)]">
                     (opcional — valores do aparelho)
                   </span>
                 </div>
@@ -806,7 +806,7 @@ export default function MedicoesTab({ pacienteId }: { pacienteId: string }) {
                 ]}
               />
 
-              <label className="block text-[11px] text-[#53665a]">
+              <label className="block text-[11px] text-[var(--ink-soft)]">
                 Observações
                 <textarea
                   value={form.observacao}
@@ -815,7 +815,7 @@ export default function MedicoesTab({ pacienteId }: { pacienteId: string }) {
                   }
                   rows={2}
                   maxLength={500}
-                  className="mt-1.5 w-full rounded-lg border border-[#e3eae4] bg-white px-3 py-2.5 text-[11px] text-[#53665a]"
+                  className="mt-1.5 w-full rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2.5 text-[11px] text-[var(--ink-soft)]"
                 />
               </label>
 
@@ -838,7 +838,7 @@ export default function MedicoesTab({ pacienteId }: { pacienteId: string }) {
               </div>
             </div>
           ) : (
-            <p className="text-[11px] leading-5 text-[#849188]">
+            <p className="text-[11px] leading-5 text-[var(--muted)]">
               A altura é preenchida com a última registrada e pode ser
               corrigida. A data não pode ser futura. O % de gordura usa a
               fórmula escolhida no formulário; sem as dobras exigidas, o
@@ -850,10 +850,10 @@ export default function MedicoesTab({ pacienteId }: { pacienteId: string }) {
 
         <section className="panel p-4">
           <div className="mb-1 flex items-center gap-2 text-[12px] font-bold">
-            <Activity size={14} className="text-[#4d8b61]" />
+            <Activity size={14} className="text-[var(--green-text)]" />
             Evolução de peso e IMC
           </div>
-          <p className="mb-4 text-[11px] text-[#87948b]">
+          <p className="mb-4 text-[11px] text-[var(--muted)]">
             {variacaoPeso === null
               ? 'Registre ao menos duas medições para ver a evolução.'
               : `Variação desde a primeira medição: ${variacaoPeso.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1, signDisplay: 'always' })} kg`}
@@ -867,14 +867,14 @@ export default function MedicoesTab({ pacienteId }: { pacienteId: string }) {
           Histórico de medições
         </div>
         {medicoes.length === 0 ? (
-          <p className="text-[11px] text-[#849188]">
+          <p className="text-[11px] text-[var(--muted)]">
             Nenhuma medição registrada para este paciente.
           </p>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full min-w-[640px] text-left text-[11px]">
               <thead>
-                <tr className="border-b border-[#e8eee8] text-[#849188]">
+                <tr className="border-b border-[var(--line)] text-[var(--muted)]">
                   <th className="py-2 pr-2 font-medium">
                     <span className="sr-only">Comparar</span>
                   </th>
@@ -891,7 +891,7 @@ export default function MedicoesTab({ pacienteId }: { pacienteId: string }) {
                 {medicoes.map((medicao) => (
                   <tr
                     key={medicao.id}
-                    className="border-b border-[#f0f5f0] last:border-0"
+                    className="border-b border-[var(--line)] last:border-0"
                   >
                     <td className="py-2 pr-2">
                       <input
@@ -932,7 +932,7 @@ export default function MedicoesTab({ pacienteId }: { pacienteId: string }) {
                       <span className="flex gap-1">
                         <button
                           onClick={() => abrirEdicao(medicao)}
-                          className="rounded-md border border-[#e3eae4] p-1.5 text-[#53665a] hover:bg-[#f6f9f6]"
+                          className="rounded-md border border-[var(--line)] p-1.5 text-[var(--ink-soft)] hover:bg-[var(--panel-soft)]"
                           title="Editar medição"
                         >
                           <Pencil size={13} />
@@ -941,8 +941,8 @@ export default function MedicoesTab({ pacienteId }: { pacienteId: string }) {
                           onClick={() => void excluir(medicao.id)}
                           className={`rounded-md border p-1.5 ${
                             confirmandoExclusao === medicao.id
-                              ? 'border-[#c0564e] bg-[#fbeeee] text-[#a03d34]'
-                              : 'border-[#e3eae4] text-[#53665a] hover:bg-[#f6f9f6]'
+                              ? 'border-[#c0564e] bg-[var(--red-soft)] text-[var(--red-text)]'
+                              : 'border-[var(--line)] text-[var(--ink-soft)] hover:bg-[var(--panel-soft)]'
                           }`}
                           title={
                             confirmandoExclusao === medicao.id
@@ -963,7 +963,7 @@ export default function MedicoesTab({ pacienteId }: { pacienteId: string }) {
       </section>
 
       {comparacao.length === 1 && (
-        <p className="text-[11px] text-[#849188]">
+        <p className="text-[11px] text-[var(--muted)]">
           Selecione mais uma medição no histórico para comparar lado a lado.
         </p>
       )}
@@ -995,8 +995,8 @@ function Stat({
   return (
     <div className="panel p-4">
       <div className="mb-3 flex items-center justify-between">
-        <span className="text-[10px] font-medium text-[#849188]">{label}</span>
-        <span className="grid h-8 w-8 place-items-center rounded-lg bg-[#eff6f0] text-[#4d8b61]">
+        <span className="text-[10px] font-medium text-[var(--muted)]">{label}</span>
+        <span className="grid h-8 w-8 place-items-center rounded-lg bg-[var(--green-soft)] text-[var(--green-text)]">
           <Icon size={15} />
         </span>
       </div>
@@ -1004,10 +1004,10 @@ function Stat({
       <div
         className={`mt-2 text-[10px] leading-4 ${
           destaque === 'bom'
-            ? 'text-[#287653]'
+            ? 'text-[var(--green-text)]'
             : destaque === 'atencao'
-              ? 'text-[#a35c35]'
-              : 'text-[#6d8e76]'
+              ? 'text-[var(--amber-text)]'
+              : 'text-[var(--muted)]'
         }`}
       >
         {detail}
@@ -1034,13 +1034,13 @@ function Campo({
   opcoes?: { valor: string; rotulo: string }[];
 }) {
   return (
-    <label className="block text-[11px] text-[#53665a]">
+    <label className="block text-[11px] text-[var(--ink-soft)]">
       {label}
       {type === 'select' ? (
         <select
           value={value}
           onChange={(event) => onChange(event.target.value)}
-          className="mt-1.5 w-full rounded-lg border border-[#e3eae4] bg-white px-3 py-2.5 text-[11px] text-[#53665a]"
+          className="mt-1.5 w-full rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2.5 text-[11px] text-[var(--ink-soft)]"
         >
           {(opcoes ?? []).map((opcao) => (
             <option key={opcao.valor} value={opcao.valor}>
@@ -1049,17 +1049,17 @@ function Campo({
           ))}
         </select>
       ) : (
-        <span className="mt-1.5 flex items-center rounded-lg border border-[#e3eae4] bg-white px-3 py-2.5">
+        <span className="mt-1.5 flex items-center rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2.5">
           <input
             type={type}
             value={value}
             min={type === 'number' ? 0 : undefined}
             step={step}
             onChange={(event) => onChange(event.target.value)}
-            className="w-full bg-transparent text-[11px] text-[#53665a] outline-none"
+            className="w-full bg-transparent text-[11px] text-[var(--ink-soft)] outline-none"
           />
           {unit && (
-            <span className="ml-2 shrink-0 text-[10px] text-[#849188]">
+            <span className="ml-2 shrink-0 text-[10px] text-[var(--muted)]">
               {unit}
             </span>
           )}
@@ -1078,7 +1078,7 @@ function GraficoEvolucao({ medicoes }: { medicoes: MeasurementRecord[] }) {
 
   if (dados.length < 2) {
     return (
-      <p className="text-[11px] text-[#849188]">
+      <p className="text-[11px] text-[var(--muted)]">
         O gráfico aparece quando houver ao menos duas medições.
       </p>
     );
@@ -1178,9 +1178,9 @@ function GraficoEvolucao({ medicoes }: { medicoes: MeasurementRecord[] }) {
           IMC {fmt(Math.max(...imcs), 1)}
         </text>
       </svg>
-      <div className="mt-2 flex gap-4 text-[10px] text-[#849188]">
+      <div className="mt-2 flex gap-4 text-[10px] text-[var(--muted)]">
         <span className="flex items-center gap-1.5">
-          <span className="inline-block h-2 w-2 rounded-full bg-[#287653]" />
+          <span className="inline-block h-2 w-2 rounded-full bg-[var(--green)]" />
           Peso (kg)
         </span>
         <span className="flex items-center gap-1.5">
@@ -1241,7 +1241,7 @@ function ComparacaoLadoALado({
     <section className="panel p-4">
       <div className="mb-3 flex items-start justify-between gap-3">
         <div className="flex items-center gap-2 text-[12px] font-bold">
-          <ArrowLeftRight size={14} className="text-[#4d8b61]" />
+          <ArrowLeftRight size={14} className="text-[var(--green-text)]" />
           Comparação de medições
         </div>
         <button onClick={onFechar} className="btn-secondary shrink-0">
@@ -1251,7 +1251,7 @@ function ComparacaoLadoALado({
       <div className="overflow-x-auto">
         <table className="w-full min-w-[480px] text-left text-[11px]">
           <thead>
-            <tr className="border-b border-[#e8eee8] text-[#849188]">
+            <tr className="border-b border-[var(--line)] text-[var(--muted)]">
               <th className="py-2 pr-2 font-medium">Indicador</th>
               <th className="py-2 pr-2 font-medium">
                 {formatarDataBr(anterior.data)}
@@ -1266,7 +1266,7 @@ function ComparacaoLadoALado({
             {linhas.map((linha) => (
               <tr
                 key={linha.rotulo}
-                className="border-b border-[#f0f5f0] last:border-0"
+                className="border-b border-[var(--line)] last:border-0"
               >
                 <td className="py-2 pr-2 font-semibold">{linha.rotulo}</td>
                 <td className="py-2 pr-2">

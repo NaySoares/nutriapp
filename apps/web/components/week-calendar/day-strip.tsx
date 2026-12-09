@@ -32,13 +32,13 @@ export function DayStrip({ weekDates, selectedDate, today, onSelectDate, hideWee
             })}
             onClick={() => onSelectDate(date)}
             className={`min-w-[51px] flex-1 rounded-lg border px-2 py-2.5 text-center ${
-              active ? 'border-[#2d8057] bg-[#eaf5ed]' : 'border-[#edf1ed] bg-white hover:bg-[#f7faf7]'
+              active ? 'border-[var(--line-strong)] bg-[var(--green-soft)]' : 'border-[var(--line)] bg-[var(--panel)] hover:bg-[var(--panel-soft)]'
             }`}
           >
-            <div className={`text-[9px] font-bold tracking-wide ${active ? 'text-[#2d8057]' : 'text-[#9aa69e]'}`}>
+            <div className={`text-[9px] font-bold tracking-wide ${active ? 'text-[var(--green-text)]' : 'text-[var(--muted)]'}`}>
               {diaSemanaCurto(date)?.toUpperCase()}
             </div>
-            <div className={`mt-1 text-[15px] font-bold ${active ? 'text-[#245c3d]' : 'text-[#516459]'}`}>
+            <div className={`mt-1 text-[15px] font-bold ${active ? 'text-[var(--green-text)]' : 'text-[var(--ink-soft)]'}`}>
               {Number(date.slice(8, 10))}
             </div>
             <span

@@ -90,6 +90,7 @@ export async function buildApp(
     nutritionists: repositories.nutritionists,
     settings: repositories.settings,
     storage: createS3LogoStorage(),
+    audit: auditService,
   }));
 
   const patients = createPatientController(createPatientService({
@@ -106,6 +107,7 @@ export async function buildApp(
     patients: repositories.patients,
     settings: repositories.settings,
     appointments: repositories.appointments,
+    audit: auditService,
   }));
 
   const appointments = createAppointmentController(createAppointmentService({
@@ -114,6 +116,7 @@ export async function buildApp(
     patients: repositories.patients,
     lancamentos: repositories.lancamentos,
     settings: repositories.settings,
+    audit: auditService,
   }));
 
   const finance = createFinanceController(createFinanceService({
@@ -121,6 +124,7 @@ export async function buildApp(
     lancamentos: repositories.lancamentos,
     patients: repositories.patients,
     settings: repositories.settings,
+    audit: auditService,
   }));
 
   const reports = createReportController(createReportService({
@@ -136,12 +140,14 @@ export async function buildApp(
     sessions: repositories.sessions,
     foods: repositories.foods,
     nutritionists: repositories.nutritionists,
+    audit: auditService,
   }));
 
   const meals = createMealController(createMealService({
     sessions: repositories.sessions,
     meals: repositories.meals,
     nutritionists: repositories.nutritionists,
+    audit: auditService,
   }));
 
   const plans = createPlanController(createPlanService({
@@ -149,6 +155,7 @@ export async function buildApp(
     plans: repositories.plans,
     nutritionists: repositories.nutritionists,
     patients: repositories.patients,
+    audit: auditService,
   }));
 
   const patientPlans = createPatientPlanController(createPatientPlanService({
@@ -156,6 +163,7 @@ export async function buildApp(
     patientPlans: repositories.patientPlans,
     patients: repositories.patients,
     measurements: repositories.measurements,
+    audit: auditService,
   }));
 
   const subscriptions = createSubscriptionController(createSubscriptionService({

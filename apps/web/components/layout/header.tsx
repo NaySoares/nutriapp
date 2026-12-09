@@ -1,6 +1,7 @@
 import { Bell, Menu } from "lucide-react";
 import { useHeaderStore } from "../../stores/header-store";
 import { toast } from "sonner";
+import { ThemeToggle } from "../theme-toggle";
 
 type HeaderApp = {
   onMenuClick?: () => void;
@@ -13,7 +14,7 @@ export function HeaderApp({ onMenuClick }: HeaderApp) {
     <header className="topbar">
       <div className="flex items-center gap-3">
         <button
-          className="mobile-menu rounded-lg border border-[#e8eee9] p-2 text-[#496354]"
+          className="mobile-menu rounded-lg border border-[var(--line)] p-2 text-[var(--ink-soft)]"
           aria-label="Abrir menu"
           onClick={onMenuClick}
         >
@@ -22,7 +23,7 @@ export function HeaderApp({ onMenuClick }: HeaderApp) {
 
         <div>
           {config.subtitle && (
-            <div className="text-[11px] text-[#849188]">
+            <div className="text-[11px] text-[var(--muted)]">
               {config.subtitle}
             </div>
           )}
@@ -33,15 +34,16 @@ export function HeaderApp({ onMenuClick }: HeaderApp) {
       </div>
       <div className="flex items-center gap-3">
         {config.actions}
+        <ThemeToggle />
         <button
           aria-label="Notificações"
           onClick={() => {
             toast.info("Sem notificações no momento.");
           }}
-          className="relative rounded-lg border border-[#e7ece7] bg-white p-2.5 text-[#718278]"
+          className="relative rounded-lg border border-[var(--line)] bg-[var(--panel)] p-2.5 text-[var(--muted)]"
         >
           <Bell size={16} />
-          <span className="absolute right-[7px] top-[6px] h-1.5 w-1.5 rounded-full bg-[#d9a354] ring-2 ring-white" />
+          <span className="absolute right-[7px] top-[6px] h-1.5 w-1.5 rounded-full bg-[#d9a354] ring-2 ring-[var(--panel)]" />
         </button>
       </div>
     </header>

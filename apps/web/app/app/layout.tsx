@@ -7,9 +7,11 @@ import { HeaderApp } from "../../components/layout/header";
 import { Toaster } from "sonner";
 import { AuthBoundary } from "../../components/auth-boundary";
 import { ModalHost } from "../../components/ui/modal/modal-host";
+import { useThemeStore } from "../../stores/theme-store";
 
 export default function AppLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const theme = useThemeStore((state) => state.theme);
 
   return (
     <html lang="pt-BR">
@@ -21,7 +23,7 @@ export default function AppLayout({ children }: Readonly<{ children: React.React
       </head>
       <body>
         <AuthBoundary>
-          <Toaster position="top-right" richColors />
+          <Toaster position="top-right" richColors theme={theme} />
           <ModalHost />
 
           <div className="min-h-screen">

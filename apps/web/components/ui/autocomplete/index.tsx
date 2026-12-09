@@ -197,7 +197,7 @@ export function Autocomplete<T>({
             setActiveIndex(-1);
           }, 200);
         }}
-        className={`w-full rounded-lg border border-[#e3eae4] px-3 py-2.5 text-[12px] outline-none focus:border-[#7fb18e] ${className} ${disabled ? "bg-[#f3f6f3] text-[#849188]" : ""}`}
+        className={`w-full rounded-lg border border-[var(--line)] px-3 py-2.5 text-[12px] outline-none focus:border-[var(--line-strong)] ${className} ${disabled ? "bg-[var(--panel-soft)] text-[var(--muted)]" : ""}`}
       />
 
       {mounted &&
@@ -206,16 +206,16 @@ export function Autocomplete<T>({
       createPortal(
         <div
           style={dropdownStyle}
-          className="max-h-60 overflow-y-auto rounded-lg border border-[#e3eae4] bg-white shadow-lg"
+          className="max-h-60 overflow-y-auto rounded-lg border border-[var(--line)] bg-[var(--panel)] shadow-lg"
         >
           {loading && (
-            <p className="p-3 text-xs text-gray-500">
+            <p className="p-3 text-xs text-[var(--muted)]">
               {loadingMessage}
             </p>
           )}
 
           {!loading && suggestions.length === 0 && (
-            <p className="p-3 text-xs text-gray-500">
+            <p className="p-3 text-xs text-[var(--muted)]">
               {emptyMessage}
             </p>
           )}
@@ -232,8 +232,8 @@ export function Autocomplete<T>({
                 onClick={() => handleSelect(option)}
                 className={`w-full px-3 py-2.5 text-left text-xs ${
                   activeIndex === index
-                    ? "bg-gray-100"
-                    : "hover:bg-gray-50"
+                    ? "bg-[var(--panel-soft)]"
+                    : "hover:bg-[var(--panel-soft)]"
                 }`}
               >
                 {getOptionLabel(option)}

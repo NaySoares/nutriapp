@@ -42,14 +42,14 @@ export function InputPhone({
 
   return (
     <label className="block">
-      <span className="mb-1.5 block text-[11px] font-semibold text-[#53665a]">
+      <span className="mb-1.5 block text-[11px] font-semibold text-[var(--ink-soft)]">
         {label}
-        {required && <span className="text-[#b65c50]"> *</span>}
+        {required && <span className="text-[var(--red-text)]"> *</span>}
       </span>
 
-      <span className={`flex items-center gap-2 rounded-lg border border-[#e4eae4] px-3 ${
-            disabled ? "bg-[#f3f6f3] text-[#849188]" : ""}`}>
-        <Phone size={14} className="text-[#98a39b]" />
+      <span className={`flex items-center gap-2 rounded-lg border border-[var(--line)] px-3 ${
+            disabled ? "bg-[var(--panel-soft)] text-[var(--muted)]" : ""}`}>
+        <Phone size={14} className="text-[var(--muted)]" />
         <input
           {...rest}
           type="tel"
@@ -60,8 +60,8 @@ export function InputPhone({
           required={required}
           maxLength={15}
           placeholder="(00) 00000-0000"
-          className={`w-full py-2.5 text-xs outline-none focus:border-[#8ab69a] ${
-            disabled ? "bg-[#f3f6f3] text-[#849188]" : ""
+          className={`w-full py-2.5 text-xs outline-none focus:border-[var(--line-strong)] ${
+            disabled ? "bg-[var(--panel-soft)] text-[var(--muted)]" : ""
           } ${className}`}
         />
       </span>
