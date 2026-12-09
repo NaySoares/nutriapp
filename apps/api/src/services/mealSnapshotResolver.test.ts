@@ -1,0 +1,277 @@
+import { describe, expect, it } from "vitest";
+import type { PlanoModeloCreateInput } from "@salgaapp/shared";
+import {
+  resolverRefeicoesParaSnapshot,
+  type RefeicaoSnapshotFonte,
+} from "./mealSnapshotResolver.js";
+
+const RECIPE_ID = "123e4567-e89b-12d3-a456-426614174002";
+const FOOD_ID = "123e4567-e89b-12d3-a456-426614174003";
+
+/** Receita composta com 1 item: arroz 200 g (100 g = 130 kcal). */
+function receitaComposta(overrides: Record<string, unknown> = {}) {
+  return {
+    id: RECIPE_ID,
+    nome: "Arroz com feijão",
+    descricao: "Arroz branco com feijão carioca",
+    tipo: "composta" as const,
+    energiaKcal: null,
+    proteinaG: null,
+    lipidiosG: null,
+    carboidratoG: null,
+    fibraG: null,
+    sodioMg: null,
+    porcaoGramas: null,
+    arquivadoEm: null,
+    itens: [
+      {
+        alimentoId: FOOD_ID,
+        gramas: 200,
+        medidaId: null,
+        quantidadeMedida: null,
+        ordem: 0,
+        alimento: {
+          id: FOOD_ID,
+          nome: "Arroz branco",
+          porcaoReferencia: 100,
+          energiaKcal: 130,
+          proteinaG: 2.7,
+          lipidiosG: 0.3,
+          carboidratoG: 28,
+          fibraG: 0.4,
+          sodioMg: 1,
+        },
+      },
+    ],
+    ...overrides,
+  };
+}
+
+/** Receita preparada: usa os macros gravados, sem recalcular dos itens. */
+function receitaPreparada(overrides: Record<string, unknown> = {}) {
+  return {
+    id: RECIPE_ID,
+    nome: "Iogurte natural",
+    descricao: "Pote de iogurte",
+    tipo: "preparada" as const,
+    energiaKcal: 61,
+    proteinaG: 3.5,
+    lipidiosG: 3.3,
+    carboidratoG: 4.7,
+    fibraG: 0,
+    sodioMg: 52,
+    porcaoGramas: 170,
+    arquivadoEm: null,
+    itens: [
+      {
+        alimentoId: FOOD_ID,
+        gramas: 170,
+        medidaId: null,
+        quantidadeMedida: null,
+        ordem: 0,
+        alimento: {
+          id: FOOD_ID,
+          nome: "Iogurte natural integral",
+          porcaoReferencia: 100,
+          energiaKcal: 61,
+          proteinaG: 3.5,
+          lipidiosG: 3.3,
+          carboidratoG: 4.7,
+          fibraG: 0,
+          sodioMg: 52,
+        },
+      },
+    ],
+    ...overrides,
+  };
+}
+
+function alimentoSnapshot(overrides: Record<string, unknown> = {}) {
+  return {
+    id: FOOD_ID,
+    nome: "Arroz branco",
+    porcaoReferencia: 100,
+    energiaKcal: 130,
+    proteinaG: 2.7,
+    lipidiosG: 0.3,
+    carboidratoG: 28,
+    fibraG: 0.4,
+    sodioMg: 1,
+    arquivadoEm: null,
+    ...overrides,
+  };
+}
+
+function fonteMock(
+  overrides: Partial<RefeicaoSnapshotFonte> = {},
+): RefeicaoSnapshotFonte {
+  return {
+    findRecipeForSnapshot: async () => null,
+    findFoodsForSnapshot: async () => [],
+    ...overrides,
+  };
+}
+
+type RefeicaoEntrada = PlanoModeloCreateInput["refeicoes"][number];
+
+function refeicaoDeReceita(overrides: Partial<RefeicaoEntrada> = {}): RefeicaoEntrada {
+  return {
+    refeicaoId: RECIPE_ID,
+    nome: "Almoço",
+    descricao: null,
+    tipo: "composta",
+    categoria: "almoco",
+    horario: "12:30",
+    ordem: 0,
+    ...overrides,
+  };
+}
+
+function refeicaoLivre(overrides: Partial<RefeicaoEntrada> = {}): RefeicaoEntrada {
+  return {
+    refeicaoId: null,
+    nome: "Lanche",
+    descricao: null,
+    tipo: "composta",
+    categoria: "lanche",
+    horario: null,
+    ordem: 0,
+    porcaoGramas: null,
+    itens: [
+      {
+        alimentoId: FOOD_ID,
+        alimentoNome: "Arroz branco",
+        gramas: 100,
+        medidaId: null,
+        medidaDescricao: null,
+        quantidadeMedida: null,
+        ordem: 0,
+        energiaKcal: null,
+        proteinaG: null,
+        lipidiosG: null,
+        carboidratoG: null,
+        fibraG: null,
+        sodioMg: null,
+      },
+    ],
+    ...overrides,
+  };
+}
+
+describe("resolverRefeicoesParaSnapshot", () => {
+  it("faz snapshot da receita composta recalculando os macros dos itens", async () => {
+    const result = await resolverRefeicoesParaSnapshot(
+      [refeicaoDeReceita()],
+      fonteMock({
+        findRecipeForSnapshot: async () => receitaComposta() as never,
+      }),
+      "modelo",
+    );
+
+    expect("snapshots" in result && result.snapshots).toHaveLength(1);
+    if (!("snapshots" in result)) return;
+    const snapshot = result.snapshots[0]!;
+    expect(snapshot.refeicaoId).toBe(RECIPE_ID);
+    expect(snapshot.nome).toBe("Arroz com feijão");
+    // 200 g de arroz (130 kcal / 100 g) = 260 kcal.
+    expect(snapshot.energiaKcal).toBe(260);
+    expect(snapshot.porcaoGramas).toBe(200);
+    expect(snapshot.itens).toHaveLength(1);
+    expect(snapshot.itens[0]?.alimentoNome).toBe("Arroz branco");
+    expect(snapshot.itens[0]?.energiaKcal).toBe(260);
+  });
+
+  it("usa os macros gravados na receita preparada", async () => {
+    const result = await resolverRefeicoesParaSnapshot(
+      [refeicaoDeReceita()],
+      fonteMock({
+        findRecipeForSnapshot: async () => receitaPreparada() as never,
+      }),
+      "plano",
+    );
+
+    expect("snapshots" in result && result.snapshots).toHaveLength(1);
+    if (!("snapshots" in result)) return;
+    const snapshot = result.snapshots[0]!;
+    expect(snapshot.energiaKcal).toBe(61);
+    expect(snapshot.porcaoGramas).toBe(170);
+  });
+
+  it("resolve refeição livre calculando os valores por gramas dos alimentos", async () => {
+    const result = await resolverRefeicoesParaSnapshot(
+      [refeicaoLivre()],
+      fonteMock({
+        findFoodsForSnapshot: async () => [alimentoSnapshot() as never],
+      }),
+      "modelo",
+    );
+
+    expect("snapshots" in result && result.snapshots).toHaveLength(1);
+    if (!("snapshots" in result)) return;
+    const snapshot = result.snapshots[0]!;
+    expect(snapshot.refeicaoId).toBeNull();
+    expect(snapshot.energiaKcal).toBe(130);
+    expect(snapshot.itens[0]?.energiaKcal).toBe(130);
+  });
+
+  it("recusa receita inexistente", async () => {
+    const result = await resolverRefeicoesParaSnapshot(
+      [refeicaoDeReceita()],
+      fonteMock(),
+      "modelo",
+    );
+
+    expect(result).toEqual({ erro: "Receita não encontrada (refeição 1)." });
+  });
+
+  it("recusa receita arquivada com o destino no texto do erro", async () => {
+    const modelo = await resolverRefeicoesParaSnapshot(
+      [refeicaoDeReceita()],
+      fonteMock({
+        findRecipeForSnapshot: async () =>
+          receitaComposta({ arquivadoEm: new Date() }) as never,
+      }),
+      "modelo",
+    );
+    const plano = await resolverRefeicoesParaSnapshot(
+      [refeicaoDeReceita()],
+      fonteMock({
+        findRecipeForSnapshot: async () =>
+          receitaComposta({ arquivadoEm: new Date() }) as never,
+      }),
+      "plano",
+    );
+
+    expect(modelo).toEqual({
+      erro: "A receita “Arroz com feijão” está arquivada e não pode entrar em um modelo novo.",
+    });
+    expect(plano).toEqual({
+      erro: "A receita “Arroz com feijão” está arquivada e não pode entrar em um plano novo.",
+    });
+  });
+
+  it("recusa alimento arquivado em refeição livre", async () => {
+    const result = await resolverRefeicoesParaSnapshot(
+      [refeicaoLivre()],
+      fonteMock({
+        findFoodsForSnapshot: async () =>
+          [alimentoSnapshot({ arquivadoEm: new Date() }) as never],
+      }),
+      "plano",
+    );
+
+    expect(result).toEqual({
+      erro: "O alimento “Arroz branco” está arquivado e não pode entrar em um plano novo.",
+    });
+  });
+
+  it("recusa alimento não encontrado em refeição livre", async () => {
+    const result = await resolverRefeicoesParaSnapshot(
+      [refeicaoLivre()],
+      fonteMock(),
+      "modelo",
+    );
+
+    expect(result).toEqual({ erro: "Alimento não encontrado (refeição 1)." });
+  });
+});

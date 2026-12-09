@@ -40,6 +40,7 @@ function nutritionistsMock(
       senhaHash: "hash",
       nome: "Maria",
       crn: null,
+      logoPath: null,
       papel: "NUTRICIONISTA",
       criadoEm: new Date(),
       atualizadoEm: new Date(),
@@ -49,6 +50,7 @@ function nutritionistsMock(
       email: EMAIL,
       nome: "Maria",
       crn: "CRN-1",
+      logoPath: null,
       papel: "NUTRICIONISTA",
     }),
     updateProfile: async () => ({
@@ -56,6 +58,15 @@ function nutritionistsMock(
       email: EMAIL,
       nome: "Maria",
       crn: "CRN-1",
+      logoPath: null,
+      papel: "NUTRICIONISTA",
+    }),
+    updateLogoPath: async (_id: string, logoPath: string | null) => ({
+      id: OWNER_ID,
+      email: EMAIL,
+      nome: "Maria",
+      crn: "CRN-1",
+      logoPath,
       papel: "NUTRICIONISTA",
     }),
     ...overrides,
@@ -80,6 +91,11 @@ function settingsMock(
 function storageMock(key = "logos/owner-id/logo.jpg"): LogoStorage {
   return {
     upload: async () => key,
+    download: async (storedKey: string) =>
+      storedKey === key
+        ? { body: Buffer.from("logo-bytes"), contentType: "image/jpeg" }
+        : null,
+    remove: async () => undefined,
   };
 }
 
@@ -139,6 +155,7 @@ describe("profileService.updateProfile", () => {
           email: EMAIL,
           nome: "Maria Souza",
           crn: "CRN-1",
+          logoPath: null,
           papel: "NUTRICIONISTA",
         }),
       }),
@@ -179,21 +196,36 @@ describe("profileService.uploadLogo", () => {
     ).resolves.toBeNull();
   });
 
-  it("delega o upload ao storage com o id do nutricionista", async () => {
+  it("delega o upload ao storage com o id do nutricionista e grava a chave no perfil", async () => {
     const uploaded: Array<{
       nutritionistId: string;
       filename: string;
       mimetype: string;
     }> = [];
+    const persisted: string[] = [];
     const service = createProfileService({
       sessions: sessionsMock(OWNER_ID),
-      nutritionists: nutritionistsMock(),
+      nutritionists: nutritionistsMock({
+        updateLogoPath: async (_id: string, logoPath: string | null) => {
+          persisted.push(logoPath ?? "");
+          return {
+            id: OWNER_ID,
+            email: EMAIL,
+            nome: "Maria",
+            crn: "CRN-1",
+            logoPath,
+            papel: "NUTRICIONISTA",
+          };
+        },
+      }),
       settings: settingsMock(),
       storage: {
         upload: async (input) => {
           uploaded.push(input);
           return "logos/owner-id/nova-logo.png";
         },
+        download: async () => null,
+        remove: async () => undefined,
       },
     });
 
@@ -207,6 +239,108 @@ describe("profileService.uploadLogo", () => {
     expect(uploaded).toHaveLength(1);
     expect(uploaded[0]?.nutritionistId).toBe(OWNER_ID);
     expect(uploaded[0]?.filename).toBe("logo.png");
+    expect(persisted).toEqual(["logos/owner-id/nova-logo.png"]);
+  });
+});
+
+describe("profileService.getLogo", () => {
+  it("responde null quando a sessão não tem dono", async () => {
+    const service = createProfileService({
+      sessions: sessionsMock(null),
+      nutritionists: nutritionistsMock(),
+      settings: settingsMock(),
+      storage: storageMock(),
+    });
+
+    await expect(service.getLogo(SESSION_ID)).resolves.toBeNull();
+  });
+
+  it("responde null quando o perfil não tem logo", async () => {
+    const service = createProfileService({
+      sessions: sessionsMock(OWNER_ID),
+      nutritionists: nutritionistsMock(),
+      settings: settingsMock(),
+      storage: storageMock(),
+    });
+
+    await expect(service.getLogo(SESSION_ID)).resolves.toBeNull();
+  });
+
+  it("devolve os bytes e o content-type da logo gravada", async () => {
+    const service = createProfileService({
+      sessions: sessionsMock(OWNER_ID),
+      nutritionists: nutritionistsMock({
+        findProfile: async () => ({
+          id: OWNER_ID,
+          email: EMAIL,
+          nome: "Maria",
+          crn: "CRN-1",
+          logoPath: "logos/owner-id/logo.jpg",
+          papel: "NUTRICIONISTA",
+        }),
+      }),
+      settings: settingsMock(),
+      storage: storageMock(),
+    });
+
+    const result = await service.getLogo(SESSION_ID);
+
+    expect(result?.contentType).toBe("image/jpeg");
+    expect(result?.body.toString()).toBe("logo-bytes");
+  });
+});
+
+describe("profileService.removeLogo", () => {
+  it("responde false quando a sessão não tem dono", async () => {
+    const service = createProfileService({
+      sessions: sessionsMock(null),
+      nutritionists: nutritionistsMock(),
+      settings: settingsMock(),
+      storage: storageMock(),
+    });
+
+    await expect(service.removeLogo(SESSION_ID)).resolves.toBe(false);
+  });
+
+  it("limpa a coluna e remove o objeto antigo do storage", async () => {
+    const persisted: Array<string | null> = [];
+    const removed: string[] = [];
+    const service = createProfileService({
+      sessions: sessionsMock(OWNER_ID),
+      nutritionists: nutritionistsMock({
+        findProfile: async () => ({
+          id: OWNER_ID,
+          email: EMAIL,
+          nome: "Maria",
+          crn: "CRN-1",
+          logoPath: "logos/owner-id/logo-antiga.jpg",
+          papel: "NUTRICIONISTA",
+        }),
+        updateLogoPath: async (_id: string, logoPath: string | null) => {
+          persisted.push(logoPath);
+          return {
+            id: OWNER_ID,
+            email: EMAIL,
+            nome: "Maria",
+            crn: "CRN-1",
+            logoPath,
+            papel: "NUTRICIONISTA",
+          };
+        },
+      }),
+      settings: settingsMock(),
+      storage: {
+        upload: async () => "logos/owner-id/logo.jpg",
+        download: async () => null,
+        remove: async (key: string) => {
+          removed.push(key);
+        },
+      },
+    });
+
+    await expect(service.removeLogo(SESSION_ID)).resolves.toBe(true);
+    expect(persisted).toEqual([null]);
+    expect(removed).toEqual(["logos/owner-id/logo-antiga.jpg"]);
   });
 });
 

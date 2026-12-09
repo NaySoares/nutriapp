@@ -60,6 +60,7 @@ import {
   gerarReciboPdf,
   type PerfilConsultorio,
 } from './recibo-pdf';
+import { carregarLogoConsultorio } from '../../../lib/pdf-cabecalho';
 import { ShortcutLabel } from '../../../components/ui/label/shortcut-label';
 
 const money = (value: number) =>
@@ -169,9 +170,13 @@ export default function FinancePage() {
     const response = await apiRequest<{
       nutricionista: { nome: string; crn: string | null };
     }>('/me');
+    // Best-effort: sem logo, o perfil segue só com nome e CRN e o
+    // cabeçalho do PDF não muda.
+    const logo = await carregarLogoConsultorio();
     profileRef.current = {
       nome: response.nutricionista.nome,
       crn: response.nutricionista.crn,
+      ...(logo ? { logo } : {}),
     };
     return profileRef.current;
   }

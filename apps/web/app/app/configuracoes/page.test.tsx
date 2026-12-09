@@ -283,3 +283,108 @@ describe("SettingsPage — máscara do CRN", () => {
     expect(crn).toHaveValue("123456");
   });
 });
+
+describe("SettingsPage — logo do consultório", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    useAuthStore.setState({ user, isAuthenticated: true });
+    apiMock.apiRequest.mockImplementation(async (path: string) => {
+      if (path === "/me/settings") return { configuracoes: settings };
+      throw new Error(`rota não mockada: ${path}`);
+    });
+    vi.stubGlobal("URL", {
+      ...URL,
+      createObjectURL: vi.fn(() => "blob:logo-preview"),
+      revokeObjectURL: vi.fn(),
+    });
+  });
+
+  async function openContaTab() {
+    renderPage();
+    await waitForLoaded();
+    fireEvent.click(screen.getByRole("button", { name: /Conta/ }));
+    await waitFor(() =>
+      expect(screen.getByText("Logo do consultório")).toBeInTheDocument(),
+    );
+  }
+
+  it("mostra 'Sem logo' quando o perfil não tem logo", async () => {
+    await openContaTab();
+
+    expect(screen.getByText("Sem logo")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Remover" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("mostra a logo atual e remove ao clicar em Remover", async () => {
+    useAuthStore.setState({
+      user: { ...user, logoPath: "logos/nutri-1/logo.png" },
+      isAuthenticated: true,
+    });
+    apiMock.apiRequest.mockImplementation(async (path: string, options?: { method?: string }) => {
+      if (path === "/me/settings") return { configuracoes: settings };
+      if (path === "/me/logo" && options?.method === "DELETE") return { status: "ok" };
+      throw new Error(`rota não mockada: ${path}`);
+    });
+    await openContaTab();
+
+    const image = screen.getByAltText("Logo do consultório");
+    expect(image).toHaveAttribute("src", "/api/me/logo?v=0");
+
+    fireEvent.click(screen.getByRole("button", { name: "Remover" }));
+    await waitFor(() =>
+      expect(apiMock.apiRequest).toHaveBeenCalledWith("/me/logo", {
+        method: "DELETE",
+      }),
+    );
+    expect(screen.getByText("Sem logo")).toBeInTheDocument();
+  });
+
+  it("envia o arquivo escolhido para /me/logo", async () => {
+    apiMock.apiRequest.mockImplementation(async (path: string, options?: { method?: string }) => {
+      if (path === "/me/settings") return { configuracoes: settings };
+      if (path === "/me/logo" && options?.method === "POST") {
+        return { logoPath: "logos/nutri-1/nova-logo.png" };
+      }
+      throw new Error(`rota não mockada: ${path}`);
+    });
+    await openContaTab();
+
+    const file = new File(["logo"], "logo.png", { type: "image/png" });
+    const input = document.querySelector(
+      'input[type="file"]',
+    ) as HTMLInputElement;
+    fireEvent.change(input, { target: { files: [file] } });
+
+    fireEvent.click(screen.getByRole("button", { name: "Enviar logo" }));
+    await waitFor(() =>
+      expect(apiMock.apiRequest).toHaveBeenCalledWith(
+        "/me/logo",
+        expect.objectContaining({ method: "POST" }),
+      ),
+    );
+    const sent = apiMock.apiRequest.mock.calls.find(
+      (call) => call[0] === "/me/logo",
+    )?.[1]?.data as FormData;
+    expect(sent.get("arquivo")).toBe(file);
+    expect(screen.getByAltText("Logo do consultório")).toHaveAttribute(
+      "src",
+      "/api/me/logo?v=1",
+    );
+  });
+
+  it("recusa arquivo que não é imagem", async () => {
+    await openContaTab();
+
+    const file = new File(["texto"], "logo.txt", { type: "text/plain" });
+    const input = document.querySelector(
+      'input[type="file"]',
+    ) as HTMLInputElement;
+    fireEvent.change(input, { target: { files: [file] } });
+
+    expect(
+      screen.queryByRole("button", { name: "Enviar logo" }),
+    ).not.toBeInTheDocument();
+  });
+});

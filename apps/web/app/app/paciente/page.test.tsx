@@ -89,6 +89,7 @@ function planoExemplo(): PlanoPacienteRecord {
     id: "plan-1",
     pacienteId: PACIENTE_ID,
     nome: "Emagrecimento — semana 1",
+    descricao: null,
     objetivo: "Emagrecimento",
     categoria: "Clínico",
     metaKcal: 1800,

@@ -9,6 +9,7 @@ const profileSelect = {
   email: true,
   nome: true,
   crn: true,
+  logoPath: true,
   papel: true,
 } as const;
 
@@ -82,6 +83,14 @@ export function createNutritionistRepository(db: Db) {
       })
 
       return row;
-    }
+    },
+
+    /** Grava a chave da logo no S3 (null remove a logo). */
+    updateLogoPath: async (id: string, logoPath: string | null) =>
+      db.nutricionista.update({
+        where: { id },
+        data: { logoPath },
+        select: profileSelect,
+      }),
   };
 }

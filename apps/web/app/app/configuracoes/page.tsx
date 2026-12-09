@@ -122,6 +122,14 @@ export default function SettingsPage() {
   const [senhaConfirmacao, setSenhaConfirmacao] = useState('');
   const [changingPassword, setChangingPassword] = useState(false);
 
+  // Logo do consultório (aba Conta): arquivo selecionado, pré-visualização
+  // local e versão para invalidar o cache da imagem servida em /me/logo.
+  const [logoFile, setLogoFile] = useState<File | null>(null);
+  const [logoPreview, setLogoPreview] = useState<string | null>(null);
+  const [logoVersion, setLogoVersion] = useState(0);
+  const [uploadingLogo, setUploadingLogo] = useState(false);
+  const [removingLogo, setRemovingLogo] = useState(false);
+
   // Snapshot do último estado salvo, para o aviso de alterações não salvas.
   const [savedForm, setSavedForm] = useState<Settings | null>(null);
   const [savedNome, setSavedNome] = useState('');
@@ -212,6 +220,7 @@ export default function SettingsPage() {
       senhaAtual !== '' ||
       senhaNova !== '' ||
       senhaConfirmacao !== '' ||
+      logoFile !== null ||
       file !== null);
 
   const expediente = formatarExpediente(
@@ -357,8 +366,68 @@ export default function SettingsPage() {
     }
   }
 
-  async function changePassword() {
-    if (senhaNova.length < 12) {
+  /** Arquivo escolhido para a logo: valida tipo e tamanho e mostra a pré-visualização. */
+  function selectLogoFile(selected: File | null) {
+    if (!selected) return;
+    const validTypes = ['image/png', 'image/jpeg', 'image/webp'];
+    if (!validTypes.includes(selected.type)) {
+      toast.error('Envie uma imagem PNG, JPEG ou WebP.');
+      return;
+    }
+    if (selected.size > 5 * 1024 * 1024) {
+      toast.error('A logo deve ter no máximo 5 MB.');
+      return;
+    }
+    if (logoPreview) URL.revokeObjectURL(logoPreview);
+    setLogoFile(selected);
+    setLogoPreview(URL.createObjectURL(selected));
+  }
+
+  async function uploadLogo() {
+    if (!logoFile || !user) return;
+    setUploadingLogo(true);
+    try {
+      const formData = new FormData();
+      formData.append('arquivo', logoFile);
+      const response = await apiRequest<{ logoPath: string }>('/me/logo', {
+        method: 'POST',
+        data: formData,
+      });
+      setUser({ ...user, logoPath: response.logoPath });
+      updateStoreUser({ logoPath: response.logoPath });
+      setLogoVersion((version) => version + 1);
+      setLogoFile(null);
+      if (logoPreview) URL.revokeObjectURL(logoPreview);
+      setLogoPreview(null);
+      toast.success('Logo atualizada.');
+    } catch (reason) {
+      toast.error(
+        reason instanceof Error ? reason.message : 'Não foi possível enviar a logo.',
+      );
+    } finally {
+      setUploadingLogo(false);
+    }
+  }
+
+  async function removeLogo() {
+    if (!user?.logoPath) return;
+    setRemovingLogo(true);
+    try {
+      await apiRequest('/me/logo', { method: 'DELETE' });
+      setUser({ ...user, logoPath: null });
+      updateStoreUser({ logoPath: null });
+      setLogoVersion((version) => version + 1);
+      toast.success('Logo removida.');
+    } catch (reason) {
+      toast.error(
+        reason instanceof Error ? reason.message : 'Não foi possível remover a logo.',
+      );
+    } finally {
+      setRemovingLogo(false);
+    }
+  }
+
+  async function changePassword() {    if (senhaNova.length < 12) {
       toast.error('A senha nova precisa ter ao menos 12 caracteres.');
       return;
     }
@@ -1018,6 +1087,71 @@ export default function SettingsPage() {
                           placeholder="Ex.: 123456"
                           className="rounded-lg border border-[#e3eae4] bg-white px-3 py-2.5 text-[11px] text-[#53665a] sm:w-[220px]"
                         />
+                      </div>
+                      <div className="flex flex-col gap-3 py-5 sm:flex-row sm:items-center sm:justify-between">
+                        <div>
+                          <div className="text-[12px] font-semibold text-[#304638]">
+                            Logo do consultório
+                          </div>
+                          <div className="mt-1 text-[11px] text-[#87948b]">
+                            Aparece nos recibos e relatórios em PDF. PNG, JPEG
+                            ou WebP com até 5 MB.
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-3">
+                          {user?.logoPath && !logoPreview ? (
+                            // eslint-disable-next-line @next/next/no-img-element
+                            <img
+                              src={`/api/me/logo?v=${logoVersion}`}
+                              alt="Logo do consultório"
+                              className="h-12 w-12 rounded-lg border border-[#e3eae4] bg-white object-contain"
+                            />
+                          ) : logoPreview ? (
+                            // eslint-disable-next-line @next/next/no-img-element
+                            <img
+                              src={logoPreview}
+                              alt="Pré-visualização da logo"
+                              className="h-12 w-12 rounded-lg border border-[#e3eae4] bg-white object-contain"
+                            />
+                          ) : (
+                            <span className="flex h-12 w-12 items-center justify-center rounded-lg border border-dashed border-[#d6ded7] text-[10px] text-[#87948b]">
+                              Sem logo
+                            </span>
+                          )}
+                          <label className="cursor-pointer rounded-lg border border-[#e3eae4] bg-white px-3 py-2.5 text-[11px] font-semibold text-[#53665a]">
+                            Escolher arquivo
+                            <input
+                              type="file"
+                              accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp"
+                              className="hidden"
+                              onChange={(e) => {
+                                selectLogoFile(e.target.files?.[0] ?? null);
+                                e.target.value = '';
+                              }}
+                            />
+                          </label>
+                          {logoFile && (
+                            <button
+                              type="button"
+                              className="btn-primary disabled:cursor-not-allowed disabled:opacity-50"
+                              onClick={uploadLogo}
+                              disabled={uploadingLogo}
+                            >
+                              <UploadCloud size={14} />
+                              {uploadingLogo ? 'Enviando...' : 'Enviar logo'}
+                            </button>
+                          )}
+                          {user?.logoPath && !logoFile && (
+                            <button
+                              type="button"
+                              className="rounded-lg border border-[#e3eae4] bg-white px-3 py-2.5 text-[11px] font-semibold text-[#53665a] disabled:cursor-not-allowed disabled:opacity-50"
+                              onClick={removeLogo}
+                              disabled={removingLogo}
+                            >
+                              {removingLogo ? 'Removendo...' : 'Remover'}
+                            </button>
+                          )}
+                        </div>
                       </div>
                       <div className="flex justify-end py-4">
                         <button

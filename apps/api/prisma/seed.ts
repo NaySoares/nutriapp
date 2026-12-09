@@ -26,6 +26,9 @@ const patients = [
     email: "mariana@example.local",
     telefone: "(11) 99999-1001",
     status: "ativo" as const,
+    // Meta de peso (item 1 — extras): perder peso até 68 kg.
+    metaPesoKg: 68,
+    metaPesoData: dateStringOffset(60),
   },
   {
     id: "20000000-0000-4000-8000-000000000002",
@@ -431,6 +434,11 @@ function dateOffset(days: number): Date {
   return date;
 }
 
+/** Data em AAAA-MM-DD (mesma convenção de dataNascimento e metaPesoData). */
+function dateStringOffset(days: number): string {
+  return dateOffset(days).toISOString().slice(0, 10);
+}
+
 function round(value: number): number {
   return Math.round(value * 100) / 100;
 }
@@ -530,13 +538,57 @@ async function seed() {
     }
 
     const measurementSamples = [
-      { patient: patients[0]!, daysAgo: 90, pesoKg: 72.4, alturaCm: 164, nivelAtividade: "leve" as const, cintura: 82 },
-      { patient: patients[0]!, daysAgo: 30, pesoKg: 70.8, alturaCm: 164, nivelAtividade: "moderado" as const, cintura: 79 },
-      { patient: patients[0]!, daysAgo: 3, pesoKg: 70.2, alturaCm: 164, nivelAtividade: "moderado" as const, cintura: 78 },
-      { patient: patients[1]!, daysAgo: 60, pesoKg: 94.5, alturaCm: 178, nivelAtividade: "leve" as const, cintura: 101 },
-      { patient: patients[1]!, daysAgo: 14, pesoKg: 92.1, alturaCm: 178, nivelAtividade: "moderado" as const, cintura: 98 },
-      { patient: patients[2]!, daysAgo: 45, pesoKg: 58.2, alturaCm: 166, nivelAtividade: "ativo" as const, cintura: 68 },
-      { patient: patients[2]!, daysAgo: 7, pesoKg: 58.8, alturaCm: 166, nivelAtividade: "ativo" as const, cintura: 69 },
+      {
+        patient: patients[0]!, daysAgo: 90, pesoKg: 72.4, alturaCm: 164, nivelAtividade: "leve" as const,
+        circunferencias: { cintura: 82, quadril: 102, braco: 30, coxa: 58 },
+        dobrasCutaneas: { tricipital: 22, subescapular: 20, supraIliaca: 18, abdominal: 24 },
+        formulaGordura: "jackson_pollock_4" as const,
+      },
+      {
+        patient: patients[0]!, daysAgo: 30, pesoKg: 70.8, alturaCm: 164, nivelAtividade: "moderado" as const,
+        circunferencias: { cintura: 79, quadril: 100, braco: 29, coxa: 56 },
+        dobrasCutaneas: { tricipital: 20, subescapular: 18, supraIliaca: 16, abdominal: 22 },
+        formulaGordura: "jackson_pollock_4" as const,
+      },
+      {
+        patient: patients[0]!, daysAgo: 3, pesoKg: 70.2, alturaCm: 164, nivelAtividade: "moderado" as const,
+        circunferencias: { cintura: 78, quadril: 99, braco: 28, coxa: 55 },
+        dobrasCutaneas: { tricipital: 19, subescapular: 17, supraIliaca: 15, abdominal: 21 },
+        formulaGordura: "jackson_pollock_4" as const,
+        // Bioimpedância (valores do aparelho, item 1 — extras).
+        aguaCorporalPct: 55.2,
+        gorduraVisceral: 6,
+        massaMuscularKg: 48.5,
+        observacao: "Paciente relata mais disposição; manteve a rotina de caminhada.",
+      },
+      {
+        patient: patients[1]!, daysAgo: 60, pesoKg: 94.5, alturaCm: 178, nivelAtividade: "leve" as const,
+        circunferencias: { cintura: 101, quadril: 108, braco: 36, coxa: 62 },
+        dobrasCutaneas: { tricipital: 24, subescapular: 26, supraIliaca: 22, abdominal: 28 },
+        // Fórmula alternativa (Faulkner) para exercitar o snapshot da fórmula.
+        formulaGordura: "faulkner" as const,
+      },
+      {
+        patient: patients[1]!, daysAgo: 14, pesoKg: 92.1, alturaCm: 178, nivelAtividade: "moderado" as const,
+        circunferencias: { cintura: 98, quadril: 106, braco: 35, coxa: 61 },
+        dobrasCutaneas: { tricipital: 22, subescapular: 24, supraIliaca: 20, abdominal: 26 },
+        formulaGordura: "faulkner" as const,
+        aguaCorporalPct: 52.8,
+        gorduraVisceral: 11,
+        massaMuscularKg: 58.2,
+      },
+      {
+        patient: patients[2]!, daysAgo: 45, pesoKg: 58.2, alturaCm: 166, nivelAtividade: "ativo" as const,
+        circunferencias: { cintura: 68, quadril: 92, braco: 25, coxa: 52 },
+        dobrasCutaneas: { tricipital: 14, subescapular: 12, supraIliaca: 10, abdominal: 14 },
+        formulaGordura: "jackson_pollock_4" as const,
+      },
+      {
+        patient: patients[2]!, daysAgo: 7, pesoKg: 58.8, alturaCm: 166, nivelAtividade: "ativo" as const,
+        circunferencias: { cintura: 69, quadril: 93, braco: 25, coxa: 53 },
+        dobrasCutaneas: { tricipital: 14, subescapular: 13, supraIliaca: 11, abdominal: 15 },
+        formulaGordura: "jackson_pollock_4" as const,
+      },
     ];
 
     for (const [index, sample] of measurementSamples.entries()) {
@@ -549,6 +601,9 @@ async function seed() {
         sexo: sample.patient.sexo,
         formula,
         fatorAtividade: factor,
+        circunferencias: sample.circunferencias,
+        dobrasCutaneas: sample.dobrasCutaneas,
+        formulaGordura: sample.formulaGordura,
       });
       await tx.medicao.upsert({
         where: { id: `50000000-0000-4000-8000-${String(index + 1).padStart(12, "0")}` },
@@ -558,26 +613,46 @@ async function seed() {
           data: date,
           pesoKg: sample.pesoKg,
           alturaCm: sample.alturaCm,
-          circunferencias: { cintura: sample.cintura },
+          circunferencias: sample.circunferencias,
+          dobrasCutaneas: sample.dobrasCutaneas,
           nivelAtividade: sample.nivelAtividade,
           tmbKcal: round(metrics.tmbKcal),
           getKcal: round(metrics.getKcal),
           imc: round(metrics.imc),
+          rcq: metrics.rcq === null ? null : round(metrics.rcq),
+          percentualGordura: metrics.percentualGordura === null ? null : round(metrics.percentualGordura),
+          massaMagraKg: metrics.massaMagraKg === null ? null : round(metrics.massaMagraKg),
+          massaGordaKg: metrics.massaGordaKg === null ? null : round(metrics.massaGordaKg),
           formulaUsada: metrics.formulaUsada,
           fatorUsado: metrics.fatorUsado,
+          formulaGordura: metrics.formulaGordura,
+          aguaCorporalPct: sample.aguaCorporalPct ?? null,
+          gorduraVisceral: sample.gorduraVisceral ?? null,
+          massaMuscularKg: sample.massaMuscularKg ?? null,
+          observacao: sample.observacao ?? null,
         },
         update: {
           pacienteId: sample.patient.id,
           data: date,
           pesoKg: sample.pesoKg,
           alturaCm: sample.alturaCm,
-          circunferencias: { cintura: sample.cintura },
+          circunferencias: sample.circunferencias,
+          dobrasCutaneas: sample.dobrasCutaneas,
           nivelAtividade: sample.nivelAtividade,
           tmbKcal: round(metrics.tmbKcal),
           getKcal: round(metrics.getKcal),
           imc: round(metrics.imc),
+          rcq: metrics.rcq === null ? null : round(metrics.rcq),
+          percentualGordura: metrics.percentualGordura === null ? null : round(metrics.percentualGordura),
+          massaMagraKg: metrics.massaMagraKg === null ? null : round(metrics.massaMagraKg),
+          massaGordaKg: metrics.massaGordaKg === null ? null : round(metrics.massaGordaKg),
           formulaUsada: metrics.formulaUsada,
           fatorUsado: metrics.fatorUsado,
+          formulaGordura: metrics.formulaGordura,
+          aguaCorporalPct: sample.aguaCorporalPct ?? null,
+          gorduraVisceral: sample.gorduraVisceral ?? null,
+          massaMuscularKg: sample.massaMuscularKg ?? null,
+          observacao: sample.observacao ?? null,
         },
       });
     }
@@ -643,11 +718,18 @@ async function seed() {
         pacienteId: patients[0]!.id,
         nome: "Plano alimentar - acompanhamento",
         metaKcal: 1800,
+        // Distribuição de macros (item 4): 45% carboidrato, 30% proteína, 25% gordura.
+        distribuicaoMacros: { carboidratoPct: 45, proteinaPct: 30, gorduraPct: 25 },
+        // Plano do paciente é privado de quem criou (item 3): sem criadoPor
+        // ele não aparece para a nutricionista de demonstração.
+        criadoPor: nutritionist.id,
       },
       update: {
         pacienteId: patients[0]!.id,
         nome: "Plano alimentar - acompanhamento",
         metaKcal: 1800,
+        distribuicaoMacros: { carboidratoPct: 45, proteinaPct: 30, gorduraPct: 25 },
+        criadoPor: nutritionist.id,
       },
     });
 
@@ -893,6 +975,140 @@ async function seed() {
           observacao: "Agendamento de demonstração",
           status: appointment.status,
         },
+      });
+    }
+    // Financeiro: lançamentos e despesas recorrentes para o mês corrente
+    // não abrir vazio (receita ligada à consulta concluída do seed).
+    const financeEntries = [
+      {
+        id: "90000000-0000-4000-8000-000000000001",
+        tipo: "receita" as const,
+        descricao: "Consulta — Mariana Costa",
+        valor: 180,
+        days: -12,
+        vencimentoDays: -12,
+        categoria: "Consultas",
+        formaPagamento: "pix" as const,
+        status: "pago" as const,
+        pacienteNome: patients[0]!.nome,
+        pacienteId: patients[0]!.id,
+        agendamentoId: "70000000-0000-4000-8000-000000000001",
+      },
+      {
+        id: "90000000-0000-4000-8000-000000000002",
+        tipo: "receita" as const,
+        descricao: "Consulta de retorno — Rafael Almeida",
+        valor: 100,
+        days: 0,
+        vencimentoDays: 5,
+        categoria: "Consultas",
+        formaPagamento: "cartao_credito" as const,
+        status: "pendente" as const,
+        pacienteNome: patients[1]!.nome,
+        pacienteId: patients[1]!.id,
+        agendamentoId: null,
+      },
+      {
+        id: "90000000-0000-4000-8000-000000000003",
+        tipo: "receita" as const,
+        descricao: "Consulta — Beatriz Oliveira",
+        valor: 150,
+        days: -20,
+        vencimentoDays: -10,
+        categoria: "Consultas",
+        formaPagamento: "dinheiro" as const,
+        // Pendente com vencimento passado: a tela deriva "vencido" na leitura.
+        status: "pendente" as const,
+        pacienteNome: patients[2]!.nome,
+        pacienteId: patients[2]!.id,
+        agendamentoId: null,
+      },
+      {
+        id: "90000000-0000-4000-8000-000000000004",
+        tipo: "despesa" as const,
+        descricao: "Aluguel do consultório",
+        valor: 1200,
+        days: -5,
+        vencimentoDays: -5,
+        categoria: "Consultório",
+        formaPagamento: "transferencia" as const,
+        status: "pago" as const,
+        pacienteNome: null,
+        pacienteId: null,
+        agendamentoId: null,
+      },
+      {
+        id: "90000000-0000-4000-8000-000000000005",
+        tipo: "despesa" as const,
+        descricao: "Internet do consultório",
+        valor: 120,
+        days: 0,
+        vencimentoDays: 3,
+        categoria: "Consultório",
+        formaPagamento: "boleto" as const,
+        status: "pendente" as const,
+        pacienteNome: null,
+        pacienteId: null,
+        agendamentoId: null,
+      },
+    ];
+
+    for (const entry of financeEntries) {
+      const { id, days, vencimentoDays, ...data } = entry;
+      await tx.lancamentoFinanceiro.upsert({
+        where: { id },
+        create: {
+          id,
+          nutricionistaId: nutritionist.id,
+          data: dateOffset(days),
+          dataVencimento: dateOffset(vencimentoDays),
+          ...data,
+        },
+        update: {
+          nutricionistaId: nutritionist.id,
+          data: dateOffset(days),
+          dataVencimento: dateOffset(vencimentoDays),
+          ...data,
+        },
+      });
+    }
+
+    const recurringExpenses = [
+      {
+        id: "91000000-0000-4000-8000-000000000001",
+        descricao: "Aluguel do consultório",
+        valor: 1200,
+        categoria: "Consultório",
+        formaPagamento: "transferencia" as const,
+        diaVencimento: 5,
+        ativa: true,
+      },
+      {
+        id: "91000000-0000-4000-8000-000000000002",
+        descricao: "Plano de internet",
+        valor: 120,
+        categoria: "Consultório",
+        formaPagamento: "boleto" as const,
+        diaVencimento: 10,
+        ativa: true,
+      },
+      {
+        id: "91000000-0000-4000-8000-000000000003",
+        descricao: "Assinatura de software",
+        valor: 89.9,
+        categoria: "Consultório",
+        formaPagamento: "cartao_credito" as const,
+        diaVencimento: 15,
+        ativa: false,
+      },
+    ];
+
+    for (const expense of recurringExpenses) {
+      const { id, ...data } = expense;
+      await tx.despesaRecorrente.upsert({
+        where: { id },
+        create: { id, nutricionistaId: nutritionist.id, ...data },
+        update: { nutricionistaId: nutritionist.id, ...data },
       });
     }
   });
