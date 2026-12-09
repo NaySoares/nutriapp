@@ -2,6 +2,27 @@ import type { PrimeiroDiaSemana } from "@salgaapp/shared";
 
 export const DAYS = ["Domingo", "Segunda-feira", "Terça-feira", "Quarta-feira", "Quinta-feira", "Sexta-feira", "Sábado"];
 export const DAYS_SHORT = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
+
+/**
+ * Nome do dia da semana de uma data YYYY-MM-DD, tirado da própria data.
+ * Usar o índice da data dentro da semana (`DAYS_SHORT[i]`) está errado
+ * quando a semana não começa no domingo: com o primeiro dia configurado
+ * como segunda-feira, a primeira coluna é uma segunda, não um domingo,
+ * e o rótulo ficava desalinhado da data (a grade parecia começar no
+ * domingo). `T12:00:00` evita o dia anterior pelo UTC da meia-noite.
+ */
+export function diaSemanaCurto(date: string): string {
+  const [year, month, day] = date.split("-").map(Number);
+  if (!year || !month || !day) return "";
+  return DAYS_SHORT[new Date(year, month - 1, day, 12).getDay()] ?? "";
+}
+
+/** Nome longo do dia da semana de uma data YYYY-MM-DD (ver `diaSemanaCurto`). */
+export function diaSemanaLongo(date: string): string {
+  const [year, month, day] = date.split("-").map(Number);
+  if (!year || !month || !day) return "";
+  return DAYS[new Date(year, month - 1, day, 12).getDay()] ?? "";
+}
 export const MONTHS = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
 
 export function getWeekDates(

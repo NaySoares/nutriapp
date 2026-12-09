@@ -3,7 +3,7 @@
 import { Plus } from 'lucide-react';
 import { useMemo } from 'react';
 import { type AppointmentRecord, STATUS_AGENDAMENTO_LABELS, TIPOS_CONSULTA_LABELS } from '@salgaapp/shared';
-import { DAYS_SHORT } from '../../utils/date';
+import { diaSemanaCurto } from '../../utils/date';
 import { statusStyles, statusToColor } from './appointment-status';
 import { groupByDay } from './appointments-by-day';
 
@@ -54,7 +54,7 @@ export function WeekCalendar<T extends WeekCalendarItem>({
   return (
     <div className="agenda-week-scroll">
       <div className="agenda-week-grid grid grid-cols-7 divide-x divide-[#edf1ed]">
-        {weekDates.map((date, index) => {
+        {weekDates.map((date) => {
           const dayAppointments = byDay.get(date) ?? [];
           const isSelected = selectedDate === date;
 
@@ -68,7 +68,7 @@ export function WeekCalendar<T extends WeekCalendarItem>({
                 }`}
               >
                 <span className={`text-[10px] font-semibold ${isSelected ? 'text-[#287653]' : 'text-[#87948b]'}`}>
-                  {DAYS_SHORT[index]}
+                  {diaSemanaCurto(date)}
                 </span>
                 <span
                   className={`mt-1 grid h-8 w-8 place-items-center rounded-full text-[13px] font-bold ${

@@ -589,6 +589,26 @@ async function seed() {
         dobrasCutaneas: { tricipital: 14, subescapular: 13, supraIliaca: 11, abdominal: 15 },
         formulaGordura: "jackson_pollock_4" as const,
       },
+      {
+        patient: patients[1]!, daysAgo: 2, pesoKg: 91.4, alturaCm: 178, nivelAtividade: "moderado" as const,
+        circunferencias: { cintura: 97, quadril: 105, braco: 35, coxa: 60 },
+        dobrasCutaneas: { tricipital: 21, subescapular: 23, supraIliaca: 19, abdominal: 25 },
+        formulaGordura: "faulkner" as const,
+        aguaCorporalPct: 53.1,
+        gorduraVisceral: 10,
+        massaMuscularKg: 58.6,
+        observacao: "Primeira avaliação de dezembro; evolução desde novembro.",
+      },
+      {
+        patient: patients[0]!, daysAgo: 1, pesoKg: 69.9, alturaCm: 164, nivelAtividade: "moderado" as const,
+        circunferencias: { cintura: 77, quadril: 98, braco: 28, coxa: 55 },
+        dobrasCutaneas: { tricipital: 18, subescapular: 16, supraIliaca: 14, abdominal: 20 },
+        formulaGordura: "jackson_pollock_4" as const,
+        aguaCorporalPct: 55.5,
+        gorduraVisceral: 6,
+        massaMuscularKg: 48.8,
+        observacao: "Evolução mantida; nova avaliação de dezembro.",
+      },
     ];
 
     for (const [index, sample] of measurementSamples.entries()) {
@@ -941,6 +961,41 @@ async function seed() {
         status: "aguardando_confirmacao" as const,
         tipoConsulta: "primeira_consulta" as const,
       },
+      // Consultas de dezembro (mês corrente do seed): sem elas, o relatório
+      // do período padrão ("Este mês") ficava zerado — a única concluída
+      // era de novembro (-12 dias) e não havia falta nem cancelamento.
+      {
+        id: "70000000-0000-4000-8000-000000000005",
+        patient: patients[1]!,
+        days: -6,
+        horario: "14:00",
+        status: "concluida" as const,
+        tipoConsulta: "consulta_de_retorno" as const,
+      },
+      {
+        id: "70000000-0000-4000-8000-000000000006",
+        patient: patients[0]!,
+        days: -3,
+        horario: "09:00",
+        status: "concluida" as const,
+        tipoConsulta: "avaliacao_nutricional" as const,
+      },
+      {
+        id: "70000000-0000-4000-8000-000000000007",
+        patient: patients[2]!,
+        days: -1,
+        horario: "11:00",
+        status: "falta" as const,
+        tipoConsulta: "primeira_consulta" as const,
+      },
+      {
+        id: "70000000-0000-4000-8000-000000000008",
+        patient: patients[0]!,
+        days: -8,
+        horario: "10:30",
+        status: "cancelada" as const,
+        tipoConsulta: "consulta_de_retorno" as const,
+      },
     ];
 
     for (const appointment of appointments) {
@@ -1050,6 +1105,37 @@ async function seed() {
         pacienteNome: null,
         pacienteId: null,
         agendamentoId: null,
+      },
+      // Receitas pagas de dezembro, ligadas às consultas concluídas do mês
+      // (acima): sem elas, a receita paga e o ticket médio do relatório
+      // de "Este mês" ficavam zerados — a única receita paga era de novembro.
+      {
+        id: "90000000-0000-4000-8000-000000000006",
+        tipo: "receita" as const,
+        descricao: "Consulta de retorno — Rafael Almeida",
+        valor: 150,
+        days: -6,
+        vencimentoDays: -6,
+        categoria: "Consultas",
+        formaPagamento: "pix" as const,
+        status: "pago" as const,
+        pacienteNome: patients[1]!.nome,
+        pacienteId: patients[1]!.id,
+        agendamentoId: "70000000-0000-4000-8000-000000000006",
+      },
+      {
+        id: "90000000-0000-4000-8000-000000000007",
+        tipo: "receita" as const,
+        descricao: "Avaliação nutricional — Mariana Costa",
+        valor: 180,
+        days: -3,
+        vencimentoDays: -3,
+        categoria: "Consultas",
+        formaPagamento: "pix" as const,
+        status: "pago" as const,
+        pacienteNome: patients[0]!.nome,
+        pacienteId: patients[0]!.id,
+        agendamentoId: "70000000-0000-4000-8000-000000000005",
       },
     ];
 

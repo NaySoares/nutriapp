@@ -1,5 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import {
+  diaSemanaCurto,
+  diaSemanaLongo,
   getWeekDates,
   getMonthDates,
   getCurrentDay,
@@ -27,6 +29,26 @@ function withFixedToday() {
     vi.useRealTimers();
   });
 }
+
+describe("diaSemanaCurto/diaSemanaLongo", () => {
+  it("devolve o dia da semana da própria data, não da posição na grade", () => {
+    // Segunda-feira, 07/12/2026: é a primeira coluna quando a semana
+    // começa na segunda — o rótulo tem que ser "Seg", não "Dom".
+    expect(diaSemanaCurto("2026-12-07")).toBe("Seg");
+    expect(diaSemanaLongo("2026-12-07")).toBe("Segunda-feira");
+    expect(diaSemanaCurto("2026-12-13")).toBe("Dom");
+    expect(diaSemanaLongo("2026-12-06")).toBe("Domingo");
+    expect(diaSemanaCurto("2026-12-09")).toBe("Qua");
+    expect(diaSemanaLongo("2026-12-09")).toBe("Quarta-feira");
+  });
+
+  it("devolve vazio para data inválida", () => {
+    expect(diaSemanaCurto("")).toBe("");
+    expect(diaSemanaLongo("")).toBe("");
+    expect(diaSemanaCurto("invalida")).toBe("");
+    expect(diaSemanaLongo("invalida")).toBe("");
+  });
+});
 
 describe("getWeekDates", () => {
   it("devolve os 7 dias da semana (domingo a sábado) da data de referência", () => {

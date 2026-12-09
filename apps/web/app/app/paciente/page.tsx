@@ -152,6 +152,15 @@ function PatientDetailPageContent() {
   }, [setConfig, reset]);
 
   useEffect(() => {
+    // Sem id na URL não há ficha para buscar: antes, a página pedia
+    // GET /patients/null e a API devolvia 400 ("Os dados enviados são
+    // inválidos.") — era o erro ao abrir a ficha pela Agenda, cujo botão
+    // "Abrir Ficha" navegava sem o id do paciente.
+    if (!patientId) {
+      setLoading(false);
+      notify('Nenhum paciente selecionado. Volte à lista de pacientes.');
+      return;
+    }
     // privateApp.get("/patients/:id", patients.get);
     setLoading(true);
     apiRequest<{patient: PatientRecord}>(`/patients/${patientId}`).then((response) => {

@@ -14,6 +14,16 @@ const WEEK = [
   "2026-12-12",
 ];
 
+const WEEK_SEGUNDA = [
+  "2026-12-07",
+  "2026-12-08",
+  "2026-12-09",
+  "2026-12-10",
+  "2026-12-11",
+  "2026-12-12",
+  "2026-12-13",
+];
+
 describe("DayStrip", () => {
   it("renderiza um botão por dia da semana, com o número do dia", () => {
     render(
@@ -27,6 +37,28 @@ describe("DayStrip", () => {
     expect(
       screen.getByRole("button", { name: /quarta-feira, 9 de dezembro/i }),
     ).toBeInTheDocument();
+  });
+
+  it("rotula cada dia com o dia da semana da própria data (semana de segunda)", () => {
+    render(
+      <DayStrip
+        weekDates={WEEK_SEGUNDA}
+        selectedDate="2026-12-09"
+        onSelectDate={() => {}}
+      />,
+    );
+    const rotulos = screen
+      .getAllByText(/^(DOM|SEG|TER|QUA|QUI|SEX|SÁB)$/)
+      .map((elemento) => elemento.textContent);
+    expect(rotulos).toEqual([
+      "SEG",
+      "TER",
+      "QUA",
+      "QUI",
+      "SEX",
+      "SÁB",
+      "DOM",
+    ]);
   });
 
   it("marca o dia selecionado com aria-pressed", () => {

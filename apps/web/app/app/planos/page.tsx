@@ -292,12 +292,15 @@ export default function PlansPage() {
               </div>
             </div>
             <div className="panel flex items-center gap-3 p-4">
-              <div className="grid h-10 w-10 place-items-center rounded-xl bg-[#f6f9f6] text-[#287653]">
+              <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#f6f9f6] text-[#287653]">
                 <Flame size={18} />
               </div>
-              <div>
+              <div className="min-w-0 flex-1">
                 <div className="text-[11px] text-[#7d8b83]">Mais usado</div>
-                <div className="mt-1 truncate text-[16px] font-bold">
+                <div
+                  className="mt-1 truncate text-[16px] font-bold"
+                  title={maisUsado ? maisUsado.nome : undefined}
+                >
                   {maisUsado ? maisUsado.nome : '—'}
                 </div>
               </div>

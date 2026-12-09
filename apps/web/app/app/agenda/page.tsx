@@ -27,7 +27,7 @@ import { apiRequest } from '../../../lib/api';
 import { toast } from 'sonner';
 import { AppointmentRecord, AppointmentStatus, STATUS_AGENDAMENTO_LABELS, TIPOS_CONSULTA_LABELS, LOCAIS_LABELS, AppointmentCreateInput, DEFAULT_SETTINGS, horasAteConsulta, type ConclusaoFinanceira } from '@salgaapp/shared';
 import { getInitials } from '../../../utils/name';
-import { DAYS } from '../../../utils/date';
+import { diaSemanaLongo } from '../../../utils/date';
 import { Button } from '../../../components/ui/button';
 import { useRouter } from 'next/navigation';
 import { useSettingsStore } from '../../../stores/settings-store';
@@ -494,14 +494,7 @@ export default function AgendaPage() {
                   </div>
                   <div>
                     <h3 className="text-[13px] font-bold text-[#304638]">
-                      {DAYS[weekDates.indexOf(selectedDate)] ||
-                        (selectedDate
-                          ? new Date(
-                              `${selectedDate}T12:00:00`,
-                            ).toLocaleDateString('pt-BR', {
-                              weekday: 'long',
-                            })
-                          : '')}
+                      {diaSemanaLongo(selectedDate)}
                     </h3>
                     <p className="mt-1 text-[11px] text-[#87948b]">
                       {dateLabel(selectedDate)} ·{' '}
@@ -751,15 +744,19 @@ export default function AgendaPage() {
               >
                 Fechar
               </Button>
-              <Button
-                variant="primary"
-                onClick={() => {
-                  router.push("/app/paciente")
-                }}
-              >
-                <FileText size={14} />
-                Abrir Ficha
-              </Button>
+              {selectedAppointment.pacienteId && (
+                <Button
+                  variant="primary"
+                  onClick={() => {
+                    router.push(
+                      `/app/paciente?id=${selectedAppointment.pacienteId}`,
+                    );
+                  }}
+                >
+                  <FileText size={14} />
+                  Abrir Ficha
+                </Button>
+              )}
             </div>
           </div>
         </div>

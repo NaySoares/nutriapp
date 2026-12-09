@@ -1,4 +1,4 @@
-import { DAYS_SHORT } from '../../utils/date';
+import { diaSemanaCurto } from '../../utils/date';
 
 type DayStripProps = {
   weekDates: string[]; // 7 datas YYYY-MM-DD
@@ -17,7 +17,7 @@ const isWeekend = (date: string) => {
 export function DayStrip({ weekDates, selectedDate, today, onSelectDate, hideWeekends = false }: DayStripProps) {
   return (
     <div className="mb-4 flex gap-1.5 overflow-x-auto pb-1">
-      {weekDates.map((date, index) => {
+      {weekDates.map((date) => {
         if (hideWeekends && isWeekend(date)) return null;
         const active = date === selectedDate;
         return (
@@ -36,7 +36,7 @@ export function DayStrip({ weekDates, selectedDate, today, onSelectDate, hideWee
             }`}
           >
             <div className={`text-[9px] font-bold tracking-wide ${active ? 'text-[#2d8057]' : 'text-[#9aa69e]'}`}>
-              {DAYS_SHORT[index]?.toUpperCase()}
+              {diaSemanaCurto(date)?.toUpperCase()}
             </div>
             <div className={`mt-1 text-[15px] font-bold ${active ? 'text-[#245c3d]' : 'text-[#516459]'}`}>
               {Number(date.slice(8, 10))}
