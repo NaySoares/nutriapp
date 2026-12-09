@@ -2,8 +2,10 @@
 
 import { Apple, ArrowRight, HeartPulse, LogOut, Settings, X, LayoutDashboard, Users, CalendarDays, Wallet, Utensils, FileUser, FileText, ShieldCheck, UserCog } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
+import { useEffect, useState } from "react";
 import { usePathname, useRouter } from 'next/navigation';
 import { toast } from "sonner";
+import { subscriptionResponseSchema, type SubscriptionResponse } from "@salgaapp/shared";
 import { useAuthStore } from "../../stores/auth-store";
 import { apiRequest } from "../../lib/api";
 import { getInitials } from "../../utils/name";
@@ -52,6 +54,31 @@ export function SideBar({ open, onClose }: { open: boolean; onClose: () => void 
 
   const titleSideBar = "Salga App";
 
+  // Status da assinatura (GET /me/subscription, modelo da PR #34): o card
+  // de pagamento só aparece quando a assinatura não está em dia
+  // (inadimplente ou sem plano). Sem status confiável (ainda carregando ou
+  // falha na API) o card fica oculto — nunca avisa de atraso sem certeza.
+  const [statusAssinatura, setStatusAssinatura] = useState<SubscriptionResponse["assinatura"]["status"] | null>(null);
+  // Dismiss local, só em memória: ocultar esconde o card até o próximo
+  // login, quando a sidebar remonta e o aviso volta a aparecer.
+  const [avisoPagamentoOculto, setAvisoPagamentoOculto] = useState(false);
+
+  useEffect(() => {
+    let ignore = false;
+    apiRequest<SubscriptionResponse>("/me/subscription", {
+      schema: subscriptionResponseSchema,
+    })
+      .then(({ assinatura }) => {
+        if (!ignore) setStatusAssinatura(assinatura.status);
+      })
+      .catch(() => {
+        // sem status, o card fica oculto (ver acima)
+      });
+    return () => {
+      ignore = true;
+    };
+  }, []);
+
   const goTo = (href: string) => {
     if (open) onClose();
     router.push(href);
@@ -72,16 +99,37 @@ export function SideBar({ open, onClose }: { open: boolean; onClose: () => void 
   };
 
   function WarningPayment() {
+    // Só aparece quando a assinatura não está em dia (inadimplente ou sem
+    // plano) e o aviso não foi ocultado nesta sessão. O link leva à aba
+    // Plano das Configurações (?aba=Plano), não mostra mais toast.
+    if (
+      avisoPagamentoOculto ||
+      (statusAssinatura !== "inadimplente" && statusAssinatura !== "sem_plano")
+    ) {
+      return null;
+    }
+    const emAtraso = statusAssinatura === "inadimplente";
     return (
       <div className="mb-5 rounded-xl bg-[var(--panel-soft)] p-3.5">
         <div className="mb-2 flex items-center gap-2 text-[11px] font-semibold text-[var(--ink-soft)]">
-          <HeartPulse size={15} />Pagamentos em atraso!
+          <HeartPulse size={15} />
+          <span className="flex-1">{emAtraso ? "Pagamentos em atraso!" : "Sem plano ativo"}</span>
+          <button
+            type="button"
+            onClick={() => setAvisoPagamentoOculto(true)}
+            aria-label="Ocultar aviso de pagamento"
+            className="shrink-0 text-[var(--muted)] hover:text-[var(--ink-soft)]"
+          >
+            <X size={14} />
+          </button>
         </div>
         <p className="mb-3 text-[10px] leading-[1.6] text-[var(--muted)]">
-          Mantenha seus acessos ativos e evite interrupções no uso do sistema. Regularize sua situação para continuar aproveitando todos os recursos.
+          {emAtraso
+            ? "Mantenha seus acessos ativos e evite interrupções no uso do sistema. Regularize sua situação para continuar aproveitando todos os recursos."
+            : "Você ainda não tem um plano ativo. Assine para manter todos os recursos do sistema disponíveis."}
         </p>
         <button
-          onClick={() => toast.error("Área ainda não disponível.")}
+          onClick={() => goTo("/app/configuracoes?aba=Plano")}
           className="flex items-center gap-1 text-[10px] font-bold text-[var(--green-text)]">
             Ir para a área de pagamentos
             <ArrowRight size={12} />
@@ -116,6 +164,9 @@ export function SideBar({ open, onClose }: { open: boolean; onClose: () => void 
           </button>
         </div>
 
+        {/* .sidebar-nav rola dentro da sidebar (ver globals.css): com muitos
+            itens (administrador) a lista passava da viewport sem rolagem. */}
+        <div className="sidebar-nav">
         {navGroups.map((group) =>
         <div key={group.title} className="mb-7">
           <div className="mb-2 px-3 text-[9px] font-bold tracking-[1.25px] text-[var(--muted)]">{group.title}</div>
@@ -137,11 +188,12 @@ export function SideBar({ open, onClose }: { open: boolean; onClose: () => void 
                   size={17}
                   strokeWidth={1.8}
                 />
-                  <span>{label}</span>{label === "Agenda" && <span className="ml-auto rounded-md bg-[var(--panel)] px-1.5 py-0.5 text-[10px] text-[var(--muted)]">2</span>}
+                  <span>{label}</span>
               </button>
             )}
           </nav>
         </div>)}
+        </div>
 
         <div className="mt-auto">
           <WarningPayment />

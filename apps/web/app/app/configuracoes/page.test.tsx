@@ -35,6 +35,12 @@ vi.mock("sonner", () => ({
   toast: { error: vi.fn(), success: vi.fn() },
 }));
 
+const searchParamsState = vi.hoisted(() => ({ value: "" }));
+
+vi.mock("next/navigation", () => ({
+  useSearchParams: () => new URLSearchParams(searchParamsState.value),
+}));
+
 const user: User = {
   id: "nutri-1",
   nome: "Ana Souza",
@@ -542,5 +548,50 @@ describe("SettingsPage — plano e cobrança (Stripe)", () => {
         screen.getByText(/Não foi possível carregar o plano/),
       ).toBeInTheDocument(),
     );
+  });
+});
+
+describe("SettingsPage — aba por query string (?aba=)", () => {
+  const planos = PLANOS_ASSINATURA.map(
+    ({ id, nome, descricao, recursos }) => ({ id, nome, descricao, recursos }),
+  );
+
+  const semPlano: Assinatura = {
+    planoId: null,
+    planoNome: null,
+    status: "sem_plano",
+    renovacaoEm: null,
+    cancelamentoAgendado: false,
+    stripeConfigurado: false,
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    searchParamsState.value = "";
+    useAuthStore.setState({ user, isAuthenticated: true });
+    apiMock.apiRequest.mockImplementation(async (path: string) => {
+      if (path === "/me/settings") return { configuracoes: settings };
+      if (path === "/me/subscription")
+        return { assinatura: semPlano, planos };
+      throw new Error(`rota não mockada: ${path}`);
+    });
+  });
+
+  it("?aba=Plano abre direto a aba Plano", async () => {
+    searchParamsState.value = "aba=Plano";
+    renderPage();
+    await waitFor(() =>
+      expect(screen.getByText("Plano ativo")).toBeInTheDocument(),
+    );
+    expect(
+      screen.queryByText("Valor base da consulta"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("?aba= inválida mantém a aba inicial (Consultório)", async () => {
+    searchParamsState.value = "aba=Inexistente";
+    renderPage();
+    await waitForLoaded();
+    expect(screen.getByText("Valor base da consulta")).toBeInTheDocument();
   });
 });
