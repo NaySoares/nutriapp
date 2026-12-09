@@ -2,11 +2,14 @@ import { type CreateMealResult, type ListMealResult, type DeleteMealResult, type
 import type { SessionRepository } from "../repositories/sessionRepository.js";
 import type { MealRepository } from "../repositories/mealRepository.js";
 import type { NutritionistRepository } from "../repositories/nutritionistRepository.js";
+import type { AuditRecorder } from "./auditService.js";
 
 type MealServiceDependencies = {
   sessions: SessionRepository;
   meals: MealRepository;
   nutritionists: NutritionistRepository;
+  // Opcional: sem ele o serviço funciona, só não registra auditoria.
+  audit?: AuditRecorder;
 };
 
 export type MealFilters = {
@@ -32,6 +35,7 @@ export function createMealService({
   sessions,
   meals,
   nutritionists,
+  audit,
 }: MealServiceDependencies) {
   const isAdmin = async (ownerId: string): Promise<boolean> => {
     const profile = await nutritionists.findProfile(ownerId);
@@ -83,6 +87,13 @@ export function createMealService({
       if (!ownerId) return { success: false, reason: "UNAUTHORIZED" };
 
       const result = await meals.create(input, ownerId);
+      await audit?.record({
+        nutricionistaId: ownerId,
+        acao: "RECEITA_CRIADA",
+        entidade: "receita",
+        entidadeId: result.id,
+        detalhes: result.nome,
+      });
       return { success: true, data: result };
     },
 
@@ -99,6 +110,13 @@ export function createMealService({
       if (!(await podeGerenciar(existing, ownerId))) return { success: false, reason: "FORBIDDEN" };
 
       const result = await meals.update(mealId, input);
+      await audit?.record({
+        nutricionistaId: ownerId,
+        acao: "RECEITA_ATUALIZADA",
+        entidade: "receita",
+        entidadeId: result.id,
+        detalhes: result.nome,
+      });
       return { success: true, data: result };
     },
 
@@ -118,6 +136,13 @@ export function createMealService({
       }
 
       await meals.remove(mealId);
+      await audit?.record({
+        nutricionistaId: ownerId,
+        acao: "RECEITA_EXCLUIDA",
+        entidade: "receita",
+        entidadeId: mealId,
+        detalhes: existing.nome,
+      });
       return { success: true };
     },
 
@@ -131,6 +156,13 @@ export function createMealService({
       if (!(await podeGerenciar(existing, ownerId))) return { success: false, reason: "FORBIDDEN" };
 
       const result = await meals.archive(mealId);
+      await audit?.record({
+        nutricionistaId: ownerId,
+        acao: "RECEITA_ARQUIVADA",
+        entidade: "receita",
+        entidadeId: result.id,
+        detalhes: result.nome,
+      });
       return { success: true, data: result };
     },
 
@@ -143,6 +175,13 @@ export function createMealService({
       if (!(await podeGerenciar(existing, ownerId))) return { success: false, reason: "FORBIDDEN" };
 
       const result = await meals.restore(mealId);
+      await audit?.record({
+        nutricionistaId: ownerId,
+        acao: "RECEITA_RESTAURADA",
+        entidade: "receita",
+        entidadeId: result.id,
+        detalhes: result.nome,
+      });
       return { success: true, data: result };
     },
 
@@ -153,6 +192,13 @@ export function createMealService({
 
       const result = await meals.duplicate(mealId, ownerId);
       if (!result) return { success: false, reason: "NOT_FOUND" };
+      await audit?.record({
+        nutricionistaId: ownerId,
+        acao: "RECEITA_DUPLICADA",
+        entidade: "receita",
+        entidadeId: result.id,
+        detalhes: result.nome,
+      });
       return { success: true, data: result };
     },
   };

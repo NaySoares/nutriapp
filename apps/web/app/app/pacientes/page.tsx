@@ -185,13 +185,13 @@ export default function PatientsPage() {
         <div className="content">
           <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
             <div>
-              <div className="mb-1 text-[11px] font-semibold uppercase tracking-[1.1px] text-[#7c8c81]">
+              <div className="mb-1 text-[11px] font-semibold uppercase tracking-[1.1px] text-[var(--muted)]">
                 GESTÃO DE CUIDADO
               </div>
-              <h1 className="text-[26px] font-bold tracking-[-1px] text-[#20352c]">
+              <h1 className="text-[26px] font-bold tracking-[-1px] text-[var(--ink)]">
                 Seus pacientes
               </h1>
-              <p className="mt-1 max-w-[620px] text-[12px] leading-5 text-[#7d8b83]">
+              <p className="mt-1 max-w-[620px] text-[12px] leading-5 text-[var(--muted)]">
                 Encontre rapidamente um paciente, revise seu acompanhamento e
                 identifique quem precisa de atenção.
               </p>
@@ -211,27 +211,27 @@ export default function PatientsPage() {
 
           <section className="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-3">
             <div className="panel flex items-center gap-3 p-4">
-              <div className="grid h-10 w-10 place-items-center rounded-xl bg-[#e9f5ed] text-[#287653]">
+              <div className="grid h-10 w-10 place-items-center rounded-xl bg-[var(--green-soft)] text-[var(--green-text)]">
                 <Users size={18} />
               </div>
               <div>
-                <div className="text-[11px] text-[#7d8b83]">
+                <div className="text-[11px] text-[var(--muted)]">
                   Pacientes ativos
                 </div>
                 <div className="mt-1 text-[24px] font-bold tracking-[-.8px]">
                   {activeCount}
                 </div>
               </div>
-              <div className="ml-auto text-[10px] text-[#7d8b83]">
+              <div className="ml-auto text-[10px] text-[var(--muted)]">
                 de {patients.length}
               </div>
             </div>
             <div className="panel flex items-center gap-3 p-4">
-              <div className="grid h-10 w-10 place-items-center rounded-xl bg-[#fff5e6] text-[#a8752c]">
+              <div className="grid h-10 w-10 place-items-center rounded-xl bg-[var(--amber-soft)] text-[var(--amber-text)]">
                 <Clock3 size={18} />
               </div>
               <div>
-                <div className="text-[11px] text-[#7d8b83]">
+                <div className="text-[11px] text-[var(--muted)]">
                   Retornos pendentes
                 </div>
                 <div className="mt-1 text-[24px] font-bold tracking-[-.8px]">
@@ -243,31 +243,31 @@ export default function PatientsPage() {
                   setStatusFilter(PATIENT_STATUS.RETORNO_PENDENTE);
                   setShowFilters(true);
                 }}
-                className="ml-auto text-[11px] font-semibold text-[#287653]"
+                className="ml-auto text-[11px] font-semibold text-[var(--green-text)]"
               >
                 Revisar
               </button>
             </div>
             <div className="panel flex items-center gap-3 p-4">
-              <div className="grid h-10 w-10 place-items-center rounded-xl bg-[#edf2fa] text-[#5576a3]">
+              <div className="grid h-10 w-10 place-items-center rounded-xl bg-[var(--blue-soft)] text-[var(--blue-text)]">
                 <ClipboardList size={18} />
               </div>
               <div>
-                <div className="text-[11px] text-[#7d8b83]">
+                <div className="text-[11px] text-[var(--muted)]">
                   Atendimento particular
                 </div>
                 <div className="mt-1 text-[24px] font-bold tracking-[-.8px]">
                   {privateCount}
                 </div>
               </div>
-              <div className="ml-auto text-[10px] text-[#7d8b83]">
+              <div className="ml-auto text-[10px] text-[var(--muted)]">
                 pacientes
               </div>
             </div>
           </section>
 
           <section className="panel overflow-hidden">
-            <div className="border-b border-[#edf1ed] p-4 sm:p-5">
+            <div className="border-b border-[var(--line)] p-4 sm:p-5">
               <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
                 <div>
                   <h2 className="section-title">Lista de pacientes</h2>
@@ -277,16 +277,16 @@ export default function PatientsPage() {
                   </p>
                 </div>
                 <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-                  <label className="flex min-w-0 items-center gap-2 rounded-lg border border-[#e7ece7] bg-[#fbfcfb] px-3 py-2.5 text-[#98a39b] sm:w-[270px]">
+                  <label className="flex min-w-0 items-center gap-2 rounded-lg border border-[var(--line)] bg-[var(--panel-soft)] px-3 py-2.5 text-[var(--muted)] sm:w-[270px]">
                     <Search size={15} />
                     <input
                       aria-label="Buscar paciente por nome"
                       value={query}
                       onChange={(event) => setQuery(event.target.value)}
                       placeholder="Buscar por nome..."
-                      className="w-full bg-transparent text-[12px] text-[#304638] outline-none placeholder:text-[#9ba69e]"
+                      className="w-full bg-transparent text-[12px] text-[var(--ink)] outline-none placeholder:text-[var(--muted)]"
                     />
-                    <kbd className="hidden rounded border text-nowrap border-[#e3e9e4] bg-white px-1.5 py-0.5 text-[9px] text-[#9ba69e] md:inline">
+                    <kbd className="hidden rounded border text-nowrap border-[var(--line)] bg-[var(--panel)] px-1.5 py-0.5 text-[9px] text-[var(--muted)] md:inline">
                       ⌘ K
                     </kbd>
                   </label>
@@ -300,7 +300,7 @@ export default function PatientsPage() {
                 </div>
               </div>
               <div className="mt-4 flex flex-wrap items-center gap-2">
-                <span className="mr-1 flex items-center gap-1.5 text-[11px] font-semibold text-[#78877e]">
+                <span className="mr-1 flex items-center gap-1.5 text-[11px] font-semibold text-[var(--muted)]">
                   <SlidersHorizontal size={13} />
                   Filtrar:
                 </span>
@@ -308,7 +308,7 @@ export default function PatientsPage() {
                   aria-label="Filtrar por tipo de atendimento"
                   value={careFilter}
                   onChange={(event) => setCareFilter(event.target.value)}
-                  className="rounded-lg border border-[#e5ebe6] bg-white px-3 py-2 text-[11px] text-[#53665a] outline-none focus:border-[#8ab69a]"
+                  className="rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2 text-[11px] text-[var(--ink-soft)] outline-none focus:border-[var(--line-strong)]"
                 >
                   <option value="Todos">Todos os atendimentos</option>
                   {Object.values(ATENDIMENTOS).map((atendimento) => (
@@ -321,7 +321,7 @@ export default function PatientsPage() {
                   aria-label="Filtrar por status"
                   value={statusFilter}
                   onChange={(event) => setStatusFilter(event.target.value)}
-                  className="rounded-lg border border-[#e5ebe6] bg-white px-3 py-2 text-[11px] text-[#53665a] outline-none focus:border-[#8ab69a]"
+                  className="rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2 text-[11px] text-[var(--ink-soft)] outline-none focus:border-[var(--line-strong)]"
                 >
                   <option>Todos os status</option>
                   {Object.values(PATIENT_STATUS).map((status) => (
@@ -333,7 +333,7 @@ export default function PatientsPage() {
                 {hasFilters && (
                   <button
                     onClick={resetFilters}
-                    className="flex items-center gap-1 px-2 py-2 text-[11px] font-semibold text-[#287653] hover:text-[#1c5c3d]"
+                    className="flex items-center gap-1 px-2 py-2 text-[11px] font-semibold text-[var(--green-text)] hover:text-[var(--green-text)]"
                   >
                     <RotateCcw size={12} />
                     Limpar filtros
@@ -341,15 +341,15 @@ export default function PatientsPage() {
                 )}
               </div>
               {showFilters && (
-                <div className="mt-4 flex flex-wrap items-center gap-2 rounded-xl bg-[#f6f9f6] p-3 text-[11px] text-[#718278]">
-                  <CircleAlert size={14} className="text-[#8b9b8f]" />
+                <div className="mt-4 flex flex-wrap items-center gap-2 rounded-xl bg-[var(--panel-soft)] p-3 text-[11px] text-[var(--muted)]">
+                  <CircleAlert size={14} className="text-[var(--muted)]" />
                   <span>
                     Use os filtros para localizar pacientes por modalidade de
                     atendimento ou necessidade de
                     acompanhamento.
                   </span>
                   <button
-                    className="ml-auto font-semibold text-[#287653]"
+                    className="ml-auto font-semibold text-[var(--green-text)]"
                     onClick={resetFilters}
                   >
                     Redefinir
@@ -360,7 +360,7 @@ export default function PatientsPage() {
             <div className="overflow-x-auto">
               <table className="w-full min-w-[880px] border-collapse text-left">
                 <thead>
-                  <tr className="bg-[#fafcf9] text-[10px] font-semibold uppercase tracking-[.65px] text-[#87948b]">
+                  <tr className="bg-[var(--panel-soft)] text-[10px] font-semibold uppercase tracking-[.65px] text-[var(--muted)]">
                     <th className="px-5 py-3">Paciente</th>
                     <th className="px-4 py-3">Atendimento</th>
                     <th className="px-4 py-3">Última consulta</th>
@@ -369,11 +369,11 @@ export default function PatientsPage() {
                     <th className="px-4 py-3"><span className="sr-only">Ações</span></th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#f0f3f0]">
+                <tbody className="divide-y divide-[var(--line)]">
                   {filteredPatients.map((patient) => (
                     <tr
                       key={patient.id}
-                      className="group transition-colors hover:bg-[#fbfdfb]"
+                      className="group transition-colors hover:bg-[var(--panel-soft)]"
                     >
                       <td className="px-5 py-3.5">
                         <button
@@ -384,10 +384,10 @@ export default function PatientsPage() {
                             {getInitials(patient.nome)}
                           </span>
                           <span className="min-w-0">
-                            <span className="block whitespace-nowrap text-[12px] font-semibold text-[#304638] group-hover:text-[#287653]">
+                            <span className="block whitespace-nowrap text-[12px] font-semibold text-[var(--ink)] group-hover:text-[var(--green-text)]">
                               {patient.nome}
                             </span>
-                            <span className="mt-1 block max-w-[190px] truncate text-[10px] text-[#8a978f]">
+                            <span className="mt-1 block max-w-[190px] truncate text-[10px] text-[var(--muted)]">
                               {patient.contato || 'Contato não informado'}
                             </span>
                           </span>
@@ -395,30 +395,30 @@ export default function PatientsPage() {
                       </td>
                       <td className="px-4 py-3.5">
                         <span
-                          className={`pill ${patient.agendamentos?.proximo?.atendimento === ATENDIMENTOS.PARTICULAR ? 'bg-[#e9f5ed] text-[#287653]' : 'bg-[#edf2fa] text-[#5576a3]'}`}
+                          className={`pill ${patient.agendamentos?.proximo?.atendimento === ATENDIMENTOS.PARTICULAR ? 'bg-[var(--green-soft)] text-[var(--green-text)]' : 'bg-[var(--blue-soft)] text-[var(--blue-text)]'}`}
                         >
                           {patient.agendamentos.proximo ? ATENDIMENTOS_LABELS[patient.agendamentos.proximo.atendimento] : 'Tipo de atendimento não informado'}
                         </span>
                       </td>
                       <td className="px-4 py-3.5">
-                        <span className="whitespace-nowrap text-[11px] text-[#718278]">
+                        <span className="whitespace-nowrap text-[11px] text-[var(--muted)]">
                           {patient.agendamentos.ultimo ? toExtensiveDate(patient.agendamentos.ultimo.data) : 'Sem consulta'}
                         </span>
                       </td>
                       <td className="px-4 py-3.5">
                         {patient.agendamentos.proximo ? (
-                          <span className="whitespace-nowrap text-[11px] text-[#53665a]">
+                          <span className="whitespace-nowrap text-[11px] text-[var(--ink-soft)]">
                             {toExtensiveDate(patient.agendamentos.proximo.data)}
                           </span>
                         ) : (
-                          <span className="text-[11px] text-[#a8752c]">
+                          <span className="text-[11px] text-[var(--amber-text)]">
                             Não agendado
                           </span>
                         )}
                       </td>
                       <td className="px-4 py-3.5">
                         <span
-                          className={`pill ${patient.status === PATIENT_STATUS.ATIVO ? 'bg-[#e9f5ed] text-[#287653]' : patient.status === PATIENT_STATUS.RETORNO_PENDENTE ? 'bg-[#fff5e6] text-[#a8752c]' : 'bg-[#f2f0f0] text-[#7d8b83]'}`}
+                          className={`pill ${patient.status === PATIENT_STATUS.ATIVO ? 'bg-[var(--green-soft)] text-[var(--green-text)]' : patient.status === PATIENT_STATUS.RETORNO_PENDENTE ? 'bg-[var(--amber-soft)] text-[var(--amber-text)]' : 'bg-[var(--panel-soft)] text-[var(--muted)]'}`}
                         >
                           {patient.status === PATIENT_STATUS.ATIVO ? (
                             <CheckCircle2 size={11} />
@@ -434,14 +434,14 @@ export default function PatientsPage() {
                         <button
                           aria-label={`Ver detalhes de ${patient.nome}`}
                           onClick={() => setSelectedPatient(patient)}
-                          className="rounded-lg border border-transparent p-2 text-[#819087] hover:border-[#e5ebe6] hover:bg-white hover:text-[#287653]"
+                          className="rounded-lg border border-transparent p-2 text-[var(--muted)] hover:border-[var(--line)] hover:bg-[var(--panel)] hover:text-[var(--green-text)]"
                         >
                           <Eye size={15} />
                         </button>
                         <button
                           aria-label={`Deletar paciente ${patient.nome}`}
                           onClick={() => alert(`Deletar paciente ${patient.nome}`)}
-                          className="rounded-lg border border-transparent p-2 text-[#819087] hover:border-[#e5ebe6] hover:bg-white hover:text-[#b93030]"
+                          className="rounded-lg border border-transparent p-2 text-[var(--muted)] hover:border-[var(--line)] hover:bg-[var(--panel)] hover:text-[var(--red-text)]"
                         >
                           <Trash2 size={15} />
                         </button>
@@ -452,19 +452,19 @@ export default function PatientsPage() {
               </table>
               {filteredPatients.length === 0 && (
                 <div className="flex flex-col items-center px-6 py-14 text-center">
-                  <div className="mb-3 grid h-12 w-12 place-items-center rounded-2xl bg-[#edf5ef] text-[#4c8965]">
+                  <div className="mb-3 grid h-12 w-12 place-items-center rounded-2xl bg-[var(--green-soft)] text-[var(--green-text)]">
                     <Search size={20} />
                   </div>
-                  <h3 className="text-[14px] font-semibold text-[#304638]">
+                  <h3 className="text-[14px] font-semibold text-[var(--ink)]">
                     Nenhum paciente encontrado
                   </h3>
-                  <p className="mt-1 max-w-sm text-[12px] leading-5 text-[#87948b]">
+                  <p className="mt-1 max-w-sm text-[12px] leading-5 text-[var(--muted)]">
                     Tente outro nome ou ajuste os filtros para ampliar os
                     resultados.
                   </p>
                   <button
                     onClick={resetFilters}
-                    className="mt-4 text-[12px] font-semibold text-[#287653]"
+                    className="mt-4 text-[12px] font-semibold text-[var(--green-text)]"
                   >
                     Limpar busca e filtros
                   </button>
@@ -480,14 +480,14 @@ export default function PatientsPage() {
       {notice && (
         <div
           role="status"
-          className="fixed bottom-5 right-5 z-50 flex max-w-[calc(100vw-2rem)] items-start gap-2 rounded-xl border border-[#dce9df] bg-white px-4 py-3 text-[12px] text-[#355743] shadow-lg"
+          className="fixed bottom-5 right-5 z-50 flex max-w-[calc(100vw-2rem)] items-start gap-2 rounded-xl border border-[var(--line)] bg-[var(--panel)] px-4 py-3 text-[12px] text-[var(--ink-soft)] shadow-lg"
         >
-          <CheckCircle2 size={16} className="mt-0.5 shrink-0 text-[#287653]" />
+          <CheckCircle2 size={16} className="mt-0.5 shrink-0 text-[var(--green-text)]" />
           <span>{notice}</span>
           <button
             aria-label="Fechar aviso"
             onClick={() => setNotice('')}
-            className="ml-2 text-[#87948b]"
+            className="ml-2 text-[var(--muted)]"
           >
             <X size={14} />
           </button>
@@ -505,23 +505,23 @@ export default function PatientsPage() {
             role="dialog"
             aria-modal="true"
             aria-labelledby="patient-details-title"
-            className="my-auto w-full max-w-[460px] rounded-2xl border border-[#e8eee9] bg-white p-5 shadow-xl sm:p-6"
+            className="my-auto w-full max-w-[460px] rounded-2xl border border-[var(--line)] bg-[var(--panel)] p-5 shadow-xl sm:p-6"
           >
             <div className="flex items-start justify-between">
               <div className="flex items-center gap-3">
                 <div
-                  className={`grid h-12 w-12 place-items-center rounded-2xl bg-[#e9f5ed] text-[13px] font-bold text-[#287653] alt2`}
+                  className={`grid h-12 w-12 place-items-center rounded-2xl bg-[var(--green-soft)] text-[13px] font-bold text-[var(--green-text)] alt2`}
                 >
                   {getInitials(selectedPatient.nome)}
                 </div>
                 <div>
                   <h2
                     id="patient-details-title"
-                    className="text-[17px] font-bold text-[#20352c]"
+                    className="text-[17px] font-bold text-[var(--ink)]"
                   >
                     {selectedPatient.nome}
                   </h2>
-                  <p className="mt-1 text-[11px] text-[#87948b]">
+                  <p className="mt-1 text-[11px] text-[var(--muted)]">
                     Paciente
                   </p>
                 </div>
@@ -529,62 +529,62 @@ export default function PatientsPage() {
               <button
                 aria-label="Fechar detalhes"
                 onClick={() => setSelectedPatient(null)}
-                className="rounded-lg p-2 text-[#87948b] hover:bg-[#f5f8f5]"
+                className="rounded-lg p-2 text-[var(--muted)] hover:bg-[var(--panel-soft)]"
               >
                 <X size={17} />
               </button>
             </div>
             <div className="mt-5 grid grid-cols-2 gap-3">
-              <div className="rounded-xl bg-[#f7f9f7] p-3">
-                <div className="text-[10px] text-[#87948b]">Atendimento</div>
-                <div className="mt-1 text-[12px] font-semibold text-[#304638]">
+              <div className="rounded-xl bg-[var(--panel-soft)] p-3">
+                <div className="text-[10px] text-[var(--muted)]">Atendimento</div>
+                <div className="mt-1 text-[12px] font-semibold text-[var(--ink)]">
                   {/* {selectedPatient.care} */} não informado
                 </div>
               </div>
-              <div className="rounded-xl bg-[#f7f9f7] p-3">
-                <div className="text-[10px] text-[#87948b]">Status</div>
-                <div className="mt-1 text-[12px] font-semibold text-[#304638]">
+              <div className="rounded-xl bg-[var(--panel-soft)] p-3">
+                <div className="text-[10px] text-[var(--muted)]">Status</div>
+                <div className="mt-1 text-[12px] font-semibold text-[var(--ink)]">
                   {/* {selectedPatient.status} */} não informado
                 </div>
               </div>
-              <div className="col-span-2 rounded-xl border border-[#edf1ed] p-3">
-                <div className="text-[10px] text-[#87948b]">
+              <div className="col-span-2 rounded-xl border border-[var(--line)] p-3">
+                <div className="text-[10px] text-[var(--muted)]">
                   Classificação registrada
                 </div>
-                <div className="mt-1 text-[12px] font-semibold text-[#304638]">
+                <div className="mt-1 text-[12px] font-semibold text-[var(--ink)]">
                   {/* {selectedPatient.clinical} */} não informado
                 </div>
                 <div className="mt-3 grid grid-cols-2 gap-3">
                   <div>
-                    <div className="text-[10px] text-[#87948b]">
+                    <div className="text-[10px] text-[var(--muted)]">
                       Última consulta
                     </div>
-                    <div className="mt-1 text-[11px] text-[#53665a]">
+                    <div className="mt-1 text-[11px] text-[var(--ink-soft)]">
                       {/* {selectedPatient.lastVisit} */} não informado
                     </div>
                   </div>
                   <div>
-                    <div className="text-[10px] text-[#87948b]">
+                    <div className="text-[10px] text-[var(--muted)]">
                       Próximo retorno
                     </div>
-                    <div className="mt-1 text-[11px] text-[#53665a]">
+                    <div className="mt-1 text-[11px] text-[var(--ink-soft)]">
                       {/* {selectedPatient.nextVisit} */} não agendado
                     </div>
                   </div>
                 </div>
               </div>
-              <div className="col-span-2 space-y-2 rounded-xl border border-[#edf1ed] p-3">
-                <div className="flex items-center gap-2 text-[11px] text-[#53665a]">
-                  <Mail size={13} className="text-[#87948b]" />
+              <div className="col-span-2 space-y-2 rounded-xl border border-[var(--line)] p-3">
+                <div className="flex items-center gap-2 text-[11px] text-[var(--ink-soft)]">
+                  <Mail size={13} className="text-[var(--muted)]" />
                   {selectedPatient.contato}
                 </div>
-                <div className="flex items-center gap-2 text-[11px] text-[#53665a]">
-                  <Phone size={13} className="text-[#87948b]" />
+                <div className="flex items-center gap-2 text-[11px] text-[var(--ink-soft)]">
+                  <Phone size={13} className="text-[var(--muted)]" />
                   {selectedPatient.contato}
                 </div>
               </div>
             </div>
-            <div className="mt-5 flex flex-wrap justify-end gap-2 border-t border-[#edf1ed] pt-4">
+            <div className="mt-5 flex flex-wrap justify-end gap-2 border-t border-[var(--line)] pt-4">
               <Button
                 variant="secondary"
                 onClick={() => setSelectedPatient(null)}

@@ -39,10 +39,10 @@ export default function LoginPage() {
         </button>
 
         <div className="flex justify-between text-sm">
-          <Link className="text-emerald-700 hover:underline" href="/recuperar-senha/">
+          <Link className="text-[var(--green-text)] hover:underline" href="/recuperar-senha/">
             Esqueci minha senha
           </Link>
-          <Link className="font-semibold text-slate-700 hover:underline" href="/cadastro/">
+          <Link className="font-semibold text-[var(--ink-soft)] hover:underline" href="/cadastro/">
             Criar conta
           </Link>
         </div>

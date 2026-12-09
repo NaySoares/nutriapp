@@ -60,16 +60,16 @@ export function FormsNewPatient( { onClose, onCreated }: { onClose: () => void; 
       role="dialog"
       aria-modal="true"
       aria-labelledby="new-patient-title"
-      className="my-auto w-full rounded-2xl bg-white p-5 sm:p-6"
+      className="my-auto w-full rounded-2xl bg-[var(--panel)] p-5 sm:p-6"
     >
       <div className="mb-5 flex items-start justify-between">
         <div>
-          <div className="mb-1 text-[10px] font-bold uppercase tracking-[1px] text-[#7c8c81]">
+          <div className="mb-1 text-[10px] font-bold uppercase tracking-[1px] text-[var(--muted)]">
             CADASTRO
           </div>
           <h2
             id="new-appointment-title"
-            className="text-[20px] font-bold tracking-[-.5px] text-[#20352c]"
+            className="text-[20px] font-bold tracking-[-.5px] text-[var(--ink)]"
           >
             Novo Paciente
           </h2>
@@ -114,15 +114,15 @@ export function FormsNewPatient( { onClose, onCreated }: { onClose: () => void; 
           value={newContact}
           onChange={(value) => setNewContact(value)}
           placeholder="Repita o e-mail ou o telefone"
-          className="w-full rounded-lg border border-[#e3eae4] px-3 py-2.5 text-[12px] outline-none focus:border-[#7fb18e]"
+          className="w-full rounded-lg border border-[var(--line)] px-3 py-2.5 text-[12px] outline-none focus:border-[var(--line-strong)]"
         />
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <label className="block">
-            <span className="mb-1.5 block text-[11px] font-semibold text-[#53665a]">
+            <span className="mb-1.5 block text-[11px] font-semibold text-[var(--ink-soft)]">
               E-mail
             </span>
-            <span className="flex items-center gap-2 rounded-lg border border-[#e3eae4] px-3">
-              <Mail size={14} className="text-[#98a39b]" />
+            <span className="flex items-center gap-2 rounded-lg border border-[var(--line)] px-3">
+              <Mail size={14} className="text-[var(--muted)]" />
               <input
                 id="patient-email-input"
                 type="email"
@@ -139,7 +139,7 @@ export function FormsNewPatient( { onClose, onCreated }: { onClose: () => void; 
             onChange={(value) => setNewPhone(value)}
           />
         </div>
-        <div className="flex justify-end gap-2 border-t border-[#edf1ed] pt-4">
+        <div className="flex justify-end gap-2 border-t border-[var(--line)] pt-4">
           <button
             type="button"
             className="agenda-secondary"

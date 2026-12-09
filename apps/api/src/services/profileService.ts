@@ -5,6 +5,7 @@ import { SessionRepository } from "../repositories/sessionRepository.js";
 import { NutritionistRepository } from "../repositories/nutritionistRepository.js";
 import { SettingsRepository } from "../repositories/settingsRepository.js";
 import { ChangePasswordInput, NutritionistUpdate, SettingsUpdate, type User } from "@salgaapp/shared";
+import type { AuditRecorder } from "./auditService.js";
 
 const MAX_LOGO_BYTES = 5 * 1024 * 1024;
 const allowedTypes = new Map([
@@ -93,6 +94,28 @@ type ProfileServiceDependencies = {
   nutritionists: NutritionistRepository;
   settings: SettingsRepository;
   storage?: LogoStorage;
+  // Opcional: sem ele o serviço funciona, só não registra auditoria.
+  audit?: AuditRecorder;
+};
+
+/** Rótulos legíveis dos campos de configuração para o detalhe da auditoria. */
+const ROTULOS_CONFIGURACOES: Record<string, string> = {
+  timezone: "Fuso horário",
+  formulaPadrao: "Fórmula padrão",
+  fatoresAtividade: "Fatores de atividade",
+  valorConsultaBase: "Valor base da consulta",
+  valorRetornoBase: "Valor do retorno",
+  valorRetornoUsaBase: "Retorno usa valor base",
+  horaInicioExpediente: "Início do expediente",
+  horaFimExpediente: "Fim do expediente",
+  diasAtendimento: "Dias de atendimento",
+  duracaoConsultaPadraoMin: "Duração da consulta",
+  intervaloEntreConsultasMin: "Intervalo entre consultas",
+  formasPagamento: "Formas de pagamento",
+  primeiroDiaSemana: "Primeiro dia da semana",
+  lembretes: "Lembretes",
+  intervaloRetornoPadraoDias: "Intervalo padrão de retorno",
+  avisoCancelamentoHoras: "Aviso de cancelamento",
 };
 
 export function createProfileService({
@@ -100,6 +123,7 @@ export function createProfileService({
   nutritionists,
   settings,
   storage = createS3LogoStorage(),
+  audit,
 }: ProfileServiceDependencies) {
   return {
     async getProfile(sessionId: string): Promise<User | null> {
@@ -116,6 +140,13 @@ export function createProfileService({
 
       const result = await nutritionists.updateProfile(nutritionistId, data);
 
+      await audit?.record({
+        nutricionistaId: nutritionistId,
+        acao: "PERFIL_ATUALIZADO",
+        entidade: "perfil",
+        entidadeId: nutritionistId,
+        detalhes: result.nome,
+      });
       return toUser(result);
     },
 
@@ -145,6 +176,12 @@ export function createProfileService({
         nutricionistaId: nutritionistId,
         id: { not: sessionId },
       });
+      await audit?.record({
+        nutricionistaId: nutritionistId,
+        acao: "SENHA_ALTERADA",
+        entidade: "perfil",
+        entidadeId: nutritionistId,
+      });
       return true;
     },
 
@@ -161,6 +198,12 @@ export function createProfileService({
       const key = await storage.upload({ ...input, nutritionistId });
       await nutritionists.updateLogoPath(nutritionistId, key);
       if (profile?.logoPath) await storage.remove(profile.logoPath);
+      await audit?.record({
+        nutricionistaId: nutritionistId,
+        acao: "LOGO_ENVIADA",
+        entidade: "logo",
+        entidadeId: nutritionistId,
+      });
       return key;
     },
 
@@ -180,6 +223,12 @@ export function createProfileService({
       const profile = await nutritionists.findProfile(nutritionistId);
       await nutritionists.updateLogoPath(nutritionistId, null);
       if (profile?.logoPath) await storage.remove(profile.logoPath);
+      await audit?.record({
+        nutricionistaId: nutritionistId,
+        acao: "LOGO_REMOVIDA",
+        entidade: "logo",
+        entidadeId: nutritionistId,
+      });
       return true;
     },
 
@@ -190,7 +239,19 @@ export function createProfileService({
 
     async updateSettings(sessionId: string, data: SettingsUpdate) {
       const nutritionistId = await sessions.findSessionOwner(sessionId);
-      return nutritionistId ? settings.updateSettings(nutritionistId, data) : null;
+      if (!nutritionistId) return null;
+      const result = await settings.updateSettings(nutritionistId, data);
+      const alterados = Object.keys(data)
+        .filter((chave) => data[chave as keyof SettingsUpdate] !== undefined)
+        .map((chave) => ROTULOS_CONFIGURACOES[chave] ?? chave);
+      await audit?.record({
+        nutricionistaId: nutritionistId,
+        acao: "CONFIGURACOES_ATUALIZADAS",
+        entidade: "configuracoes",
+        entidadeId: nutritionistId,
+        detalhes: alterados.length > 0 ? alterados.join(", ") : undefined,
+      });
+      return result;
     }
   };
 }

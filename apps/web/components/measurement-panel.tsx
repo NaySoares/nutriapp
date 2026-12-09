@@ -118,18 +118,18 @@
 //   }
 // 
 //   return (
-//     <section className="mt-8 rounded-3xl bg-white p-8 shadow-sm">
+//     <section className="mt-8 rounded-3xl bg-[var(--panel)] p-8 shadow-sm">
 //       <div>
 //         <h2 className="mt-2 text-2xl font-bold">Medições</h2>
-//         <p className="mt-1 text-sm text-slate-500">Registre os dados e acompanhe a evolução do paciente.</p>
+//         <p className="mt-1 text-sm text-[var(--muted)]">Registre os dados e acompanhe a evolução do paciente.</p>
 //       </div>
 //       <div className="mt-5">
 //         <FormMessage message={error} error />
 //         <FormMessage message={message} />
 //       </div>
 // 
-//       <form onSubmit={save} className="mt-6 grid gap-4 rounded-2xl bg-slate-50 p-5 sm:grid-cols-2 lg:grid-cols-4">
-//         <label className="text-sm font-medium text-slate-700">
+//       <form onSubmit={save} className="mt-6 grid gap-4 rounded-2xl bg-[var(--panel-soft)] p-5 sm:grid-cols-2 lg:grid-cols-4">
+//         <label className="text-sm font-medium text-[var(--ink-soft)]">
 //           Data
 //           <input
 //             type="date"
@@ -137,10 +137,10 @@
 //             value={formValues.data}
 //             onChange={(event) => setFormValues({ ...formValues, data: event.target.value })}
 //             required
-//             className="mt-2 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 outline-none focus:border-emerald-500"
+//             className="mt-2 w-full rounded-xl border border-[var(--line)] bg-[var(--panel)] px-3 py-2.5 outline-none focus:border-[var(--line-strong)]"
 //           />
 //         </label>
-//         <label className="text-sm font-medium text-slate-700">
+//         <label className="text-sm font-medium text-[var(--ink-soft)]">
 //           Peso (kg)
 //           <input
 //             type="number"
@@ -151,10 +151,10 @@
 //             max="500"
 //             step="0.01"
 //             required
-//             className="mt-2 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 outline-none focus:border-emerald-500"
+//             className="mt-2 w-full rounded-xl border border-[var(--line)] bg-[var(--panel)] px-3 py-2.5 outline-none focus:border-[var(--line-strong)]"
 //           />
 //         </label>
-//         <label className="text-sm font-medium text-slate-700">
+//         <label className="text-sm font-medium text-[var(--ink-soft)]">
 //           Altura (cm)
 //           <input
 //             type="number"
@@ -165,17 +165,17 @@
 //             max="250"
 //             step="0.01"
 //             required
-//             className="mt-2 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 outline-none focus:border-emerald-500"
+//             className="mt-2 w-full rounded-xl border border-[var(--line)] bg-[var(--panel)] px-3 py-2.5 outline-none focus:border-[var(--line-strong)]"
 //           />
 //         </label>
-//         <label className="text-sm font-medium text-slate-700">
+//         <label className="text-sm font-medium text-[var(--ink-soft)]">
 //           Atividade
 //           <select
 //             name="nivelAtividade"
 //             value={formValues.nivelAtividade}
 //             onChange={(event) => setFormValues({ ...formValues, nivelAtividade: event.target.value })}
 //             required
-//             className="mt-2 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 outline-none focus:border-emerald-500">
+//             className="mt-2 w-full rounded-xl border border-[var(--line)] bg-[var(--panel)] px-3 py-2.5 outline-none focus:border-[var(--line-strong)]">
 //               {Object.entries(activityLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
 //           </select>
 //         </label>
@@ -191,15 +191,15 @@
 //       {lastSaved && <MetricCards measurement={lastSaved} />}
 //       {!lastSaved && measurements[0] && <MetricCards measurement={measurements[0]} />}
 // 
-//       {loading ? <p className="mt-8 text-sm text-slate-500">Carregando histórico...</p> : (
+//       {loading ? <p className="mt-8 text-sm text-[var(--muted)]">Carregando histórico...</p> : (
 //         <>
 //           <MeasurementChart measurements={measurements} />
 //           <div className="mt-8 overflow-x-auto">
 //             <table className="w-full min-w-[620px] text-left text-sm">
-//               <thead className="border-b border-slate-200 text-xs uppercase tracking-wide text-slate-500">
+//               <thead className="border-b border-[var(--line)] text-xs uppercase tracking-wide text-[var(--muted)]">
 //                 <tr><th className="px-3 py-3">Data</th><th className="px-3 py-3">Peso</th><th className="px-3 py-3">IMC</th><th className="px-3 py-3">TMB</th><th className="px-3 py-3">GET</th><th /></tr>
 //               </thead>
-//               <tbody className="divide-y divide-slate-100">
+//               <tbody className="divide-y divide-[var(--line)]">
 //                 {measurements.map((measurement) => (
 //                   <tr key={measurement.id}>
 //                     <td className="px-3 py-3">{new Date(measurement.data).toLocaleDateString("pt-BR")}</td>
@@ -207,12 +207,12 @@
 //                     <td className="px-3 py-3">{formatNumber(measurement.imc)}</td>
 //                     <td className="px-3 py-3">{formatNumber(measurement.tmbKcal)} kcal</td>
 //                     <td className="px-3 py-3">{formatNumber(measurement.getKcal)} kcal</td>
-//                     <td className="px-3 py-3 text-right"><button onClick={() => remove(measurement.id)} className="text-red-700 hover:underline">Excluir</button></td>
+//                     <td className="px-3 py-3 text-right"><button onClick={() => remove(measurement.id)} className="text-[var(--red-text)] hover:underline">Excluir</button></td>
 //                   </tr>
 //                 ))}
 //               </tbody>
 //             </table>
-//             {!measurements.length && <p className="py-6 text-sm text-slate-500">Nenhuma medição registrada.</p>}
+//             {!measurements.length && <p className="py-6 text-sm text-[var(--muted)]">Nenhuma medição registrada.</p>}
 //           </div>
 //         </>
 //       )}
@@ -227,31 +227,31 @@
 //   return (
 //     <div className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
 //       {[["TMB", `${formatNumber(measurement.tmbKcal)} kcal`], ["GET", `${formatNumber(measurement.getKcal)} kcal`]].map(([label, value]) => (
-//         <div key={label} className="rounded-2xl border border-emerald-100 bg-emerald-50 p-4">
-//           <p className="text-xs font-semibold uppercase tracking-wide text-emerald-700">{label}</p>
-//           <p className="mt-2 text-xl font-bold text-slate-900">{value}</p>
+//         <div key={label} className="rounded-2xl border border-[var(--line)] bg-[var(--green-soft)] p-4">
+//           <p className="text-xs font-semibold uppercase tracking-wide text-[var(--green-text)]">{label}</p>
+//           <p className="mt-2 text-xl font-bold text-[var(--ink)]">{value}</p>
 //         </div>
 //       ))}
-//       <div className="rounded-2xl border border-emerald-100 bg-emerald-50 p-4">
-//         <p className="text-xs font-semibold uppercase tracking-wide text-emerald-700">IMC</p>
-//         <p className="mt-2 text-xl font-bold text-slate-900">{formatNumber(measurement.imc)}</p>
+//       <div className="rounded-2xl border border-[var(--line)] bg-[var(--green-soft)] p-4">
+//         <p className="text-xs font-semibold uppercase tracking-wide text-[var(--green-text)]">IMC</p>
+//         <p className="mt-2 text-xl font-bold text-[var(--ink)]">{formatNumber(measurement.imc)}</p>
 //         <p className={`mt-1 text-sm font-semibold ${bmiClassification.color}`}>{bmiClassification.label}</p>
 //       </div>
-//       <div className="rounded-2xl border border-emerald-100 bg-emerald-50 p-4">
-//         <p className="text-xs font-semibold uppercase tracking-wide text-emerald-700">Snapshot</p>
-//         <p className="mt-2 text-xl font-bold text-slate-900">{snapshot}</p>
+//       <div className="rounded-2xl border border-[var(--line)] bg-[var(--green-soft)] p-4">
+//         <p className="text-xs font-semibold uppercase tracking-wide text-[var(--green-text)]">Snapshot</p>
+//         <p className="mt-2 text-xl font-bold text-[var(--ink)]">{snapshot}</p>
 //       </div>
 //     </div>
 //   );
 // }
 // 
 // function classifyBmi(bmi: number): { label: string; color: string } {
-//   if (bmi < 18.5) return { label: "Abaixo do peso", color: "text-blue-700" };
-//   if (bmi < 25) return { label: "Peso adequado", color: "text-emerald-700" };
-//   if (bmi < 30) return { label: "Sobrepeso", color: "text-amber-700" };
-//   if (bmi < 35) return { label: "Obesidade grau 1", color: "text-orange-700" };
-//   if (bmi < 40) return { label: "Obesidade grau 2", color: "text-red-700" };
-//   return { label: "Obesidade grau 3", color: "text-red-900" };
+//   if (bmi < 18.5) return { label: "Abaixo do peso", color: "text-[var(--blue-text)]" };
+//   if (bmi < 25) return { label: "Peso adequado", color: "text-[var(--green-text)]" };
+//   if (bmi < 30) return { label: "Sobrepeso", color: "text-[var(--amber-text)]" };
+//   if (bmi < 35) return { label: "Obesidade grau 1", color: "text-[var(--amber-text)]" };
+//   if (bmi < 40) return { label: "Obesidade grau 2", color: "text-[var(--red-text)]" };
+//   return { label: "Obesidade grau 3", color: "text-[var(--red-text)]" };
 // }
 // 
 // function MeasurementChart({ measurements }: { measurements: Measurement[] }) {
@@ -278,18 +278,18 @@
 //     <div className="mt-8">
 //       <div className="flex items-center justify-between">
 //         <h3 className="font-semibold">Evolução</h3>
-//         <p className="text-xs text-slate-500">
-//           <span className="text-emerald-600">
+//         <p className="text-xs text-[var(--muted)]">
+//           <span className="text-[var(--green-text)]">
 //             ● Peso (kg)
 //           </span>
 //            ·
-//           <span className="text-blue-600">
+//           <span className="text-[var(--blue-text)]">
 //             ● IMC
 //           </span>
 //         </p>
 //       </div>
 // 
-//       <div className="mt-3 overflow-x-auto rounded-2xl border border-slate-100 bg-slate-50 p-3">
+//       <div className="mt-3 overflow-x-auto rounded-2xl border border-[var(--line)] bg-[var(--panel-soft)] p-3">
 //         <svg
 //           viewBox={`0 0 ${width} ${height}`}
 //           className="h-80 min-w-[620px] w-full"

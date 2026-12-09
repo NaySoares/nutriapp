@@ -576,3 +576,108 @@ describe("createS3LogoStorage", () => {
     expect((input["Body"] as Buffer).toString()).toBe("conteudo-da-logo");
   });
 });
+
+describe("profileService — auditoria", () => {
+  function serviceWithAudit(overrides: {
+    nutritionists?: Partial<NutritionistRepository>;
+    sessions?: SessionRepository;
+  } = {}) {
+    const record = vi.fn(async () => {});
+    const service = createProfileService({
+      sessions: overrides.sessions ?? sessionsMock(OWNER_ID),
+      nutritionists: nutritionistsMock(overrides.nutritionists),
+      settings: settingsMock(),
+      storage: storageMock(),
+      audit: { record },
+    });
+    return { service, record };
+  }
+
+  it("registra a atualização do perfil com o nome", async () => {
+    const { service, record } = serviceWithAudit({
+      nutritionists: {
+        updateProfile: async () => ({
+          id: OWNER_ID,
+          email: EMAIL,
+          nome: "Maria Souza",
+          crn: "CRN-1",
+          logoPath: null,
+          papel: "NUTRICIONISTA",
+        }),
+      },
+    });
+
+    const result = await service.updateProfile(SESSION_ID, { nome: "Maria Souza" });
+    expect(result?.nome).toBe("Maria Souza");
+    expect(record).toHaveBeenCalledWith({
+      nutricionistaId: OWNER_ID,
+      acao: "PERFIL_ATUALIZADO",
+      entidade: "perfil",
+      entidadeId: OWNER_ID,
+      detalhes: "Maria Souza",
+    });
+  });
+
+  it("registra a troca de senha sem guardar nenhum dado da senha", async () => {
+    const senhaHash = await argon2.hash("senha-atual-123", { type: argon2.argon2id });
+    const { service, record } = serviceWithAudit({
+      nutritionists: {
+        findSenhaHash: async () => ({ id: OWNER_ID, senhaHash }),
+        updatePassword: async () => undefined as never,
+      },
+    });
+
+    const result = await service.changePassword(SESSION_ID, {
+      senhaAtual: "senha-atual-123",
+      senhaNova: "senha-nova-12345",
+    });
+    expect(result).toBe(true);
+    expect(record).toHaveBeenCalledWith({
+      nutricionistaId: OWNER_ID,
+      acao: "SENHA_ALTERADA",
+      entidade: "perfil",
+      entidadeId: OWNER_ID,
+    });
+  });
+
+  it("registra as configurações alteradas com os rótulos dos campos", async () => {
+    const { service, record } = serviceWithAudit();
+
+    const result = await service.updateSettings(SESSION_ID, {
+      formulaPadrao: "harris_benedict",
+      timezone: "America/Recife",
+    });
+    expect(result).not.toBeNull();
+    expect(record).toHaveBeenCalledWith({
+      nutricionistaId: OWNER_ID,
+      acao: "CONFIGURACOES_ATUALIZADAS",
+      entidade: "configuracoes",
+      entidadeId: OWNER_ID,
+      detalhes: "Fórmula padrão, Fuso horário",
+    });
+  });
+
+  it("registra o envio e a remoção da logo", async () => {
+    const { service, record } = serviceWithAudit();
+
+    await service.uploadLogo(SESSION_ID, {
+      filename: "logo.png",
+      mimetype: "image/png",
+      file: Readable.from([Buffer.from("x")]),
+    });
+    expect(record).toHaveBeenCalledWith({
+      nutricionistaId: OWNER_ID,
+      acao: "LOGO_ENVIADA",
+      entidade: "logo",
+      entidadeId: OWNER_ID,
+    });
+
+    await service.removeLogo(SESSION_ID);
+    expect(record).toHaveBeenCalledWith({
+      nutricionistaId: OWNER_ID,
+      acao: "LOGO_REMOVIDA",
+      entidade: "logo",
+      entidadeId: OWNER_ID,
+    });
+  });
+});

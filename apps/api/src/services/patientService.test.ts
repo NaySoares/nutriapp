@@ -473,6 +473,7 @@ describe("patientService registra auditoria", () => {
         acao: "PACIENTE_ARQUIVADO",
         entidade: "paciente",
         entidadeId: "patient-id",
+        detalhes: "Maria Silva",
       },
     ]);
   });

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { DEFAULT_ACTIVITY_FACTORS } from "@salgaapp/shared";
 import type { Prisma } from "@prisma/client";
 import type { SessionRepository } from "../repositories/sessionRepository.js";
@@ -201,6 +201,8 @@ function buildService(overrides: {
   formula?: "mifflin" | "harris_benedict";
   withSettings?: boolean;
   measurements?: MeasurementRepository & { rows: MeasurementRecord[] };
+  patients?: PatientRepository;
+  audit?: { record: ReturnType<typeof vi.fn> };
 } = {}) {
   const ownerId = overrides.ownerId !== undefined ? overrides.ownerId : OWNER_ID;
   const measurements = overrides.measurements ?? measurementsMock();
@@ -209,9 +211,10 @@ function buildService(overrides: {
     service: createMeasurementService({
       sessions: sessionsMock(ownerId),
       measurements,
-      patients: patientsMock(),
+      patients: overrides.patients ?? patientsMock(),
       settings: settingsMock(overrides.formula, overrides.withSettings ?? true),
       appointments: appointmentsMock(),
+      audit: overrides.audit,
     }),
   };
 }
@@ -493,6 +496,69 @@ describe("measurementService.remove", () => {
     expect(await service.remove(SESSION_ID, created.data.id)).toEqual({
       success: false,
       reason: "MEASUREMENT_NOT_FOUND",
+    });
+  });
+});
+
+describe("measurementService — auditoria", () => {
+  // O mock padrão de paciente não tem nome; a auditoria usa o nome.
+  const patientsComNome = () =>
+    ({
+      findPatientOwner: async (nutritionistId: string, patientId: string) =>
+        nutritionistId === OWNER_ID && patientId === PATIENT_ID
+          ? { id: PATIENT_ID, nome: "Maria Silva", dataNascimento: "1992-04-18", sexo: "F" as const }
+          : null,
+    }) as unknown as PatientRepository;
+
+  function serviceWithAudit() {
+    const record = vi.fn(async () => {});
+    const { service } = buildService({
+      patients: patientsComNome(),
+      audit: { record },
+    });
+    return { service, record };
+  }
+
+  it("registra a criação da medição com paciente, data, peso e IMC", async () => {
+    const { service, record } = serviceWithAudit();
+
+    const result = await service.create(SESSION_ID, PATIENT_ID, createInput);
+    expect(result.success).toBe(true);
+    expect(record).toHaveBeenCalledWith({
+      nutricionistaId: OWNER_ID,
+      acao: "MEDICAO_CRIADA",
+      entidade: "medicao",
+      entidadeId: expect.any(String),
+      detalhes: "Maria Silva — 08/12/2026, 70 kg (IMC 25,7)",
+    });
+  });
+
+  it("registra a atualização e a exclusão da medição", async () => {
+    const { service, record } = serviceWithAudit();
+
+    const created = await service.create(SESSION_ID, PATIENT_ID, createInput);
+    expect(created.success).toBe(true);
+    if (!created.success) return;
+
+    const updated = await service.update(SESSION_ID, created.data.id, {
+      pesoKg: 71,
+    });
+    expect(updated.success).toBe(true);
+    expect(record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        acao: "MEDICAO_ATUALIZADA",
+        detalhes: expect.stringContaining("Maria Silva — 08/12/2026, 71 kg (IMC 26,1)"),
+      }),
+    );
+
+    const removed = await service.remove(SESSION_ID, created.data.id);
+    expect(removed).toEqual({ success: true });
+    expect(record).toHaveBeenCalledWith({
+      nutricionistaId: OWNER_ID,
+      acao: "MEDICAO_EXCLUIDA",
+      entidade: "medicao",
+      entidadeId: created.data.id,
+      detalhes: "Maria Silva — 08/12/2026, 71 kg",
     });
   });
 });

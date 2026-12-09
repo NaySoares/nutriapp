@@ -14,6 +14,10 @@ const demoPassword = "SalgaApp123!";
 const adminId = "10000000-0000-4000-8000-000000000002";
 const adminEmail = "admin@salgaapp.local";
 const adminPassword = "SalgaAppAdmin123!";
+// Segundo nutricionista (demonstração): valida a regra de apagar alimento
+// criado por outro nutricionista. Mesma senha da demonstração.
+const secondNutritionistId = "10000000-0000-4000-8000-000000000003";
+const secondNutritionistEmail = "demo2@salgaapp.local";
 const formula = "mifflin" as const;
 
 const patients = [
@@ -219,6 +223,52 @@ const foods = [
     carboidratoG: 3.2,
     fibraG: 0,
     sodioMg: 400,
+  },
+];
+
+// Alimentos do segundo nutricionista (demonstração): criados por ele, para
+// validar a regra de apagar — só quem criou ou o admin gerencia. O salmão
+// fica sem uso (caso de validação da posse); quinoa e abacate entram na
+// receita dele e ficam bloqueados por EM_USO.
+const secondNutritionistFoods = [
+  {
+    id: "30000000-0000-4000-8000-000000000013",
+    idExterno: "salgaapp-demo-salmao-grelhado",
+    nome: "Salmão grelhado",
+    nomeBusca: "salmao grelhado",
+    grupo: "Peixes e frutos do mar",
+    energiaKcal: 206,
+    proteinaG: 22,
+    lipidiosG: 12,
+    carboidratoG: 0,
+    fibraG: 0,
+    sodioMg: 59,
+  },
+  {
+    id: "30000000-0000-4000-8000-000000000014",
+    idExterno: "salgaapp-demo-quinoa-cozida",
+    nome: "Quinoa cozida",
+    nomeBusca: "quinoa cozida",
+    grupo: "Cereais e derivados",
+    energiaKcal: 120,
+    proteinaG: 4.4,
+    lipidiosG: 1.9,
+    carboidratoG: 21.3,
+    fibraG: 2.8,
+    sodioMg: 7,
+  },
+  {
+    id: "30000000-0000-4000-8000-000000000015",
+    idExterno: "salgaapp-demo-abacate",
+    nome: "Abacate",
+    nomeBusca: "abacate",
+    grupo: "Frutas e derivados",
+    energiaKcal: 160,
+    proteinaG: 2,
+    lipidiosG: 14.7,
+    carboidratoG: 8.5,
+    fibraG: 6.7,
+    sodioMg: 7,
   },
 ];
 
@@ -454,7 +504,7 @@ function ageOnDate(birthDate: string, date: Date): number {
 }
 
 function foodById(foodId: string) {
-  const food = foods.find(({ id }) => id === foodId);
+  const food = [...foods, ...secondNutritionistFoods].find(({ id }) => id === foodId);
   if (!food) throw new Error(`Alimento não encontrado no seed: ${foodId}`);
   return food;
 }
@@ -501,6 +551,21 @@ async function seed() {
     update: { senhaHash: adminSenhaHash, nome: "Administrador SalgaApp", crn: null, papel: "ADMINISTRADOR" },
   });
 
+  // Segundo nutricionista (demonstração): valida a regra de apagar alimento
+  // criado por outro nutricionista — só quem criou ou o admin gerencia.
+  // Mesma senha da demonstração; login documentado no fim do seed.
+  const secondNutritionist = await prisma.nutricionista.upsert({
+    where: { email: secondNutritionistEmail },
+    create: {
+      id: secondNutritionistId,
+      email: secondNutritionistEmail,
+      senhaHash,
+      nome: "Dr. Bruno Nutricionista",
+      crn: "CRN-3 54321",
+    },
+    update: { senhaHash, nome: "Dr. Bruno Nutricionista", crn: "CRN-3 54321" },
+  });
+
   await prisma.configuracaoNutricionista.upsert({
     where: { nutricionistaId: admin.id },
     create: {
@@ -528,6 +593,19 @@ async function seed() {
       },
     });
 
+    await tx.configuracaoNutricionista.upsert({
+      where: { nutricionistaId: secondNutritionist.id },
+      create: {
+        nutricionistaId: secondNutritionist.id,
+        formulaPadrao: formula,
+        fatoresAtividade: { ...DEFAULT_ACTIVITY_FACTORS },
+      },
+      update: {
+        formulaPadrao: formula,
+        fatoresAtividade: { ...DEFAULT_ACTIVITY_FACTORS },
+      },
+    });
+
     for (const patient of patients) {
       const { id, ...data } = patient;
       await tx.paciente.upsert({
@@ -536,6 +614,32 @@ async function seed() {
         update: data,
       });
     }
+
+    // Paciente do segundo nutricionista (demonstração).
+    await tx.paciente.upsert({
+      where: { id: "20000000-0000-4000-8000-000000000005" },
+      create: {
+        id: "20000000-0000-4000-8000-000000000005",
+        nutricionistaId: secondNutritionist.id,
+        nome: "Fernanda Lima",
+        dataNascimento: "1995-02-14",
+        sexo: "F",
+        contato: "(11) 99999-1005",
+        email: "fernanda@example.local",
+        telefone: "(11) 99999-1005",
+        status: "ativo",
+      },
+      update: {
+        nutricionistaId: secondNutritionist.id,
+        nome: "Fernanda Lima",
+        dataNascimento: "1995-02-14",
+        sexo: "F",
+        contato: "(11) 99999-1005",
+        email: "fernanda@example.local",
+        telefone: "(11) 99999-1005",
+        status: "ativo",
+      },
+    });
 
     const measurementSamples = [
       {
@@ -685,6 +789,16 @@ async function seed() {
       });
     }
 
+    // Alimentos do segundo nutricionista: criados por ele, para validar a
+    // regra de apagar — só quem criou ou o admin gerencia.
+    for (const food of secondNutritionistFoods) {
+      await tx.alimento.upsert({
+        where: { id: food.id },
+        create: { ...food, fonte: "manual", porcaoReferencia: 100, criadoPor: secondNutritionist.id },
+        update: { ...food, fonte: "manual", porcaoReferencia: 100, criadoPor: secondNutritionist.id },
+      });
+    }
+
     for (const measure of foodMeasures) {
       await tx.medidaCaseira.upsert({
         where: { id: measure.id },
@@ -729,6 +843,48 @@ async function seed() {
         });
       }
     }
+
+    // Receita do segundo nutricionista (demonstração): usa os alimentos dele
+    // (quinoa e abacate) — por estarem em uso, a exclusão deles é bloqueada
+    // com EM_USO mesmo para quem criou. O salmão fica sem uso, para validar
+    // a negação (FORBIDDEN) a quem não criou e a exclusão pelo criador/admin.
+    const secondNutritionistMealId = "40000000-0000-4000-8000-000000000013";
+    const secondNutritionistMealItems = [
+      { foodId: secondNutritionistFoods[1]!.id, gramas: 100 },
+      { foodId: secondNutritionistFoods[2]!.id, gramas: 50 },
+    ];
+    const secondNutritionistMealTotals = nutrientTotals(secondNutritionistMealItems);
+    await tx.refeicao.upsert({
+      where: { id: secondNutritionistMealId },
+      create: {
+        id: secondNutritionistMealId,
+        nome: "Quinoa com abacate",
+        descricao: "Acompanhamento leve",
+        tipo: "composta",
+        porcaoGramas: 150,
+        ...secondNutritionistMealTotals,
+        criadoPor: secondNutritionist.id,
+      },
+      update: {
+        nome: "Quinoa com abacate",
+        descricao: "Acompanhamento leve",
+        tipo: "composta",
+        porcaoGramas: 150,
+        ...secondNutritionistMealTotals,
+        criadoPor: secondNutritionist.id,
+      },
+    });
+    await tx.itemRefeicao.deleteMany({ where: { refeicaoId: secondNutritionistMealId } });
+    await tx.itemRefeicao.createMany({
+      data: secondNutritionistMealItems.map((item, ordem) => ({
+        refeicaoId: secondNutritionistMealId,
+        alimentoId: item.foodId,
+        nome: foodById(item.foodId).nome,
+        porcaoReferencia: 100,
+        gramas: item.gramas,
+        ordem,
+      })),
+    });
 
     const planId = "60000000-0000-4000-8000-000000000001";
     await tx.plano.upsert({
@@ -1267,6 +1423,7 @@ async function seed() {
   console.info("Seed de demonstração concluído.");
   console.info(`Login: ${nutritionistEmail}`);
   console.info(`Senha: ${demoPassword}`);
+  console.info(`Login do segundo nutricionista: ${secondNutritionistEmail} (mesma senha)`);
   console.info(`Login do administrador: ${adminEmail}`);
   console.info(`Senha do administrador: ${adminPassword}`);
   console.info("Use apenas em ambiente local/de desenvolvimento.");

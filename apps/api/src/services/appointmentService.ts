@@ -1,10 +1,12 @@
 import type { AppointmentCreateInput, AppointmentUpdateInput, CreateAppointmentResult, LancamentoFinanceiroRecord, ListAppointmentsResult, DeleteAppointmentResult, UpdateAppointmentResult } from "@salgaapp/shared";
-import { hojeNoFuso, TIPOS_CONSULTA_LABELS } from "@salgaapp/shared";
+import { hojeNoFuso, STATUS_AGENDAMENTO_LABELS, TIPOS_CONSULTA_LABELS } from "@salgaapp/shared";
 import { SessionRepository } from "../repositories/sessionRepository.js";
 import { PatientRepository } from "../repositories/patientRepository.js";
 import { AppointmentRepository } from "../repositories/appointmentRepository.js";
 import { FinanceRepository } from "../repositories/financeRepository.js";
 import { SettingsRepository } from "../repositories/settingsRepository.js";
+import type { AuditRecorder } from "./auditService.js";
+import { formatarDataBR, formatarReais } from "./auditDetails.js";
 
 type AppointmentServiceDependencies = {
   sessions: SessionRepository;
@@ -12,9 +14,11 @@ type AppointmentServiceDependencies = {
   patients: PatientRepository;
   lancamentos: FinanceRepository;
   settings: SettingsRepository;
+  // Opcional: sem ele o serviço funciona, só não registra auditoria.
+  audit?: AuditRecorder;
 };
 
-export function createAppointmentService({sessions, appointments, patients, lancamentos, settings}: AppointmentServiceDependencies) {
+export function createAppointmentService({sessions, appointments, patients, lancamentos, settings, audit}: AppointmentServiceDependencies) {
   return {
     async list(sessionId: string): Promise<ListAppointmentsResult> {
       const ownerId = await sessions.findSessionOwner(sessionId);
@@ -63,6 +67,13 @@ export function createAppointmentService({sessions, appointments, patients, lanc
           contato: patient.contato,
         });
 
+        await audit?.record({
+          nutricionistaId: ownerId,
+          acao: "CONSULTA_CRIADA",
+          entidade: "consulta",
+          entidadeId: appointment.id,
+          detalhes: detalheConsulta(appointment),
+        });
         return { success: true, data: appointment };
       }
 
@@ -70,6 +81,13 @@ export function createAppointmentService({sessions, appointments, patients, lanc
       // O paciente será cadastrado e vinculado antes da consulta ser realizada.
       const appointment = await appointments.createAppointment(ownerId, null, dataAppointment);
 
+      await audit?.record({
+        nutricionistaId: ownerId,
+        acao: "CONSULTA_CRIADA",
+        entidade: "consulta",
+        entidadeId: appointment.id,
+        detalhes: detalheConsulta(appointment),
+      });
       return { success: true, data: appointment };
     },
 
@@ -168,6 +186,17 @@ export function createAppointmentService({sessions, appointments, patients, lanc
         }
       }
 
+      await audit?.record({
+        nutricionistaId: ownerId,
+        acao: "CONSULTA_ATUALIZADA",
+        entidade: "consulta",
+        entidadeId: result.id,
+        detalhes:
+          detalheConsulta(result) +
+          (lancamento
+            ? ` — receita ${formatarReais(lancamento.valor)} gerada`
+            : ""),
+      });
       return { success: true, data: result, lancamento };
     },
 
@@ -175,12 +204,32 @@ export function createAppointmentService({sessions, appointments, patients, lanc
       const ownerId = await sessions.findSessionOwner(sessionId);
       if (!ownerId) return UNAUTHORIZED;
 
+      const existing = await appointments.findAppointment(ownerId, appointmentId);
+      if (!existing) return { success: false, reason: "NOT_FOUND" };
+
       const deleted = await appointments.deleteAppointment(ownerId, appointmentId);
-      return deleted
-        ? { success: true }
-        : { success: false, reason: "NOT_FOUND" };
+      if (!deleted) return { success: false, reason: "NOT_FOUND" };
+
+      await audit?.record({
+        nutricionistaId: ownerId,
+        acao: "CONSULTA_EXCLUIDA",
+        entidade: "consulta",
+        entidadeId: appointmentId,
+        detalhes: detalheConsulta(existing),
+      });
+      return { success: true };
     }
   };
+}
+
+function detalheConsulta(appointment: {
+  pacienteNome: string;
+  data: string;
+  horario: string;
+  tipoConsulta: keyof typeof TIPOS_CONSULTA_LABELS;
+  status: keyof typeof STATUS_AGENDAMENTO_LABELS;
+}): string {
+  return `${appointment.pacienteNome} — ${formatarDataBR(appointment.data)} às ${appointment.horario} (${TIPOS_CONSULTA_LABELS[appointment.tipoConsulta]}, ${STATUS_AGENDAMENTO_LABELS[appointment.status]})`;
 }
 
 export type AppointmentService = ReturnType<typeof createAppointmentService>;

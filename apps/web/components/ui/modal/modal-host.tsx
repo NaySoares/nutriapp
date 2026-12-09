@@ -48,7 +48,7 @@ function DefaultModal({
         }}
         aria-modal={isTopModal}
         aria-label={modal.options.title}
-        className="relative max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-xl bg-white p-4 shadow-xl"
+        className="relative max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-xl bg-[var(--panel)] p-4 shadow-xl"
         style={
           modal.options.width
             ? { width: modal.options.width, maxWidth: "100%" }
@@ -59,7 +59,7 @@ function DefaultModal({
           type="button"
           onClick={onClose}
           aria-label="Fechar modal"
-          className="absolute right-4 top-4 rounded-lg p-2 hover:bg-gray-100"
+          className="absolute right-4 top-4 rounded-lg p-2 hover:bg-[var(--panel-soft)]"
         >
           <X size={20} />
         </button>
@@ -112,7 +112,7 @@ function SideModalView({
           duration: 0.3,
           ease: [0.22, 1, 0.36, 1],
         }}
-        className="absolute right-0 top-0 flex h-dvh w-full flex-col rounded-s-xl bg-white shadow-xl sm:w-1/2 lg:w-1/3"
+        className="absolute right-0 top-0 flex h-dvh w-full flex-col rounded-s-xl bg-[var(--panel)] shadow-xl sm:w-1/2 lg:w-1/3"
         style={
           modal.options.width
             ? { width: modal.options.width }
@@ -123,7 +123,7 @@ function SideModalView({
           type="button"
           onClick={onClose}
           aria-label="Fechar painel"
-          className="absolute right-4 top-4 z-10 rounded-lg p-2 text-gray-500 transition-colors hover:bg-gray-100 hover:text-gray-900"
+          className="absolute right-4 top-4 z-10 rounded-lg p-2 text-[var(--muted)] transition-colors hover:bg-[var(--panel-soft)] hover:text-[var(--ink)]"
         >
           <X size={20} />
         </button>
