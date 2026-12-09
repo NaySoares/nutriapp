@@ -1,8 +1,87 @@
 
 import { DEFAULT_ACTIVITY_FACTORS, NutritionistCreate, NutritionistUpdate } from "@salgaapp/shared";
-import type { PrismaClient } from "@prisma/client";
+import type { Prisma, PrismaClient } from "@prisma/client";
 
 type Db = Pick<PrismaClient, "nutricionista">;
+
+/** Linha de usuário para a área de admin (sem senha nem dados sensíveis). */
+const adminUserSelect = {
+  id: true,
+  nome: true,
+  email: true,
+  crn: true,
+  papel: true,
+  criadoEm: true,
+  atualizadoEm: true,
+  assinatura: {
+    select: {
+      planoId: true,
+      status: true,
+      currentPeriodEnd: true,
+    },
+  },
+} as const;
+
+type AdminUserRowDb = Prisma.NutricionistaGetPayload<{
+  select: typeof adminUserSelect;
+}>;
+
+export type AdminUserRow = {
+  id: string;
+  nome: string;
+  email: string;
+  crn: string | null;
+  papel: "NUTRICIONISTA" | "ADMINISTRADOR";
+  criadoEm: Date;
+  atualizadoEm: Date;
+  assinatura: {
+    planoId: string;
+    status: "ativa" | "inadimplente" | "cancelada" | "teste";
+    currentPeriodEnd: Date | null;
+  } | null;
+};
+
+export type AdminUserFilters = {
+  busca?: string;
+  papel?: "NUTRICIONISTA" | "ADMINISTRADOR";
+  statusPagamento?: "sem_plano" | "ativa" | "inadimplente" | "cancelada" | "teste";
+};
+
+function adminWhere(filters: AdminUserFilters): Prisma.NutricionistaWhereInput {
+  const where: Prisma.NutricionistaWhereInput = {};
+  if (filters.busca) {
+    where.OR = [
+      { nome: { contains: filters.busca, mode: "insensitive" } },
+      { email: { contains: filters.busca, mode: "insensitive" } },
+    ];
+  }
+  if (filters.papel) where.papel = filters.papel;
+  if (filters.statusPagamento === "sem_plano") {
+    where.assinatura = { is: null };
+  } else if (filters.statusPagamento) {
+    where.assinatura = { is: { status: filters.statusPagamento } };
+  }
+  return where;
+}
+
+function toAdminUserRow(row: AdminUserRowDb): AdminUserRow {
+  return {
+    id: row.id,
+    nome: row.nome,
+    email: row.email,
+    crn: row.crn,
+    papel: row.papel,
+    criadoEm: row.criadoEm,
+    atualizadoEm: row.atualizadoEm,
+    assinatura: row.assinatura
+      ? {
+          planoId: row.assinatura.planoId,
+          status: row.assinatura.status,
+          currentPeriodEnd: row.assinatura.currentPeriodEnd,
+        }
+      : null,
+  };
+}
 
 const profileSelect = {
   id: true,
@@ -92,5 +171,59 @@ export function createNutritionistRepository(db: Db) {
         data: { logoPath },
         select: profileSelect,
       }),
+
+    /** Usuários para a área de admin, com a assinatura (paginado). */
+    listAllWithSubscription: async (
+      filters: AdminUserFilters,
+      skip: number,
+      take: number
+    ): Promise<AdminUserRow[]> => {
+      const rows = await db.nutricionista.findMany({
+        where: adminWhere(filters),
+        select: adminUserSelect,
+        orderBy: { criadoEm: "desc" },
+        skip,
+        take,
+      });
+      return rows.map(toAdminUserRow);
+    },
+
+    countAllWithSubscription: async (filters: AdminUserFilters) =>
+      db.nutricionista.count({ where: adminWhere(filters) }),
+
+    /** Todos os usuários com assinatura (agregação das métricas de admin). */
+    findAllWithSubscription: async (): Promise<AdminUserRow[]> => {
+      const rows = await db.nutricionista.findMany({
+        select: adminUserSelect,
+        orderBy: { criadoEm: "desc" },
+      });
+      return rows.map(toAdminUserRow);
+    },
+
+    /** Um usuário com assinatura (null quando não existe). */
+    findWithSubscription: async (id: string): Promise<AdminUserRow | null> => {
+      const row = await db.nutricionista.findUnique({
+        where: { id },
+        select: adminUserSelect,
+      });
+      return row ? toAdminUserRow(row) : null;
+    },
+
+    /** Quantos administradores existem (trava do último admin). */
+    countAdmins: async () =>
+      db.nutricionista.count({ where: { papel: "ADMINISTRADOR" } }),
+
+    /** Altera o papel de um usuário (conceder/revogar administrador). */
+    updatePapel: async (
+      id: string,
+      papel: "NUTRICIONISTA" | "ADMINISTRADOR"
+    ): Promise<AdminUserRow> => {
+      const row = await db.nutricionista.update({
+        where: { id },
+        data: { papel },
+        select: adminUserSelect,
+      });
+      return toAdminUserRow(row);
+    },
   };
 }

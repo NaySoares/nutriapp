@@ -107,12 +107,30 @@ describe("SideBar — Auditoria (admin)", () => {
     ).toBeInTheDocument();
   });
 
+  it("exibe o item Administração para administrador", () => {
+    useAuthStore.setState({ user: adminUser, isAuthenticated: true });
+    renderSidebar();
+
+    expect(
+      screen.getByRole("button", { name: "Administração" })
+    ).toBeInTheDocument();
+  });
+
   it("não exibe o item Auditoria para nutricionista comum", () => {
     useAuthStore.setState({ user, isAuthenticated: true });
     renderSidebar();
 
     expect(
       screen.queryByRole("button", { name: "Auditoria" })
+    ).not.toBeInTheDocument();
+  });
+
+  it("não exibe o item Administração para nutricionista comum", () => {
+    useAuthStore.setState({ user, isAuthenticated: true });
+    renderSidebar();
+
+    expect(
+      screen.queryByRole("button", { name: "Administração" })
     ).not.toBeInTheDocument();
   });
 

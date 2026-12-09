@@ -11,6 +11,7 @@ export const AUDIT_ACTIONS = {
   PACIENTE_CRIADO: "Paciente criado",
   PACIENTE_ATUALIZADO: "Paciente atualizado",
   PACIENTE_ARQUIVADO: "Paciente arquivado",
+  PAPEL_ALTERADO: "Papel alterado",
 } as const;
 
 export type AuditAction = keyof typeof AUDIT_ACTIONS;

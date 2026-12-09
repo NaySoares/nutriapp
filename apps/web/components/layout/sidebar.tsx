@@ -1,6 +1,6 @@
 'use client';
 
-import { Apple, ArrowRight, HeartPulse, LogOut, MoreHorizontal, Settings, X, LayoutDashboard, Users, CalendarDays, Wallet, Utensils, FileUser, FileText, ShieldCheck } from "lucide-react";
+import { Apple, ArrowRight, HeartPulse, LogOut, MoreHorizontal, Settings, X, LayoutDashboard, Users, CalendarDays, Wallet, Utensils, FileUser, FileText, ShieldCheck, UserCog } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { usePathname, useRouter } from 'next/navigation';
 import { toast } from "sonner";
@@ -34,6 +34,7 @@ const navGroups: { title: string; items: NavItem[] }[] = [
       { label: "Financeiro", icon: Wallet, href: "/app/financeiro", disabled: false},
       { label: "Relatórios", icon: FileText, href: "/app/relatorios", disabled: false },
       { label: "Auditoria", icon: ShieldCheck, href: "/app/auditoria", adminOnly: true },
+      { label: "Administração", icon: UserCog, href: "/app/admin", adminOnly: true },
     ]
   }
 ];

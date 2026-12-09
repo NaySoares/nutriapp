@@ -69,6 +69,24 @@ function nutritionistsMock(
       logoPath,
       papel: "NUTRICIONISTA",
     }),
+    listAllWithSubscription: async () => [],
+    countAllWithSubscription: async () => 0,
+    findAllWithSubscription: async () => [],
+    findWithSubscription: async () => null,
+    countAdmins: async () => 1,
+    updatePapel: async (
+      id: string,
+      papel: "NUTRICIONISTA" | "ADMINISTRADOR"
+    ) => ({
+      id,
+      nome: "Maria",
+      email: EMAIL,
+      crn: "CRN-1",
+      papel,
+      criadoEm: new Date(),
+      atualizadoEm: new Date(),
+      assinatura: null,
+    }),
     ...overrides,
   };
 }

@@ -1,0 +1,459 @@
+import { describe, expect, it, vi } from "vitest";
+import { createAdminService, calcularMetricasAdmin } from "./adminService.js";
+import type { SessionRepository } from "../repositories/sessionRepository.js";
+import type {
+  AdminUserRow,
+  NutritionistRepository,
+} from "../repositories/nutritionistRepository.js";
+import type { AuditRecorder } from "./auditService.js";
+
+const OWNER_ID = "00000000-0000-4000-8000-000000000001";
+const SESSION_ID = "session-id";
+
+function adminRow(
+  overrides: Partial<AdminUserRow> = {}
+): AdminUserRow {
+  return {
+    id: "00000000-0000-4000-8000-000000000101",
+    nome: "Ana Souza",
+    email: "ana@example.com",
+    crn: "CRN-3 12345",
+    papel: "NUTRICIONISTA",
+    criadoEm: new Date("2026-12-01T10:00:00.000Z"),
+    atualizadoEm: new Date("2026-12-01T10:00:00.000Z"),
+    assinatura: null,
+    ...overrides,
+  };
+}
+
+function sessionsMock(ownerId: string | null): SessionRepository {
+  return {
+    createSession: async () => ({ id: SESSION_ID, nutricionistaId: OWNER_ID }),
+    findValidSession: async () => null,
+    findSessionOwner: async () => ownerId,
+    rotateSession: async () => 1,
+    revokeSession: async () => 1,
+    revokeSessions: async () => 1,
+  };
+}
+
+function nutritionistsMock(
+  overrides: Partial<NutritionistRepository> = {}
+): NutritionistRepository {
+  return {
+    create: async () => ({
+      id: "new-id",
+      nome: "Novo",
+      email: "novo@example.com",
+    }),
+    findNutritionistByEmail: async () => null,
+    findSenhaHash: async () => null,
+    updatePassword: async () => undefined,
+    findProfile: async () => null,
+    updateProfile: async () => ({
+      id: OWNER_ID,
+      email: "admin@salgaapp.local",
+      nome: "Admin",
+      crn: null,
+      logoPath: null,
+      papel: "ADMINISTRADOR" as const,
+    }),
+    updateLogoPath: async () => ({
+      id: OWNER_ID,
+      email: "admin@salgaapp.local",
+      nome: "Admin",
+      crn: null,
+      logoPath: null,
+      papel: "ADMINISTRADOR" as const,
+    }),
+    listAllWithSubscription: async () => [],
+    countAllWithSubscription: async () => 0,
+    findAllWithSubscription: async () => [],
+    findWithSubscription: async () => null,
+    countAdmins: async () => 1,
+    updatePapel: async (
+      id: string,
+      papel: "NUTRICIONISTA" | "ADMINISTRADOR"
+    ) => adminRow({ id, papel }),
+    ...overrides,
+  } as unknown as NutritionistRepository;
+}
+
+describe("adminService.listUsers", () => {
+  it("devolve usuários mapeados com paginação", async () => {
+    const rows = [
+      adminRow({
+        assinatura: {
+          planoId: "profissional",
+          status: "ativa",
+          currentPeriodEnd: new Date("2027-01-01T00:00:00.000Z"),
+        },
+      }),
+      adminRow({
+        id: "00000000-0000-4000-8000-000000000102",
+        nome: "Bruno",
+        email: "bruno@example.com",
+        papel: "ADMINISTRADOR",
+        assinatura: null,
+      }),
+    ];
+    const service = createAdminService({
+      sessions: sessionsMock(OWNER_ID),
+      nutritionists: nutritionistsMock({
+        listAllWithSubscription: async () => rows,
+        countAllWithSubscription: async () => 2,
+      }),
+      audit: { record: async () => undefined },
+    });
+
+    const result = await service.listUsers(SESSION_ID, {
+      page: 1,
+      pageSize: 20,
+    });
+
+    expect(result.success).toBe(true);
+    if (!result.success) return;
+    expect(result.data.usuarios.total).toBe(2);
+    expect(result.data.usuarios.items[0]).toEqual({
+      id: rows[0]!.id,
+      nome: "Ana Souza",
+      email: "ana@example.com",
+      crn: "CRN-3 12345",
+      papel: "NUTRICIONISTA",
+      criadoEm: "2026-12-01T10:00:00.000Z",
+      planoId: "profissional",
+      planoNome: "Profissional",
+      statusPagamento: "ativa",
+    });
+    expect(result.data.usuarios.items[1]!.statusPagamento).toBe("sem_plano");
+    expect(result.data.usuarios.items[1]!.planoId).toBeNull();
+  });
+
+  it("repassa os filtros ao repositório", async () => {
+    const listAll = vi.fn(async () => []);
+    const countAll = vi.fn(async () => 0);
+    const service = createAdminService({
+      sessions: sessionsMock(OWNER_ID),
+      nutritionists: nutritionistsMock({
+        listAllWithSubscription: listAll,
+        countAllWithSubscription: countAll,
+      }),
+      audit: { record: async () => undefined },
+    });
+
+    await service.listUsers(SESSION_ID, {
+      page: 2,
+      pageSize: 10,
+      busca: "ana",
+      statusPagamento: "inadimplente",
+      papel: "NUTRICIONISTA",
+    });
+
+    expect(listAll).toHaveBeenCalledWith(
+      { busca: "ana", statusPagamento: "inadimplente", papel: "NUTRICIONISTA" },
+      10,
+      10
+    );
+    expect(countAll).toHaveBeenCalledWith({
+      busca: "ana",
+      statusPagamento: "inadimplente",
+      papel: "NUTRICIONISTA",
+    });
+  });
+
+  it("recusa sem sessão", async () => {
+    const service = createAdminService({
+      sessions: sessionsMock(null),
+      nutritionists: nutritionistsMock(),
+      audit: { record: async () => undefined },
+    });
+
+    const result = await service.listUsers(SESSION_ID, {
+      page: 1,
+      pageSize: 20,
+    });
+
+    expect(result).toEqual({ success: false, reason: "UNAUTHORIZED" });
+  });
+});
+
+describe("adminService.updateRole", () => {
+  function setup(overrides: Partial<NutritionistRepository> = {}) {
+    const record = vi.fn(async () => undefined);
+    const audit: AuditRecorder = { record };
+    const service = createAdminService({
+      sessions: sessionsMock(OWNER_ID),
+      nutritionists: nutritionistsMock(overrides),
+      audit,
+    });
+    return { service, record };
+  }
+
+  it("concede administrador e registra na auditoria", async () => {
+    const target = adminRow();
+    const updatePapel = vi.fn(async (_id: string, papel: "NUTRICIONISTA" | "ADMINISTRADOR") =>
+      adminRow({ papel })
+    );
+    const { service, record } = setup({
+      findWithSubscription: async () => target,
+      updatePapel,
+    });
+
+    const result = await service.updateRole(SESSION_ID, target.id, {
+      papel: "ADMINISTRADOR",
+    });
+
+    expect(result.success).toBe(true);
+    if (!result.success) return;
+    expect(result.data.usuario.papel).toBe("ADMINISTRADOR");
+    expect(updatePapel).toHaveBeenCalledWith(target.id, "ADMINISTRADOR");
+    expect(record).toHaveBeenCalledWith({
+      nutricionistaId: OWNER_ID,
+      acao: "PAPEL_ALTERADO",
+      entidade: "nutricionista",
+      entidadeId: target.id,
+      detalhes: "Ana Souza: Nutricionista → Administrador",
+    });
+  });
+
+  it("revoga administrador quando há outro admin", async () => {
+    const target = adminRow({ papel: "ADMINISTRADOR" });
+    const { service } = setup({
+      findWithSubscription: async () => target,
+      countAdmins: async () => 2,
+      updatePapel: async (_id, papel) => adminRow({ papel }),
+    });
+
+    const result = await service.updateRole(SESSION_ID, target.id, {
+      papel: "NUTRICIONISTA",
+    });
+
+    expect(result.success).toBe(true);
+  });
+
+  it("recusa alterar o próprio papel", async () => {
+    const target = adminRow({ id: OWNER_ID, papel: "ADMINISTRADOR" });
+    const { service, record } = setup({
+      findWithSubscription: async () => target,
+    });
+
+    const result = await service.updateRole(SESSION_ID, OWNER_ID, {
+      papel: "NUTRICIONISTA",
+    });
+
+    expect(result).toEqual({
+      success: false,
+      reason: "INVALID_INPUT",
+      mensagem: "Você não pode alterar o próprio papel.",
+    });
+    expect(record).not.toHaveBeenCalled();
+  });
+
+  it("recusa papel igual ao atual", async () => {
+    const target = adminRow();
+    const { service } = setup({
+      findWithSubscription: async () => target,
+    });
+
+    const result = await service.updateRole(SESSION_ID, target.id, {
+      papel: "NUTRICIONISTA",
+    });
+
+    expect(result.success).toBe(false);
+    if (result.success) return;
+    expect(result.reason).toBe("INVALID_INPUT");
+  });
+
+  it("recusa remover o último administrador", async () => {
+    const target = adminRow({ papel: "ADMINISTRADOR" });
+    const { service, record } = setup({
+      findWithSubscription: async () => target,
+      countAdmins: async () => 1,
+    });
+
+    const result = await service.updateRole(SESSION_ID, target.id, {
+      papel: "NUTRICIONISTA",
+    });
+
+    expect(result).toEqual({
+      success: false,
+      reason: "INVALID_INPUT",
+      mensagem: "Não é possível remover o último administrador do sistema.",
+    });
+    expect(record).not.toHaveBeenCalled();
+  });
+
+  it("responde NOT_FOUND para usuário inexistente", async () => {
+    const { service } = setup({
+      findWithSubscription: async () => null,
+    });
+
+    const result = await service.updateRole(
+      SESSION_ID,
+      "00000000-0000-4000-8000-000000000199",
+      { papel: "ADMINISTRADOR" }
+    );
+
+    expect(result).toEqual({ success: false, reason: "NOT_FOUND" });
+  });
+
+  it("recusa sem sessão", async () => {
+    const service = createAdminService({
+      sessions: sessionsMock(null),
+      nutritionists: nutritionistsMock(),
+      audit: { record: async () => undefined },
+    });
+
+    const result = await service.updateRole(SESSION_ID, "any-id", {
+      papel: "ADMINISTRADOR",
+    });
+
+    expect(result).toEqual({ success: false, reason: "UNAUTHORIZED" });
+  });
+});
+
+describe("calcularMetricasAdmin", () => {
+  it("agrega totais, inadimplentes, planos, status e cancelamentos", () => {
+    const rows = [
+      adminRow({
+        assinatura: {
+          planoId: "profissional",
+          status: "ativa",
+          currentPeriodEnd: new Date("2027-01-01T00:00:00.000Z"),
+        },
+      }),
+      adminRow({
+        id: "00000000-0000-4000-8000-000000000102",
+        nome: "Bruno",
+        email: "bruno@example.com",
+        criadoEm: new Date("2026-12-05T10:00:00.000Z"),
+        atualizadoEm: new Date("2026-12-05T10:00:00.000Z"),
+        assinatura: {
+          planoId: "essencial",
+          status: "inadimplente",
+          currentPeriodEnd: new Date("2026-12-20T00:00:00.000Z"),
+        },
+      }),
+      adminRow({
+        id: "00000000-0000-4000-8000-000000000103",
+        nome: "Carla",
+        email: "carla@example.com",
+        criadoEm: new Date("2026-11-20T10:00:00.000Z"),
+        atualizadoEm: new Date("2026-12-03T10:00:00.000Z"),
+        assinatura: {
+          planoId: "essencial",
+          status: "cancelada",
+          currentPeriodEnd: null,
+        },
+      }),
+      adminRow({
+        id: "00000000-0000-4000-8000-000000000104",
+        nome: "Diego",
+        email: "diego@example.com",
+        assinatura: null,
+      }),
+    ];
+
+    const metricas = calcularMetricasAdmin(
+      rows,
+      new Date("2026-12-09T12:00:00.000Z")
+    );
+
+    expect(metricas.totalUsuarios).toBe(4);
+    expect(metricas.usuariosAtivos).toBe(1);
+    expect(metricas.novosNoMes).toBe(3);
+    expect(metricas.inadimplentes.total).toBe(1);
+    expect(metricas.inadimplentes.usuarios[0]).toEqual({
+      id: rows[1]!.id,
+      nome: "Bruno",
+      email: "bruno@example.com",
+      planoNome: "Essencial",
+      renovacaoEm: "2026-12-20T00:00:00.000Z",
+    });
+    expect(metricas.porPlano).toEqual([
+      { planoId: "essencial", planoNome: "Essencial", total: 2 },
+      { planoId: "profissional", planoNome: "Profissional", total: 1 },
+    ]);
+    expect(metricas.porStatus).toEqual([
+      { status: "sem_plano", total: 1 },
+      { status: "ativa", total: 1 },
+      { status: "inadimplente", total: 1 },
+      { status: "cancelada", total: 1 },
+      { status: "teste", total: 0 },
+    ]);
+    expect(metricas.canceladosRecentes).toEqual([
+      {
+        id: rows[2]!.id,
+        nome: "Carla",
+        email: "carla@example.com",
+        planoNome: "Essencial",
+        atualizadoEm: "2026-12-03T10:00:00.000Z",
+      },
+    ]);
+  });
+
+  it("limita os cancelamentos recentes a 5, do mais recente ao mais antigo", () => {
+    const rows = Array.from({ length: 7 }, (_, index) =>
+      adminRow({
+        id: `00000000-0000-4000-8000-00000000020${index}`,
+        nome: `Usuário ${index}`,
+        email: `usuario${index}@example.com`,
+        atualizadoEm: new Date(`2026-12-0${index + 1}T10:00:00.000Z`),
+        assinatura: {
+          planoId: "essencial",
+          status: "cancelada",
+          currentPeriodEnd: null,
+        },
+      })
+    );
+
+    const metricas = calcularMetricasAdmin(
+      rows,
+      new Date("2026-12-09T12:00:00.000Z")
+    );
+
+    expect(metricas.canceladosRecentes).toHaveLength(5);
+    expect(metricas.canceladosRecentes[0]!.nome).toBe("Usuário 6");
+    expect(metricas.canceladosRecentes[4]!.nome).toBe("Usuário 2");
+  });
+});
+
+describe("adminService.metrics", () => {
+  it("devolve as métricas agregadas", async () => {
+    const rows = [
+      adminRow({
+        assinatura: {
+          planoId: "profissional",
+          status: "ativa",
+          currentPeriodEnd: new Date("2027-01-01T00:00:00.000Z"),
+        },
+      }),
+    ];
+    const service = createAdminService({
+      sessions: sessionsMock(OWNER_ID),
+      nutritionists: nutritionistsMock({
+        findAllWithSubscription: async () => rows,
+      }),
+      audit: { record: async () => undefined },
+    });
+
+    const result = await service.metrics(SESSION_ID);
+
+    expect(result.success).toBe(true);
+    if (!result.success) return;
+    expect(result.data.metricas.totalUsuarios).toBe(1);
+    expect(result.data.metricas.usuariosAtivos).toBe(1);
+  });
+
+  it("recusa sem sessão", async () => {
+    const service = createAdminService({
+      sessions: sessionsMock(null),
+      nutritionists: nutritionistsMock(),
+      audit: { record: async () => undefined },
+    });
+
+    const result = await service.metrics(SESSION_ID);
+
+    expect(result).toEqual({ success: false, reason: "UNAUTHORIZED" });
+  });
+});
