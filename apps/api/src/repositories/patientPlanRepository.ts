@@ -350,10 +350,22 @@ export function createPatientPlanRepository(db: Db) {
     ): Promise<PlanoPacienteRecord | null> {
       const existing = await findPatientPlan(id, ownerId);
       if (!existing) return null;
-      const { refeicoes, ...scalars } = data;
+      const { refeicoes, distribuicaoMacros, ...rest } = data;
+      // A coluna é JSONB: undefined = não tocar, null = limpar, valor = gravar.
+      const updateData: Prisma.PlanoUpdateInput = {
+        ...rest,
+        ...(distribuicaoMacros === undefined
+          ? {}
+          : distribuicaoMacros === null
+            ? { distribuicaoMacros: Prisma.JsonNull }
+            : {
+                distribuicaoMacros:
+                  distribuicaoMacros as Prisma.InputJsonValue,
+              }),
+      };
       if (refeicoes !== undefined) {
         await db.$transaction([
-          db.plano.update({ where: { id }, data: scalars }),
+          db.plano.update({ where: { id }, data: updateData }),
           db.refeicaoPlano.deleteMany({ where: { planoId: id } }),
           ...refeicoes.map((refeicao) =>
             db.refeicaoPlano.create({
@@ -362,7 +374,7 @@ export function createPatientPlanRepository(db: Db) {
           ),
         ]);
       } else {
-        await db.plano.update({ where: { id }, data: scalars });
+        await db.plano.update({ where: { id }, data: updateData });
       }
       const updated = await findPatientPlan(id, ownerId);
       if (!updated) throw new Error(`Plano do paciente não encontrado: ${id}`);

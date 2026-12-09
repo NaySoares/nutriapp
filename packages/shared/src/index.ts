@@ -192,6 +192,7 @@ export type {
   GetPlanoPacienteResumoResult,
 } from "./domain/patient-plan/index.js";
 export {
+  distribuicaoMacrosSchema,
   planoPacienteCreateSchema,
   planoPacienteUpdateSchema,
   planoPacienteMealsSchema,
