@@ -123,6 +123,28 @@ export function createReportRepository(db: Db) {
     },
 
     /**
+     * Último IMC registrado de cada paciente ativo (uma linha por
+     * paciente, a medição mais recente). Pacientes sem medição não
+     * aparecem — o chamador conta a diferença como "sem medição".
+     */
+    findLatestImcByPatient: async (
+      nutritionistId: string,
+    ): Promise<{ pacienteId: string; imc: number }[]> => {
+      const rows = await db.medicao.findMany({
+        where: {
+          paciente: { nutricionistaId: nutritionistId, arquivadoEm: null },
+        },
+        orderBy: [{ pacienteId: "asc" }, { data: "desc" }],
+        distinct: ["pacienteId"],
+        select: { pacienteId: true, imc: true },
+      });
+      return rows.map((row) => ({
+        pacienteId: row.pacienteId,
+        imc: row.imc.toNumber(),
+      }));
+    },
+
+    /**
      * Medições do período, lidas direto da tabela `medicoes`. O contexto
      * de medições (CRUD) está desativado, mas a tabela existe desde a
      * migração inicial e segue legível para relatórios — nenhuma medição

@@ -6,6 +6,8 @@ import type {
   medicaoRelatorioSchema,
   pacienteEmRiscoSchema,
   pacienteRelatorioSchema,
+  perfilClinicoResponseSchema,
+  perfilClinicoSchema,
   relatorioPacienteResponseSchema,
   relatorioPacienteSchema,
   relatorioPeriodoQuerySchema,
@@ -18,6 +20,10 @@ export type PacienteEmRisco = z.infer<typeof pacienteEmRiscoSchema>;
 export type VisaoGeralRelatorio = z.infer<typeof visaoGeralSchema>;
 export type RelatorioOverviewResponse = z.infer<
   typeof relatorioOverviewResponseSchema
+>;
+export type PerfilClinico = z.infer<typeof perfilClinicoSchema>;
+export type PerfilClinicoResponse = z.infer<
+  typeof perfilClinicoResponseSchema
 >;
 export type MedicaoRelatorio = z.infer<typeof medicaoRelatorioSchema>;
 export type EvolucaoClinica = z.infer<typeof evolucaoClinicaSchema>;
@@ -39,6 +45,10 @@ export type RelatorioOverviewResult =
 
 export type EvolucaoClinicaResult =
   | { success: true; data: EvolucaoClinica }
+  | { success: false; reason: "UNAUTHORIZED" };
+
+export type PerfilClinicoResult =
+  | { success: true; data: PerfilClinico }
   | { success: false; reason: "UNAUTHORIZED" };
 
 export type RelatorioPacienteResult =
