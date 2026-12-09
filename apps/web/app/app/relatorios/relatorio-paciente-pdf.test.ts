@@ -95,6 +95,15 @@ describe("gerarRelatorioPacientePdf", () => {
     );
   });
 
+  it("exibe a data de nascimento em dd/mm/yyyy mesmo quando vem em ISO", async () => {
+    // Regressão: a seed grava AAAA-MM-DD e o PDF exibia o valor cru.
+    textos.length = 0;
+    const relatorio = relatorioExemplo();
+    relatorio.paciente.dataNascimento = "1990-03-15";
+    await gerarRelatorioPacientePdf(relatorio, perfil);
+    expect(textos).toContain("Data de nascimento: 15/03/1990");
+  });
+
   it("informa quando não há consultas nem medições no período", async () => {
     textos.length = 0;
     const relatorio = relatorioExemplo();
