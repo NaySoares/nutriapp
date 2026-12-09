@@ -26,12 +26,15 @@ type SubscriptionServiceDependencies = {
 };
 
 function planosPublicos(): PlanoAssinatura[] {
-  return PLANOS_ASSINATURA.map(({ id, nome, descricao, recursos }) => ({
-    id,
-    nome,
-    descricao,
-    recursos,
-  }));
+  return PLANOS_ASSINATURA.map(
+    ({ id, nome, descricao, recursos, preco }) => ({
+      id,
+      nome,
+      descricao,
+      recursos,
+      preco,
+    }),
+  );
 }
 
 function planoPorId(planoId: string | null): PlanoAssinatura | undefined {

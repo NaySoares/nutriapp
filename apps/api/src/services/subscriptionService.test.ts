@@ -32,7 +32,7 @@ function subscriptionRow(
     nutricionistaId: OWNER_ID,
     stripeCustomerId: "cus_123",
     stripeSubscriptionId: "sub_123",
-    planoId: "profissional",
+    planoId: "unico",
     status: "ativa",
     currentPeriodEnd: new Date("2026-02-09T10:00:00.000Z"),
     cancelAtPeriodEnd: false,
@@ -82,11 +82,7 @@ function gatewayMock(
     configured: true,
     priceIdForPlan: (planoId) => `price_${planoId}`,
     planIdForPrice: (priceId) =>
-      priceId === "price_profissional"
-        ? "profissional"
-        : priceId === "price_essencial"
-          ? "essencial"
-          : null,
+      priceId === "price_unico" ? "unico" : null,
     createCheckoutSession: async () => ({
       url: "https://checkout.stripe.com/pay/cs_test",
     }),
@@ -99,7 +95,7 @@ function gatewayMock(
       customerId: "cus_123",
       currentPeriodEnd: new Date("2026-02-09T10:00:00.000Z"),
       cancelAtPeriodEnd: false,
-      priceId: "price_profissional",
+      priceId: "price_unico",
     }),
     verifyWebhookSignature: () => null,
     ...overrides,
@@ -149,16 +145,11 @@ describe("subscriptionService.getSubscription", () => {
         },
         planos: [
           {
-            id: "essencial",
-            nome: "Essencial",
+            id: "unico",
+            nome: "Único",
             descricao: expect.any(String),
             recursos: expect.any(Array),
-          },
-          {
-            id: "profissional",
-            nome: "Profissional",
-            descricao: expect.any(String),
-            recursos: expect.any(Array),
+            preco: "R$ 35/mês",
           },
         ],
       },
@@ -178,7 +169,7 @@ describe("subscriptionService.getSubscription", () => {
           customerId: "cus_123",
           currentPeriodEnd: new Date("2026-02-09T10:00:00.000Z"),
           cancelAtPeriodEnd: true,
-          priceId: "price_profissional",
+          priceId: "price_unico",
         }),
       }),
     });
@@ -188,8 +179,8 @@ describe("subscriptionService.getSubscription", () => {
     expect(result.success).toBe(true);
     if (!result.success) return;
     expect(result.data.assinatura).toEqual({
-      planoId: "profissional",
-      planoNome: "Profissional",
+      planoId: "unico",
+      planoNome: "Único",
       status: "ativa",
       renovacaoEm: "2026-02-09T10:00:00.000Z",
       cancelamentoAgendado: true,
@@ -209,7 +200,7 @@ describe("subscriptionService.getSubscription", () => {
           customerId: "cus_123",
           currentPeriodEnd: new Date("2026-02-09T10:00:00.000Z"),
           cancelAtPeriodEnd: false,
-          priceId: "price_profissional",
+          priceId: "price_unico",
         }),
       }),
     });
@@ -256,13 +247,13 @@ describe("subscriptionService.createCheckout", () => {
     });
 
     await expect(
-      notConfigured.createCheckout(SESSION_ID, "profissional"),
+      notConfigured.createCheckout(SESSION_ID, "unico"),
     ).resolves.toEqual({
       success: false,
       reason: "STRIPE_NAO_CONFIGURADO",
     });
     await expect(
-      noPrice.createCheckout(SESSION_ID, "profissional"),
+      noPrice.createCheckout(SESSION_ID, "unico"),
     ).resolves.toEqual({
       success: false,
       reason: "STRIPE_NAO_CONFIGURADO",
@@ -279,7 +270,7 @@ describe("subscriptionService.createCheckout", () => {
       gateway: gatewayMock({ createCheckoutSession }),
     });
 
-    const result = await service.createCheckout(SESSION_ID, "essencial");
+    const result = await service.createCheckout(SESSION_ID, "unico");
 
     expect(result).toEqual({
       success: true,
@@ -287,7 +278,7 @@ describe("subscriptionService.createCheckout", () => {
     });
     expect(createCheckoutSession).toHaveBeenCalledWith({
       customerId: "cus_123",
-      priceId: "price_essencial",
+      priceId: "price_unico",
       nutricionistaId: OWNER_ID,
     });
   });
@@ -378,7 +369,7 @@ describe("subscriptionService.handleWebhook", () => {
     expect(subscriptions.upserts).toHaveLength(1);
     expect(subscriptions.upserts[0]!).toMatchObject({
       stripeSubscriptionId: "sub_123",
-      planoId: "profissional",
+      planoId: "unico",
       status: "ativa",
     });
   });
@@ -400,7 +391,7 @@ describe("subscriptionService.handleWebhook", () => {
           customerId: "cus_123",
           currentPeriodEnd: new Date("2026-02-09T10:00:00.000Z"),
           cancelAtPeriodEnd: true,
-          priceId: "price_profissional",
+          priceId: "price_unico",
         }),
       }),
     });

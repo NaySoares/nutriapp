@@ -402,7 +402,13 @@ describe("SettingsPage — plano e cobrança (Stripe)", () => {
   const originalLocation = window.location;
 
   const planos = PLANOS_ASSINATURA.map(
-    ({ id, nome, descricao, recursos }) => ({ id, nome, descricao, recursos }),
+    ({ id, nome, descricao, recursos, preco }) => ({
+      id,
+      nome,
+      descricao,
+      recursos,
+      preco,
+    }),
   );
 
   function subscriptionResponse(assinatura: Assinatura) {
@@ -418,12 +424,17 @@ describe("SettingsPage — plano e cobrança (Stripe)", () => {
     stripeConfigurado: false,
   };
 
-  const profissionalAtivo: Assinatura = {
-    planoId: "profissional",
-    planoNome: "Profissional",
+  const unicoAtivo: Assinatura = {
+    planoId: "unico",
+    planoNome: "Único",
     status: "ativa",
     renovacaoEm: "2026-02-09T10:00:00.000Z",
     cancelamentoAgendado: false,
+    stripeConfigurado: true,
+  };
+
+  const semPlanoConfigurado: Assinatura = {
+    ...semPlano,
     stripeConfigurado: true,
   };
 
@@ -475,25 +486,25 @@ describe("SettingsPage — plano e cobrança (Stripe)", () => {
     expect(
       screen.getByText("Você ainda não tem um plano ativo."),
     ).toBeInTheDocument();
-    expect(screen.getByText("Essencial")).toBeInTheDocument();
-    expect(screen.getByText("Profissional")).toBeInTheDocument();
+    expect(screen.getByText("Único")).toBeInTheDocument();
+    expect(screen.getByText("R$ 35/mês")).toBeInTheDocument();
     expect(
       screen.getByText(/A cobrança ainda não foi configurada/),
     ).toBeInTheDocument();
-    for (const button of screen.getAllByText("Assinar plano")) {
-      expect(button).toBeDisabled();
-    }
+    expect(
+      screen.getByRole("button", { name: "Assinar plano" }),
+    ).toBeDisabled();
     expect(
       screen.queryByRole("button", { name: "Gerenciar cobrança" }),
     ).not.toBeInTheDocument();
   });
 
   it("mostra o plano ativo com renovação e abre o portal de cobrança", async () => {
-    mockApi(profissionalAtivo);
+    mockApi(unicoAtivo);
     await openPlanoTab();
 
-    // "Profissional" aparece no plano ativo e no card do plano.
-    expect(screen.getAllByText("Profissional")).toHaveLength(2);
+    // "Único" aparece no plano ativo e no card do plano.
+    expect(screen.getAllByText("Único")).toHaveLength(2);
     expect(screen.getByText("Ativa")).toBeInTheDocument();
     expect(screen.getByText("Renova em 09/02/2026")).toBeInTheDocument();
     // "Plano atual" aparece no selo do card e no botão desabilitado dele.
@@ -513,21 +524,17 @@ describe("SettingsPage — plano e cobrança (Stripe)", () => {
     );
   });
 
-  it("troca de plano abre o checkout do Stripe", async () => {
-    mockApi({
-      ...profissionalAtivo,
-      planoId: "essencial",
-      planoNome: "Essencial",
-    });
+  it("assinar o plano único abre o checkout do Stripe", async () => {
+    mockApi(semPlanoConfigurado);
     await openPlanoTab();
 
     fireEvent.click(
-      screen.getByRole("button", { name: "Trocar de plano" }),
+      screen.getByRole("button", { name: "Assinar plano" }),
     );
     await waitFor(() =>
       expect(apiMock.apiRequest).toHaveBeenCalledWith(
         "/me/subscription/checkout",
-        { method: "POST", data: { planoId: "profissional" } },
+        { method: "POST", data: { planoId: "unico" } },
       ),
     );
     expect(assignMock).toHaveBeenCalledWith(
