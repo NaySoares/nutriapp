@@ -139,6 +139,43 @@ export function convertDateToString(date: Date | undefined): string {
   return newDate.toLocaleDateString("pt-BR");
 }
 
+/**
+ * Data de nascimento do paciente: a API valida DD/MM/AAAA, mas a seed e
+ * registros antigos gravam AAAA-MM-DD (o campo é texto no banco). Aceita
+ * os dois formatos e devolve um Date local, ou null quando inválida —
+ * evita o `new Date("15/03/1990")` inválido, que derrubava o cálculo da
+ * idade do cabeçalho da ficha com NaN.
+ */
+export function parseDataPaciente(
+  value: string | undefined | null,
+): Date | null {
+  if (!value) return null;
+  // "15/03/1990" → ["1990", "03", "15"]; "1990-03-15" → ["1990", "03", "15"].
+  const partes = value.includes("/")
+    ? value.split("/").reverse()
+    : value.split("-");
+  const [ano, mes, dia] = partes.map(Number);
+  if (!ano || !mes || !dia) return null;
+  const date = new Date(ano, mes - 1, dia);
+  if (
+    date.getFullYear() !== ano ||
+    date.getMonth() !== mes - 1 ||
+    date.getDate() !== dia
+  ) {
+    return null;
+  }
+  return date;
+}
+
+/** "1990-03-15" ou "15/03/1990" → "15/03/1990" (padrão brasileiro). */
+export function formatarDataNascimento(
+  value: string | undefined | null,
+): string {
+  const date = parseDataPaciente(value);
+  if (!date) return value ?? "";
+  return date.toLocaleDateString("pt-BR");
+}
+
 export function toISODate(value: string): string | null {
   // recebe 20/04/2026 devove 2026-04-20
   const [day, month, year] = value.split("/").map(Number);
