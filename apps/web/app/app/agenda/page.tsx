@@ -318,7 +318,7 @@ export default function AgendaPage() {
             </div>
             <button
               onClick={() => setStatusFilter('Aguardando confirmação')}
-              className="agenda-panel flex items-center gap-3 p-4 text-left transition hover:border-[#e2d4b9]"
+              className="agenda-panel flex items-center gap-3 p-4 text-left transition hover:border-[var(--line-strong)]"
             >
               <div className="grid h-10 w-10 place-items-center rounded-xl bg-[var(--amber-soft)] text-[var(--amber-text)]">
                 <Clock3 size={18} />
@@ -335,7 +335,7 @@ export default function AgendaPage() {
             </button>
             <button
               onClick={() => setStatusFilter('Falta')}
-              className="agenda-panel flex items-center gap-3 p-4 text-left transition hover:border-[#ebc9c1]"
+              className="agenda-panel flex items-center gap-3 p-4 text-left transition hover:border-[var(--line-strong)]"
             >
               <div className="grid h-10 w-10 place-items-center rounded-xl bg-[var(--red-soft)] text-[var(--red-text)]">
                 <CircleAlert size={18} />
@@ -720,7 +720,7 @@ export default function AgendaPage() {
                     key={status}
                     onClick={() => updateStatus(selectedAppointment, status)}
                     disabled={selectedAppointment.status === status}
-                    className={`rounded-lg border px-3 py-2 text-[10px] font-semibold transition disabled:cursor-default disabled:opacity-45 ${status === 'falta' ? 'border-[#f0d6d0] text-[var(--red-text)] hover:bg-[var(--red-soft)]' : 'border-[var(--line)] text-[var(--ink-soft)] hover:bg-[var(--panel-soft)]'}`}
+                    className={`rounded-lg border px-3 py-2 text-[10px] font-semibold transition disabled:cursor-default disabled:opacity-45 ${status === 'falta' ? 'border-[var(--line)] text-[var(--red-text)] hover:bg-[var(--red-soft)]' : 'border-[var(--line)] text-[var(--ink-soft)] hover:bg-[var(--panel-soft)]'}`}
                   >
                     {STATUS_AGENDAMENTO_LABELS[status]}
                   </button>
@@ -786,7 +786,7 @@ export default function AgendaPage() {
                 Voltar
               </Button>
               <button
-                className="rounded-lg bg-[#b65c50] px-4 py-2 text-[12px] font-semibold text-white"
+                className="rounded-lg bg-[var(--red)] px-4 py-2 text-[12px] font-semibold text-[var(--on-red)]"
                 onClick={() => void doUpdateStatus(pendingCancel, "cancelada")}
               >
                 Cancelar consulta

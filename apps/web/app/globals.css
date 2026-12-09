@@ -15,9 +15,11 @@
   --green-dark: #1c5c3d;
   --green-soft: #e9f5ed;
   --green-text: #287653;
+  --on-green: #ffffff;
   --red: #b65c50;
   --red-soft: #fdecec;
   --red-text: #b65c50;
+  --on-red: #ffffff;
   --amber: #a8752c;
   --amber-soft: #fff5e6;
   --amber-text: #a8752c;
@@ -25,6 +27,17 @@
   --blue-soft: #edf2fa;
   --blue-text: #5576a3;
   --purple-soft: #f2edf9;
+  --purple-text: #8664a7;
+  --pink-soft: #f4eaf2;
+  --pink-text: #925a80;
+  /* Atalho de teclado (kbd): cor do texto fixa nos dois temas, a pedido
+     do usuário (a cor do dark, #acb7b1). Sem fundo no kbd (o chip escuro
+     foi removido a pedido do usuário): o contraste direto sobre o botão
+     verde fica abaixo de 4.5:1 nos dois modos (ver docs/decisoes.md). */
+  --kbd-text: #acb7b1;
+  /* Só claro na raiz: com "light dark" o navegador pintava os inputs
+     nativos de escuro nas rotas públicas quando o SO estava em dark. O
+     esquema escuro de controles vive só dentro de .app-theme (abaixo). */
   color-scheme: light;
 }
 * { box-sizing: border-box; }
@@ -34,7 +47,7 @@ button, input { font: inherit; }
 button { cursor: pointer; }
 ::selection { background: #cce9d5; }
 
-.sidebar { width: 244px; background: #fff; border-right: 1px solid var(--line); position: fixed; inset: 0 auto 0 0; display: flex; flex-direction: column; padding: 27px 16px 18px; z-index: 20; }
+.sidebar { width: 244px; background: var(--panel); border-right: 1px solid var(--line); position: fixed; inset: 0 auto 0 0; display: flex; flex-direction: column; padding: 27px 16px 18px; z-index: 20; }
 
 .brand-mark {
   width: 36px;
@@ -42,7 +55,7 @@ button { cursor: pointer; }
   border-radius: 12px;
   display: grid;
   place-items: center;
-  color: white;
+  color: var(--on-green);
   background: var(--green);
 }
 
@@ -72,11 +85,11 @@ button { cursor: pointer; }
 
 .pill { display: inline-flex; align-items: center; gap: 5px; border-radius: 999px; padding: 5px 8px; font-size: 10px; font-weight: 650; white-space: nowrap; }
 
-.btn-primary { display: inline-flex; align-items: center; justify-content: center; gap: 8px; border-radius: 9px; padding: 10px 14px; background: var(--green); color: white; font-size: 12px; font-weight: 650; transition: background .15s; }
+.btn-primary { display: inline-flex; align-items: center; justify-content: center; gap: 8px; border-radius: 9px; padding: 10px 14px; background: var(--green); color: var(--on-green); font-size: 12px; font-weight: 650; transition: background .15s; }
 
 .btn-primary:hover { background: var(--green-dark); }
 
-.btn-secondary { display: inline-flex; align-items: center; justify-content: center; gap: 7px; border-radius: 9px; padding: 9px 12px; border: 1px solid var(--line); background: #fff; color: #52665a; font-size: 11px; font-weight: 600; }
+.btn-secondary { display: inline-flex; align-items: center; justify-content: center; gap: 7px; border-radius: 9px; padding: 9px 12px; border: 1px solid var(--line); background: var(--panel); color: var(--ink-soft); font-size: 11px; font-weight: 600; }
 
 .btn-secondary:hover { background: #f7faf7; }
 
@@ -86,11 +99,11 @@ button { cursor: pointer; }
 
 .avatar { width: 34px; height: 34px; border-radius: 11px; display: grid; place-items: center; background: #edf3ee; color: #38664d; font-size: 11px; font-weight: 700; flex-shrink: 0; }
 
-.avatar.alt1 { background: #f7efe5; color: #9b6a37; } .avatar.alt2 { background: #eaf0fa; color: #486a9a; } .avatar.alt3 { background: #f4eaf2; color: #925a80; }
+.avatar.alt1 { background: #f7efe5; color: #9b6a37; } .avatar.alt2 { background: #eaf0fa; color: #486a9a; } .avatar.alt3 { background: var(--pink-soft); color: var(--pink-text); }
 
 .chart-donut { width: 158px; height: 158px; border-radius: 50%; background: conic-gradient(#2d8057 0% 28%, #78b78c 28% 50%, #d8b76c 50% 68%, #e59b79 68% 84%, #c4d4c8 84% 100%); display: grid; place-items: center; position: relative; flex-shrink: 0; }
 
-.chart-donut:after { content: ""; width: 102px; height: 102px; background: white; border-radius: 50%; position: absolute; }
+.chart-donut:after { content: ""; width: 102px; height: 102px; background: var(--panel); border-radius: 50%; position: absolute; }
 
 .donut-center { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; }
 
@@ -115,14 +128,14 @@ button { cursor: pointer; }
 .agenda-select {
   border: 1px solid #e4eae4;
   border-radius: 9px;
-  background: white;
+  background: var(--panel);
   padding: 9px 11px;
   font-size: 11px;
   color: #607166;
   outline: none;
 }
 .agenda-select:focus {
-  border-color: #8ab69a;
+  border-color: var(--line-strong);
 }
 .agenda-primary {
   display: inline-flex;
@@ -130,9 +143,9 @@ button { cursor: pointer; }
   justify-content: center;
   gap: 7px;
   border-radius: 9px;
-  background: #287653;
+  background: var(--green);
   padding: 10px 13px;
-  color: white;
+  color: var(--on-green);
   font-size: 11px;
   font-weight: 650;
   transition: background 0.15s;
@@ -147,7 +160,7 @@ button { cursor: pointer; }
   gap: 7px;
   border: 1px solid #e4eae4;
   border-radius: 9px;
-  background: white;
+  background: var(--panel);
   padding: 9px 11px;
   color: #607166;
   font-size: 11px;
@@ -168,9 +181,9 @@ button { cursor: pointer; }
   margin: 0 auto;
 }
 .agenda-panel {
-  border: 1px solid #e8eee8;
+  border: 1px solid var(--line);
   border-radius: 14px;
-  background: #fff;
+  background: var(--panel);
   box-shadow: 0 2px 8px rgba(31, 57, 40, 0.025);
 }
 .appointment-card {
@@ -216,24 +229,24 @@ button { cursor: pointer; }
   white-space: nowrap;
 }
 .status-confirmed {
-  background: #e9f5ed;
-  color: #287653;
+  background: var(--green-soft);
+  color: var(--green-text);
 }
 .status-waiting {
   background: #fff4df;
   color: #9b6b21;
 }
 .status-done {
-  background: #edf2fa;
-  color: #5576a3;
+  background: var(--blue-soft);
+  color: var(--blue-text);
 }
 .status-missed {
   background: #ffe1db;
-  color: #b65c50;
+  color: var(--red-text);
 }
 .status-cancelled {
   background: #d9d9d9;
-  color: #7d8b83;
+  color: var(--muted);
 }
 .agenda-avatar {
   display: grid;
@@ -287,76 +300,103 @@ button { cursor: pointer; }
     padding-bottom: 6px;
   }
 }
+.app-theme { background: var(--bg); color: var(--ink); }
+
 /* ------------------------------------------------------------------ */
-/* Tema escuro: ativado por [data-theme="dark"] no <html> (ver        */
-/* stores/theme-store.ts e o script anti-flash em app/layout.tsx).    */
-/* As cores do sistema vivem nas variáveis acima; os componentes usam  */
-/* var(--...) via Tailwind (bg-[var(--panel)] etc.), então a maior    */
-/* parte do tema escuro é só redefinir as variáveis. As regras abaixo */
-/* cobrem as classes customizadas deste arquivo que ainda usam cores  */
-/* literais.                                                          */
+/* Tema escuro Hallmark: ativado por [data-theme="dark"] no <html>    */
+/* e com escopo restrito a .app-theme (só a área logada /app).     */
+/* Rotas públicas (login, cadastro, landing) não têm .app-theme e  */
+/* ficam sempre claras, mesmo com data-theme="dark" no <html>.     */
+/* (ver stores/theme-store.ts e o script anti-flash em               */
+/* app/layout.tsx). Cada token abaixo foi re-derivado do valor claro  */
+/* pela receita de dark-mode.md (Nutlope/hallmark): o matiz âncora    */
+/* (verde #287653, h≈160°) nunca muda; paper L 12-18% com chroma     */
+/* 0.008-0.015; elevação clareia +3% L por nível; ink L 92-96%;      */
+/* acentos com chroma -0.02..-0.04 e L +5-10%; contraste de cada par  */
+/* verificado numericamente (ver docs/decisoes.md, "Dark mode        */
+/* (Hallmark)"). Sem #000 e sem #fff no bloco escuro.                */
+/* Disciplina Hallmark: sombras desligadas (elevação é claridade ou   */
+/* anel hairline interno); cards mais claros que o canvas; um só      */
+/* tom de título (--ink); font-weight do corpo -50 no escuro; sem     */
+/* invert/brightness em imagens.                                      */
 /* ------------------------------------------------------------------ */
 
-[data-theme="dark"] {
-  --bg: #141f19;
-  --panel: #1c2a23;
-  --panel-soft: #223329;
-  --ink: #e6efe8;
-  --ink-soft: #b9c8bd;
-  --muted: #8fa398;
-  --line: #2e4237;
-  --line-strong: #4d7a5e;
-  --green: #3f9e6d;
-  --green-dark: #6fbf92;
-  --green-soft: #1e3327;
-  --green-text: #8fceab;
-  --red: #c96a5e;
-  --red-soft: #3a2320;
-  --red-text: #e08a7d;
-  --amber: #c99a4d;
-  --amber-soft: #33291a;
-  --amber-text: #d9a354;
-  --blue: #7d9cc4;
-  --blue-soft: #1e2a3a;
-  --blue-text: #8aa8cc;
-  --purple-soft: #2a2436;
+[data-theme="dark"] .app-theme {
+  --bg: #070d09;
+  --panel: #0d1310;
+  --panel-soft: #141a16;
+  --ink: #e6ede9;
+  --ink-soft: #acb7b1;
+  --muted: #828c86;
+  --line: #2f3833;
+  --line-strong: #3c5347;
+  --green: #57866d;
+  --green-dark: #66927a;
+  --green-soft: #081a11;
+  --green-text: #8dbaa1;
+  --on-green: #070d09;
+  --red: #bf7a70;
+  --red-soft: #23100d;
+  --red-text: #cd9e96;
+  --on-red: #070d09;
+  --amber: #b48e5f;
+  --amber-soft: #1f1405;
+  --amber-text: #c2a683;
+  --blue: #768ba8;
+  --blue-soft: #0c1624;
+  --blue-text: #93add0;
+  --purple-soft: #1b1523;
+  --purple-text: #b0a3cb;
+  --pink-soft: #1c111e;
+  --pink-text: #bc9fc2;
+  /* Fixo nos dois temas (ver :root): mesmo valor do claro. */
+  --kbd-text: #acb7b1;
   color-scheme: dark;
+  /* Hallmark: corpo 50 unidades mais leve no escuro (400 → 350). */
+  font-weight: 350;
 }
 
-[data-theme="dark"] .sidebar { background: var(--panel); }
-[data-theme="dark"] .nav-item { color: var(--muted); }
-[data-theme="dark"] .nav-item:hover { background: var(--panel-soft); color: var(--green-text); }
-[data-theme="dark"] .nav-item.active { color: var(--green-text); background: var(--green-soft); }
-[data-theme="dark"] .topbar { background: rgba(20, 31, 25, 0.85); }
-[data-theme="dark"] .btn-secondary { background: var(--panel); color: var(--ink-soft); }
-[data-theme="dark"] .btn-secondary:hover { background: var(--panel-soft); }
-[data-theme="dark"] .table-row { border-bottom-color: var(--line); }
-[data-theme="dark"] .kpi-label { color: var(--muted); }
-[data-theme="dark"] .section-subtitle { color: var(--muted); }
-[data-theme="dark"] .avatar { background: var(--panel-soft); color: var(--green-text); }
-[data-theme="dark"] .avatar.alt1 { background: #3a2f22; color: #d9a354; }
-[data-theme="dark"] .avatar.alt2 { background: #22303f; color: #8aa8cc; }
-[data-theme="dark"] .avatar.alt3 { background: #33262f; color: #d08ab8; }
-[data-theme="dark"] .chart-donut:after { background: var(--panel); }
-[data-theme="dark"] .bar-track { background: var(--panel-soft); }
-[data-theme="dark"] .agenda-select { background: var(--panel); color: var(--ink-soft); border-color: var(--line); }
-[data-theme="dark"] .agenda-primary:hover { background: #35855c; }
-[data-theme="dark"] .agenda-secondary { background: var(--panel); color: var(--ink-soft); border-color: var(--line); }
-[data-theme="dark"] .agenda-secondary:hover { background: var(--panel-soft); }
-[data-theme="dark"] .agenda-panel { background: var(--panel); border-color: var(--line); }
-[data-theme="dark"] .appointment-card { background: var(--panel-soft); border-color: var(--line); }
-[data-theme="dark"] .appointment-card.blue { background: var(--blue-soft); }
-[data-theme="dark"] .appointment-card.gray { background: var(--panel-soft); }
-[data-theme="dark"] .appointment-card.lilac { background: #3a2a2a; }
-[data-theme="dark"] .appointment-card.peach { background: #33291f; }
-[data-theme="dark"] .status-confirmed { background: var(--green-soft); color: var(--green-text); }
-[data-theme="dark"] .status-waiting { background: var(--amber-soft); color: var(--amber-text); }
-[data-theme="dark"] .status-done { background: var(--blue-soft); color: var(--blue-text); }
-[data-theme="dark"] .status-missed { background: var(--red-soft); color: var(--red-text); }
-[data-theme="dark"] .status-cancelled { background: var(--panel-soft); color: var(--muted); }
-[data-theme="dark"] .agenda-avatar { background: var(--green-soft); color: var(--green-text); }
-[data-theme="dark"] .agenda-avatar.blue { background: var(--blue-soft); color: var(--blue-text); }
-[data-theme="dark"] .agenda-avatar.lilac { background: var(--purple-soft); color: #b79ad1; }
-[data-theme="dark"] .agenda-avatar.peach { background: var(--amber-soft); color: var(--amber-text); }
-[data-theme="dark"] .agenda-avatar.sage { background: var(--green-soft); color: var(--green-text); }
-[data-theme="dark"] .agenda-avatar.gray { background: var(--panel-soft); color: var(--muted); }
+
+/* Hallmark: sombras desligadas no escuro — elevação é claridade. */
+[data-theme="dark"] .app-theme .sidebar { box-shadow: none; }
+[data-theme="dark"] .app-theme .panel { box-shadow: none; }
+[data-theme="dark"] .app-theme .agenda-panel { box-shadow: none; }
+[data-theme="dark"] .app-theme .appointment-card:hover { box-shadow: inset 0 0 0 1px var(--line-strong); }
+
+[data-theme="dark"] .app-theme .sidebar { background: var(--panel); }
+[data-theme="dark"] .app-theme .nav-item { color: var(--muted); }
+[data-theme="dark"] .app-theme .nav-item:hover { background: var(--panel-soft); color: var(--green-text); }
+[data-theme="dark"] .app-theme .nav-item.active { color: var(--green-text); background: var(--green-soft); }
+[data-theme="dark"] .app-theme .topbar { background: rgba(7, 13, 9, 0.85); }
+[data-theme="dark"] .app-theme .btn-secondary { background: var(--panel); color: var(--ink-soft); }
+[data-theme="dark"] .app-theme .btn-secondary:hover { background: var(--panel-soft); }
+[data-theme="dark"] .app-theme .table-row { border-bottom-color: var(--line); }
+[data-theme="dark"] .app-theme .kpi-label { color: var(--muted); }
+[data-theme="dark"] .app-theme .section-subtitle { color: var(--muted); }
+[data-theme="dark"] .app-theme .avatar { background: var(--panel-soft); color: var(--green-text); }
+[data-theme="dark"] .app-theme .avatar.alt1 { background: var(--amber-soft); color: var(--amber-text); }
+[data-theme="dark"] .app-theme .avatar.alt2 { background: var(--blue-soft); color: var(--blue-text); }
+[data-theme="dark"] .app-theme .avatar.alt3 { background: var(--pink-soft); color: var(--pink-text); }
+[data-theme="dark"] .app-theme .bar-track { background: var(--panel-soft); }
+[data-theme="dark"] .app-theme .agenda-select { background: var(--panel); color: var(--ink-soft); border-color: var(--line); }
+[data-theme="dark"] .app-theme .agenda-select:focus { border-color: var(--line-strong); }
+[data-theme="dark"] .app-theme .agenda-primary:hover { background: var(--green-dark); }
+[data-theme="dark"] .app-theme .agenda-secondary { background: var(--panel); color: var(--ink-soft); border-color: var(--line); }
+[data-theme="dark"] .app-theme .agenda-secondary:hover { background: var(--panel-soft); }
+[data-theme="dark"] .app-theme .agenda-panel { background: var(--panel); border-color: var(--line); }
+[data-theme="dark"] .app-theme .appointment-card { background: var(--panel-soft); border-color: var(--line); border-left-color: var(--green); }
+[data-theme="dark"] .app-theme .appointment-card.blue { background: var(--blue-soft); border-left-color: var(--blue); }
+[data-theme="dark"] .app-theme .appointment-card.gray { background: var(--panel-soft); border-left-color: var(--muted); }
+[data-theme="dark"] .app-theme .appointment-card.lilac { background: var(--red-soft); border-left-color: var(--red); }
+[data-theme="dark"] .app-theme .appointment-card.peach { background: var(--amber-soft); border-left-color: var(--amber); }
+[data-theme="dark"] .app-theme .status-confirmed { background: var(--green-soft); color: var(--green-text); }
+[data-theme="dark"] .app-theme .status-waiting { background: var(--amber-soft); color: var(--amber-text); }
+[data-theme="dark"] .app-theme .status-done { background: var(--blue-soft); color: var(--blue-text); }
+[data-theme="dark"] .app-theme .status-missed { background: var(--red-soft); color: var(--red-text); }
+[data-theme="dark"] .app-theme .status-cancelled { background: var(--panel-soft); color: var(--muted); }
+[data-theme="dark"] .app-theme .agenda-avatar { background: var(--green-soft); color: var(--green-text); }
+[data-theme="dark"] .app-theme .agenda-avatar.blue { background: var(--blue-soft); color: var(--blue-text); }
+[data-theme="dark"] .app-theme .agenda-avatar.lilac { background: var(--purple-soft); color: var(--purple-text); }
+[data-theme="dark"] .app-theme .agenda-avatar.peach { background: var(--amber-soft); color: var(--amber-text); }
+[data-theme="dark"] .app-theme .agenda-avatar.sage { background: var(--green-soft); color: var(--green-text); }
+[data-theme="dark"] .app-theme .agenda-avatar.gray { background: var(--panel-soft); color: var(--muted); }

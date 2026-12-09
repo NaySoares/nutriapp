@@ -223,7 +223,18 @@ describe("ReportsPage", () => {
       expect(screen.getAllByText("R$ 370").length).toBeGreaterThan(0);
     });
 
-    fireEvent.click(screen.getAllByText("Exportar CSV")[0]!);
+    // O rodapé não tem mais os botões de exportar (só os do topo, no header).
+    expect(screen.queryByText("Exportar CSV")).not.toBeInTheDocument();
+    expect(screen.queryByText("Exportar PDF")).not.toBeInTheDocument();
+
+    // Exporta pelo botão do topo (ações do header).
+    const actions = useHeaderStore.getState().config.actions;
+    const { container } = render(<div>{actions}</div>);
+    const csvButton = Array.from(container.querySelectorAll("button")).find(
+      (button) => button.textContent?.includes("Exportar CSV"),
+    );
+    if (!csvButton) throw new Error("botão Exportar CSV do topo não encontrado");
+    fireEvent.click(csvButton);
     expect(createObjectURL).toHaveBeenCalled();
     await waitFor(() => {
       expect(

@@ -8,12 +8,19 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="pt-BR">
+    // suppressHydrationWarning: o script anti-flash abaixo escreve
+    // data-theme no <html> antes da primeira pintura (e antes da
+    // hidratação), por desenho — o atributo do servidor (ausente) e o
+    // do cliente (light/dark) divergem, e sem isso o React avisa de
+    // hydration mismatch a cada carregamento. O <body> também suprime:
+    // extensões do navegador injetam atributos nele (ex.:
+    // cz-shortcut-listen="true"), que o HTML do servidor não tem — o
+    // mesmo mismatch, fora do nosso controle. O <title> e as metas
+    // (charset, viewport, description) vêm do `metadata` acima — as
+    // tags manuais aqui duplicavam o HTML gerado (2 <title> no login,
+    // 3 no dashboard, viewport e description duplicados).
+    <html lang="pt-BR" suppressHydrationWarning>
       <head>
-        <meta charSet="UTF-8" />
-        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-        <title>{metadata.title as string}</title>
-        <meta name="description" content={metadata.description as string} />
         {/* Aplica o tema (salvo ou do sistema) antes da pintura, sem flash. */}
         <script
           dangerouslySetInnerHTML={{
@@ -21,7 +28,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
           }}
         />
       </head>
-      <body>
+      <body suppressHydrationWarning>
         {/* <Header /> */}
         {children}
       </body>

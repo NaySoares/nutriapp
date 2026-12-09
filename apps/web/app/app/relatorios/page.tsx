@@ -334,7 +334,7 @@ export default function ReportsPage() {
               </p>
             </div>
 
-            <div className="relative flex items-center gap-1.5 rounded-lg border border-[#e5ebe6] bg-white p-1">
+            <div className="relative flex items-center gap-1.5 rounded-lg border border-[var(--line)] bg-[var(--panel)] p-1">
               <div className="relative">
                 <button
                   className="btn-secondary"
@@ -349,7 +349,7 @@ export default function ReportsPage() {
                 </button>
 
                 {showPeriodMenu && (
-                  <div className="absolute left-0 top-11 z-20 w-56 rounded-xl border border-[#e5ebe6] bg-white p-1.5 shadow-lg">
+                  <div className="absolute left-0 top-11 z-20 w-56 rounded-xl border border-[var(--line)] bg-[var(--panel)] p-1.5 shadow-lg">
                   {PERIODOS.map((item) => (
                     <button
                       key={item}
@@ -419,14 +419,14 @@ export default function ReportsPage() {
           )}
 
           {erro && (
-            <div className="mb-4 flex items-start gap-2 rounded-xl border border-[#f3d9d7] bg-[var(--amber-soft)] px-4 py-3">
+            <div className="mb-4 flex items-start gap-2 rounded-xl border border-[var(--line)] bg-[var(--amber-soft)] px-4 py-3">
               <div className="mt-0.5 text-[var(--red-text)]">
                 <CircleAlert size={15} />
               </div>
               <div className="flex-1">
-                <p className="text-[11px] leading-5 text-[#7a4a45]">{erro}</p>
+                <p className="text-[11px] leading-5 text-[var(--red-text)]">{erro}</p>
                 {detalheErro && (
-                  <p className="mt-1 text-[11px] leading-5 text-[#7a4a45]">{detalheErro}</p>
+                  <p className="mt-1 text-[11px] leading-5 text-[var(--red-text)]">{detalheErro}</p>
                 )}
                 <button
                   type="button"
@@ -500,7 +500,7 @@ export default function ReportsPage() {
                         <span className="text-[11px] text-[var(--muted)]">
                           Novos pacientes
                         </span>
-                        <span className="grid h-8 w-8 place-items-center rounded-lg bg-[var(--purple-soft)] text-[#8664a7]">
+                        <span className="grid h-8 w-8 place-items-center rounded-lg bg-[var(--purple-soft)] text-[var(--purple-text)]">
                           <Users size={16} />
                         </span>
                       </div>
@@ -1031,27 +1031,11 @@ export default function ReportsPage() {
                 </section>
               )}
 
-              <div className="flex flex-col gap-2 border-t border-[var(--line)] py-4 sm:flex-row sm:items-center sm:justify-between">
+              <div className="border-t border-[var(--line)] py-4">
                 <p className="text-[10px] text-[var(--muted)]">
                   Dados reais do consultório no período selecionado
                   {inicio && fim ? ` (${rotuloPeriodo(inicio, fim)})` : ''}.
                 </p>
-                <div className="flex items-center gap-3">
-                  <button
-                    onClick={exportarCsv}
-                    className="flex items-center gap-1.5 text-[10px] font-semibold text-[var(--green-text)]"
-                  >
-                    <FileSpreadsheet size={13} />
-                    Exportar CSV
-                  </button>
-                  <button
-                    onClick={exportarPdf}
-                    className="flex items-center gap-1.5 text-[10px] font-semibold text-[var(--muted)]"
-                  >
-                    <FileText size={13} />
-                    Exportar PDF
-                  </button>
-                </div>
               </div>
             </>
           )}

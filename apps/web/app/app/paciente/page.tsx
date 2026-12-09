@@ -566,7 +566,7 @@ function PatientDetailPageContent() {
                           Para manter o acompanhamento em dia
                         </div>
                       </div>
-                      <Sparkles size={17} className="text-[#6a9b78]" />
+                      <Sparkles size={17} className="text-[var(--green-text)]" />
                     </div>
                     <div className="space-y-3">
                       <Task
@@ -773,7 +773,7 @@ function PatientDetailPageContent() {
                     title="Alergias, medicamentos e precauções"
                     description="Informações críticas que devem acompanhar o plano"
                   />
-                  <div className="mb-4 rounded-lg border border-[#f1dfc7] bg-[var(--amber-soft)] p-3">
+                  <div className="mb-4 rounded-lg border border-[var(--line)] bg-[var(--amber-soft)] p-3">
                     <div className="flex items-center gap-2 text-[11px] font-bold text-[var(--amber-text)]">
                       <AlertTriangle size={14} />
                       Alergias registradas
@@ -782,7 +782,7 @@ function PatientDetailPageContent() {
                       {allergies.map((allergy) => (
                         <span
                           key={allergy}
-                          className="inline-flex items-center gap-1 rounded-full bg-[var(--panel)] px-2.5 py-1 text-[11px] font-semibold text-[var(--amber-text)] ring-1 ring-[#f0d9ba]"
+                          className="inline-flex items-center gap-1 rounded-full bg-[var(--panel)] px-2.5 py-1 text-[11px] font-semibold text-[var(--amber-text)] ring-1 ring-[var(--amber)]"
                         >
                           {allergy}
                           <button

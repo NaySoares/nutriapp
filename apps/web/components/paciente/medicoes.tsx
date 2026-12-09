@@ -904,7 +904,7 @@ export default function MedicoesTab({ pacienteId }: { pacienteId: string }) {
                         onChange={() => alternarComparacao(medicao.id)}
                         aria-label={`Comparar medição de ${formatarDataBr(medicao.data)}`}
                         title="Comparar com outra medição"
-                        className="h-3.5 w-3.5 accent-[#287653]"
+                        className="h-3.5 w-3.5 accent-[var(--green)]"
                       />
                     </td>
                     <td className="py-2 pr-2 font-semibold">
@@ -941,7 +941,7 @@ export default function MedicoesTab({ pacienteId }: { pacienteId: string }) {
                           onClick={() => void excluir(medicao.id)}
                           className={`rounded-md border p-1.5 ${
                             confirmandoExclusao === medicao.id
-                              ? 'border-[#c0564e] bg-[var(--red-soft)] text-[var(--red-text)]'
+                              ? 'border-[var(--red)] bg-[var(--red-soft)] text-[var(--red-text)]'
                               : 'border-[var(--line)] text-[var(--ink-soft)] hover:bg-[var(--panel-soft)]'
                           }`}
                           title={

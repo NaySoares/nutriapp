@@ -44,11 +44,11 @@ const STATUS_PAGAMENTO_LABELS: Record<
   AdminUsuario['statusPagamento'],
   { label: string; className: string }
 > = {
-  sem_plano: { label: 'Sem plano ativo', className: 'bg-[#f2f4f2] text-[#718278]' },
-  ativa: { label: 'Ativa', className: 'bg-[#e9f5ed] text-[#287653]' },
-  inadimplente: { label: 'Inadimplente', className: 'bg-[#fff0ed] text-[#b65c50]' },
-  cancelada: { label: 'Cancelada', className: 'bg-[#f2f4f2] text-[#718278]' },
-  teste: { label: 'Em teste', className: 'bg-[#edf2fa] text-[#5576a3]' },
+  sem_plano: { label: 'Sem plano ativo', className: 'bg-[var(--panel-soft)] text-[var(--muted)]' },
+  ativa: { label: 'Ativa', className: 'bg-[var(--green-soft)] text-[var(--green-text)]' },
+  inadimplente: { label: 'Inadimplente', className: 'bg-[var(--red-soft)] text-[var(--red-text)]' },
+  cancelada: { label: 'Cancelada', className: 'bg-[var(--panel-soft)] text-[var(--muted)]' },
+  teste: { label: 'Em teste', className: 'bg-[var(--blue-soft)] text-[var(--blue-text)]' },
 };
 
 const PAPEL_LABELS: Record<AdminUsuario['papel'], string> = {
@@ -245,13 +245,13 @@ export default function AdminPage() {
         <main className="main">
           <div className="content">
             <div className="panel flex flex-col items-center px-6 py-14 text-center">
-              <div className="mb-3 grid h-12 w-12 place-items-center rounded-2xl bg-[#fdecec] text-[#b93030]">
+              <div className="mb-3 grid h-12 w-12 place-items-center rounded-2xl bg-[var(--red-soft)] text-[var(--red-text)]">
                 <ShieldAlert size={20} />
               </div>
-              <h3 className="text-[14px] font-semibold text-[#304638]">
+              <h3 className="text-[14px] font-semibold text-[var(--ink)]">
                 Acesso restrito
               </h3>
-              <p className="mt-1 max-w-sm text-[12px] leading-5 text-[#87948b]">
+              <p className="mt-1 max-w-sm text-[12px] leading-5 text-[var(--muted)]">
                 Esta área é exclusiva para administradores do sistema. Se
                 você deveria ter acesso, peça a um administrador para
                 verificar o seu perfil.
@@ -277,13 +277,13 @@ export default function AdminPage() {
         <div className="content">
           <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
             <div>
-              <div className="mb-1 text-[11px] font-semibold uppercase tracking-[1.1px] text-[#7c8c81]">
+              <div className="mb-1 text-[11px] font-semibold uppercase tracking-[1.1px] text-[var(--muted)]">
                 ADMINISTRAÇÃO
               </div>
-              <h1 className="text-[26px] font-bold tracking-[-1px] text-[#20352c]">
+              <h1 className="text-[26px] font-bold tracking-[-1px] text-[var(--ink)]">
                 Administração
               </h1>
-              <p className="mt-1 max-w-[620px] text-[12px] leading-5 text-[#7d8b83]">
+              <p className="mt-1 max-w-[620px] text-[12px] leading-5 text-[var(--muted)]">
                 Gerencie os usuários do sistema, acompanhe o status de
                 pagamento de cada um e veja as métricas de assinaturas.
               </p>
@@ -292,43 +292,43 @@ export default function AdminPage() {
 
           <section className="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <div className="panel flex items-center gap-3 p-4">
-              <div className="grid h-10 w-10 place-items-center rounded-xl bg-[#edf2fa] text-[#5576a3]">
+              <div className="grid h-10 w-10 place-items-center rounded-xl bg-[var(--blue-soft)] text-[var(--blue-text)]">
                 <Users size={18} />
               </div>
               <div>
-                <div className="text-[11px] text-[#7d8b83]">
+                <div className="text-[11px] text-[var(--muted)]">
                   Total de usuários
                 </div>
                 <div className="mt-1 text-[24px] font-bold tracking-[-.8px]">
                   {metricas ? metricas.totalUsuarios : '—'}
                 </div>
               </div>
-              <div className="ml-auto text-right text-[10px] leading-4 text-[#7d8b83]">
+              <div className="ml-auto text-right text-[10px] leading-4 text-[var(--muted)]">
                 {porPlano.join(' · ') || '—'}
               </div>
             </div>
             <div className="panel flex items-center gap-3 p-4">
-              <div className="grid h-10 w-10 place-items-center rounded-xl bg-[#e9f5ed] text-[#287653]">
+              <div className="grid h-10 w-10 place-items-center rounded-xl bg-[var(--green-soft)] text-[var(--green-text)]">
                 <CheckCircle2 size={18} />
               </div>
               <div>
-                <div className="text-[11px] text-[#7d8b83]">
+                <div className="text-[11px] text-[var(--muted)]">
                   Usuários ativos
                 </div>
                 <div className="mt-1 text-[24px] font-bold tracking-[-.8px]">
                   {metricas ? metricas.usuariosAtivos : '—'}
                 </div>
               </div>
-              <div className="ml-auto text-[10px] text-[#7d8b83]">
+              <div className="ml-auto text-[10px] text-[var(--muted)]">
                 assinatura ativa ou em teste
               </div>
             </div>
             <div className="panel flex items-center gap-3 p-4">
-              <div className="grid h-10 w-10 place-items-center rounded-xl bg-[#fdecec] text-[#b93030]">
+              <div className="grid h-10 w-10 place-items-center rounded-xl bg-[var(--red-soft)] text-[var(--red-text)]">
                 <AlertTriangle size={18} />
               </div>
               <div>
-                <div className="text-[11px] text-[#7d8b83]">Inadimplentes</div>
+                <div className="text-[11px] text-[var(--muted)]">Inadimplentes</div>
                 <div className="mt-1 text-[24px] font-bold tracking-[-.8px]">
                   {metricas ? metricas.inadimplentes.total : '—'}
                 </div>
@@ -340,24 +340,24 @@ export default function AdminPage() {
                     statusPagamento: 'inadimplente',
                   })
                 }
-                className="ml-auto text-[11px] font-semibold text-[#287653]"
+                className="ml-auto text-[11px] font-semibold text-[var(--green-text)]"
               >
                 Ver inadimplentes
               </button>
             </div>
             <div className="panel flex items-center gap-3 p-4">
-              <div className="grid h-10 w-10 place-items-center rounded-xl bg-[#e9f5ed] text-[#287653]">
+              <div className="grid h-10 w-10 place-items-center rounded-xl bg-[var(--green-soft)] text-[var(--green-text)]">
                 <UserCog size={18} />
               </div>
               <div>
-                <div className="text-[11px] text-[#7d8b83]">
+                <div className="text-[11px] text-[var(--muted)]">
                   Novos neste mês
                 </div>
                 <div className="mt-1 text-[24px] font-bold tracking-[-.8px]">
                   {metricas ? metricas.novosNoMes : '—'}
                 </div>
               </div>
-              <div className="ml-auto text-[10px] text-[#7d8b83]">
+              <div className="ml-auto text-[10px] text-[var(--muted)]">
                 desde o dia 1º
               </div>
             </div>
@@ -370,23 +370,23 @@ export default function AdminPage() {
                 Usuários com pagamento em atraso — regularize com eles para
                 evitar interrupções.
               </p>
-              <ul className="mt-3 divide-y divide-[#f0f3f0]">
+              <ul className="mt-3 divide-y divide-[var(--line)]">
                 {metricas.inadimplentes.usuarios.map((inadimplente) => (
                   <li
                     key={inadimplente.id}
                     className="flex flex-wrap items-center gap-2 py-2 text-[12px]"
                   >
-                    <span className="font-semibold text-[#304638]">
+                    <span className="font-semibold text-[var(--ink)]">
                       {inadimplente.nome}
                     </span>
-                    <span className="text-[#87948b]">
+                    <span className="text-[var(--muted)]">
                       {inadimplente.email}
                     </span>
-                    <span className="text-[#718278]">
+                    <span className="text-[var(--muted)]">
                       {inadimplente.planoNome ?? 'Sem plano'}
                     </span>
                     {inadimplente.renovacaoEm && (
-                      <span className="ml-auto text-[11px] text-[#718278]">
+                      <span className="ml-auto text-[11px] text-[var(--muted)]">
                         Renovação em {formatDate(inadimplente.renovacaoEm)}
                       </span>
                     )}
@@ -402,22 +402,22 @@ export default function AdminPage() {
               <p className="section-subtitle">
                 Assinaturas canceladas mais recentemente.
               </p>
-              <ul className="mt-3 divide-y divide-[#f0f3f0]">
+              <ul className="mt-3 divide-y divide-[var(--line)]">
                 {metricas.canceladosRecentes.map((cancelado) => (
                   <li
                     key={cancelado.id}
                     className="flex flex-wrap items-center gap-2 py-2 text-[12px]"
                   >
-                    <span className="font-semibold text-[#304638]">
+                    <span className="font-semibold text-[var(--ink)]">
                       {cancelado.nome}
                     </span>
-                    <span className="text-[#87948b]">
+                    <span className="text-[var(--muted)]">
                       {cancelado.email}
                     </span>
-                    <span className="text-[#718278]">
+                    <span className="text-[var(--muted)]">
                       {cancelado.planoNome ?? 'Sem plano'}
                     </span>
-                    <span className="ml-auto text-[11px] text-[#718278]">
+                    <span className="ml-auto text-[11px] text-[var(--muted)]">
                       {formatDate(cancelado.atualizadoEm)}
                     </span>
                   </li>
@@ -427,7 +427,7 @@ export default function AdminPage() {
           )}
 
           <section className="panel overflow-hidden">
-            <div className="border-b border-[#edf1ed] p-4 sm:p-5">
+            <div className="border-b border-[var(--line)] p-4 sm:p-5">
               <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
                 <div>
                   <h2 className="section-title">Usuários</h2>
@@ -438,14 +438,14 @@ export default function AdminPage() {
                 </div>
               </div>
               <div className="mt-4 flex flex-wrap items-center gap-2">
-                <span className="mr-1 flex items-center gap-1.5 text-[11px] font-semibold text-[#78877e]">
+                <span className="mr-1 flex items-center gap-1.5 text-[11px] font-semibold text-[var(--muted)]">
                   <SlidersHorizontal size={13} />
                   Filtrar:
                 </span>
                 <label className="relative">
                   <Search
                     size={13}
-                    className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#8a978f]"
+                    className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--muted)]"
                   />
                   <input
                     type="search"
@@ -455,7 +455,7 @@ export default function AdminPage() {
                     onChange={(event) =>
                       changeFilters({ ...filters, busca: event.target.value })
                     }
-                    className="rounded-lg border border-[#e5ebe6] bg-white py-2 pl-8 pr-3 text-[11px] text-[#53665a] outline-none focus:border-[#8ab69a]"
+                    className="rounded-lg border border-[var(--line)] bg-[var(--panel)] py-2 pl-8 pr-3 text-[11px] text-[var(--ink-soft)] outline-none focus:border-[var(--line-strong)]"
                   />
                 </label>
                 <select
@@ -467,7 +467,7 @@ export default function AdminPage() {
                       statusPagamento: event.target.value,
                     })
                   }
-                  className="rounded-lg border border-[#e5ebe6] bg-white px-3 py-2 text-[11px] text-[#53665a] outline-none focus:border-[#8ab69a]"
+                  className="rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2 text-[11px] text-[var(--ink-soft)] outline-none focus:border-[var(--line-strong)]"
                 >
                   <option value="">Todos os status</option>
                   <option value="ativa">Ativa</option>
@@ -482,7 +482,7 @@ export default function AdminPage() {
                   onChange={(event) =>
                     changeFilters({ ...filters, papel: event.target.value })
                   }
-                  className="rounded-lg border border-[#e5ebe6] bg-white px-3 py-2 text-[11px] text-[#53665a] outline-none focus:border-[#8ab69a]"
+                  className="rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2 text-[11px] text-[var(--ink-soft)] outline-none focus:border-[var(--line-strong)]"
                 >
                   <option value="">Todos os papéis</option>
                   <option value="ADMINISTRADOR">Administrador</option>
@@ -491,7 +491,7 @@ export default function AdminPage() {
                 {hasFilters && (
                   <button
                     onClick={resetFilters}
-                    className="flex items-center gap-1 px-2 py-2 text-[11px] font-semibold text-[#287653] hover:text-[#1c5c3d]"
+                    className="flex items-center gap-1 px-2 py-2 text-[11px] font-semibold text-[var(--green-text)] hover:text-[var(--green-dark)]"
                   >
                     <RotateCcw size={12} />
                     Limpar filtros
@@ -502,7 +502,7 @@ export default function AdminPage() {
             <div className="overflow-x-auto">
               <table className="w-full min-w-[880px] border-collapse text-left">
                 <thead>
-                  <tr className="bg-[#fafcf9] text-[10px] font-semibold uppercase tracking-[.65px] text-[#87948b]">
+                  <tr className="bg-[var(--panel-soft)] text-[10px] font-semibold uppercase tracking-[.65px] text-[var(--muted)]">
                     <th className="px-5 py-3">Usuário</th>
                     <th className="px-4 py-3">Papel</th>
                     <th className="px-4 py-3">Plano</th>
@@ -511,20 +511,20 @@ export default function AdminPage() {
                     <th className="px-4 py-3">Ações</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#f0f3f0]">
+                <tbody className="divide-y divide-[var(--line)]">
                   {items.map((item) => {
                     const isSelf = user?.id === item.id;
                     const confirming = confirmingId === item.id;
                     return (
                       <tr
                         key={item.id}
-                        className="group transition-colors hover:bg-[#fbfdfb]"
+                        className="group transition-colors hover:bg-[var(--panel-soft)]"
                       >
                         <td className="px-5 py-3.5">
-                          <span className="block text-[12px] font-semibold text-[#304638]">
+                          <span className="block text-[12px] font-semibold text-[var(--ink)]">
                             {item.nome}
                           </span>
-                          <span className="mt-0.5 block text-[10px] text-[#8a978f]">
+                          <span className="mt-0.5 block text-[10px] text-[var(--muted)]">
                             {item.email}
                           </span>
                         </td>
@@ -532,14 +532,14 @@ export default function AdminPage() {
                           <span
                             className={`pill ${
                               item.papel === 'ADMINISTRADOR'
-                                ? 'bg-[#edf2fa] text-[#5576a3]'
-                                : 'bg-[#f2f4f2] text-[#718278]'
+                                ? 'bg-[var(--blue-soft)] text-[var(--blue-text)]'
+                                : 'bg-[var(--panel-soft)] text-[var(--muted)]'
                             }`}
                           >
                             {PAPEL_LABELS[item.papel]}
                           </span>
                         </td>
-                        <td className="px-4 py-3.5 text-[11px] text-[#718278]">
+                        <td className="px-4 py-3.5 text-[11px] text-[var(--muted)]">
                           {item.planoNome ?? '—'}
                         </td>
                         <td className="px-4 py-3.5">
@@ -553,7 +553,7 @@ export default function AdminPage() {
                             }
                           </span>
                         </td>
-                        <td className="whitespace-nowrap px-4 py-3.5 text-[11px] text-[#53665a]">
+                        <td className="whitespace-nowrap px-4 py-3.5 text-[11px] text-[var(--ink-soft)]">
                           {formatDate(item.criadoEm)}
                         </td>
                         <td className="px-4 py-3.5">
@@ -565,7 +565,7 @@ export default function AdminPage() {
                                 ? 'Você não pode alterar o próprio papel.'
                                 : undefined
                             }
-                            className="text-[11px] font-semibold text-[#287653] hover:text-[#1c5c3d] disabled:cursor-not-allowed disabled:text-[#a8b5ac]"
+                            className="text-[11px] font-semibold text-[var(--green-text)] hover:text-[var(--green-dark)] disabled:cursor-not-allowed disabled:text-[var(--muted)]"
                           >
                             {isSelf
                               ? 'Você'
@@ -583,19 +583,19 @@ export default function AdminPage() {
               </table>
               {items.length === 0 && !loading && (
                 <div className="flex flex-col items-center px-6 py-14 text-center">
-                  <div className="mb-3 grid h-12 w-12 place-items-center rounded-2xl bg-[#edf5ef] text-[#4c8965]">
+                  <div className="mb-3 grid h-12 w-12 place-items-center rounded-2xl bg-[var(--panel-soft)] text-[var(--green-text)]">
                     <Users size={20} />
                   </div>
-                  <h3 className="text-[14px] font-semibold text-[#304638]">
+                  <h3 className="text-[14px] font-semibold text-[var(--ink)]">
                     Nenhum usuário encontrado
                   </h3>
-                  <p className="mt-1 max-w-sm text-[12px] leading-5 text-[#87948b]">
+                  <p className="mt-1 max-w-sm text-[12px] leading-5 text-[var(--muted)]">
                     Ajuste os filtros para ampliar a busca.
                   </p>
                   {hasFilters && (
                     <button
                       onClick={resetFilters}
-                      className="mt-4 text-[12px] font-semibold text-[#287653]"
+                      className="mt-4 text-[12px] font-semibold text-[var(--green-text)]"
                     >
                       Limpar filtros
                     </button>
@@ -604,7 +604,7 @@ export default function AdminPage() {
               )}
               {items.length === 0 && loading && (
                 <div className="flex flex-col items-center px-6 py-14 text-center">
-                  <p className="text-[12px] leading-5 text-[#87948b]">
+                  <p className="text-[12px] leading-5 text-[var(--muted)]">
                     Carregando usuários...
                   </p>
                 </div>

@@ -420,7 +420,7 @@ export default function DashboardPage() {
             />
             <KpiCard
               icon={<Wallet size={17} />}
-              iconBg="bg-[var(--purple-soft)] text-[#8b66a0]"
+              iconBg="bg-[var(--purple-soft)] text-[var(--purple-text)]"
               label="Receita recebida no mês"
               value={resumoMes ? formatarMoeda(resumoMes.receitas) : '—'}
               foot={
