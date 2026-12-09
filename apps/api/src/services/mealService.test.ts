@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   TYPE_MEAL,
   type MealListData,
@@ -99,13 +99,20 @@ function service(
     sessions?: SessionRepository;
     meals?: MealRepository;
     nutritionists?: NutritionistRepository;
+    audit?: { record: ReturnType<typeof vi.fn> };
   } = {}
 ) {
   return createMealService({
     sessions: overrides.sessions ?? sessionsMock(OWNER_ID),
     meals: overrides.meals ?? mealsMock(),
     nutritionists: overrides.nutritionists ?? nutritionistsMock(),
+    audit: overrides.audit,
   });
+}
+
+function auditMock() {
+  const record = vi.fn(async () => {});
+  return { audit: { record }, record };
 }
 
 describe("mealService.list", () => {
@@ -404,5 +411,72 @@ describe("mealService.archive / restore / duplicate", () => {
     }).duplicate(SESSION_ID, "meal-id");
 
     expect(missing).toEqual({ success: false, reason: "NOT_FOUND" });
+  });
+});
+
+describe("mealService — auditoria", () => {
+  const input = {
+    nome: "Nova refeição",
+    tipo: TYPE_MEAL.PREPARED,
+    energiaKcal: 100,
+    proteinaG: 5,
+    lipidiosG: 1,
+    carboidratoG: 10,
+    fibraG: 1,
+    sodioMg: 10,
+    porcaoGramas: 100,
+  };
+
+  it("registra criação, atualização, arquivamento, restauração, duplicação e exclusão com o nome da receita", async () => {
+    const { audit, record } = auditMock();
+    const svc = service({
+      audit,
+      meals: mealsMock({
+        find: async () => mealRecord({ nome: "Nova refeição" }),
+        create: async () => mealRecord({ nome: "Nova refeição" }),
+        update: async () => mealRecord({ nome: "Nova refeição" }),
+        duplicate: async () => mealRecord({ nome: "Nova refeição" }),
+      }),
+    });
+
+    await svc.create(SESSION_ID, input);
+    expect(record).toHaveBeenCalledWith({
+      nutricionistaId: OWNER_ID,
+      acao: "RECEITA_CRIADA",
+      entidade: "receita",
+      entidadeId: "meal-id",
+      detalhes: "Nova refeição",
+    });
+
+    await svc.update(SESSION_ID, "meal-id", { nome: "Nova refeição" });
+    expect(record).toHaveBeenCalledWith(expect.objectContaining({
+      acao: "RECEITA_ATUALIZADA",
+      detalhes: "Nova refeição",
+    }));
+
+    await svc.archive(SESSION_ID, "meal-id");
+    expect(record).toHaveBeenCalledWith(expect.objectContaining({
+      acao: "RECEITA_ARQUIVADA",
+    }));
+
+    await svc.restore(SESSION_ID, "meal-id");
+    expect(record).toHaveBeenCalledWith(expect.objectContaining({
+      acao: "RECEITA_RESTAURADA",
+    }));
+
+    await svc.duplicate(SESSION_ID, "meal-id");
+    expect(record).toHaveBeenCalledWith(expect.objectContaining({
+      acao: "RECEITA_DUPLICADA",
+      detalhes: "Nova refeição",
+    }));
+
+    await svc.remove(SESSION_ID, "meal-id");
+    expect(record).toHaveBeenCalledWith({
+      nutricionistaId: OWNER_ID,
+      acao: "RECEITA_EXCLUIDA",
+      entidade: "receita",
+      entidadeId: "meal-id",
+      detalhes: "Nova refeição",
+    });
   });
 });

@@ -17,6 +17,7 @@ import { ApiError, apiRequest } from '../../../lib/api';
 import { toast } from 'sonner';
 import {
   AUDIT_ACTIONS,
+  AUDIT_ENTIDADES,
   auditListResponseSchema,
   type AuditListResponse,
   type AuditRecord,
@@ -208,9 +209,8 @@ export default function AuditoriaPage() {
               <h1 className="text-[26px] font-bold tracking-[-1px] text-[var(--ink)]">
                 Auditoria
               </h1>
-              <p className="mt-1 max-w-[620px] text-[12px] leading-5 text-[var(--muted)]">
-                Acompanhe quem fez o quê no sistema: logins, alterações de
-                pacientes e acessos administrativos.
+              <p className="mt-1 max-w-[620px] text-[12px] leading-5 text-[#7d8b83]">
+                Acompanhe quem fez o quê no sistema.
               </p>
             </div>
           </div>
@@ -419,8 +419,10 @@ export default function AuditoriaPage() {
                           ] ?? item.acao}
                         </span>
                       </td>
-                      <td className="px-4 py-3.5 text-[11px] text-[var(--muted)]">
-                        {item.entidade}
+                      <td className="px-4 py-3.5 text-[11px] text-[#718278]">
+                        {AUDIT_ENTIDADES[
+                          item.entidade as keyof typeof AUDIT_ENTIDADES
+                        ] ?? item.entidade}
                       </td>
                       <td className="px-4 py-3.5">
                         <span
@@ -438,7 +440,7 @@ export default function AuditoriaPage() {
                           {item.sucesso ? 'Sucesso' : 'Falha'}
                         </span>
                       </td>
-                      <td className="max-w-[220px] truncate px-4 py-3.5 text-[11px] text-[var(--muted)]">
+                      <td className="min-w-[220px] break-words px-4 py-3.5 text-[11px] leading-5 text-[#53665a]">
                         {item.detalhes ?? '—'}
                       </td>
                     </tr>

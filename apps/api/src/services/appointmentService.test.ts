@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   DEFAULT_ACTIVITY_FACTORS,
   DEFAULT_SETTINGS,
@@ -740,5 +740,84 @@ describe("appointmentService.remove", () => {
     const result = await service.remove(SESSION_ID, "appointment-id");
 
     expect(result).toEqual({ success: true });
+  });
+});
+
+describe("appointmentService — auditoria", () => {
+  function serviceWithAudit(overrides: {
+    appointments?: Partial<AppointmentRepository>;
+    patients?: Partial<PatientRepository>;
+    lancamentos?: Partial<FinanceRepository>;
+  } = {}) {
+    const record = vi.fn(async () => {});
+    const service = createAppointmentService({
+      sessions: sessionsMock(OWNER_ID),
+      appointments: appointmentsMock(overrides.appointments),
+      patients: patientsMock(overrides.patients),
+      lancamentos: lancamentosMock(overrides.lancamentos),
+      settings: settingsMock(),
+      audit: { record },
+    });
+    return { service, record };
+  }
+
+  const detalhe = "Maria Silva — 10/12/2026 às 09:00 (Primeira consulta, Aguardando confirmação)";
+
+  it("registra a criação da consulta com paciente, data e horário", async () => {
+    const { service, record } = serviceWithAudit();
+
+    const result = await service.create(SESSION_ID, createInput());
+    expect(result.success).toBe(true);
+    expect(record).toHaveBeenCalledWith({
+      nutricionistaId: OWNER_ID,
+      acao: "CONSULTA_CRIADA",
+      entidade: "consulta",
+      entidadeId: "appointment-id",
+      detalhes: detalhe,
+    });
+  });
+
+  it("registra a atualização e inclui a receita gerada ao concluir", async () => {
+    const { service, record } = serviceWithAudit({
+      appointments: {
+        updateAppointment: async () => appointmentRecord({ status: "concluida" }),
+      },
+      patients: {
+        findPatientOwner: async () => ({
+          id: "patient-id",
+          nome: "Maria Silva",
+          contato: "maria@example.com",
+          dataNascimento: "1990-05-20",
+          sexo: "F",
+          status: "ativo",
+        }),
+      },
+    });
+
+    const result = await service.update(SESSION_ID, "appointment-id", {
+      status: "concluida",
+      financeiro: { valor: 220, formaPagamento: "pix", status: "pago" },
+    } as AppointmentUpdateInput);
+    expect(result.success).toBe(true);
+    expect(record).toHaveBeenCalledWith({
+      nutricionistaId: OWNER_ID,
+      acao: "CONSULTA_ATUALIZADA",
+      entidade: "consulta",
+      entidadeId: "appointment-id",
+      detalhes: "Maria Silva — 10/12/2026 às 09:00 (Primeira consulta, Concluída) — receita R$ 220,00 gerada",
+    });
+  });
+
+  it("registra a exclusão da consulta", async () => {
+    const { service, record } = serviceWithAudit();
+
+    await service.remove(SESSION_ID, "appointment-id");
+    expect(record).toHaveBeenCalledWith({
+      nutricionistaId: OWNER_ID,
+      acao: "CONSULTA_EXCLUIDA",
+      entidade: "consulta",
+      entidadeId: "appointment-id",
+      detalhes: detalhe,
+    });
   });
 });
