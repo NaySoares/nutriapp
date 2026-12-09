@@ -1,0 +1,797 @@
+import { Check, Plus, Search, Trash2, X } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { toast } from "sonner";
+import {
+  CATEGORIA_REFEICAO,
+  nutrientesParaGramas,
+  somarNutrientes,
+  type FoodPage,
+  type FoodRecord,
+  type MealListData,
+  type MealListPage,
+  type PlanoPacienteCreateInput,
+  type PlanoPacienteRecord,
+} from "@salgaapp/shared";
+import { apiRequest } from "../../lib/api";
+import { InputNumber, InputSelect, InputText } from "../ui/input";
+
+type CategoriaRefeicao = (typeof CATEGORIA_REFEICAO)[number];
+
+const CATEGORIA_LABELS: Record<CategoriaRefeicao, string> = {
+  cafe_da_manha: "Café da manhã",
+  lanche: "Lanche",
+  almoco: "Almoço",
+  jantar: "Jantar",
+  ceia: "Ceia",
+  outro: "Outro",
+};
+
+type ItemEditor = {
+  key: string;
+  alimentoId: string | null;
+  alimentoNome: string;
+  alimento?: FoodRecord;
+  gramas: number;
+  ordem: number;
+};
+
+type Macros = {
+  energiaKcal: number | null;
+  proteinaG: number | null;
+  lipidiosG: number | null;
+  carboidratoG: number | null;
+  fibraG: number | null;
+  sodioMg: number | null;
+};
+
+type RefeicaoEditor = {
+  key: string;
+  origem: "receita" | "livre";
+  refeicaoId: string | null;
+  /** Receita escolhida (macros para exibir). */
+  receita?: MealListData;
+  /** Macros do snapshot (edição de plano existente). */
+  macrosSnapshot?: Macros;
+  nome: string;
+  descricao: string;
+  tipo: "preparada" | "composta";
+  categoria: CategoriaRefeicao;
+  horario: string;
+  ordem: number;
+  itens: ItemEditor[];
+};
+
+type FormsPlanoPacienteProps = {
+  pacienteId: string;
+  data?: PlanoPacienteRecord;
+  onClose: () => void;
+  onCreated?: (plano: PlanoPacienteRecord) => void;
+};
+
+let keyCounter = 0;
+function nextKey() {
+  keyCounter += 1;
+  return `key-${Date.now()}-${keyCounter}`;
+}
+
+function blankRefeicao(ordem: number): RefeicaoEditor {
+  return {
+    key: nextKey(),
+    origem: "livre",
+    refeicaoId: null,
+    nome: "",
+    descricao: "",
+    tipo: "composta",
+    categoria: "almoco",
+    horario: "",
+    ordem,
+    itens: [],
+  };
+}
+
+function macrosOf(meal: RefeicaoEditor): Macros {
+  if (meal.origem === "receita") {
+    if (meal.receita) {
+      return {
+        energiaKcal: meal.receita.energiaKcal,
+        proteinaG: meal.receita.proteinaG,
+        lipidiosG: meal.receita.lipidiosG,
+        carboidratoG: meal.receita.carboidratoG,
+        fibraG: meal.receita.fibraG,
+        sodioMg: meal.receita.sodioMg,
+      };
+    }
+    return (
+      meal.macrosSnapshot ?? {
+        energiaKcal: null,
+        proteinaG: null,
+        lipidiosG: null,
+        carboidratoG: null,
+        fibraG: null,
+        sodioMg: null,
+      }
+    );
+  }
+  const nutrientes = meal.itens.map((item) =>
+    item.alimento
+      ? nutrientesParaGramas(
+          {
+            energiaKcal: item.alimento.energiaKcal,
+            proteinaG: item.alimento.proteinaG,
+            lipidiosG: item.alimento.lipidiosG,
+            carboidratoG: item.alimento.carboidratoG,
+            fibraG: item.alimento.fibraG,
+            sodioMg: item.alimento.sodioMg,
+          },
+          item.alimento.porcaoReferencia ?? 100,
+          item.gramas
+        )
+      : {
+          energiaKcal: null,
+          proteinaG: null,
+          lipidiosG: null,
+          carboidratoG: null,
+          fibraG: null,
+          sodioMg: null,
+        }
+  );
+  return somarNutrientes(nutrientes);
+}
+
+export function FormsPlanoPaciente({
+  pacienteId,
+  data,
+  onClose,
+  onCreated,
+}: FormsPlanoPacienteProps) {
+  const isEditing = data !== null && data !== undefined;
+  const [nome, setNome] = useState(data?.nome ?? "");
+  const [descricao, setDescricao] = useState(data?.descricao ?? "");
+  const [metaKcal, setMetaKcal] = useState<number | undefined>(
+    data?.metaKcal ?? undefined
+  );
+  const [refeicoes, setRefeicoes] = useState<RefeicaoEditor[]>([]);
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (!data) {
+      setRefeicoes([blankRefeicao(0)]);
+      return;
+    }
+    const editors: RefeicaoEditor[] = data.refeicoes.map((refeicao, index) => {
+      const base = {
+        key: nextKey(),
+        refeicaoId: refeicao.refeicaoId,
+        nome: refeicao.nome,
+        descricao: refeicao.descricao ?? "",
+        tipo: (refeicao.tipo === "preparada" ? "preparada" : "composta") as
+          | "preparada"
+          | "composta",
+        categoria: (CATEGORIA_REFEICAO as readonly string[]).includes(
+          refeicao.categoria
+        )
+          ? (refeicao.categoria as CategoriaRefeicao)
+          : "outro",
+        horario: refeicao.horario ?? "",
+        ordem: refeicao.ordem ?? index,
+        macrosSnapshot: {
+          energiaKcal: refeicao.energiaKcal,
+          proteinaG: refeicao.proteinaG,
+          lipidiosG: refeicao.lipidiosG,
+          carboidratoG: refeicao.carboidratoG,
+          fibraG: refeicao.fibraG,
+          sodioMg: refeicao.sodioMg,
+        },
+      };
+      if (refeicao.refeicaoId) {
+        return { ...base, origem: "receita" as const, itens: [] };
+      }
+      return {
+        ...base,
+        origem: "livre" as const,
+        itens: refeicao.itens.map((item, itemIndex) => ({
+          key: nextKey(),
+          alimentoId: item.alimentoId,
+          alimentoNome: item.alimentoNome,
+          gramas: item.gramas,
+          ordem: item.ordem ?? itemIndex,
+        })),
+      };
+    });
+    setRefeicoes(editors.length > 0 ? editors : [blankRefeicao(0)]);
+
+    // Refeições livres: busca os alimentos atuais para recalcular ao editar gramas.
+    const ids = editors.flatMap((editor) =>
+      editor.itens
+        .map((item) => item.alimentoId)
+        .filter((id): id is string => id !== null)
+    );
+    if (ids.length > 0) {
+      apiRequest<FoodRecord[]>(`/foods?ids=${[...new Set(ids)].join(",")}`)
+        .then((alimentos) => {
+          const porId = new Map(alimentos.map((alimento) => [alimento.id, alimento]));
+          setRefeicoes((current) =>
+            current.map((editor) => ({
+              ...editor,
+              itens: editor.itens.map((item) => ({
+                ...item,
+                alimento: item.alimentoId ? porId.get(item.alimentoId) : undefined,
+              })),
+            }))
+          );
+        })
+        .catch(() => undefined);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data]);
+
+  const totais = useMemo(() => {
+    return somarNutrientes(refeicoes.map((refeicao) => macrosOf(refeicao)));
+  }, [refeicoes]);
+
+  function updateRefeicao(key: string, patch: Partial<RefeicaoEditor>) {
+    setRefeicoes((current) =>
+      current.map((refeicao) =>
+        refeicao.key === key ? { ...refeicao, ...patch } : refeicao
+      )
+    );
+  }
+
+  function addRefeicao() {
+    setRefeicoes((current) => [...current, blankRefeicao(current.length)]);
+  }
+
+  function removeRefeicao(key: string) {
+    setRefeicoes((current) => current.filter((refeicao) => refeicao.key !== key));
+  }
+
+  function addItem(refeicaoKey: string, alimento: FoodRecord) {
+    setRefeicoes((current) =>
+      current.map((refeicao) => {
+        if (refeicao.key !== refeicaoKey) return refeicao;
+        return {
+          ...refeicao,
+          itens: [
+            ...refeicao.itens,
+            {
+              key: nextKey(),
+              alimentoId: alimento.id,
+              alimentoNome: alimento.nome,
+              alimento,
+              gramas: 100,
+              ordem: refeicao.itens.length,
+            },
+          ],
+        };
+      })
+    );
+  }
+
+  function updateItem(refeicaoKey: string, itemKey: string, gramas: number) {
+    setRefeicoes((current) =>
+      current.map((refeicao) => {
+        if (refeicao.key !== refeicaoKey) return refeicao;
+        return {
+          ...refeicao,
+          itens: refeicao.itens.map((item) =>
+            item.key === itemKey ? { ...item, gramas } : item
+          ),
+        };
+      })
+    );
+  }
+
+  function removeItem(refeicaoKey: string, itemKey: string) {
+    setRefeicoes((current) =>
+      current.map((refeicao) => {
+        if (refeicao.key !== refeicaoKey) return refeicao;
+        return {
+          ...refeicao,
+          itens: refeicao.itens.filter((item) => item.key !== itemKey),
+        };
+      })
+    );
+  }
+
+  async function save(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (!nome.trim()) {
+      toast.error("Informe o nome do plano.");
+      return;
+    }
+    if (refeicoes.length === 0) {
+      toast.error("O plano precisa de ao menos uma refeição.");
+      return;
+    }
+    for (const refeicao of refeicoes) {
+      if (refeicao.origem === "receita" && !refeicao.refeicaoId) {
+        toast.error("Escolha uma receita para cada refeição de receita.");
+        return;
+      }
+      if (refeicao.origem === "livre") {
+        if (!refeicao.nome.trim()) {
+          toast.error("Informe o nome de cada refeição livre.");
+          return;
+        }
+        if (refeicao.itens.length === 0) {
+          toast.error(`A refeição "${refeicao.nome}" precisa de ao menos um item.`);
+          return;
+        }
+      }
+    }
+
+    const payload: PlanoPacienteCreateInput = {
+      nome: nome.trim(),
+      descricao: descricao.trim() || null,
+      metaKcal: metaKcal ?? null,
+      refeicoes: refeicoes.map((refeicao, index) => {
+        const base = {
+          nome:
+            refeicao.origem === "receita"
+              ? (refeicao.receita?.nome ?? refeicao.nome)
+              : refeicao.nome.trim(),
+          descricao: refeicao.descricao.trim() || null,
+          tipo: refeicao.tipo,
+          categoria: refeicao.categoria,
+          horario: refeicao.horario.trim() || null,
+          ordem: index,
+        };
+        if (refeicao.origem === "receita") {
+          return { ...base, refeicaoId: refeicao.refeicaoId };
+        }
+        return {
+          ...base,
+          porcaoGramas: refeicao.itens.reduce(
+            (total, item) => total + item.gramas,
+            0
+          ),
+          itens: refeicao.itens.map((item, itemIndex) => ({
+            alimentoId: item.alimentoId,
+            alimentoNome: item.alimentoNome,
+            gramas: item.gramas,
+            ordem: itemIndex,
+          })),
+        };
+      }),
+    };
+
+    setSaving(true);
+    try {
+      const response = isEditing
+        ? await apiRequest<{ plano: PlanoPacienteRecord }>(
+            `/plans/${data!.id}`,
+            { method: "PATCH", data: payload }
+          )
+        : await apiRequest<{ plano: PlanoPacienteRecord }>(
+            `/patients/${pacienteId}/plans`,
+            { method: "POST", data: payload }
+          );
+      onCreated?.(response.plano);
+      toast.success(
+        isEditing ? "Plano atualizado com sucesso." : "Plano criado com sucesso."
+      );
+      onClose();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Erro ao salvar plano.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      className="my-auto w-full max-w-[720px] rounded-2xl border border-[#e8eee9] bg-white p-5 shadow-xl sm:p-6"
+    >
+      <div className="mb-5 flex items-start justify-between">
+        <div>
+          <div className="mb-1 text-[10px] font-bold uppercase tracking-[1px] text-[#7c8c81]">
+            PLANO ALIMENTAR DO PACIENTE
+          </div>
+          <h2 className="text-[20px] font-bold text-[#20352c]">
+            {isEditing ? "Editar plano" : "Novo plano alimentar"}
+          </h2>
+          <p className="mt-1 text-[11px] text-[#87948b]">
+            O plano é privado: só você o vê, na ficha deste paciente. Ao
+            salvar, o conteúdo das receitas é copiado para o plano — editar
+            ou apagar a receita depois não quebra o plano.
+          </p>
+        </div>
+      </div>
+
+      <form onSubmit={save} className="space-y-4">
+        <InputText
+          label="Nome do plano"
+          required
+          autoFocus
+          value={nome}
+          onChange={setNome}
+          placeholder="Ex.: Emagrecimento — semana 1"
+        />
+        <InputText
+          label="Descrição"
+          value={descricao}
+          onChange={setDescricao}
+          placeholder="Observações sobre este plano"
+        />
+        <InputNumber
+          label="Meta de calorias (opcional)"
+          value={metaKcal ?? 0}
+          onChange={(value) => setMetaKcal(value || undefined)}
+          placeholder="1800"
+          step={10}
+          unit="kcal"
+        />
+
+        <div>
+          <div className="mb-2 flex items-center justify-between">
+            <span className="text-[11px] font-semibold text-[#53665a]">
+              Refeições do plano
+            </span>
+            <button type="button" onClick={addRefeicao} className="btn-secondary">
+              <Plus size={14} />
+              Adicionar refeição
+            </button>
+          </div>
+
+          <div className="space-y-3">
+            {refeicoes.map((refeicao) => {
+              const macros = macrosOf(refeicao);
+              return (
+                <RefeicaoEditorCard
+                  key={refeicao.key}
+                  refeicao={refeicao}
+                  macros={macros}
+                  onChange={(patch) => updateRefeicao(refeicao.key, patch)}
+                  onRemove={() => removeRefeicao(refeicao.key)}
+                  onAddItem={(alimento) => addItem(refeicao.key, alimento)}
+                  onUpdateItem={(itemKey, gramas) =>
+                    updateItem(refeicao.key, itemKey, gramas)
+                  }
+                  onRemoveItem={(itemKey) => removeItem(refeicao.key, itemKey)}
+                />
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="rounded-xl bg-[#f6f9f6] p-3">
+          <div className="text-[11px] font-semibold text-[#355743]">
+            Total do plano
+          </div>
+          <div className="mt-1 text-[12px] text-[#53665a]">
+            {Math.round(totais.energiaKcal)} kcal · {totais.proteinaG.toFixed(1)} g
+            proteína · {totais.carboidratoG.toFixed(1)} g carboidrato ·{" "}
+            {totais.lipidiosG.toFixed(1)} g gordura
+            {metaKcal ? ` · meta ${metaKcal} kcal` : ""}
+          </div>
+        </div>
+
+        <div className="flex justify-end gap-2 border-t border-[#edf1ed] pt-4">
+          <button type="button" className="btn-secondary" onClick={onClose}>
+            Cancelar
+          </button>
+          <button type="submit" className="btn-primary" disabled={saving}>
+            <Check size={14} />
+            {isEditing ? "Salvar alterações" : "Criar plano"}
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
+function RefeicaoEditorCard({
+  refeicao,
+  macros,
+  onChange,
+  onRemove,
+  onAddItem,
+  onUpdateItem,
+  onRemoveItem,
+}: {
+  refeicao: RefeicaoEditor;
+  macros: Macros;
+  onChange: (patch: Partial<RefeicaoEditor>) => void;
+  onRemove: () => void;
+  onAddItem: (alimento: FoodRecord) => void;
+  onUpdateItem: (itemKey: string, gramas: number) => void;
+  onRemoveItem: (itemKey: string) => void;
+}) {
+  return (
+    <div className="rounded-xl border border-[#e5ebe6] p-3">
+      <div className="flex items-start justify-between gap-2">
+        <div className="flex gap-2">
+          <button
+            type="button"
+            onClick={() =>
+              onChange({ origem: "receita", refeicaoId: null, receita: undefined })
+            }
+            className={`rounded-lg px-3 py-1.5 text-[11px] font-semibold ${refeicao.origem === "receita" ? "bg-[#287653] text-white" : "bg-[#f0f3f0] text-[#53665a]"}`}
+          >
+            Receita existente
+          </button>
+          <button
+            type="button"
+            onClick={() => onChange({ origem: "livre", refeicaoId: null })}
+            className={`rounded-lg px-3 py-1.5 text-[11px] font-semibold ${refeicao.origem === "livre" ? "bg-[#287653] text-white" : "bg-[#f0f3f0] text-[#53665a]"}`}
+          >
+            Refeição livre
+          </button>
+        </div>
+        <button
+          type="button"
+          aria-label="Remover refeição"
+          onClick={onRemove}
+          className="rounded-lg p-1.5 text-[#a0aaa2] hover:bg-white hover:text-[#b65c50]"
+        >
+          <Trash2 size={14} />
+        </button>
+      </div>
+
+      {refeicao.origem === "receita" ? (
+        <div className="mt-3">
+          <RecipePicker
+            selected={refeicao.receita}
+            selectedName={refeicao.nome}
+            onSelect={(receita) =>
+              onChange({
+                refeicaoId: receita.id,
+                receita,
+                nome: receita.nome,
+                tipo: receita.tipo,
+              })
+            }
+            onClear={() =>
+              onChange({ receita: undefined, refeicaoId: null, nome: "" })
+            }
+          />
+          {refeicao.refeicaoId && (
+            <p className="mt-2 text-[11px] text-[#87948b]">
+              Ao salvar, o conteúdo atual da receita é copiado para o plano.
+            </p>
+          )}
+        </div>
+      ) : (
+        <div className="mt-3 space-y-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <InputText
+              label="Nome da refeição"
+              value={refeicao.nome}
+              onChange={(value) => onChange({ nome: value })}
+              placeholder="Ex.: Café da manhã"
+            />
+            <InputSelect
+              label="Categoria"
+              value={refeicao.categoria}
+              onChange={(value) => onChange({ categoria: value as CategoriaRefeicao })}
+              options={CATEGORIA_REFEICAO.map((item) => ({
+                value: item,
+                label: CATEGORIA_LABELS[item],
+              }))}
+            />
+            <InputText
+              label="Horário (opcional)"
+              value={refeicao.horario}
+              onChange={(value) => onChange({ horario: value })}
+              placeholder="07:00"
+            />
+          </div>
+          <FoodPicker onAdd={onAddItem} />
+          {refeicao.itens.length > 0 && (
+            <ul className="divide-y divide-[#f0f3f0]">
+              {refeicao.itens.map((item) => {
+                const kcal = item.alimento
+                  ? nutrientesParaGramas(
+                      {
+                        energiaKcal: item.alimento.energiaKcal,
+                        proteinaG: item.alimento.proteinaG,
+                        lipidiosG: item.alimento.lipidiosG,
+                        carboidratoG: item.alimento.carboidratoG,
+                        fibraG: item.alimento.fibraG,
+                        sodioMg: item.alimento.sodioMg,
+                      },
+                      item.alimento.porcaoReferencia ?? 100,
+                      item.gramas
+                    ).energiaKcal
+                  : null;
+                return (
+                  <li
+                    key={item.key}
+                    className="flex items-center gap-2 py-2 text-[12px]"
+                  >
+                    <span className="flex-1 text-[#304638]">{item.alimentoNome}</span>
+                    <input
+                      aria-label={`Gramas de ${item.alimentoNome}`}
+                      type="number"
+                      min={1}
+                      step={1}
+                      value={item.gramas}
+                      onChange={(e) =>
+                        onUpdateItem(item.key, Number(e.target.value) || 0)
+                      }
+                      className="w-[70px] rounded-lg border border-[#e3eae4] px-2 py-1.5 text-[12px] outline-none"
+                    />
+                    <span className="w-[36px] text-[11px] text-[#87948b]">g</span>
+                    <span className="w-[70px] text-right text-[11px] text-[#53665a]">
+                      {kcal === null ? "—" : `${Math.round(kcal)} kcal`}
+                    </span>
+                    <button
+                      type="button"
+                      aria-label={`Remover ${item.alimentoNome}`}
+                      onClick={() => onRemoveItem(item.key)}
+                      className="rounded-lg p-1 text-[#a0aaa2] hover:text-[#b65c50]"
+                    >
+                      <X size={13} />
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
+      )}
+
+      <p className="mt-3 text-[11px] text-[#53665a]">
+        {macros.energiaKcal === null
+          ? "Sem valores nutricionais"
+          : `${Math.round(macros.energiaKcal)} kcal · ${macros.proteinaG?.toFixed(1) ?? "—"} g proteína · ${macros.carboidratoG?.toFixed(1) ?? "—"} g carboidrato · ${macros.lipidiosG?.toFixed(1) ?? "—"} g gordura`}
+      </p>
+    </div>
+  );
+}
+
+function RecipePicker({
+  selected,
+  selectedName,
+  onSelect,
+  onClear,
+}: {
+  selected?: MealListData;
+  selectedName: string;
+  onSelect: (receita: MealListData) => void;
+  onClear: () => void;
+}) {
+  const [busca, setBusca] = useState("");
+  const [resultados, setResultados] = useState<MealListData[]>([]);
+
+  useEffect(() => {
+    if (busca.trim().length < 2) {
+      setResultados([]);
+      return;
+    }
+    const timer = setTimeout(() => {
+      apiRequest<{ refeicoes: MealListPage }>(
+        `/meals?q=${encodeURIComponent(busca)}&pageSize=5`
+      )
+        .then((response) => setResultados(response.refeicoes.items))
+        .catch(() => setResultados([]));
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [busca]);
+
+  return (
+    <div>
+      {selected ? (
+        <div className="flex items-center justify-between rounded-lg bg-[#f6f9f6] px-3 py-2">
+          <span className="text-[12px] font-semibold text-[#304638]">
+            {selected.nome}
+            <span className="ml-2 text-[11px] font-normal text-[#87948b]">
+              {Math.round(selected.energiaKcal ?? 0)} kcal · {selected.tipo}
+            </span>
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              setBusca("");
+              setResultados([]);
+              onClear();
+            }}
+            className="text-[11px] font-semibold text-[#287653]"
+          >
+            Trocar
+          </button>
+        </div>
+      ) : (
+        <label className="block">
+          <span className="mb-1.5 block text-[11px] font-semibold text-[#53665a]">
+            Buscar receita
+          </span>
+          <span className="flex items-center gap-2 rounded-lg border border-[#e7ece7] bg-[#fbfcfb] px-3 py-2.5 text-[#98a39b]">
+            <Search size={15} />
+            <input
+              aria-label="Buscar receita"
+              value={busca}
+              onChange={(e) => setBusca(e.target.value)}
+              placeholder={selectedName || "Buscar receita..."}
+              className="w-full bg-transparent text-[12px] outline-none placeholder:text-[#9ba69e]"
+            />
+          </span>
+        </label>
+      )}
+      {!selected && resultados.length > 0 && (
+        <ul className="mt-2 divide-y divide-[#f0f3f0] rounded-xl border border-[#e5ebe6]">
+          {resultados.map((receita) => (
+            <li key={receita.id}>
+              <button
+                type="button"
+                onClick={() => {
+                  onSelect(receita);
+                  setBusca("");
+                  setResultados([]);
+                }}
+                className="w-full px-3 py-2 text-left text-[12px] text-[#304638] hover:bg-[#fbfdfb]"
+              >
+                {receita.nome}
+                <span className="ml-2 text-[10px] text-[#87948b]">
+                  {Math.round(receita.energiaKcal ?? 0)} kcal · {receita.tipo}
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+function FoodPicker({ onAdd }: { onAdd: (alimento: FoodRecord) => void }) {
+  const [busca, setBusca] = useState("");
+  const [resultados, setResultados] = useState<FoodRecord[]>([]);
+
+  useEffect(() => {
+    if (busca.trim().length < 2) {
+      setResultados([]);
+      return;
+    }
+    const timer = setTimeout(() => {
+      apiRequest<FoodPage>(`/foods?q=${encodeURIComponent(busca)}&pageSize=5`)
+        .then((response) => setResultados(response.items))
+        .catch(() => setResultados([]));
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [busca]);
+
+  return (
+    <div>
+      <label className="block">
+        <span className="mb-1.5 block text-[11px] font-semibold text-[#53665a]">
+          Adicionar alimento
+        </span>
+        <span className="flex items-center gap-2 rounded-lg border border-[#e7ece7] bg-[#fbfcfb] px-3 py-2.5 text-[#98a39b]">
+          <Search size={15} />
+          <input
+            aria-label="Buscar alimento"
+            value={busca}
+            onChange={(e) => setBusca(e.target.value)}
+            placeholder="Buscar alimento..."
+            className="w-full bg-transparent text-[12px] outline-none placeholder:text-[#9ba69e]"
+          />
+        </span>
+      </label>
+      {resultados.length > 0 && (
+        <ul className="mt-2 divide-y divide-[#f0f3f0] rounded-xl border border-[#e5ebe6]">
+          {resultados.map((alimento) => (
+            <li key={alimento.id}>
+              <button
+                type="button"
+                onClick={() => {
+                  onAdd(alimento);
+                  setBusca("");
+                  setResultados([]);
+                }}
+                className="w-full px-3 py-2 text-left text-[12px] text-[#304638] hover:bg-[#fbfdfb]"
+              >
+                {alimento.nome}
+                <span className="ml-2 text-[10px] text-[#87948b]">
+                  {alimento.energiaKcal} kcal / {alimento.porcaoReferencia} g
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}

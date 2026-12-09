@@ -70,6 +70,44 @@ type MacronutrientInput = Pick<
   "gramas" | "alimento"
 >;
 
+/** Nutriente sem valor (null) num item de plano, para o resumo de dados ausentes. */
+export type DadoAusente = {
+  alimento: string;
+  nutriente: string;
+};
+
+const NUTRIENTE_LABELS = {
+  energiaKcal: "Energia",
+  proteinaG: "Proteína",
+  lipidiosG: "Lipídios",
+  carboidratoG: "Carboidrato",
+  fibraG: "Fibra",
+  sodioMg: "Sódio",
+} as const;
+
+/**
+ * Lista os nutrientes ausentes (null) dos itens de um plano: um item por
+ * nutriente sem valor. Nunca inventa zero — o resumo mostra o que falta.
+ */
+export function listarDadosAusentes(
+  itens: ({ alimentoNome: string } & NutrientesPorcao)[],
+): DadoAusente[] {
+  const ausentes: DadoAusente[] = [];
+  for (const item of itens) {
+    (Object.keys(NUTRIENTE_LABELS) as (keyof typeof NUTRIENTE_LABELS)[]).forEach(
+      (campo) => {
+        if (item[campo] === null) {
+          ausentes.push({
+            alimento: item.alimentoNome,
+            nutriente: NUTRIENTE_LABELS[campo],
+          });
+        }
+      },
+    );
+  }
+  return ausentes;
+}
+
 export function calculateMacronutrients(
   items: MacronutrientInput[]
 ): Macronutrients {
