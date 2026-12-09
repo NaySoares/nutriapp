@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { readFileSync } from "node:fs";
 import { render, screen, fireEvent } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
 import type {
@@ -9,6 +10,7 @@ import type {
   PlanoPacienteRecord,
 } from "@salgaapp/shared";
 import PatientDetailPage from "./page";
+import { InputSex } from "../../../components/ui/input";
 import { calculateAgeByDate } from "../../../utils/date";
 
 const { apiMock, searchParamsState } = vi.hoisted(() => ({
@@ -368,5 +370,54 @@ describe("PatientDetailPage — aba Anamnese", () => {
     fireEvent.click(screen.getByRole("button", { name: "Anamnese" }));
     expect(screen.getByDisplayValue("15/03/1990")).toBeInTheDocument();
     expect(screen.queryByDisplayValue("1990-03-15")).not.toBeInTheDocument();
+  });
+
+  it("inputs da Anamnese usam a classe form-control", async () => {
+    render(<PatientDetailPage />);
+
+    await screen.findAllByText("Maria Silva");
+    fireEvent.click(screen.getByRole("button", { name: "Anamnese" }));
+
+    const nome = screen.getByDisplayValue("Maria Silva") as HTMLInputElement;
+    expect(nome).toHaveClass("form-control");
+  });
+
+  it("InputSex habilitado tem fundo de token (não depende do padrão do navegador)", () => {
+    // O botão "Editar cadastro" vive no header da área logada (via
+    // useHeaderStore), fora do DOM desta página no teste — por isso o
+    // InputSex é testado isolado aqui.
+    render(<InputSex value="F" onChange={() => {}} />);
+    const sexo = screen.getByLabelText(/Sexo/) as HTMLSelectElement;
+    expect(sexo.className).toContain("bg-[var(--panel)]");
+    expect(sexo.className).toContain("text-[var(--ink)]");
+  });
+
+  it("o bloco .form-control usa tokens do tema (sem fundo branco literal)", () => {
+    // Regressão: o `.form-control` do <style jsx> da ficha tinha
+    // `background: white`, `color: #324438` e `border: 1px solid #e2e9e3`
+    // literais — todos os inputs da aba Anamnese (Field, NumberField,
+    // selects, alergia) ficavam brancos no dark mode. Ver
+    // docs/decisoes.md, "Ficha — inputs da Anamnese no dark".
+    const source = readFileSync(
+      "app/app/paciente/page.tsx",
+      "utf-8",
+    );
+    const start = source.indexOf(".form-control {");
+    expect(start).toBeGreaterThan(-1);
+    const open = source.indexOf("{", start);
+    const close = source.indexOf("}", open);
+    const block = source.slice(open + 1, close);
+    expect(block).toContain("background: var(--panel)");
+    expect(block).toContain("color: var(--ink)");
+    expect(block).toContain("border: 1px solid var(--line)");
+    expect(block).not.toMatch(/background:\s*white/);
+    expect(block).not.toMatch(/#e2e9e3|#324438|#72a883/);
+    const focusStart = source.indexOf(".form-control:focus {", close);
+    expect(focusStart).toBeGreaterThan(-1);
+    const focusOpen = source.indexOf("{", focusStart);
+    const focusClose = source.indexOf("}", focusOpen);
+    const focusBlock = source.slice(focusOpen + 1, focusClose);
+    expect(focusBlock).toContain("border-color: var(--line-strong)");
+    expect(focusBlock).not.toMatch(/#72a883/);
   });
 });

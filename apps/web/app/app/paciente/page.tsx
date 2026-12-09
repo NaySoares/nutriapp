@@ -926,17 +926,17 @@ function PatientDetailPageContent() {
         }
         .form-control {
           width: 100%;
-          border: 1px solid #e2e9e3;
+          border: 1px solid var(--line);
           border-radius: 8px;
-          background: white;
+          background: var(--panel);
           padding: 9px 10px;
           font-size: 12px;
-          color: #324438;
+          color: var(--ink);
           outline: none;
         }
         .form-control:focus {
-          border-color: #72a883;
-          box-shadow: 0 0 0 2px #72a88320;
+          border-color: var(--line-strong);
+          box-shadow: 0 0 0 2px color-mix(in srgb, var(--line-strong) 25%, transparent);
         }
       `}</style>
     </div>
