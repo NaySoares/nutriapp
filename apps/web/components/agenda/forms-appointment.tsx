@@ -82,7 +82,15 @@ export function FormsNewAppointment( { data, onClose, onCreated }: FormsNewAppoi
     setIsEditable(false);
     setNewName(patient.nome);
     setPatientId(patient.id);
-    setNewBirthDate( toISODate(patient.dataNascimento)! );
+    // dataNascimento já vem da API em AAAA-MM-DD (mesma convenção do seed
+    // e do schema do paciente); toISODate só entende DD/MM/AAAA e devolvia
+    // null para o ISO — o nascimento ia nulo no payload e a API respondia
+    // DADOS_INVALIDOS ao agendar qualquer paciente existente.
+    setNewBirthDate(
+      patient.dataNascimento.includes("/")
+        ? toISODate(patient.dataNascimento) ?? ""
+        : patient.dataNascimento,
+    );
     setNewSex(patient.sexo);
     setNewContact(patient.contato || "");
   }
@@ -101,9 +109,11 @@ export function FormsNewAppointment( { data, onClose, onCreated }: FormsNewAppoi
     if (!patientAppointment) return;
 
     setNewName(patientAppointment.nome);
-    setNewBirthDate(
-      new Date(patientAppointment.dataNascimento).toLocaleDateString("en-CA")
-    );
+    setPatientId(patientAppointment.id);
+    // dataNascimento já é AAAA-MM-DD: passar por `new Date(...).
+    // toLocaleDateString("en-CA")` voltava um dia (meia-noite UTC vira
+    // 21h do dia anterior em America/Sao_Paulo).
+    setNewBirthDate(patientAppointment.dataNascimento);
     setNewSex(patientAppointment.sexo);
     setNewContact(patientAppointment.contato || "");
   }, [patientAppointment]);
@@ -145,7 +155,9 @@ export function FormsNewAppointment( { data, onClose, onCreated }: FormsNewAppoi
 
     const payload: NewAppointmentPayload = {
       paciente: newName.trim(),
-      pacienteId: patientId,
+      // pacienteId vazio ("") não é UUID válido: o schema da API rejeitava
+      // o payload mesmo sem paciente selecionado. Só envia quando há um.
+      ...(patientId ? { pacienteId: patientId } : {}),
       data: newDate,
       horario: newTime,
       duracao: Number(newDuration),
@@ -178,6 +190,9 @@ export function FormsNewAppointment( { data, onClose, onCreated }: FormsNewAppoi
     setIsEditable(false);
     setNewName("");
     setSelectedPatient(null);
+    // Sem isto, o pacienteId da seleção anterior seguia no payload e o
+    // agendamento era vinculado ao paciente errado.
+    setPatientId("");
     setIsEditable(true);
     setNewBirthDate(new Date().toLocaleDateString("en-CA"));
     setNewContact("");
