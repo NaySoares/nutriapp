@@ -4,8 +4,9 @@ import { randomUUID } from "node:crypto";
 import { SessionRepository } from "../repositories/sessionRepository.js";
 import { NutritionistRepository } from "../repositories/nutritionistRepository.js";
 import { SettingsRepository } from "../repositories/settingsRepository.js";
-import { ChangePasswordInput, NutritionistUpdate, SettingsUpdate, type User } from "@salgaapp/shared";
+import { ChangePasswordInput, DEFAULT_SETTINGS, NutritionistUpdate, SettingsUpdate, type User } from "@salgaapp/shared";
 import type { AuditRecorder } from "./auditService.js";
+import { descreverAlteracoesConfiguracoes } from "./auditDetails.js";
 
 const MAX_LOGO_BYTES = 5 * 1024 * 1024;
 const allowedTypes = new Map([
@@ -96,26 +97,6 @@ type ProfileServiceDependencies = {
   storage?: LogoStorage;
   // Opcional: sem ele o serviço funciona, só não registra auditoria.
   audit?: AuditRecorder;
-};
-
-/** Rótulos legíveis dos campos de configuração para o detalhe da auditoria. */
-const ROTULOS_CONFIGURACOES: Record<string, string> = {
-  timezone: "Fuso horário",
-  formulaPadrao: "Fórmula padrão",
-  fatoresAtividade: "Fatores de atividade",
-  valorConsultaBase: "Valor base da consulta",
-  valorRetornoBase: "Valor do retorno",
-  valorRetornoUsaBase: "Retorno usa valor base",
-  horaInicioExpediente: "Início do expediente",
-  horaFimExpediente: "Fim do expediente",
-  diasAtendimento: "Dias de atendimento",
-  duracaoConsultaPadraoMin: "Duração da consulta",
-  intervaloEntreConsultasMin: "Intervalo entre consultas",
-  formasPagamento: "Formas de pagamento",
-  primeiroDiaSemana: "Primeiro dia da semana",
-  lembretes: "Lembretes",
-  intervaloRetornoPadraoDias: "Intervalo padrão de retorno",
-  avisoCancelamentoHoras: "Aviso de cancelamento",
 };
 
 export function createProfileService({
@@ -240,17 +221,21 @@ export function createProfileService({
     async updateSettings(sessionId: string, data: SettingsUpdate) {
       const nutritionistId = await sessions.findSessionOwner(sessionId);
       if (!nutritionistId) return null;
+      // A tela envia o formulário inteiro no PATCH: o detalhe da auditoria
+      // é o diff contra o que estava gravado, não a lista de campos enviados
+      // (que mostraria todas as opções mesmo sem nenhuma mudança real).
+      const antes = (await settings.findSettings(nutritionistId)) ?? DEFAULT_SETTINGS;
       const result = await settings.updateSettings(nutritionistId, data);
-      const alterados = Object.keys(data)
-        .filter((chave) => data[chave as keyof SettingsUpdate] !== undefined)
-        .map((chave) => ROTULOS_CONFIGURACOES[chave] ?? chave);
-      await audit?.record({
-        nutricionistaId: nutritionistId,
-        acao: "CONFIGURACOES_ATUALIZADAS",
-        entidade: "configuracoes",
-        entidadeId: nutritionistId,
-        detalhes: alterados.length > 0 ? alterados.join(", ") : undefined,
-      });
+      const detalhes = descreverAlteracoesConfiguracoes(antes, data);
+      if (detalhes) {
+        await audit?.record({
+          nutricionistaId: nutritionistId,
+          acao: "CONFIGURACOES_ATUALIZADAS",
+          entidade: "configuracoes",
+          entidadeId: nutritionistId,
+          detalhes,
+        });
+      }
       return result;
     }
   };

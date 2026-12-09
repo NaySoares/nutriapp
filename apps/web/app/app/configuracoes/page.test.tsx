@@ -558,6 +558,55 @@ describe("SettingsPage — plano e cobrança (Stripe)", () => {
   });
 });
 
+describe("SettingsPage — lembretes", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    useAuthStore.setState({ user, isAuthenticated: true });
+    apiMock.apiRequest.mockImplementation(async (path: string) => {
+      if (path === "/me/settings") return { configuracoes: settings };
+      throw new Error(`rota não mockada: ${path}`);
+    });
+  });
+
+  it("oferece apenas no sistema, apenas no e-mail e no e-mail e sistema", async () => {
+    renderPage();
+    await waitForLoaded();
+
+    fireEvent.click(screen.getByRole("button", { name: /Lembretes/ }));
+    expect(screen.getByText("Lembrete de consulta")).toBeInTheDocument();
+
+    const selects = screen.getAllByLabelText("Canal");
+    expect(selects).toHaveLength(3);
+    for (const select of selects) {
+      const options = Array.from(
+        (select as HTMLSelectElement).options,
+      ).map((option) => option.textContent);
+      expect(options).toEqual([
+        "Apenas no sistema",
+        "Apenas no e-mail",
+        "No e-mail e sistema",
+      ]);
+    }
+  });
+
+  it("avisa que o e-mail está em breve ao escolher um canal com e-mail", async () => {
+    renderPage();
+    await waitForLoaded();
+
+    fireEvent.click(screen.getByRole("button", { name: /Lembretes/ }));
+    expect(
+      screen.queryByText(/O envio por e-mail está em breve/),
+    ).not.toBeInTheDocument();
+
+    const [consulta] = screen.getAllByLabelText("Canal");
+    expect(consulta).toBeDefined();
+    fireEvent.change(consulta!, { target: { value: "ambos" } });
+    expect(
+      screen.getByText(/O envio por e-mail está em breve/),
+    ).toBeInTheDocument();
+  });
+});
+
 describe("SettingsPage — aba por query string (?aba=)", () => {
   const planos = PLANOS_ASSINATURA.map(
     ({ id, nome, descricao, recursos }) => ({ id, nome, descricao, recursos }),

@@ -671,7 +671,55 @@ describe("profileService — auditoria", () => {
       acao: "CONFIGURACOES_ATUALIZADAS",
       entidade: "configuracoes",
       entidadeId: OWNER_ID,
-      detalhes: "Fórmula padrão, Fuso horário",
+      detalhes:
+        "Fórmula padrão: Mifflin → Harris Benedict; Fuso horário: America/Sao_Paulo → America/Recife",
+    });
+  });
+
+  it("não registra auditoria quando a atualização não muda nada", async () => {
+    const { service, record } = serviceWithAudit();
+
+    await service.updateSettings(SESSION_ID, {
+      formulaPadrao: "mifflin",
+    });
+    expect(record).not.toHaveBeenCalled();
+  });
+
+  it("registra só o campo que mudou quando a tela envia o formulário inteiro", async () => {
+    const { service, record } = serviceWithAudit();
+
+    await service.updateSettings(SESSION_ID, {
+      ...DEFAULT_SETTINGS,
+      timezone: "America/Recife",
+    });
+    expect(record).toHaveBeenCalledWith({
+      nutricionistaId: OWNER_ID,
+      acao: "CONFIGURACOES_ATUALIZADAS",
+      entidade: "configuracoes",
+      entidadeId: OWNER_ID,
+      detalhes: "Fuso horário: America/Sao_Paulo → America/Recife",
+    });
+  });
+
+  it("registra só o lembrete alterado, com o subcampo que mudou", async () => {
+    const { service, record } = serviceWithAudit();
+
+    await service.updateSettings(SESSION_ID, {
+      lembretes: {
+        ...DEFAULT_SETTINGS.lembretes,
+        consulta: {
+          ...DEFAULT_SETTINGS.lembretes.consulta,
+          canal: "ambos",
+        },
+      },
+    });
+    expect(record).toHaveBeenCalledWith({
+      nutricionistaId: OWNER_ID,
+      acao: "CONFIGURACOES_ATUALIZADAS",
+      entidade: "configuracoes",
+      entidadeId: OWNER_ID,
+      detalhes:
+        "Lembretes — Consulta: canal Apenas no sistema → No e-mail e sistema",
     });
   });
 

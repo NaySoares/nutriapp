@@ -11,8 +11,13 @@ export const FORMAS_PAGAMENTO_LABELS: Record<string, string> = {
   dinheiro: "Dinheiro",
   cartao_credito: "Cartão de crédito",
   cartao_debito: "Cartão de débito",
-  boleto: "Boleto",
-  transferencia: "Transferência",
+};
+
+/** Canais de envio dos lembretes (consulta, retorno, fechamento do mês). */
+export const LEMBRETE_CANAL_LABELS: Record<string, string> = {
+  sistema: "Apenas no sistema",
+  email: "Apenas no e-mail",
+  ambos: "No e-mail e sistema",
 };
 
 export const DIAS_SEMANA_LABELS = [

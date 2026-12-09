@@ -13,6 +13,7 @@ import type {
 } from "@salgaapp/shared";
 import {
   derivarStatusLancamento,
+  formaPagamentoSchema,
   intervaloDoMes,
 } from "@salgaapp/shared";
 
@@ -70,6 +71,19 @@ type FinanceRow = Prisma.LancamentoFinanceiroGetPayload<{
   select: typeof financeSelect;
 }>;
 
+/**
+ * O enum do banco ainda guarda `boleto`/`transferencia` de lançamentos
+ * antigos (removidos das opções); na leitura eles viram null — o mesmo
+ * filtro que `settingsRepository` aplica às formas aceitas.
+ */
+function formaPagamentoLegivel(
+  forma: string | null,
+): FormaPagamento | null {
+  return forma !== null && formaPagamentoSchema.safeParse(forma).success
+    ? (forma as FormaPagamento)
+    : null;
+}
+
 const toRecord = (
   row: FinanceRow,
   hoje: string,
@@ -85,7 +99,7 @@ const toRecord = (
     data,
     dataVencimento,
     categoria: row.categoria,
-    formaPagamento: row.formaPagamento,
+    formaPagamento: formaPagamentoLegivel(row.formaPagamento),
     status: derivarStatusLancamento(row.status, dataVencimento, hoje),
     pacienteId: row.pacienteId,
     pacienteNome: row.paciente?.nome ?? row.pacienteNome,
@@ -120,7 +134,7 @@ const toRecorrenciaRecord = (
   descricao: row.descricao,
   valor: row.valor.toNumber(),
   categoria: row.categoria,
-  formaPagamento: row.formaPagamento,
+  formaPagamento: formaPagamentoLegivel(row.formaPagamento),
   diaVencimento: row.diaVencimento,
   ativa: row.ativa,
   criadoEm: row.criadoEm,

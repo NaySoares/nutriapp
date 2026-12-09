@@ -106,7 +106,7 @@ const entries = [
     data: "2026-12-03",
     dataVencimento: "2026-12-03",
     categoria: "Aluguel",
-    formaPagamento: "transferencia",
+    formaPagamento: "pix",
     status: "pago",
     pacienteId: null,
     pacienteNome: null,
