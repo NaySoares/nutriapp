@@ -64,12 +64,12 @@ export type PatientRecord = {
   metaPesoData: string | null;
   // Campos exibidos na página do paciente, mas ainda sem origem na API.
   // `anamnese` está prevista na especificação (AGENTS.md §4, S2), mas o
-  // modelo Paciente do Prisma ainda não a tem. `profissao`, `objetivo` e
-  // `rotina` não estão na especificação — ficam opcionais até o backend
-  // passar a retorná-los.
+  // modelo Paciente do Prisma ainda não a tem. `profissao` e `objetivo`
+  // não estão na especificação — ficam opcionais até o backend passar a
+  // retorná-los. `rotina` foi removida (2026-12-09): não é coluna do
+  // banco nem está na especificação — era só um campo da tela.
   profissao?: string;
   objetivo?: string;
-  rotina?: string;
   anamnese?: string;
   arquivadoEm: Date | null;
   status: PatientStatus;

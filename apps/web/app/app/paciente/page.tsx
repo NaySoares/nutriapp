@@ -8,7 +8,6 @@ import {
   Check,
   CheckCircle2,
   ClipboardList,
-  Clock3,
   Copy,
   Dumbbell,
   Flame,
@@ -52,9 +51,15 @@ import {
   PatientRecord,
   PlanoPacientePage,
   PlanoPacienteRecord,
+  Sex,
   UPCOMING_STATUSES,
 } from '@salgaapp/shared';
-import { calculateAgeByDate } from '../../../utils/date';
+import {
+  calculateAgeByDate,
+  formatarDataNascimento,
+  parseDataPaciente,
+} from '../../../utils/date';
+import { InputSex } from '../../../components/ui/input';
 import MedicoesTab from '../../../components/paciente/medicoes';
 import { PlanosPacienteTab } from '../../../components/paciente/planos-paciente';
 
@@ -108,6 +113,14 @@ function PatientDetailPageContent() {
   const [sleep, setSleep] = useState(7);
   const [water, setWater] = useState(2.0);
   const [patient, setPatient] = useState<PatientRecord>();
+  // Sexo biológico da aba Anamnese: o dropdown (InputSex) é controlado,
+  // então o valor vive em estado local e é sincronizado quando o paciente
+  // carrega — antes disso não há valor válido para exibir.
+  const [sexo, setSexo] = useState<Sex>('F');
+
+  useEffect(() => {
+    if (patient) setSexo(patient.sexo);
+  }, [patient]);
   const setConfig = useHeaderStore((state) => state.setConfig);
   const reset = useHeaderStore((state) => state.reset);
 
@@ -204,6 +217,9 @@ function PatientDetailPageContent() {
   }, []);
   // A lista de medições vem ordenada por data desc; a de planos, por atualização desc.
   const ultimaMedicao = medicoes[0] ?? null;
+  // A data de nascimento chega em DD/MM/AAAA (API) ou AAAA-MM-DD (seed):
+  // `new Date()` direto quebra no formato brasileiro (idade NaN).
+  const dataNascimento = parseDataPaciente(patient?.dataNascimento);
   const primeiraMedicao =
     medicoes.length > 0 ? medicoes[medicoes.length - 1] : null;
   const medicaoAnterior = medicoes[1] ?? null;
@@ -276,7 +292,7 @@ function PatientDetailPageContent() {
                       <span className="pill">Particular</span>
                     </div>
                     <p className="text-[12px] text-[var(--muted)]">
-                      {patient?.dataNascimento ? calculateAgeByDate(new Date(patient.dataNascimento)) : 'Idade não informada'} anos · {patient ? getSexExtense(patient.sexo) : 'Sexo não informado'} · Desde {patient?.criadoEm ? new Date(patient.criadoEm).toLocaleDateString('pt-BR') : '—'}
+                      {dataNascimento ? calculateAgeByDate(dataNascimento) : 'Idade não informada'} anos · {patient ? getSexExtense(patient.sexo) : 'Sexo não informado'} · Desde {patient?.criadoEm ? new Date(patient.criadoEm).toLocaleDateString('pt-BR') : '—'}
                     </p>
                     <div className="mt-3 flex flex-wrap gap-x-4 gap-y-2 text-[11px] text-[var(--ink-soft)]">
                       <span className="inline-flex items-center gap-1.5">
@@ -299,15 +315,6 @@ function PatientDetailPageContent() {
                   <button className="btn-secondary" onClick={emailPlan}>
                     <Mail size={14} />
                     Enviar por e-mail
-                  </button>
-                  <button
-                    className="btn-secondary"
-                    onClick={() =>
-                      notify('Histórico de consultas aberto nesta demonstração.')
-                    }
-                  >
-                    <Clock3 size={14} />
-                    Histórico
                   </button>
                 </div>
               </div>
@@ -621,13 +628,14 @@ function PatientDetailPageContent() {
                   />
                   <Field
                     label="Data de nascimento"
-                    value={patient?.dataNascimento}
+                    value={formatarDataNascimento(patient?.dataNascimento)}
                     editable={editing}
                   />
-                  <Field
+                  <InputSex
                     label="Sexo biológico (para fórmulas)"
-                    value={patient?.sexo}
-                    editable={editing}
+                    value={sexo}
+                    onChange={setSexo}
+                    disabled={!editing}
                   />
                   <Field
                     label="E-mail"
@@ -647,11 +655,6 @@ function PatientDetailPageContent() {
                   <Field
                     label="Objetivo principal"
                     value={patient?.objetivo}
-                    editable={editing}
-                  />
-                  <Field
-                    label="Rotina de trabalho"
-                    value={patient?.rotina}
                     editable={editing}
                   />
                 </div>

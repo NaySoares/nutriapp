@@ -10,6 +10,8 @@ import {
   isDateInFuture,
   convertDateFromApi,
   convertDateToString,
+  formatarDataNascimento,
+  parseDataPaciente,
   toISODate,
   toExtensiveDate,
   calculateAge,
@@ -400,6 +402,34 @@ describe("calculateAge", () => {
 
   it("retorna NaN para dia não numérico (sem validação)", () => {
     expect(calculateAge("xx/06/1990")).toBeNaN();
+  });
+});
+
+describe("parseDataPaciente", () => {
+  it("aceita AAAA-MM-DD e DD/MM/AAAA", () => {
+    expect(parseDataPaciente("1990-03-15")).toEqual(new Date(1990, 2, 15));
+    expect(parseDataPaciente("15/03/1990")).toEqual(new Date(1990, 2, 15));
+  });
+
+  it("devolve null para vazio ou data inválida", () => {
+    expect(parseDataPaciente(undefined)).toBeNull();
+    expect(parseDataPaciente(null)).toBeNull();
+    expect(parseDataPaciente("")).toBeNull();
+    expect(parseDataPaciente("invalida")).toBeNull();
+    expect(parseDataPaciente("32/13/1990")).toBeNull();
+    expect(parseDataPaciente("1990-02-30")).toBeNull();
+  });
+});
+
+describe("formatarDataNascimento", () => {
+  it("formata ISO e BR como dd/mm/yyyy", () => {
+    expect(formatarDataNascimento("1990-03-15")).toBe("15/03/1990");
+    expect(formatarDataNascimento("15/03/1990")).toBe("15/03/1990");
+  });
+
+  it("devolve vazio sem valor", () => {
+    expect(formatarDataNascimento(undefined)).toBe("");
+    expect(formatarDataNascimento(null)).toBe("");
   });
 });
 

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, fireEvent } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
 import type {
   AppointmentRecord,
@@ -287,5 +287,86 @@ describe("PatientDetailPage — aba Resumo", () => {
       expect.stringContaining("/patients/null"),
     );
     expect(apiMock.apiRequest).not.toHaveBeenCalled();
+  });
+});
+
+describe("PatientDetailPage — aba Anamnese", () => {
+  it("não tem botão de Histórico e não mostra Rotina de trabalho", async () => {
+    render(<PatientDetailPage />);
+
+    await screen.findAllByText("Maria Silva");
+    // O botão morto foi removido: o histórico (medições, planos,
+    // próxima consulta) já está visível na própria ficha.
+    expect(
+      screen.queryByRole("button", { name: "Histórico" }),
+    ).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Anamnese" }));
+
+    expect(
+      screen.queryByText("Rotina de trabalho"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("exibe a data de nascimento em dd/mm/yyyy e o sexo como dropdown", async () => {
+    render(<PatientDetailPage />);
+
+    await screen.findAllByText("Maria Silva");
+    fireEvent.click(screen.getByRole("button", { name: "Anamnese" }));
+
+    const nascimento = screen.getByDisplayValue(
+      "15/03/1990",
+    ) as HTMLInputElement;
+    expect(nascimento).toBeInTheDocument();
+
+    const sexo = screen.getByLabelText(
+      /Sexo biológico/,
+    ) as HTMLSelectElement;
+    expect(sexo.tagName).toBe("SELECT");
+    expect(sexo.value).toBe("F");
+    expect(
+      screen.getByRole("option", { name: "Feminino" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("option", { name: "Masculino" }),
+    ).toBeInTheDocument();
+  });
+
+  it("formata a data de nascimento ISO como dd/mm/yyyy (e a idade não dá NaN)", async () => {
+    // Regressão: a seed grava AAAA-MM-DD e a ficha exibia o valor cru;
+    // com o formato brasileiro, `new Date()` era inválido e a idade
+    // do cabeçalho virava NaN.
+    apiMock.apiRequest.mockImplementation(async (url: string) => {
+      if (url === `/patients/${PACIENTE_ID}`) {
+        return {
+          paciente: {
+            ...pacienteExemplo(),
+            dataNascimento: "1990-03-15",
+          },
+        };
+      }
+      if (url === `/patients/${PACIENTE_ID}/measurements`) {
+        return { medicoes: [] };
+      }
+      if (url === `/patients/${PACIENTE_ID}/plans`) {
+        return { planos: { items: [], total: 0, page: 1, pageSize: 50 } };
+      }
+      if (url === "/appointments") {
+        return { agendamentos: [] };
+      }
+      throw new Error(`URL não mockada: ${url}`);
+    });
+
+    render(<PatientDetailPage />);
+
+    const idade = calculateAgeByDate(new Date("1990-03-15"));
+    expect(
+      await screen.findByText(new RegExp(`${idade} anos`)),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/NaN/)).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Anamnese" }));
+    expect(screen.getByDisplayValue("15/03/1990")).toBeInTheDocument();
+    expect(screen.queryByDisplayValue("1990-03-15")).not.toBeInTheDocument();
   });
 });
