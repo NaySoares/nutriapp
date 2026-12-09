@@ -34,7 +34,7 @@ export function InputSex({
         onChange={handleChange}
         disabled={disabled}
         required={required}
-        className={`w-full border border-[var(--line)] rounded-lg px-3 py-2.5 text-xs outline-none focus:border-[var(--line-strong)] ${disabled ? "bg-[var(--panel-soft)] text-[var(--ink-soft)]" : ""} ${className}`}
+        className={`w-full border border-[var(--line)] rounded-lg px-3 py-2.5 text-xs outline-none focus:border-[var(--line-strong)] ${disabled ? "bg-[var(--panel-soft)] text-[var(--ink-soft)]" : "bg-[var(--panel)] text-[var(--ink)]"} ${className}`}
         style={{ minHeight: "42px" }}
         {...rest}
       >
