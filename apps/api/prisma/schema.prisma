@@ -101,6 +101,8 @@ model Nutricionista {
   senhaHash    String             @map("senha_hash")
   nome         String
   crn          String?
+  /** Chave do arquivo da logo no S3 (ver `POST /me/logo`). Null sem logo. */
+  logoPath     String?            @map("logo_path")
   papel        PapelNutricionista @default(NUTRICIONISTA)
   criadoEm     DateTime           @default(now()) @map("criado_em")
   atualizadoEm DateTime           @updatedAt @map("atualizado_em")

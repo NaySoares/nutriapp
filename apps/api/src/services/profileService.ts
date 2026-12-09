@@ -1,4 +1,4 @@
-import { PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import { DeleteObjectCommand, GetObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import argon2 from "argon2";
 import { randomUUID } from "node:crypto";
 import { SessionRepository } from "../repositories/sessionRepository.js";
@@ -12,6 +12,11 @@ const allowedTypes = new Map([
   ["image/png", "png"],
   ["image/webp", "webp"]
 ]);
+const contentTypeByExtension = new Map([
+  ["jpg", "image/jpeg"],
+  ["png", "image/png"],
+  ["webp", "image/webp"],
+]);
 
 export type LogoUpload = {
   filename: string;
@@ -19,27 +24,67 @@ export type LogoUpload = {
   file: NodeJS.ReadableStream;
 };
 
+export type LogoDownload = {
+  body: Buffer;
+  contentType: string;
+};
+
 export type LogoStorage = {
   upload: (input: { nutritionistId: string; filename: string; mimetype: string; file: NodeJS.ReadableStream }) => Promise<string>;
+  download: (key: string) => Promise<LogoDownload | null>;
+  remove: (key: string) => Promise<void>;
 };
 
 export function createS3LogoStorage(client = new S3Client({ region: process.env.AWS_REGION ?? process.env.AWS_DEFAULT_REGION })) {
+  const bucket = () => {
+    const value = process.env.S3_BUCKET;
+    if (!value) throw new Error("S3_BUCKET e um tipo de imagem válido são obrigatórios.");
+    return value;
+  };
+
   return {
     async upload(input: LogoUpload & { nutritionistId: string }): Promise<string> {
       const extension = allowedTypes.get(input.mimetype);
-      const bucket = process.env.S3_BUCKET;
-      if (!extension || !bucket) throw new Error("S3_BUCKET e um tipo de imagem válido são obrigatórios.");
+      const bucketName = bucket();
+      if (!extension) throw new Error("S3_BUCKET e um tipo de imagem válido são obrigatórios.");
       const body = await streamToBuffer(input.file);
       if (body.byteLength > MAX_LOGO_BYTES) throw new Error("A logo deve ter no máximo 5 MB.");
       const key = `logos/${input.nutritionistId}/${randomUUID()}.${extension}`;
       await client.send(new PutObjectCommand({
-        Bucket: bucket,
+        Bucket: bucketName,
         Key: key,
         Body: body,
         ContentType: input.mimetype
       }));
       return key;
-    }
+    },
+
+    async download(key: string): Promise<LogoDownload | null> {
+      const extension = key.split(".").pop() ?? "";
+      const contentType = contentTypeByExtension.get(extension) ?? "application/octet-stream";
+      try {
+        const response = await client.send(new GetObjectCommand({
+          Bucket: bucket(),
+          Key: key,
+        }));
+        if (!response.Body) return null;
+        const body = await streamToBuffer(response.Body as NodeJS.ReadableStream);
+        return { body, contentType };
+      } catch {
+        return null;
+      }
+    },
+
+    async remove(key: string): Promise<void> {
+      try {
+        await client.send(new DeleteObjectCommand({
+          Bucket: bucket(),
+          Key: key,
+        }));
+      } catch {
+        // Remoção do objeto é best-effort: a coluna já foi limpa.
+      }
+    },
   } satisfies LogoStorage;
 }
 
@@ -103,11 +148,39 @@ export function createProfileService({
       return true;
     },
 
+    /**
+     * Envia a logo para o S3 e grava a chave no perfil. Retorna a chave
+     * gravada, ou null sem sessão. A chave antiga, se houver, é removida
+     * do bucket (best-effort) para não acumular arquivos órfãos.
+     */
     async uploadLogo(sessionId: string, input: LogoUpload) {
       const nutritionistId = await sessions.findSessionOwner(sessionId);
       if (!nutritionistId) return null;
 
-      return storage.upload({ ...input, nutritionistId });
+      const profile = await nutritionists.findProfile(nutritionistId);
+      const key = await storage.upload({ ...input, nutritionistId });
+      await nutritionists.updateLogoPath(nutritionistId, key);
+      if (profile?.logoPath) await storage.remove(profile.logoPath);
+      return key;
+    },
+
+    /** Bytes da logo com o content-type, ou null sem sessão, sem logo ou sem o objeto. */
+    async getLogo(sessionId: string): Promise<LogoDownload | null> {
+      const nutritionistId = await sessions.findSessionOwner(sessionId);
+      if (!nutritionistId) return null;
+      const profile = await nutritionists.findProfile(nutritionistId);
+      if (!profile?.logoPath) return null;
+      return storage.download(profile.logoPath);
+    },
+
+    /** Remove a logo: limpa a coluna e apaga o objeto do bucket (best-effort). */
+    async removeLogo(sessionId: string): Promise<boolean> {
+      const nutritionistId = await sessions.findSessionOwner(sessionId);
+      if (!nutritionistId) return false;
+      const profile = await nutritionists.findProfile(nutritionistId);
+      await nutritionists.updateLogoPath(nutritionistId, null);
+      if (profile?.logoPath) await storage.remove(profile.logoPath);
+      return true;
     },
 
     async getSettings(sessionId: string) {
@@ -124,13 +197,14 @@ export function createProfileService({
 
 // Todo: padronizar em um idioma só
 // O banco guarda `papel` (enum PapelNutricionista); na API e no web o
-// campo se chama `role` (ver `User` no shared). Não há coluna de logo no
-// banco, então `logoPath` é sempre null até existir persistência de logo.
+// campo se chama `role` (ver `User` no shared). A logo é a chave do
+// arquivo no S3, gravada em `logo_path` (`POST /me/logo`).
 function toUser(profile: {
   id: string;
   email: string;
   nome: string;
   crn: string | null;
+  logoPath: string | null;
   papel: "NUTRICIONISTA" | "ADMINISTRADOR";
 }): User {
   return {
@@ -139,7 +213,7 @@ function toUser(profile: {
     email: profile.email,
     role: profile.papel,
     crn: profile.crn,
-    logoPath: null,
+    logoPath: profile.logoPath,
   };
 }
 

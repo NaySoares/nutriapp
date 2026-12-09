@@ -30,6 +30,7 @@ function nutritionistsMock(
       senhaHash: "hash",
       nome: "Maria",
       crn: null,
+      logoPath: null,
       papel: "NUTRICIONISTA",
       criadoEm: new Date(),
       atualizadoEm: new Date(),
@@ -42,6 +43,7 @@ function nutritionistsMock(
             email: "maria@example.com",
             nome: "Maria",
             crn: null,
+            logoPath: null,
             papel,
           },
     updateProfile: async () => ({
@@ -49,6 +51,15 @@ function nutritionistsMock(
       email: "maria@example.com",
       nome: "Maria",
       crn: null,
+      logoPath: null,
+      papel: "NUTRICIONISTA" as const,
+    }),
+    updateLogoPath: async (_id: string, logoPath: string | null) => ({
+      id: OWNER_ID,
+      email: "maria@example.com",
+      nome: "Maria",
+      crn: null,
+      logoPath,
       papel: "NUTRICIONISTA" as const,
     }),
   };

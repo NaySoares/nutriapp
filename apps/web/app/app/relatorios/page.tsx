@@ -29,7 +29,10 @@ import {
   type PatientPage,
   type VisaoGeralRelatorio,
 } from '@salgaapp/shared';
-import type { PerfilConsultorio } from '../../../lib/pdf-cabecalho';
+import {
+  carregarLogoConsultorio,
+  type PerfilConsultorio,
+} from '../../../lib/pdf-cabecalho';
 import {
   construirCsv,
   formatarDataBr,
@@ -134,9 +137,13 @@ export default function ReportsPage() {
     const response = await apiRequest<{
       nutricionista: { nome: string; crn: string | null };
     }>('/me');
+    // Best-effort: sem logo, o perfil segue só com nome e CRN e o
+    // cabeçalho do PDF não muda.
+    const logo = await carregarLogoConsultorio();
     profileRef.current = {
       nome: response.nutricionista.nome,
       crn: response.nutricionista.crn,
+      ...(logo ? { logo } : {}),
     };
     return profileRef.current;
   }

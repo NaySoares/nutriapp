@@ -3,6 +3,8 @@ import { changePasswordSchema, nutritionistUpdateSchema, settingsUpdateSchema } 
 import type { ProfileService } from "../services/profileService.js";
 import { requireSession } from "../middleware/authenticate.js";
 
+const allowedLogoExtensions = new Set([".jpg", ".jpeg", ".png", ".webp"]);
+
 export function createProfileController(service: ProfileService) {
   return {
     get: async (request: FastifyRequest, reply: FastifyReply) => {
@@ -65,7 +67,62 @@ export function createProfileController(service: ProfileService) {
         mensagem: "A senha atual está incorreta.",
       });
       return reply.send({ status: "ok" });
-    }
+    },
+
+    /**
+     * Upload da logo do consultório. Recebe multipart/form-data com
+     * `arquivo` (PNG, JPEG ou WebP, até 5 MB): envia para o S3 e grava a
+     * chave no perfil. A logo antiga, se houver, é substituída.
+     */
+    uploadLogo: async (request: FastifyRequest, reply: FastifyReply) => {
+      const sessionId = requireSession(request);
+
+      let file: { filename: string; mimetype: string; file: NodeJS.ReadableStream } | null = null;
+      for await (const part of request.parts()) {
+        if (part.type !== "file") continue;
+        const extension = part.filename.slice(part.filename.lastIndexOf(".")).toLowerCase();
+        if (!allowedLogoExtensions.has(extension)) {
+          return reply.status(400).send({
+            codigo: "VALIDACAO_INVALIDA",
+            mensagem: "Envie uma imagem PNG, JPEG ou WebP.",
+          });
+        }
+        file = { filename: part.filename, mimetype: part.mimetype, file: part.file };
+      }
+      if (!file) {
+        return reply.status(400).send({
+          codigo: "VALIDACAO_INVALIDA",
+          mensagem: "Selecione um arquivo de imagem.",
+        });
+      }
+
+      try {
+        const logoPath = await service.uploadLogo(sessionId, file);
+        if (logoPath === null) return unauthorized(reply);
+        return reply.send({ logoPath });
+      } catch (error) {
+        return reply.status(400).send({
+          codigo: "VALIDACAO_INVALIDA",
+          mensagem: error instanceof Error ? error.message : "Não foi possível enviar a logo.",
+        });
+      }
+    },
+
+    /** Bytes da logo do nutricionista da sessão (404 sem logo). */
+    getLogo: async (request: FastifyRequest, reply: FastifyReply) => {
+      const sessionId = requireSession(request);
+      const logo = await service.getLogo(sessionId);
+      if (!logo) return reply.status(404).send({ codigo: "NAO_ENCONTRADO", mensagem: "Logo não encontrada." });
+      return reply.header("Content-Type", logo.contentType).send(logo.body);
+    },
+
+    /** Remove a logo do perfil (a coluna volta a null). */
+    removeLogo: async (request: FastifyRequest, reply: FastifyReply) => {
+      const sessionId = requireSession(request);
+      const removed = await service.removeLogo(sessionId);
+      if (!removed) return unauthorized(reply);
+      return reply.send({ status: "ok" });
+    },
   };
 }
 

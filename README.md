@@ -1,25 +1,88 @@
 # SalgaApp
 
-O **SalgaApp** é uma plataforma de gestão e atendimento nutricional cuja principal motivação é democratizar o acesso à tecnologia para profissionais de nutrição.
-**Acessibilidade, Simplicidade, Gestão profissional e Atendimento nutricional** são as bases onde o SalgaApp se apoia.
+O **SalgaApp** é o consultório digital do nutricionista: cadastro de
+pacientes com anamnese, medições e evolução, planos alimentares a partir
+de uma base de alimentos (TACO), agenda, financeiro do consultório e
+relatórios — tudo em um só lugar.
 
+## Apresentação
 
-## Link Apresentação:
 https://drive.google.com/file/d/1WVXCwoE5R0g7oiNgvIGe25mD6m6ig111/view?usp=sharing
 
-## Integrantes:
-```bash
-Elienai Soares - 04166442
-Luisa Nunes - 04172874
-Willi Noeding  - 04225625
+## O que o sistema faz
+
+- **Pacientes** — cadastro com anamnese, busca, arquivamento (soft
+  delete) e ficha com abas de dados, medições, planos e resumo.
+- **Medições** — registro por data (peso, altura, circunferências,
+  dobras cutâneas e bioimpedância) com cálculo automático de IMC, RCQ,
+  % de gordura, massas magra/gorda, TMB e GET. A TMB usa a fórmula
+  padrão das Configurações (Mifflin-St Jeor ou Harris-Benedict) e o GET
+  os fatores de atividade editáveis. Histórico, gráfico de evolução,
+  meta de peso com progresso e comparação lado a lado de duas medições.
+- **Alimentos e receitas** — catálogo compartilhado (importação TACO
+  pelo admin), criação livre pelos nutricionistas, aviso de duplicado,
+  arquivamento e mesclagem de duplicados. Receitas viram snapshot ao
+  entrar num plano: editar ou apagar a receita nunca quebra planos
+  existentes.
+- **Planos alimentares** — modelos compartilhados (qualquer
+  nutricionista cria; só quem criou ou o admin edita/apaga; os demais
+  duplicam) e planos do paciente, privados de quem criou e visíveis só
+  na ficha do paciente. O plano guarda cópia das receitas e mostra o
+  alvo calórico (meta do plano ou GET da última medição).
+- **Agenda** — visões de dia, semana e mês, com agendamento, retorno,
+  confirmação, cancelamento e conclusão da consulta. Agendamento fora
+  do expediente e cancelamento muito próximo pedem confirmação, sem
+  bloquear.
+- **Financeiro** — lançamentos manuais e automáticos (concluir uma
+  consulta particular gera a receita com o valor base das
+  Configurações), despesas recorrentes, recibo em PDF e exportação
+  CSV/PDF.
+- **Relatórios** — consultório por período, financeiro por período,
+  pacientes em risco, evolução clínica média e relatório por paciente
+  em PDF, com exportação CSV/PDF.
+- **Dashboard** — cartões ligados aos dados reais (consultas,
+  pacientes, financeiro, evolução).
+- **Configurações** — valor base da consulta e do retorno, expediente,
+  duração e intervalo entre consultas, formas de pagamento, fórmula e
+  fatores de atividade, fuso horário, lembretes e dados da conta
+  (nome, CRN, senha e logo do consultório, que aparece nos PDFs).
+- **Auditoria** — registro de eventos de autenticação e de pacientes,
+  visível só para administradores.
+
+## Estrutura do repositório
+
+Monorepo pnpm com TypeScript em tudo:
+
+```
+/
+├─ apps/
+│  ├─ web/            # Next.js com `output: 'export'` (estático) + Tailwind
+│  └─ api/            # Fastify + Zod + Prisma
+│     ├─ src/         # controllers, services, repositories
+│     └─ prisma/      # schema, migrations e seed de demonstração
+├─ packages/
+│  └─ shared/         # schemas Zod, tipos e nutri-calc (fórmulas e totais)
+├─ scripts/
+│  └─ import-taco/    # importação reproduzível da TACO
+├─ docker/            # Dockerfile da API, Caddyfile
+├─ docs/decisoes.md   # decisões de produto e de implementação
+└─ docker-compose.yml
 ```
 
-# "TESTE É COISA DE QUEM TEM TEMPO. EU TENHO PRAZO." - O Manifesto
-
+Regras de cálculo ficam em `packages/shared` e nunca são duplicadas
+em `apps/web` ou `apps/api`. Toda consulta a pacientes, medições,
+planos e financeiro filtra pelo `nutricionista_id` da sessão.
 
 ## Desenvolvimento
 
+```bash
+pnpm install
+cp .env.example .env
+pnpm web
+```
+
 Para iniciar o Frontend:
+
 ```bash
 pnpm install
 cp .env.example .env
@@ -32,12 +95,28 @@ Para iniciar PostgreSQL, API e Caddy:
 docker compose up --build
 ```
 
-A API responde em `http://localhost/api/health` quando acessada pelo Caddy e diretamente em `http://localhost:3001/health`.
+A API responde em `http://localhost/api/health` quando acessada pelo
+Caddy e diretamente em `http://localhost:3001/health`.
 
-(Esse caminho é usado em "pnpm web")
-Para desenvolvimento separado, mantenha o Compose com o serviço `api` ativo e execute `pnpm --filter @salgaapp/web dev`. O Next em `http://localhost:3000` encaminha internamente `/api/*` para `http://localhost:3001`; por isso o navegador mostra a origem `3000`, mas a API recebe a requisição na porta `3001`. Não configure uma URL absoluta no cliente, pois isso quebraria os cookies de sessão e a mesma origem usada em produção.
+(Esse caminho é usado em `pnpm web`.) Para desenvolvimento separado,
+mantenha o Compose com o serviço `api` ativo e execute
+`pnpm --filter @salgaapp/web dev`. O Next em `http://localhost:3000`
+encaminha internamente `/api/*` para `http://localhost:3001`; por isso
+o navegador mostra a origem `3000`, mas a API recebe a requisição na
+porta `3001`. Não configure uma URL absoluta no cliente, pois isso
+quebraria os cookies de sessão e a mesma origem usada em produção.
+
+Comandos úteis (na raiz):
+
+```bash
+pnpm lint          # lint de todos os pacotes
+pnpm test          # testes de todos os pacotes
+pnpm build         # build de todos os pacotes
+pnpm --filter @salgaapp/api seed   # seed de demonstração (ver abaixo)
+```
 
 ## Autenticação
+
 - `POST /api/auth/register`
 - `POST /api/auth/login`
 - `POST /api/auth/logout`
@@ -45,15 +124,23 @@ Para desenvolvimento separado, mantenha o Compose com o serviço `api` ativo e e
 - `POST /api/auth/forgot-password`
 - `POST /api/auth/reset-password`
 
-O cadastro e o login criam uma sessão. O token de acesso é um cookie `httpOnly` de curta duração; o refresh token também é `httpOnly`, armazenado somente como hash no banco e rotacionado a cada uso. Em produção, os cookies recebem `Secure` e `SameSite=Lax`.
+O cadastro e o login criam uma sessão. O token de acesso é um cookie
+`httpOnly` de curta duração; o refresh token também é `httpOnly`,
+armazenado somente como hash no banco e rotacionado a cada uso. Em
+produção, os cookies recebem `Secure` e `SameSite=Lax`.
 
-A recuperação responde de forma igual para e-mails existentes e inexistentes. O token enviado por e-mail expira em uma hora, pode ser usado uma única vez e revoga as sessões existentes após a troca da senha.
+A recuperação responde de forma igual para e-mails existentes e
+inexistentes. O token enviado por e-mail expira em uma hora, pode ser
+usado uma única vez e revoga as sessões existentes após a troca da
+senha.
 
+Imagens aceitas pelo sistema são PNG, JPEG ou WebP com até 5 MB. A
+logo do consultório vai para o bucket configurado em `S3_BUCKET` e o
+banco guarda apenas a chave no campo `logo_path`; a API serve a imagem
+em `GET /me/logo`.
 
-
-Imagens aceitas pelo sistema são PNG, JPEG ou WebP com até 5 MB. A API envia o arquivo para o bucket configurado em `S3_BUCKET` e armazena apenas a chave no campo `imagePath`.
-
-As telas estáticas correspondentes estão disponíveis em `/login/`, `/cadastro/`, `/recuperar-senha/` e `/redefinir-senha/`.
+As telas estáticas correspondentes estão disponíveis em `/login/`,
+`/cadastro/`, `/recuperar-senha/` e `/redefinir-senha/`.
 
 ## Pacientes
 
@@ -65,17 +152,34 @@ A API autenticada fornece:
 - `PATCH /api/patients/:id`
 - `POST /api/patients/:id/archive`
 
+As telas de pacientes estão disponíveis em `/app/pacientes/` (lista e
+busca) e `/app/paciente/` (cadastro e detalhe). O detalhe usa
+`?id=<uuid>` para funcionar no export estático.
 
-As telas de pacientes estão disponíveis em `/app/pacientes/` (lista e busca) e `/app/paciente/` (cadastro e detalhe). O detalhe usa `?id=<uuid>` para funcionar no export estático.
-
-As configurações de cálculo ficam em `/app/configuracoes/`, com edição da fórmula padrão de TMB e dos fatores de atividade.
+As configurações de cálculo ficam em `/app/configuracoes/`, com edição
+da fórmula padrão de TMB e dos fatores de atividade.
 
 ## Dados de demonstração
 
-Com o PostgreSQL ativo e as migrações aplicadas, popule o banco local com um nutricionista, pacientes, medições calculadas, agendamentos, alimentos, medidas caseiras, refeições e um plano:
+Com o PostgreSQL ativo e as migrações aplicadas, popule o banco local
+com nutricionista, pacientes, medições (completas, com circunferências,
+dobras, bioimpedância e meta de peso), agendamentos, alimentos, medidas
+caseiras, refeições, planos modelo, um plano de paciente, lançamentos
+financeiros, despesas recorrentes e eventos de auditoria:
 
 ```bash
 pnpm --filter @salgaapp/api seed
 ```
 
-O comando é idempotente para os registros de demonstração e não apaga os demais dados. A conta de demonstração é `demo@salgaapp.local` com senha `SalgaApp123!`. A conta de demonstração do administrador é `admin@salgaapp.local` com senha `SalgaAppAdmin123!` — só ela acessa a tela de auditoria. Use somente em desenvolvimento; o script recusa execução quando `NODE_ENV=production`.
+O comando é idempotente para os registros de demonstração e não apaga
+os demais dados. A conta de demonstração é `demo@salgaapp.local` com
+senha `SalgaApp123!`. A conta de demonstração do administrador é
+`admin@salgaapp.local` com senha `SalgaAppAdmin123!` — só ela acessa a
+tela de auditoria. Use somente em desenvolvimento; o script recusa
+execução quando `NODE_ENV=production`.
+
+## Decisões
+
+As decisões de produto e de implementação estão registradas em
+[`docs/decisoes.md`](docs/decisoes.md) — leia antes de mudar um
+comportamento documentado lá.

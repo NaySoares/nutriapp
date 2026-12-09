@@ -172,6 +172,9 @@ export async function buildApp(
     privateApp.get("/me", profile.get);
     privateApp.patch("/me", profile.update);
     privateApp.post("/me/password", profile.changePassword);
+    privateApp.post("/me/logo", profile.uploadLogo);
+    privateApp.get("/me/logo", profile.getLogo);
+    privateApp.delete("/me/logo", profile.removeLogo);
     privateApp.get("/me/settings", profile.getSettings);
     privateApp.patch("/me/settings", profile.updateSettings);
 
