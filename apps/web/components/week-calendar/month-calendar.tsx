@@ -39,7 +39,7 @@ export function MonthCalendar<T extends WeekCalendarItem>({
         {weekdayHeaders.map((label) => (
           <div
             key={label}
-            className="py-2 text-center text-[10px] font-semibold text-[#87948b]"
+            className="py-2 text-center text-[10px] font-semibold text-[var(--muted)]"
           >
             {label}
           </div>
@@ -64,24 +64,24 @@ export function MonthCalendar<T extends WeekCalendarItem>({
                 aria-label={`${dayLabel}, ${dayAppointments.length} ${dayAppointments.length === 1 ? 'consulta' : 'consultas'}`}
                 className={`flex min-h-[84px] flex-col items-start rounded-lg border p-2 text-left transition ${
                   isSelected
-                    ? 'border-[#cde2d2] bg-[#edf6ef]'
-                    : 'border-[#edf1ed] bg-white hover:border-[#cde2d2] hover:bg-[#fafcfa]'
-                } ${inMonth ? '' : 'bg-[#fafcfa]'}`}
+                    ? 'border-[var(--line-strong)] bg-[var(--green-soft)]'
+                    : 'border-[var(--line)] bg-[var(--panel)] hover:border-[var(--line-strong)] hover:bg-[var(--panel-soft)]'
+                } ${inMonth ? '' : 'bg-[var(--panel-soft)]'}`}
               >
                 <span
                   className={`grid h-7 w-7 place-items-center rounded-full text-[13px] font-bold ${
                     isToday
-                      ? 'bg-[#287653] text-white'
+                      ? 'bg-[var(--green)] text-white'
                       : inMonth
-                        ? 'text-[#304638]'
-                        : 'text-[#c3cdc6]'
+                        ? 'text-[var(--ink)]'
+                        : 'text-[var(--muted)]'
                   }`}
                 >
                   {Number(date.slice(8, 10))}
                 </span>
                 {dayAppointments.length > 0 && (
-                  <span className="mt-auto flex items-center gap-1 text-[9px] font-semibold text-[#287653]">
-                    <span className="inline-block h-1.5 w-1.5 rounded-full bg-[#287653]" />
+                  <span className="mt-auto flex items-center gap-1 text-[9px] font-semibold text-[var(--green-text)]">
+                    <span className="inline-block h-1.5 w-1.5 rounded-full bg-[var(--green)]" />
                     {dayAppointments.length}{' '}
                     {dayAppointments.length === 1 ? 'consulta' : 'consultas'}
                   </span>

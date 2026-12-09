@@ -15,7 +15,7 @@ export function ModalEmUso({
   return (
     <div className="flex flex-col gap-4">
       <h2 className="text-base font-semibold">{titulo}</h2>
-      <p className="text-xs leading-5 text-gray-600">{mensagem}</p>
+      <p className="text-xs leading-5 text-[var(--ink-soft)]">{mensagem}</p>
       <div className="flex justify-end gap-2">
         <button className="btn-secondary" onClick={onCancel}>
           Cancelar

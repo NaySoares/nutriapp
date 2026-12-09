@@ -205,14 +205,14 @@ export default function MealsPage() {
         <div className="flex items-start justify-between">
           <div>
             <span
-              className={`pill ${meal.tipo === 'composta' ? 'bg-[#edf2fa] text-[#5576a3]' : 'bg-[#e9f5ed] text-[#287653]'}`}
+              className={`pill ${meal.tipo === 'composta' ? 'bg-[var(--blue-soft)] text-[var(--blue-text)]' : 'bg-[var(--green-soft)] text-[var(--green-text)]'}`}
             >
               {meal.tipo}
             </span>
-            <h2 className="mt-3 text-[18px] font-bold text-[#20352c]">
+            <h2 className="mt-3 text-[18px] font-bold text-[var(--ink)]">
               {meal.nome}
             </h2>
-            <p className="mt-1 text-[11px] text-[#87948b]">
+            <p className="mt-1 text-[11px] text-[var(--muted)]">
               {meal.descricao}
             </p>
           </div>
@@ -244,9 +244,9 @@ export default function MealsPage() {
               value: `${meal.sodioMg?.toFixed(2) || '0.0'} Mg`
             },
           ].map((n) => (
-            <div key={n.label} className="rounded-xl bg-[#f6f9f6] p-3">
-              <div className="text-[10px] text-[#87948b]">{n.label}</div>
-              <div className="mt-1 text-[13px] font-bold text-[#304638]">
+            <div key={n.label} className="rounded-xl bg-[var(--panel-soft)] p-3">
+              <div className="text-[10px] text-[var(--muted)]">{n.label}</div>
+              <div className="mt-1 text-[13px] font-bold text-[var(--ink)]">
                 {n.value}
               </div>
             </div>
@@ -254,13 +254,13 @@ export default function MealsPage() {
         </div>
         {meal.tipo === 'composta' && (
           <div className="mt-4">
-            <h3 className="mb-2 text-[11px] font-bold text-[#304638]">
+            <h3 className="mb-2 text-[11px] font-bold text-[var(--ink)]">
               Ingredientes
             </h3>
             {meal.itens.map((item, i) => (
               <div
                 key={i}
-                className="flex justify-between border-b border-[#edf1ed] py-2 text-[11px] text-[#53665a]"
+                className="flex justify-between border-b border-[var(--line)] py-2 text-[11px] text-[var(--ink-soft)]"
               >
                 <span>{item.nome}</span>
                 <span>{item.gramas} g</span>
@@ -295,56 +295,56 @@ export default function MealsPage() {
         <div className="content">
           <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
             <div>
-              <div className="mb-1 text-[11px] font-semibold uppercase tracking-[1.1px] text-[#7c8c81]">
+              <div className="mb-1 text-[11px] font-semibold uppercase tracking-[1.1px] text-[var(--muted)]">
                 COMPOSIÇÕES E RECEITAS
               </div>
-              <h1 className="text-[26px] font-bold tracking-[-1px] text-[#20352c]">
+              <h1 className="text-[26px] font-bold tracking-[-1px] text-[var(--ink)]">
                 Refeições cadastradas
               </h1>
-              <p className="mt-1 max-w-[650px] text-[12px] leading-5 text-[#7d8b83]">
+              <p className="mt-1 max-w-[650px] text-[12px] leading-5 text-[var(--muted)]">
                 Monte combinações com alimentos da biblioteca ou registre
                 preparações com seus valores por porção.
               </p>
             </div>
-            <div className="rounded-xl border border-[#e4ece5] bg-[#f5f9f5] px-4 py-3">
-              <div className="flex items-center gap-2 text-[11px] font-semibold text-[#355743]">
+            <div className="rounded-xl border border-[var(--line)] bg-[var(--panel-soft)] px-4 py-3">
+              <div className="flex items-center gap-2 text-[11px] font-semibold text-[var(--ink-soft)]">
                 <Calculator size={15} />
                 Cálculo nutricional automático
               </div>
-              <div className="mt-1 text-[10px] text-[#87948b]">
+              <div className="mt-1 text-[10px] text-[var(--muted)]">
                 Refeições compostas somam os ingredientes
               </div>
             </div>
           </div>
           <div className="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-3">
             <div className="panel flex items-center gap-3 p-4">
-              <div className="grid h-10 w-10 place-items-center rounded-xl bg-[#e9f5ed] text-[#287653]">
+              <div className="grid h-10 w-10 place-items-center rounded-xl bg-[var(--green-soft)] text-[var(--green-text)]">
                 <Utensils size={18} />
               </div>
               <div>
-                <div className="text-[11px] text-[#7d8b83]">
+                <div className="text-[11px] text-[var(--muted)]">
                   Refeições cadastradas
                 </div>
                 <div className="mt-1 text-[24px] font-bold">{meals.length}</div>
               </div>
             </div>
             <div className="panel flex items-center gap-3 p-4">
-              <div className="grid h-10 w-10 place-items-center rounded-xl bg-[#edf2fa] text-[#5576a3]">
+              <div className="grid h-10 w-10 place-items-center rounded-xl bg-[var(--blue-soft)] text-[var(--blue-text)]">
                 <Layers3 size={18} />
               </div>
               <div>
-                <div className="text-[11px] text-[#7d8b83]">Compostas</div>
+                <div className="text-[11px] text-[var(--muted)]">Compostas</div>
                 <div className="mt-1 text-[24px] font-bold">
                   {meals.filter((m) => m.tipo === TYPE_MEAL.COMPOSED).length}
                 </div>
               </div>
             </div>
             <div className="panel flex items-center gap-3 p-4">
-              <div className="grid h-10 w-10 place-items-center rounded-xl bg-[#fff5e6] text-[#a8752c]">
+              <div className="grid h-10 w-10 place-items-center rounded-xl bg-[var(--amber-soft)] text-[var(--amber-text)]">
                 <Flame size={18} />
               </div>
               <div>
-                <div className="text-[11px] text-[#7d8b83]">Preparadas</div>
+                <div className="text-[11px] text-[var(--muted)]">Preparadas</div>
                 <div className="mt-1 text-[24px] font-bold">
                   {meals.filter((m) => m.tipo === TYPE_MEAL.PREPARED).length}
                 </div>
@@ -352,7 +352,7 @@ export default function MealsPage() {
             </div>
           </div>
           <section className="panel overflow-hidden">
-            <div className="border-b border-[#edf1ed] p-4 sm:p-5">
+            <div className="border-b border-[var(--line)] p-4 sm:p-5">
               <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
                 <div>
                   <h2 className="section-title">Sua biblioteca de refeições</h2>
@@ -361,32 +361,32 @@ export default function MealsPage() {
                     resultados
                   </p>
                 </div>
-                <label className="flex items-center gap-2 rounded-lg border border-[#e7ece7] bg-[#fbfcfb] px-3 py-2.5 text-[#98a39b] sm:w-[280px]">
+                <label className="flex items-center gap-2 rounded-lg border border-[var(--line)] bg-[var(--panel-soft)] px-3 py-2.5 text-[var(--muted)] sm:w-[280px]">
                   <Search size={15} />
                   <input
                     aria-label="Buscar refeição"
                     value={query}
                     onChange={(e) => setQuery(e.target.value)}
                     placeholder="Buscar refeição..."
-                    className="w-full bg-transparent text-[12px] outline-none placeholder:text-[#9ba69e]"
+                    className="w-full bg-transparent text-[12px] outline-none placeholder:text-[var(--muted)]"
                   />
                 </label>
               </div>
               <div className="mt-4 flex flex-wrap items-center gap-2">
-                <span className="mr-1 flex items-center gap-1.5 text-[11px] font-semibold text-[#78877e]">
+                <span className="mr-1 flex items-center gap-1.5 text-[11px] font-semibold text-[var(--muted)]">
                   <SlidersHorizontal size={13} />
                   Filtrar:
                 </span>
                 <select
                   value={typeFilter}
                   onChange={(e) => setTypeFilter(e.target.value)}
-                  className="rounded-lg border border-[#e5ebe6] bg-white px-3 py-2 text-[11px] text-[#53665a]"
+                  className="rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2 text-[11px] text-[var(--ink-soft)]"
                 >
                   <option value="Todos os tipos">Todos os tipos</option>
                   <option value={TYPE_MEAL.PREPARED}>{TYPE_MEAL_LABELS[TYPE_MEAL.PREPARED]}</option>
                   <option value={TYPE_MEAL.COMPOSED}>{TYPE_MEAL_LABELS[TYPE_MEAL.COMPOSED]}</option>
                 </select>
-                <label className="flex items-center gap-1.5 text-[11px] text-[#53665a]">
+                <label className="flex items-center gap-1.5 text-[11px] text-[var(--ink-soft)]">
                   <input
                     type="checkbox"
                     checked={incluirArquivados}
@@ -401,7 +401,7 @@ export default function MealsPage() {
                       setQuery('');
                       setTypeFilter('Todos os tipos');
                     }}
-                    className="text-[11px] font-semibold text-[#287653]"
+                    className="text-[11px] font-semibold text-[var(--green-text)]"
                   >
                     Limpar filtros
                   </button>
@@ -411,7 +411,7 @@ export default function MealsPage() {
             <div className="overflow-x-auto">
               <table className="w-full min-w-[930px] border-collapse text-left">
                 <thead>
-                  <tr className="bg-[#fafcf9] text-[10px] font-semibold uppercase tracking-[.65px] text-[#87948b]">
+                  <tr className="bg-[var(--panel-soft)] text-[10px] font-semibold uppercase tracking-[.65px] text-[var(--muted)]">
                     <th className="px-5 py-3">Refeição</th>
                     <th className="px-4 py-3">Tipo</th>
                     <th className="px-4 py-3">Energia</th>
@@ -423,9 +423,9 @@ export default function MealsPage() {
                     <th className="px-4 py-3"></th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#f0f3f0]">
+                <tbody className="divide-y divide-[var(--line)]">
                   {filtered.map((m) => (
-                    <tr key={m.id} className="group hover:bg-[#fbfdfb]">
+                    <tr key={m.id} className="group hover:bg-[var(--panel-soft)]">
                       <td className="px-5 py-3.5">
                         <button
                           className="text-left"
@@ -434,19 +434,19 @@ export default function MealsPage() {
                             'default'
                           )}
                         >
-                          <span className="block text-[12px] font-semibold text-[#304638] group-hover:text-[#287653]">
+                          <span className="block text-[12px] font-semibold text-[var(--ink)] group-hover:text-[var(--green-text)]">
                             {m.nome}
                           </span>
-                          <span className="mt-1 block max-w-[250px] truncate text-[10px] text-[#8a978f]">
+                          <span className="mt-1 block max-w-[250px] truncate text-[10px] text-[var(--muted)]">
                             {m.descricao ||
                               `${m.itens.length} ingredientes`}
                           </span>
                           <span className="mt-1 flex flex-wrap gap-1">
                             {m.arquivadoEm && (
-                              <span className="pill bg-[#f0f0f0] text-[#87948b]">Arquivada</span>
+                              <span className="pill bg-[var(--panel-soft)] text-[var(--muted)]">Arquivada</span>
                             )}
                             {m.usos > 0 && (
-                              <span className="pill bg-[#edf2fa] text-[#5576a3]">
+                              <span className="pill bg-[var(--blue-soft)] text-[var(--blue-text)]">
                                 Em uso em {m.usos} {m.usos === 1 ? "modelo" : "modelos"}
                               </span>
                             )}
@@ -455,33 +455,33 @@ export default function MealsPage() {
                       </td>
                       <td className="px-4 py-3.5">
                         <span
-                          className={`pill ${m.tipo === TYPE_MEAL.COMPOSED ? 'bg-[#edf2fa] text-[#5576a3]' : 'bg-[#e9f5ed] text-[#287653]'}`}
+                          className={`pill ${m.tipo === TYPE_MEAL.COMPOSED ? 'bg-[var(--blue-soft)] text-[var(--blue-text)]' : 'bg-[var(--green-soft)] text-[var(--green-text)]'}`}
                         >
                           {TYPE_MEAL_LABELS[m.tipo]}
                         </span>
                       </td>
-                      <td className="px-4 py-3.5 text-[12px] font-semibold text-[#53665a]">
+                      <td className="px-4 py-3.5 text-[12px] font-semibold text-[var(--ink-soft)]">
                         <div className="flex items-center gap-1.5">
-                          <Flame size={14} className="text-[#c18a46]" />
+                          <Flame size={14} className="text-[var(--amber-text)]" />
                           {Math.round(m?.energiaKcal || 0)}
-                          <span className="text-[10px] font-normal text-[#87948b]">
+                          <span className="text-[10px] font-normal text-[var(--muted)]">
                             kcal
                           </span>
                         </div>
                       </td>
-                      <td className="px-4 py-3.5 text-[11px] font-semibold text-[#53665a]">
+                      <td className="px-4 py-3.5 text-[11px] font-semibold text-[var(--ink-soft)]">
                         {m?.fibraG?.toFixed(2)} g
                       </td>
-                      <td className="px-4 py-3.5 text-[11px] font-semibold text-[#53665a]">
+                      <td className="px-4 py-3.5 text-[11px] font-semibold text-[var(--ink-soft)]">
                         {m?.proteinaG?.toFixed(2)} g
                       </td>
-                      <td className="px-4 py-3.5 text-[11px] font-semibold text-[#53665a]">
+                      <td className="px-4 py-3.5 text-[11px] font-semibold text-[var(--ink-soft)]">
                         {m?.carboidratoG?.toFixed(2)} g
                       </td>
-                      <td className="px-4 py-3.5 text-[11px] font-semibold text-[#53665a]">
+                      <td className="px-4 py-3.5 text-[11px] font-semibold text-[var(--ink-soft)]">
                         {m?.lipidiosG?.toFixed(2)} g
                       </td>
-                      <td className="whitespace-nowrap px-4 py-3.5 text-[11px] text-[#718278]">
+                      <td className="whitespace-nowrap px-4 py-3.5 text-[11px] text-[var(--muted)]">
                         {convertDateFromApi(m.atualizadoEm)}
                       </td>
                       <td className="px-4 py-3.5">
@@ -490,7 +490,7 @@ export default function MealsPage() {
                             aria-label={`Duplicar ${m.nome}`}
                             title="Duplicar"
                             onClick={() => duplicateMeal(m)}
-                            className="rounded-lg p-2 text-[#819087] hover:bg-white hover:text-[#287653]"
+                            className="rounded-lg p-2 text-[var(--muted)] hover:bg-[var(--panel)] hover:text-[var(--green-text)]"
                           >
                             <Copy size={14} />
                           </button>
@@ -499,7 +499,7 @@ export default function MealsPage() {
                               <button
                                 aria-label={`Editar ${m.nome}`}
                                 onClick={() => openEdit(m)}
-                                className="rounded-lg p-2 text-[#819087] hover:bg-white hover:text-[#287653]"
+                                className="rounded-lg p-2 text-[var(--muted)] hover:bg-[var(--panel)] hover:text-[var(--green-text)]"
                               >
                                 <Pencil size={14} />
                               </button>
@@ -508,7 +508,7 @@ export default function MealsPage() {
                                   aria-label={`Restaurar ${m.nome}`}
                                   title="Restaurar"
                                   onClick={() => restoreMeal(m)}
-                                  className="rounded-lg p-2 text-[#819087] hover:bg-white hover:text-[#287653]"
+                                  className="rounded-lg p-2 text-[var(--muted)] hover:bg-[var(--panel)] hover:text-[var(--green-text)]"
                                 >
                                   <ArchiveRestore size={14} />
                                 </button>
@@ -517,7 +517,7 @@ export default function MealsPage() {
                                   aria-label={`Arquivar ${m.nome}`}
                                   title="Arquivar"
                                   onClick={() => archiveMeal(m)}
-                                  className="rounded-lg p-2 text-[#819087] hover:bg-white hover:text-[#287653]"
+                                  className="rounded-lg p-2 text-[var(--muted)] hover:bg-[var(--panel)] hover:text-[var(--green-text)]"
                                 >
                                   <Archive size={14} />
                                 </button>
@@ -532,7 +532,7 @@ export default function MealsPage() {
                                     onCancel={() => closeModal()}
                                   />
                                 )}
-                                className="rounded-lg p-2 text-[#a0aaa2] hover:bg-white hover:text-[#b65c50]"
+                                className="rounded-lg p-2 text-[var(--muted)] hover:bg-[var(--panel)] hover:text-[var(--red-text)]"
                               >
                                 <Trash2 size={14} />
                               </button>
@@ -546,11 +546,11 @@ export default function MealsPage() {
               </table>
               {filtered.length === 0 && (
                 <div className="px-6 py-12 text-center">
-                  <Search size={22} className="mx-auto mb-3 text-[#8e9c92]" />
-                  <p className="text-[13px] font-semibold text-[#304638]">
+                  <Search size={22} className="mx-auto mb-3 text-[var(--muted)]" />
+                  <p className="text-[13px] font-semibold text-[var(--ink)]">
                     Nenhuma refeição encontrada
                   </p>
-                  <p className="mt-1 text-[11px] text-[#87948b]">
+                  <p className="mt-1 text-[11px] text-[var(--muted)]">
                     Ajuste a busca ou crie uma nova refeição.
                   </p>
                   <button
@@ -561,7 +561,7 @@ export default function MealsPage() {
                       />,
                       "default",
                     )}
-                    className="mt-3 text-[11px] font-semibold text-[#287653]"
+                    className="mt-3 text-[11px] font-semibold text-[var(--green-text)]"
                   >
                     Criar refeição
                   </button>
@@ -571,13 +571,13 @@ export default function MealsPage() {
             <TablePagination pagination={pagination} onPageChange={loadMeals} />
           </section>
 
-          <div className="mt-4 flex items-start gap-3 rounded-xl border border-[#e5ece5] bg-[#f7faf7] p-4">
-            <CircleAlert size={16} className="mt-0.5 shrink-0 text-[#7b9882]" />
+          <div className="mt-4 flex items-start gap-3 rounded-xl border border-[var(--line)] bg-[var(--panel-soft)] p-4">
+            <CircleAlert size={16} className="mt-0.5 shrink-0 text-[var(--muted)]" />
             <div>
-              <p className="text-[11px] font-semibold text-[#355743]">
+              <p className="text-[11px] font-semibold text-[var(--ink-soft)]">
                 Receitas preparadas e compostas
               </p>
-              <p className="mt-1 text-[11px] leading-5 text-[#7d8b83]">
+              <p className="mt-1 text-[11px] leading-5 text-[var(--muted)]">
                 Preparadas: receitas como bolos e tortas, com os valores por
                 porção informados no cadastro. Compostas: seleções de alimentos
                 em que calorias e macronutrientes são calculados com a soma dos alimentos.

@@ -72,16 +72,16 @@ export function SideBar({ open, onClose }: { open: boolean; onClose: () => void 
 
   function WarningPayment() {
     return (
-      <div className="mb-5 rounded-xl bg-[#f5f8f5] p-3.5">
-        <div className="mb-2 flex items-center gap-2 text-[11px] font-semibold text-[#355743]">
+      <div className="mb-5 rounded-xl bg-[var(--panel-soft)] p-3.5">
+        <div className="mb-2 flex items-center gap-2 text-[11px] font-semibold text-[var(--ink-soft)]">
           <HeartPulse size={15} />Pagamentos em atraso!
         </div>
-        <p className="mb-3 text-[10px] leading-[1.6] text-[#87948b]">
+        <p className="mb-3 text-[10px] leading-[1.6] text-[var(--muted)]">
           Mantenha seus acessos ativos e evite interrupções no uso do sistema. Regularize sua situação para continuar aproveitando todos os recursos.
         </p>
         <button
           onClick={() => toast.error("Área ainda não disponível.")}
-          className="flex items-center gap-1 text-[10px] font-bold text-[#287653]">
+          className="flex items-center gap-1 text-[10px] font-bold text-[var(--green-text)]">
             Ir para a área de pagamentos
             <ArrowRight size={12} />
         </button>
@@ -99,15 +99,15 @@ export function SideBar({ open, onClose }: { open: boolean; onClose: () => void 
           </div>
           <div>
             <div className="text-[20px] font-bold tracking-[-.8px]">
-              {titleSideBar}<span className="text-[#4a9569]">.</span>
+              {titleSideBar}<span className="text-[var(--green-text)]">.</span>
             </div>
-            <div className="text-[10px] tracking-[1.2px] text-[#8b9990]">
+            <div className="text-[10px] tracking-[1.2px] text-[var(--muted)]">
               GESTÃO CLÍNICA
             </div>
           </div>
 
           <button
-            className="ml-auto text-[#8b9990] md:hidden"
+            className="ml-auto text-[var(--muted)] md:hidden"
             onClick={onClose}
             aria-label="Fechar menu"
           >
@@ -117,7 +117,7 @@ export function SideBar({ open, onClose }: { open: boolean; onClose: () => void 
 
         {navGroups.map((group) =>
         <div key={group.title} className="mb-7">
-          <div className="mb-2 px-3 text-[9px] font-bold tracking-[1.25px] text-[#a1aca5]">{group.title}</div>
+          <div className="mb-2 px-3 text-[9px] font-bold tracking-[1.25px] text-[var(--muted)]">{group.title}</div>
           <nav className="space-y-1">
             {group.items.filter((item) => !item.adminOnly || user?.role === "ADMINISTRADOR").map(({ label, icon: Icon, href, disabled }) =>
               <button
@@ -136,7 +136,7 @@ export function SideBar({ open, onClose }: { open: boolean; onClose: () => void 
                   size={17}
                   strokeWidth={1.8}
                 />
-                  <span>{label}</span>{label === "Agenda" && <span className="ml-auto rounded-md bg-white px-1.5 py-0.5 text-[10px] text-[#718278]">2</span>}
+                  <span>{label}</span>{label === "Agenda" && <span className="ml-auto rounded-md bg-[var(--panel)] px-1.5 py-0.5 text-[10px] text-[var(--muted)]">2</span>}
               </button>
             )}
           </nav>
@@ -162,21 +162,21 @@ export function SideBar({ open, onClose }: { open: boolean; onClose: () => void 
           </button>
 
           {user &&
-            <div className="flex items-center gap-3 border-t border-[#edf1ed] px-2 pt-4">
-              <div className="grid h-9 w-9 place-items-center rounded-full bg-[#dcecdf] text-[11px] font-bold text-[#2e6948]">
+            <div className="flex items-center gap-3 border-t border-[var(--line)] px-2 pt-4">
+              <div className="grid h-9 w-9 place-items-center rounded-full bg-[var(--green-soft)] text-[11px] font-bold text-[var(--ink-soft)]">
                 {getInitials(user.nome)}
               </div>
               <div className="min-w-0 flex-1"><div className="truncate text-[12px] font-bold">
                 {user.nome}
               </div>
-              <div className="mt-0.5 text-[10px] text-[#87948b]">
+              <div className="mt-0.5 text-[10px] text-[var(--muted)]">
                 {user.role === "ADMINISTRADOR" ? "Administrador" : "Nutricionista clínico"}
               </div>
             </div>
             <button
               aria-label="Opções do perfil"
               onClick={() => toast.error("Área ainda não disponível.")}
-              className="text-[#8b9990]"
+              className="text-[var(--muted)]"
             >
               <MoreHorizontal size={18} />
             </button>
@@ -186,7 +186,7 @@ export function SideBar({ open, onClose }: { open: boolean; onClose: () => void 
       <style jsx>{`
         .disabled:hover {
           cursor: not-allowed;
-          background-color: #fae7e7;
+          background-color: var(--red-soft);
           transition: background-color 0.3s ease;
         }
       `}</style>
