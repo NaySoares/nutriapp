@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   DEFAULT_ACTIVITY_FACTORS,
   DEFAULT_SETTINGS,
@@ -15,6 +15,7 @@ import type { SessionRepository } from "../repositories/sessionRepository.js";
 import type { FinanceRepository } from "../repositories/financeRepository.js";
 import type { PatientRepository } from "../repositories/patientRepository.js";
 import type { SettingsRepository } from "../repositories/settingsRepository.js";
+import type { AuditRecorder } from "./auditService.js";
 import { createFinanceService } from "./financeService.js";
 
 const OWNER_ID = "owner-id";
@@ -151,13 +152,20 @@ function serviceWith(overrides: {
   lancamentos?: FinanceRepository;
   patients?: PatientRepository;
   settings?: SettingsRepository;
+  audit?: AuditRecorder;
 } = {}) {
   return createFinanceService({
     sessions: overrides.sessions ?? sessionsMock(OWNER_ID),
     lancamentos: overrides.lancamentos ?? lancamentosMock(),
     patients: overrides.patients ?? patientsMock(),
     settings: overrides.settings ?? settingsMock(),
+    audit: overrides.audit,
   });
+}
+
+function auditMock(): { audit: AuditRecorder; record: ReturnType<typeof vi.fn> } {
+  const record = vi.fn(async () => {});
+  return { audit: { record }, record };
 }
 
 describe("financeService.list", () => {
@@ -599,5 +607,79 @@ describe("financeService — CRUD de recorrências", () => {
       success: false,
       reason: "UNAUTHORIZED",
     });
+  });
+});
+
+describe("financeService — auditoria", () => {
+  it("registra criação, atualização e exclusão de lançamento com valor e paciente", async () => {
+    const { audit, record } = auditMock();
+    const service = serviceWith({ audit });
+
+    await service.create(SESSION_ID, createInput());
+    expect(record).toHaveBeenCalledWith({
+      nutricionistaId: OWNER_ID,
+      acao: "LANCAMENTO_CRIADO",
+      entidade: "lancamento",
+      entidadeId: "lancamento-id",
+      detalhes: "Receita R$ 220,00 — Consulta (Maria Silva)",
+    });
+
+    await service.update(SESSION_ID, "lancamento-id", { status: "pago" });
+    expect(record).toHaveBeenCalledWith({
+      nutricionistaId: OWNER_ID,
+      acao: "LANCAMENTO_ATUALIZADO",
+      entidade: "lancamento",
+      entidadeId: "lancamento-id",
+      detalhes: "Receita R$ 220,00 — Consulta (Maria Silva)",
+    });
+
+    await service.remove(SESSION_ID, "lancamento-id");
+    expect(record).toHaveBeenCalledWith({
+      nutricionistaId: OWNER_ID,
+      acao: "LANCAMENTO_EXCLUIDO",
+      entidade: "lancamento",
+      entidadeId: "lancamento-id",
+      detalhes: "Receita R$ 220,00 — Consulta (Maria Silva)",
+    });
+  });
+
+  it("registra o ciclo de vida da despesa recorrente com valor e vencimento", async () => {
+    const { audit, record } = auditMock();
+    const service = serviceWith({ audit });
+
+    await service.createRecurring(SESSION_ID, {
+      descricao: "Aluguel",
+      valor: 1500,
+      categoria: "Aluguel",
+      diaVencimento: 10,
+    });
+    expect(record).toHaveBeenCalledWith({
+      nutricionistaId: OWNER_ID,
+      acao: "DESPESA_RECORRENTE_CRIADA",
+      entidade: "despesa_recorrente",
+      entidadeId: "recorrencia-id",
+      detalhes: "Aluguel — R$ 1.500,00/mês, vence dia 10",
+    });
+
+    await service.updateRecurring(SESSION_ID, "recorrencia-id", { valor: 1600 });
+    expect(record).toHaveBeenCalledWith(expect.objectContaining({
+      acao: "DESPESA_RECORRENTE_ATUALIZADA",
+    }));
+
+    await service.removeRecurring(SESSION_ID, "recorrencia-id");
+    expect(record).toHaveBeenCalledWith(expect.objectContaining({
+      acao: "DESPESA_RECORRENTE_EXCLUIDA",
+    }));
+  });
+
+  it("não registra quando a operação falha", async () => {
+    const { audit, record } = auditMock();
+    const service = serviceWith({
+      audit,
+      lancamentos: lancamentosMock({ findLancamento: async () => null }),
+    });
+
+    await service.update(SESSION_ID, "lancamento-id", { status: "pago" });
+    expect(record).not.toHaveBeenCalled();
   });
 });

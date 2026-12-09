@@ -188,20 +188,20 @@ export function FormsNewAppointment( { data, onClose, onCreated }: FormsNewAppoi
       role="dialog"
       aria-modal="true"
       aria-labelledby="new-appointment-title"
-      className="my-auto w-full rounded-2xl border border-[#e8eee9] bg-white p-5 shadow-xl sm:p-6"
+      className="my-auto w-full rounded-2xl border border-[var(--line)] bg-[var(--panel)] p-5 shadow-xl sm:p-6"
     >
       <div className="mb-5 flex items-start justify-between">
         <div>
-          <div className="mb-1 text-[10px] font-bold uppercase tracking-[1px] text-[#7c8c81]">
+          <div className="mb-1 text-[10px] font-bold uppercase tracking-[1px] text-[var(--muted)]">
             AGENDAMENTO
           </div>
           <h2
             id="new-appointment-title"
-            className="text-[20px] font-bold tracking-[-.5px] text-[#20352c]"
+            className="text-[20px] font-bold tracking-[-.5px] text-[var(--ink)]"
           >
             Novo Atendimento
           </h2>
-          <p className="mt-1 text-[11px] text-[#87948b]">
+          <p className="mt-1 text-[11px] text-[var(--muted)]">
             Crie um horário na sua agenda.
           </p>
         </div>
@@ -209,14 +209,14 @@ export function FormsNewAppointment( { data, onClose, onCreated }: FormsNewAppoi
       <form onSubmit={addAppointment} className="space-y-4">
         <label className="block">
           <div className="flex items-center justify-between">
-            <span className="mb-1.5 block text-[11px] font-semibold text-[#53665a]">
-              Nome do paciente <span className="text-[#b65c50]">*</span>
+            <span className="mb-1.5 block text-[11px] font-semibold text-[var(--ink-soft)]">
+              Nome do paciente <span className="text-[var(--red-text)]">*</span>
             </span>
             {!isEditable && (
               <button
                 type="button"
                 onClick={() => {handleChangePatient();}}
-                className="mb-2 text-[11px] font-semibold text-[#53665a] underline"
+                className="mb-2 text-[11px] font-semibold text-[var(--ink-soft)] underline"
                 >
                 Trocar paciente
               </button>
@@ -340,12 +340,12 @@ export function FormsNewAppointment( { data, onClose, onCreated }: FormsNewAppoi
         {outOfHoursWarning && (
           <div
             role="alert"
-            className="rounded-xl border border-[#f0d6a0] bg-[#fff8e6] p-3"
+            className="rounded-xl border border-[#f0d6a0] bg-[var(--amber-soft)] p-3"
           >
-            <p className="text-[11px] font-semibold text-[#8a6d1a]">
+            <p className="text-[11px] font-semibold text-[var(--amber-text)]">
               Horário fora do expediente
             </p>
-            <p className="mt-1 text-[11px] leading-5 text-[#7d6a3d]">
+            <p className="mt-1 text-[11px] leading-5 text-[var(--amber-text)]">
               {outOfHoursWarning} Deseja agendar mesmo assim?
             </p>
             <div className="mt-2 flex gap-2">
@@ -357,7 +357,7 @@ export function FormsNewAppointment( { data, onClose, onCreated }: FormsNewAppoi
               </button>
               <button
                 type="button"
-                className="rounded-lg border border-[#e4d9b8] px-3 py-1.5 text-[11px] font-semibold text-[#7d6a3d]"
+                className="rounded-lg border border-[#e4d9b8] px-3 py-1.5 text-[11px] font-semibold text-[var(--amber-text)]"
                 onClick={() => setOutOfHoursWarning(null)}
               >
                 Ajustar horário
@@ -365,10 +365,10 @@ export function FormsNewAppointment( { data, onClose, onCreated }: FormsNewAppoi
             </div>
           </div>
         )}
-        <p className="rounded-lg bg-[#f6f9f6] p-3 text-[10px] leading-4 text-[#7d8b83]">
+        <p className="rounded-lg bg-[var(--panel-soft)] p-3 text-[10px] leading-4 text-[var(--muted)]">
           A consulta ficará como “Aguardando confirmação”. É necessário confirmar a consulta antes do início do atendimento.
         </p>
-        <div className="flex justify-end gap-2 border-t border-[#edf1ed] pt-4">
+        <div className="flex justify-end gap-2 border-t border-[var(--line)] pt-4">
           <button
             type="button"
             className="agenda-secondary"

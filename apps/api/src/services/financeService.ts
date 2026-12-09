@@ -29,12 +29,16 @@ import type {
 } from "../repositories/financeRepository.js";
 import type { PatientRepository } from "../repositories/patientRepository.js";
 import type { SettingsRepository } from "../repositories/settingsRepository.js";
+import type { AuditRecorder } from "./auditService.js";
+import { formatarReais } from "./auditDetails.js";
 
 type FinanceServiceDependencies = {
   sessions: SessionRepository;
   lancamentos: FinanceRepository;
   patients: PatientRepository;
   settings: SettingsRepository;
+  // Opcional: sem ele o serviço funciona, só não registra auditoria.
+  audit?: AuditRecorder;
 };
 
 const arredondar = (valor: number) => Math.round(valor * 100) / 100;
@@ -49,6 +53,7 @@ export function createFinanceService({
   lancamentos,
   patients,
   settings,
+  audit,
 }: FinanceServiceDependencies) {
   /** Fuso do consultório (para "hoje" e mês corrente) — cai para o padrão sem configurações. */
   const resolveFuso = async (ownerId: string): Promise<string> => {
@@ -127,6 +132,13 @@ export function createFinanceService({
         },
         hoje,
       );
+      await audit?.record({
+        nutricionistaId: ownerId,
+        acao: "LANCAMENTO_CRIADO",
+        entidade: "lancamento",
+        entidadeId: data.id,
+        detalhes: detalheLancamento(data),
+      });
       return { success: true, data };
     },
 
@@ -167,6 +179,13 @@ export function createFinanceService({
         hoje,
       );
       if (!updated) return { success: false, reason: "NOT_FOUND" };
+      await audit?.record({
+        nutricionistaId: ownerId,
+        acao: "LANCAMENTO_ATUALIZADO",
+        entidade: "lancamento",
+        entidadeId: updated.id,
+        detalhes: detalheLancamento(updated),
+      });
       return { success: true, data: updated };
     },
 
@@ -177,13 +196,27 @@ export function createFinanceService({
       const ownerId = await sessions.findSessionOwner(sessionId);
       if (!ownerId) return UNAUTHORIZED;
 
+      const hoje = hojeNoFuso(await resolveFuso(ownerId));
+      const existing = await lancamentos.findLancamento(
+        ownerId,
+        lancamentoId,
+        hoje,
+      );
+      if (!existing) return { success: false, reason: "NOT_FOUND" };
+
       const deleted = await lancamentos.deleteLancamento(
         ownerId,
         lancamentoId,
       );
-      return deleted
-        ? { success: true }
-        : { success: false, reason: "NOT_FOUND" };
+      if (!deleted) return { success: false, reason: "NOT_FOUND" };
+      await audit?.record({
+        nutricionistaId: ownerId,
+        acao: "LANCAMENTO_EXCLUIDO",
+        entidade: "lancamento",
+        entidadeId: lancamentoId,
+        detalhes: detalheLancamento(existing),
+      });
+      return { success: true };
     },
 
     async summary(
@@ -287,6 +320,13 @@ export function createFinanceService({
       if (!ownerId) return UNAUTHORIZED;
 
       const data = await lancamentos.createRecorrencia(ownerId, input);
+      await audit?.record({
+        nutricionistaId: ownerId,
+        acao: "DESPESA_RECORRENTE_CRIADA",
+        entidade: "despesa_recorrente",
+        entidadeId: data.id,
+        detalhes: detalheRecorrencia(data),
+      });
       return { success: true, data };
     },
 
@@ -304,6 +344,13 @@ export function createFinanceService({
         input,
       );
       if (!updated) return { success: false, reason: "NOT_FOUND" };
+      await audit?.record({
+        nutricionistaId: ownerId,
+        acao: "DESPESA_RECORRENTE_ATUALIZADA",
+        entidade: "despesa_recorrente",
+        entidadeId: updated.id,
+        detalhes: detalheRecorrencia(updated),
+      });
       return { success: true, data: updated };
     },
 
@@ -314,15 +361,45 @@ export function createFinanceService({
       const ownerId = await sessions.findSessionOwner(sessionId);
       if (!ownerId) return UNAUTHORIZED;
 
+      const existing = await lancamentos.findRecorrencia(
+        ownerId,
+        recorrenciaId,
+      );
+      if (!existing) return { success: false, reason: "NOT_FOUND" };
+
       const deleted = await lancamentos.deleteRecorrencia(
         ownerId,
         recorrenciaId,
       );
-      return deleted
-        ? { success: true }
-        : { success: false, reason: "NOT_FOUND" };
+      if (!deleted) return { success: false, reason: "NOT_FOUND" };
+      await audit?.record({
+        nutricionistaId: ownerId,
+        acao: "DESPESA_RECORRENTE_EXCLUIDA",
+        entidade: "despesa_recorrente",
+        entidadeId: recorrenciaId,
+        detalhes: detalheRecorrencia(existing),
+      });
+      return { success: true };
     },
   };
+}
+
+function detalheLancamento(lancamento: {
+  tipo: string;
+  valor: number;
+  descricao: string;
+  pacienteNome: string | null;
+}): string {
+  const tipo = lancamento.tipo === "receita" ? "Receita" : "Despesa";
+  return `${tipo} ${formatarReais(lancamento.valor)} — ${lancamento.descricao}${lancamento.pacienteNome ? ` (${lancamento.pacienteNome})` : ""}`;
+}
+
+function detalheRecorrencia(recorrencia: {
+  descricao: string;
+  valor: number;
+  diaVencimento: number;
+}): string {
+  return `${recorrencia.descricao} — ${formatarReais(recorrencia.valor)}/mês, vence dia ${recorrencia.diaVencimento}`;
 }
 
 export type FinanceService = ReturnType<typeof createFinanceService>;

@@ -20,12 +20,15 @@ import type {
 import type { PatientRepository } from "../repositories/patientRepository.js";
 import type { MeasurementRepository } from "../repositories/measurementRepository.js";
 import { resolverRefeicoesParaSnapshot } from "./mealSnapshotResolver.js";
+import type { AuditRecorder } from "./auditService.js";
 
 type PatientPlanServiceDependencies = {
   sessions: SessionRepository;
   patientPlans: PatientPlanRepository;
   patients: PatientRepository;
   measurements: MeasurementRepository;
+  // Opcional: sem ele o serviço funciona, só não registra auditoria.
+  audit?: AuditRecorder;
 };
 
 export function createPatientPlanService({
@@ -33,6 +36,7 @@ export function createPatientPlanService({
   patientPlans,
   patients,
   measurements,
+  audit,
 }: PatientPlanServiceDependencies) {
   return {
     async list(
@@ -86,6 +90,13 @@ export function createPatientPlanService({
         },
         ownerId,
       );
+      await audit?.record({
+        nutricionistaId: ownerId,
+        acao: "PLANO_PACIENTE_CRIADO",
+        entidade: "plano_paciente",
+        entidadeId: result.id,
+        detalhes: `“${result.nome}” — ${paciente.nome}`,
+      });
       return { success: true, data: result };
     },
 
@@ -117,6 +128,13 @@ export function createPatientPlanService({
         refeicoes,
       });
       if (!result) return { success: false, reason: "NOT_FOUND" };
+      await audit?.record({
+        nutricionistaId: ownerId,
+        acao: "PLANO_PACIENTE_ATUALIZADO",
+        entidade: "plano_paciente",
+        entidadeId: result.id,
+        detalhes: await detalhePlanoPaciente(patients, ownerId, result),
+      });
       return { success: true, data: result };
     },
 
@@ -128,6 +146,13 @@ export function createPatientPlanService({
       if (!existing) return { success: false, reason: "NOT_FOUND" };
 
       await patientPlans.removePatientPlan(id, ownerId);
+      await audit?.record({
+        nutricionistaId: ownerId,
+        acao: "PLANO_PACIENTE_EXCLUIDO",
+        entidade: "plano_paciente",
+        entidadeId: id,
+        detalhes: await detalhePlanoPaciente(patients, ownerId, existing),
+      });
       return { success: true };
     },
 
@@ -137,6 +162,13 @@ export function createPatientPlanService({
 
       const result = await patientPlans.duplicatePatientPlan(id, ownerId);
       if (!result) return { success: false, reason: "NOT_FOUND" };
+      await audit?.record({
+        nutricionistaId: ownerId,
+        acao: "PLANO_PACIENTE_DUPLICADO",
+        entidade: "plano_paciente",
+        entidadeId: result.id,
+        detalhes: await detalhePlanoPaciente(patients, ownerId, result),
+      });
       return { success: true, data: result };
     },
 
@@ -156,6 +188,13 @@ export function createPatientPlanService({
 
       const result = await patientPlans.replacePatientPlanMeals(id, ownerId, resolvido.snapshots);
       if (!result) return { success: false, reason: "NOT_FOUND" };
+      await audit?.record({
+        nutricionistaId: ownerId,
+        acao: "PLANO_PACIENTE_REFEICOES_ATUALIZADAS",
+        entidade: "plano_paciente",
+        entidadeId: result.id,
+        detalhes: await detalhePlanoPaciente(patients, ownerId, result),
+      });
       return { success: true, data: result };
     },
 
@@ -189,6 +228,15 @@ export function createPatientPlanService({
       };
     },
   };
+}
+
+async function detalhePlanoPaciente(
+  patients: PatientRepository,
+  ownerId: string,
+  plano: { nome: string; pacienteId: string },
+): Promise<string> {
+  const paciente = await patients.findPatient(ownerId, plano.pacienteId);
+  return `“${plano.nome}” — ${paciente?.nome ?? "Paciente"}`;
 }
 
 export type PatientPlanService = ReturnType<typeof createPatientPlanService>;

@@ -121,13 +121,20 @@ function service(
     sessions?: SessionRepository;
     foods?: FoodRepository;
     nutritionists?: NutritionistRepository;
+    audit?: { record: ReturnType<typeof vi.fn> };
   } = {}
 ) {
   return createFoodService({
     sessions: overrides.sessions ?? sessionsMock(OWNER_ID),
     foods: overrides.foods ?? foodsMock(),
     nutritionists: overrides.nutritionists ?? nutritionistsMock(),
+    audit: overrides.audit,
   });
+}
+
+function auditMock() {
+  const record = vi.fn(async () => {});
+  return { audit: { record }, record };
 }
 
 describe("foodService.list", () => {
@@ -352,6 +359,19 @@ describe("foodService.remove", () => {
     expect(result).toEqual({ success: false, reason: "FORBIDDEN" });
   });
 
+  it("permite o admin apagar alimento criado por outro nutricionista", async () => {
+    const svc = service({
+      foods: foodsMock({
+        find: async () => foodRecord({ criadoPor: OTHER_ID }),
+      }),
+      nutritionists: nutritionistsMock("ADMINISTRADOR"),
+    });
+
+    const result = await svc.remove(SESSION_ID, "food-id");
+
+    expect(result).toEqual({ success: true });
+  });
+
   it("bloqueia a exclusão quando o alimento está em uso e mostra onde", async () => {
     const uso: FoodUsage = {
       receitas: [{ id: "meal-1", nome: "Arroz com feijão" }],
@@ -574,5 +594,89 @@ describe("foodService.importFoods", () => {
       data: { importados: 0, atualizados: 1, ignorados: 0, erros: [] },
     });
     expect(updated).toEqual(["food-id"]);
+  });
+});
+
+describe("foodService — auditoria", () => {
+  it("registra criação, atualização, arquivamento e exclusão com o nome do alimento", async () => {
+    const { audit, record } = auditMock();
+    const svc = service({ audit });
+
+    await svc.create(SESSION_ID, createInput());
+    expect(record).toHaveBeenCalledWith({
+      nutricionistaId: OWNER_ID,
+      acao: "ALIMENTO_CRIADO",
+      entidade: "alimento",
+      entidadeId: "food-id",
+      detalhes: "Arroz branco",
+    });
+
+    await svc.update(SESSION_ID, "food-id", { nome: "Arroz branco" } as FoodUpdateInput);
+    expect(record).toHaveBeenCalledWith(expect.objectContaining({
+      acao: "ALIMENTO_ATUALIZADO",
+      detalhes: "Arroz branco",
+    }));
+
+    await svc.archive(SESSION_ID, "food-id");
+    expect(record).toHaveBeenCalledWith(expect.objectContaining({
+      acao: "ALIMENTO_ARQUIVADO",
+      detalhes: "Arroz branco",
+    }));
+
+    await svc.remove(SESSION_ID, "food-id");
+    expect(record).toHaveBeenCalledWith({
+      nutricionistaId: OWNER_ID,
+      acao: "ALIMENTO_EXCLUIDO",
+      entidade: "alimento",
+      entidadeId: "food-id",
+      detalhes: "Arroz branco",
+    });
+  });
+
+  it("registra a mesclagem com os dois nomes e as contagens", async () => {
+    const { audit, record } = auditMock();
+    const canonico = foodRecord({ id: "food-canonico", nome: "Arroz branco" });
+    const duplicado = foodRecord({ id: "food-duplicado", nome: "Arroz branco cozido" });
+    const svc = service({
+      audit,
+      foods: foodsMock({
+        find: async (id) => (id === "food-canonico" ? canonico : duplicado),
+        mergeInto: async () => ({
+          receitasAtualizadas: 2,
+          itensPlanoAtualizados: 1,
+          medidasAtualizadas: 3,
+        }),
+      }),
+      nutritionists: nutritionistsMock("ADMINISTRADOR"),
+    });
+
+    const result = await svc.merge(SESSION_ID, "food-duplicado", "food-canonico");
+    expect(result.success).toBe(true);
+    expect(record).toHaveBeenCalledWith({
+      nutricionistaId: OWNER_ID,
+      acao: "ALIMENTO_MESCLADO",
+      entidade: "alimento",
+      entidadeId: "food-canonico",
+      detalhes: "“Arroz branco cozido” mesclado em “Arroz branco” — 2 receitas, 1 itens de plano e 3 medidas atualizados",
+    });
+  });
+
+  it("registra a importação com as contagens", async () => {
+    const { audit, record } = auditMock();
+    const svc = service({ audit });
+
+    const result = await svc.importFoods(SESSION_ID, {
+      csvText:
+        "nome,categoria,porcao,kcal,proteina,carboidrato,gordura,fibra\n" +
+        "Banana-prata,Frutas,100 g,98,1.3,26,0.1,2",
+      sobrescrever: false,
+    });
+    expect(result.success).toBe(true);
+    expect(record).toHaveBeenCalledWith({
+      nutricionistaId: OWNER_ID,
+      acao: "ALIMENTOS_IMPORTADOS",
+      entidade: "alimento",
+      detalhes: "1 importados, 0 atualizados, 0 ignorados",
+    });
   });
 });

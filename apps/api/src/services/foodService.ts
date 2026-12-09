@@ -4,11 +4,14 @@ import type { SessionRepository } from "../repositories/sessionRepository.js";
 import type { FoodFilters, FoodRepository } from "../repositories/foodRepository.js";
 import type { NutritionistRepository } from "../repositories/nutritionistRepository.js";
 import { FonteAlimento } from "@prisma/client";
+import type { AuditRecorder } from "./auditService.js";
 
 type FoodServiceDependencies = {
   sessions: SessionRepository;
   foods: FoodRepository;
   nutritionists: NutritionistRepository;
+  // Opcional: sem ele o serviço funciona, só não registra auditoria.
+  audit?: AuditRecorder;
 };
 
 // não é case sensitive
@@ -48,6 +51,7 @@ export function createFoodService({
   sessions,
   foods,
   nutritionists,
+  audit,
 }: FoodServiceDependencies) {
   const isAdmin = async (ownerId: string): Promise<boolean> => {
     const profile = await nutritionists.findProfile(ownerId);
@@ -97,6 +101,14 @@ export function createFoodService({
         fonte: foodData.fonte,
       }, ownerId);
 
+      await audit?.record({
+        nutricionistaId: ownerId,
+        acao: "ALIMENTO_CRIADO",
+        entidade: "alimento",
+        entidadeId: result.id,
+        detalhes: result.nome,
+      });
+
       // Aviso de duplicado (não bloqueia): alimentos parecidos já no catálogo.
       const palavra = palavraChave(input.nome);
       const avisos = palavra
@@ -125,6 +137,13 @@ export function createFoodService({
         ...foodData,
         fonte: foodData.fonte! as string as FonteAlimento, // FonteAlimento é obrigatória no update
       });
+      await audit?.record({
+        nutricionistaId: ownerId,
+        acao: "ALIMENTO_ATUALIZADO",
+        entidade: "alimento",
+        entidadeId: result.id,
+        detalhes: result.nome,
+      });
       return { success: true, data: result };
     },
 
@@ -142,6 +161,13 @@ export function createFoodService({
       }
 
       await foods.remove(foodId);
+      await audit?.record({
+        nutricionistaId: ownerId,
+        acao: "ALIMENTO_EXCLUIDO",
+        entidade: "alimento",
+        entidadeId: foodId,
+        detalhes: existing.nome,
+      });
       return { success: true };
     },
 
@@ -155,6 +181,13 @@ export function createFoodService({
       if (!(await podeGerenciar(existing, ownerId))) return { success: false, reason: "FORBIDDEN" };
 
       const result = await foods.archive(foodId);
+      await audit?.record({
+        nutricionistaId: ownerId,
+        acao: "ALIMENTO_ARQUIVADO",
+        entidade: "alimento",
+        entidadeId: result.id,
+        detalhes: result.nome,
+      });
       return { success: true, data: result };
     },
 
@@ -167,6 +200,13 @@ export function createFoodService({
       if (!(await podeGerenciar(existing, ownerId))) return { success: false, reason: "FORBIDDEN" };
 
       const result = await foods.restore(foodId);
+      await audit?.record({
+        nutricionistaId: ownerId,
+        acao: "ALIMENTO_RESTAURADO",
+        entidade: "alimento",
+        entidadeId: result.id,
+        detalhes: result.nome,
+      });
       return { success: true, data: result };
     },
 
@@ -194,6 +234,13 @@ export function createFoodService({
       }
 
       const resumo = await foods.mergeInto(duplicadoId, canonicoId);
+      await audit?.record({
+        nutricionistaId: ownerId,
+        acao: "ALIMENTO_MESCLADO",
+        entidade: "alimento",
+        entidadeId: canonicoId,
+        detalhes: `“${duplicado.nome}” mesclado em “${canonico.nome}” — ${resumo.receitasAtualizadas} receitas, ${resumo.itensPlanoAtualizados} itens de plano e ${resumo.medidasAtualizadas} medidas atualizados`,
+      });
       return {
         success: true,
         data: {
@@ -277,6 +324,12 @@ export function createFoodService({
         importados++;
       }
 
+      await audit?.record({
+        nutricionistaId: ownerId,
+        acao: "ALIMENTOS_IMPORTADOS",
+        entidade: "alimento",
+        detalhes: `${importados} importados, ${atualizados} atualizados, ${ignorados} ignorados`,
+      });
       return {
         success: true,
         data: { importados, atualizados, ignorados, erros },

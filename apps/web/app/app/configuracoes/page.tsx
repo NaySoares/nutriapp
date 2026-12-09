@@ -116,10 +116,10 @@ function Toggle({
       aria-checked={value}
       aria-label={label}
       onClick={() => onChange(!value)}
-      className={`relative h-6 w-11 shrink-0 rounded-full transition ${value ? 'bg-[#39865b]' : 'bg-[#d6ded7]'}`}
+      className={`relative h-6 w-11 shrink-0 rounded-full transition ${value ? 'bg-[#39865b]' : 'bg-[var(--line)]'}`}
     >
       <span
-        className={`absolute top-1 h-4 w-4 rounded-full bg-white shadow-sm transition-all ${value ? 'left-6' : 'left-1'}`}
+        className={`absolute top-1 h-4 w-4 rounded-full bg-[var(--panel)] shadow-sm transition-all ${value ? 'left-6' : 'left-1'}`}
       />
     </button>
   );
@@ -614,36 +614,36 @@ export default function SettingsPage() {
     <div className="min-h-screen main">
       <div className="content">
         <div className="mb-6">
-          <div className="mb-1 text-[11px] font-semibold uppercase tracking-[1.1px] text-[#7c8c81]">
+          <div className="mb-1 text-[11px] font-semibold uppercase tracking-[1.1px] text-[var(--muted)]">
             SISTEMA E DADOS
           </div>
-          <h1 className="text-[26px] font-bold tracking-[-1px] text-[#20352c]">
+          <h1 className="text-[26px] font-bold tracking-[-1px] text-[var(--ink)]">
             Configurações
           </h1>
-          <p className="mt-1 max-w-[650px] text-[12px] leading-5 text-[#7d8b83]">
+          <p className="mt-1 max-w-[650px] text-[12px] leading-5 text-[var(--muted)]">
             Personalize o funcionamento do consultório e gerencie a
             importação da sua base de alimentos.
           </p>
         </div>
         <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[250px_minmax(0,1fr)]">
           <aside className="panel p-2">
-            <div className="px-3 py-2 text-[9px] font-bold tracking-[1.1px] text-[#a1aca5]">
+            <div className="px-3 py-2 text-[9px] font-bold tracking-[1.1px] text-[var(--muted)]">
               MINHAS CONFIGURAÇÕES
             </div>
             {TABS_MINHAS.map(({ name, icon: Icon, desc }) => (
               <button
                 key={name}
                 onClick={() => requestTabChange(name)}
-                className={`flex w-full items-start gap-3 rounded-xl px-3 py-3 text-left transition ${activeTab === name ? 'bg-[#eef6ef] text-[#287653]' : 'text-[#718278] hover:bg-[#f8faf8]'}`}
+                className={`flex w-full items-start gap-3 rounded-xl px-3 py-3 text-left transition ${activeTab === name ? 'bg-[var(--green-soft)] text-[var(--green-text)]' : 'text-[var(--muted)] hover:bg-[var(--panel-soft)]'}`}
               >
                 <Icon size={17} className="mt-0.5 shrink-0" />
                 <span className="min-w-0 flex-1">
                   <span
-                    className={`block text-[12px] font-semibold ${activeTab === name ? 'text-[#355743]' : 'text-[#53665a]'}`}
+                    className={`block text-[12px] font-semibold ${activeTab === name ? 'text-[var(--ink-soft)]' : 'text-[var(--ink-soft)]'}`}
                   >
                     {name}
                   </span>
-                  <span className="mt-1 block text-[10px] leading-4 text-[#87948b]">
+                  <span className="mt-1 block text-[10px] leading-4 text-[var(--muted)]">
                     {desc}
                   </span>
                 </span>
@@ -654,21 +654,21 @@ export default function SettingsPage() {
             ))}
             {isAdmin && (
               <>
-                <div className="px-3 py-2 text-[9px] font-bold tracking-[1.1px] text-[#a1aca5]">
+                <div className="px-3 py-2 text-[9px] font-bold tracking-[1.1px] text-[var(--muted)]">
                   ADMINISTRAÇÃO
                 </div>
                 <button
                   onClick={() => requestTabChange(TAB_IMPORTACAO.name)}
-                  className={`flex w-full items-start gap-3 rounded-xl px-3 py-3 text-left transition ${activeTab === TAB_IMPORTACAO.name ? 'bg-[#eef6ef] text-[#287653]' : 'text-[#718278] hover:bg-[#f8faf8]'}`}
+                  className={`flex w-full items-start gap-3 rounded-xl px-3 py-3 text-left transition ${activeTab === TAB_IMPORTACAO.name ? 'bg-[var(--green-soft)] text-[var(--green-text)]' : 'text-[var(--muted)] hover:bg-[var(--panel-soft)]'}`}
                 >
                   <Database size={17} className="mt-0.5 shrink-0" />
                   <span className="min-w-0 flex-1">
                     <span
-                      className={`block text-[12px] font-semibold ${activeTab === TAB_IMPORTACAO.name ? 'text-[#355743]' : 'text-[#53665a]'}`}
+                      className={`block text-[12px] font-semibold ${activeTab === TAB_IMPORTACAO.name ? 'text-[var(--ink-soft)]' : 'text-[var(--ink-soft)]'}`}
                     >
                       {TAB_IMPORTACAO.name}
                     </span>
-                    <span className="mt-1 block text-[10px] leading-4 text-[#87948b]">
+                    <span className="mt-1 block text-[10px] leading-4 text-[var(--muted)]">
                       {TAB_IMPORTACAO.desc}
                     </span>
                   </span>
@@ -678,12 +678,12 @@ export default function SettingsPage() {
                 </button>
               </>
             )}
-            <div className="mx-2 mt-3 rounded-xl bg-[#f6f9f6] p-3">
-              <div className="flex items-center gap-2 text-[11px] font-semibold text-[#355743]">
+            <div className="mx-2 mt-3 rounded-xl bg-[var(--panel-soft)] p-3">
+              <div className="flex items-center gap-2 text-[11px] font-semibold text-[var(--ink-soft)]">
                 <ShieldCheck size={14} />
                 Seus dados
               </div>
-              <p className="mt-1 text-[10px] leading-4 text-[#87948b]">
+              <p className="mt-1 text-[10px] leading-4 text-[var(--muted)]">
                 Use apenas dados autorizados e mantenha informações clínicas
                 protegidas.
               </p>
@@ -691,31 +691,31 @@ export default function SettingsPage() {
           </aside>
           <section className="panel min-w-0 overflow-hidden">
             {loading ? (
-              <div className="p-8 text-center text-[12px] text-[#87948b]">
+              <div className="p-8 text-center text-[12px] text-[var(--muted)]">
                 Carregando configurações...
               </div>
             ) : (
               <>
                 {activeTab === 'Consultório' && (
                   <>
-                    <div className="border-b border-[#edf1ed] p-5">
+                    <div className="border-b border-[var(--line)] p-5">
                       <h2 className="section-title">Consultório</h2>
                       <p className="section-subtitle">
                         Valores, expediente e organização da agenda.
                       </p>
                     </div>
-                    <div className="divide-y divide-[#edf1ed] px-5">
+                    <div className="divide-y divide-[var(--line)] px-5">
                       <div className="flex flex-col gap-3 py-5 sm:flex-row sm:items-center sm:justify-between">
                         <div>
-                          <div className="text-[12px] font-semibold text-[#304638]">
+                          <div className="text-[12px] font-semibold text-[var(--ink)]">
                             Valor base da consulta
                           </div>
-                          <div className="mt-1 text-[11px] text-[#87948b]">
+                          <div className="mt-1 text-[11px] text-[var(--muted)]">
                             Usado como sugestão ao fechar a consulta. O
                             Financeiro passa a usá-lo na próxima versão.
                           </div>
                         </div>
-                        <label className="flex items-center gap-2 text-[11px] text-[#53665a] sm:w-[220px]">
+                        <label className="flex items-center gap-2 text-[11px] text-[var(--ink-soft)] sm:w-[220px]">
                           R$
                           <input
                             type="number"
@@ -730,21 +730,21 @@ export default function SettingsPage() {
                               )
                             }
                             placeholder="Ex.: 150,00"
-                            className="w-full rounded-lg border border-[#e3eae4] bg-white px-3 py-2.5 text-[11px] text-[#53665a]"
+                            className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2.5 text-[11px] text-[var(--ink-soft)]"
                           />
                         </label>
                       </div>
                       <div className="flex flex-col gap-3 py-5 sm:flex-row sm:items-center sm:justify-between">
                         <div>
-                          <div className="text-[12px] font-semibold text-[#304638]">
+                          <div className="text-[12px] font-semibold text-[var(--ink)]">
                             Valor do retorno
                           </div>
-                          <div className="mt-1 text-[11px] text-[#87948b]">
+                          <div className="mt-1 text-[11px] text-[var(--muted)]">
                             Valor separado para consultas de retorno.
                           </div>
                         </div>
                         <div className="sm:w-[220px]">
-                          <label className="flex items-center gap-2 text-[11px] text-[#53665a]">
+                          <label className="flex items-center gap-2 text-[11px] text-[var(--ink-soft)]">
                             R$
                             <input
                               type="number"
@@ -763,10 +763,10 @@ export default function SettingsPage() {
                                 )
                               }
                               placeholder="Ex.: 100,00"
-                              className="w-full rounded-lg border border-[#e3eae4] bg-white px-3 py-2.5 text-[11px] text-[#53665a]"
+                              className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2.5 text-[11px] text-[var(--ink-soft)]"
                             />
                           </label>
-                          <label className="mt-2 flex items-center gap-2 text-[11px] text-[#53665a]">
+                          <label className="mt-2 flex items-center gap-2 text-[11px] text-[var(--ink-soft)]">
                             <input
                               type="checkbox"
                               checked={form.valorRetornoUsaBase}
@@ -783,10 +783,10 @@ export default function SettingsPage() {
                       </div>
                       <div className="flex flex-col gap-3 py-5 sm:flex-row sm:items-center sm:justify-between">
                         <div>
-                          <div className="text-[12px] font-semibold text-[#304638]">
+                          <div className="text-[12px] font-semibold text-[var(--ink)]">
                             Horário de expediente
                           </div>
-                          <div className="mt-1 text-[11px] text-[#87948b]">
+                          <div className="mt-1 text-[11px] text-[var(--muted)]">
                             Agendamentos fora desse horário pedem confirmação
                             antes de serem criados.
                           </div>
@@ -800,9 +800,9 @@ export default function SettingsPage() {
                               onChange={(e) =>
                                 set('horaInicioExpediente', e.target.value)
                               }
-                              className="w-full rounded-lg border border-[#e3eae4] bg-white px-3 py-2.5 text-[11px] text-[#53665a]"
+                              className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2.5 text-[11px] text-[var(--ink-soft)]"
                             />
-                            <span className="text-[11px] text-[#87948b]">até</span>
+                            <span className="text-[11px] text-[var(--muted)]">até</span>
                             <input
                               type="time"
                               aria-label="Fim do expediente"
@@ -810,11 +810,11 @@ export default function SettingsPage() {
                               onChange={(e) =>
                                 set('horaFimExpediente', e.target.value)
                               }
-                              className="w-full rounded-lg border border-[#e3eae4] bg-white px-3 py-2.5 text-[11px] text-[#53665a]"
+                              className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2.5 text-[11px] text-[var(--ink-soft)]"
                             />
                           </div>
                           <p
-                            className={`mt-2 text-[11px] ${expediente.valido ? 'text-[#87948b]' : 'text-[#b65c50]'}`}
+                            className={`mt-2 text-[11px] ${expediente.valido ? 'text-[var(--muted)]' : 'text-[var(--red-text)]'}`}
                           >
                             {expediente.texto}
                           </p>
@@ -822,10 +822,10 @@ export default function SettingsPage() {
                       </div>
                       <div className="flex flex-col gap-3 py-5 sm:flex-row sm:items-center sm:justify-between">
                         <div>
-                          <div className="text-[12px] font-semibold text-[#304638]">
+                          <div className="text-[12px] font-semibold text-[var(--ink)]">
                             Dias de atendimento
                           </div>
-                          <div className="mt-1 text-[11px] text-[#87948b]">
+                          <div className="mt-1 text-[11px] text-[var(--muted)]">
                             Dias em que o consultório atende.
                           </div>
                         </div>
@@ -833,7 +833,7 @@ export default function SettingsPage() {
                           {DIAS_SEMANA_LABELS.map((label, day) => (
                             <label
                               key={day}
-                              className="flex items-center gap-1.5 rounded-lg border border-[#e3eae4] px-2.5 py-2 text-[11px] text-[#53665a]"
+                              className="flex items-center gap-1.5 rounded-lg border border-[var(--line)] px-2.5 py-2 text-[11px] text-[var(--ink-soft)]"
                             >
                               <input
                                 type="checkbox"
@@ -857,10 +857,10 @@ export default function SettingsPage() {
                       </div>
                       <div className="flex flex-col gap-3 py-5 sm:flex-row sm:items-center sm:justify-between">
                         <div>
-                          <div className="text-[12px] font-semibold text-[#304638]">
+                          <div className="text-[12px] font-semibold text-[var(--ink)]">
                             Duração padrão da consulta
                           </div>
-                          <div className="mt-1 text-[11px] text-[#87948b]">
+                          <div className="mt-1 text-[11px] text-[var(--muted)]">
                             Duração sugerida ao criar um agendamento.
                           </div>
                         </div>
@@ -869,7 +869,7 @@ export default function SettingsPage() {
                           onChange={(e) =>
                             set('duracaoConsultaPadraoMin', Number(e.target.value))
                           }
-                          className="rounded-lg border border-[#e3eae4] bg-white px-3 py-2.5 text-[11px] text-[#53665a] sm:w-[220px]"
+                          className="rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2.5 text-[11px] text-[var(--ink-soft)] sm:w-[220px]"
                         >
                           {[15, 30, 45, 60, 90, 120].map((min) => (
                             <option key={min} value={min}>
@@ -880,14 +880,14 @@ export default function SettingsPage() {
                       </div>
                       <div className="flex flex-col gap-3 py-5 sm:flex-row sm:items-center sm:justify-between">
                         <div>
-                          <div className="text-[12px] font-semibold text-[#304638]">
+                          <div className="text-[12px] font-semibold text-[var(--ink)]">
                             Intervalo entre consultas
                           </div>
-                          <div className="mt-1 text-[11px] text-[#87948b]">
+                          <div className="mt-1 text-[11px] text-[var(--muted)]">
                             Pausa sugerida entre um atendimento e o próximo.
                           </div>
                         </div>
-                        <label className="flex items-center gap-2 text-[11px] text-[#53665a] sm:w-[220px]">
+                        <label className="flex items-center gap-2 text-[11px] text-[var(--ink-soft)] sm:w-[220px]">
                           <input
                             type="number"
                             min={0}
@@ -900,17 +900,17 @@ export default function SettingsPage() {
                                 Number(e.target.value),
                               )
                             }
-                            className="w-full rounded-lg border border-[#e3eae4] bg-white px-3 py-2.5 text-[11px] text-[#53665a]"
+                            className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2.5 text-[11px] text-[var(--ink-soft)]"
                           />
                           minutos
                         </label>
                       </div>
                       <div className="flex flex-col gap-3 py-5 sm:flex-row sm:items-center sm:justify-between">
                         <div>
-                          <div className="text-[12px] font-semibold text-[#304638]">
+                          <div className="text-[12px] font-semibold text-[var(--ink)]">
                             Formas de pagamento aceitas
                           </div>
-                          <div className="mt-1 text-[11px] text-[#87948b]">
+                          <div className="mt-1 text-[11px] text-[var(--muted)]">
                             Formas oferecidas aos pacientes.
                           </div>
                         </div>
@@ -919,7 +919,7 @@ export default function SettingsPage() {
                             ([value, label]) => (
                               <label
                                 key={value}
-                                className="flex items-center gap-1.5 rounded-lg border border-[#e3eae4] px-2.5 py-2 text-[11px] text-[#53665a]"
+                                className="flex items-center gap-1.5 rounded-lg border border-[var(--line)] px-2.5 py-2 text-[11px] text-[var(--ink-soft)]"
                               >
                                 <input
                                   type="checkbox"
@@ -949,10 +949,10 @@ export default function SettingsPage() {
                       </div>
                       <div className="flex flex-col gap-3 py-5 sm:flex-row sm:items-center sm:justify-between">
                         <div>
-                          <div className="text-[12px] font-semibold text-[#304638]">
+                          <div className="text-[12px] font-semibold text-[var(--ink)]">
                             Primeiro dia da semana
                           </div>
-                          <div className="mt-1 text-[11px] text-[#87948b]">
+                          <div className="mt-1 text-[11px] text-[var(--muted)]">
                             Define a organização da agenda.
                           </div>
                         </div>
@@ -964,7 +964,7 @@ export default function SettingsPage() {
                               e.target.value as Settings['primeiroDiaSemana'],
                             )
                           }
-                          className="rounded-lg border border-[#e3eae4] bg-white px-3 py-2.5 text-[11px] text-[#53665a] sm:w-[220px]"
+                          className="rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2.5 text-[11px] text-[var(--ink-soft)] sm:w-[220px]"
                         >
                           <option value="segunda">Segunda-feira</option>
                           <option value="domingo">Domingo</option>
@@ -972,17 +972,17 @@ export default function SettingsPage() {
                       </div>
                       <div className="flex flex-col gap-3 py-5 sm:flex-row sm:items-center sm:justify-between">
                         <div>
-                          <div className="text-[12px] font-semibold text-[#304638]">
+                          <div className="text-[12px] font-semibold text-[var(--ink)]">
                             Fuso horário
                           </div>
-                          <div className="mt-1 text-[11px] text-[#87948b]">
+                          <div className="mt-1 text-[11px] text-[var(--muted)]">
                             Fuso usado para horários e lembretes.
                           </div>
                         </div>
                         <select
                           value={form.timezone}
                           onChange={(e) => set('timezone', e.target.value)}
-                          className="rounded-lg border border-[#e3eae4] bg-white px-3 py-2.5 text-[11px] text-[#53665a] sm:w-[220px]"
+                          className="rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2.5 text-[11px] text-[var(--ink-soft)] sm:w-[220px]"
                         >
                           {FUSOS_HORARIOS_BRASIL.map((tz) => (
                             <option key={tz} value={tz}>
@@ -993,15 +993,15 @@ export default function SettingsPage() {
                       </div>
                       <div className="flex flex-col gap-3 py-5 sm:flex-row sm:items-center sm:justify-between">
                         <div>
-                          <div className="text-[12px] font-semibold text-[#304638]">
+                          <div className="text-[12px] font-semibold text-[var(--ink)]">
                             Avisar ao cancelar com menos de X horas
                           </div>
-                          <div className="mt-1 text-[11px] text-[#87948b]">
+                          <div className="mt-1 text-[11px] text-[var(--muted)]">
                             Cancelamentos próximos da consulta pedem
                             confirmação. Use 0 para desativar o aviso.
                           </div>
                         </div>
-                        <label className="flex items-center gap-2 text-[11px] text-[#53665a] sm:w-[220px]">
+                        <label className="flex items-center gap-2 text-[11px] text-[var(--ink-soft)] sm:w-[220px]">
                           <input
                             type="number"
                             min={0}
@@ -1010,13 +1010,13 @@ export default function SettingsPage() {
                             onChange={(e) =>
                               set('avisoCancelamentoHoras', Number(e.target.value))
                             }
-                            className="w-full rounded-lg border border-[#e3eae4] bg-white px-3 py-2.5 text-[11px] text-[#53665a]"
+                            className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2.5 text-[11px] text-[var(--ink-soft)]"
                           />
                           horas
                         </label>
                       </div>
                     </div>
-                    <div className="flex justify-end border-t border-[#edf1ed] bg-[#fcfdfc] px-5 py-4">
+                    <div className="flex justify-end border-t border-[var(--line)] bg-[var(--panel-soft)] px-5 py-4">
                       <button
                         className="btn-primary disabled:cursor-not-allowed disabled:opacity-50"
                         onClick={saveSettings}
@@ -1030,20 +1030,20 @@ export default function SettingsPage() {
                 )}
                 {activeTab === 'Cálculos' && (
                   <>
-                    <div className="border-b border-[#edf1ed] p-5">
+                    <div className="border-b border-[var(--line)] p-5">
                       <h2 className="section-title">Cálculos</h2>
                       <p className="section-subtitle">
                         Fórmula padrão e fatores de atividade usados no cálculo
                         de TMB e GET.
                       </p>
                     </div>
-                    <div className="divide-y divide-[#edf1ed] px-5">
+                    <div className="divide-y divide-[var(--line)] px-5">
                       <div className="flex flex-col gap-3 py-5 sm:flex-row sm:items-center sm:justify-between">
                         <div>
-                          <div className="text-[12px] font-semibold text-[#304638]">
+                          <div className="text-[12px] font-semibold text-[var(--ink)]">
                             Fórmula padrão
                           </div>
-                          <div className="mt-1 text-[11px] text-[#87948b]">
+                          <div className="mt-1 text-[11px] text-[var(--muted)]">
                             Fórmula usada para calcular a TMB nas medições.
                           </div>
                         </div>
@@ -1055,7 +1055,7 @@ export default function SettingsPage() {
                               e.target.value as Settings['formulaPadrao'],
                             )
                           }
-                          className="rounded-lg border border-[#e3eae4] bg-white px-3 py-2.5 text-[11px] text-[#53665a] sm:w-[220px]"
+                          className="rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2.5 text-[11px] text-[var(--ink-soft)] sm:w-[220px]"
                         >
                           <option value="mifflin">Mifflin-St Jeor</option>
                           <option value="harris_benedict">
@@ -1064,10 +1064,10 @@ export default function SettingsPage() {
                         </select>
                       </div>
                       <div className="py-5">
-                        <div className="text-[12px] font-semibold text-[#304638]">
+                        <div className="text-[12px] font-semibold text-[var(--ink)]">
                           Fatores de atividade
                         </div>
-                        <p className="mt-1 text-[11px] text-[#87948b]">
+                        <p className="mt-1 text-[11px] text-[var(--muted)]">
                           Multiplicadores da TMB para o GET, por nível de
                           atividade.
                         </p>
@@ -1083,7 +1083,7 @@ export default function SettingsPage() {
                           ).map(([key, label]) => (
                             <label
                               key={key}
-                              className="block text-[11px] text-[#53665a]"
+                              className="block text-[11px] text-[var(--ink-soft)]"
                             >
                               {label}
                               <input
@@ -1098,14 +1098,14 @@ export default function SettingsPage() {
                                     [key]: Number(e.target.value),
                                   })
                                 }
-                                className="mt-1.5 w-full rounded-lg border border-[#e3eae4] bg-white px-3 py-2.5 text-[11px] text-[#53665a]"
+                                className="mt-1.5 w-full rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2.5 text-[11px] text-[var(--ink-soft)]"
                               />
                             </label>
                           ))}
                         </div>
                       </div>
                     </div>
-                    <div className="flex justify-end border-t border-[#edf1ed] bg-[#fcfdfc] px-5 py-4">
+                    <div className="flex justify-end border-t border-[var(--line)] bg-[var(--panel-soft)] px-5 py-4">
                       <button
                         className="btn-primary disabled:cursor-not-allowed disabled:opacity-50"
                         onClick={saveSettings}
@@ -1119,19 +1119,19 @@ export default function SettingsPage() {
                 )}
                 {activeTab === 'Conta' && (
                   <>
-                    <div className="border-b border-[#edf1ed] p-5">
+                    <div className="border-b border-[var(--line)] p-5">
                       <h2 className="section-title">Conta</h2>
                       <p className="section-subtitle">
                         Seus dados de identificação e a senha de acesso.
                       </p>
                     </div>
-                    <div className="divide-y divide-[#edf1ed] px-5">
+                    <div className="divide-y divide-[var(--line)] px-5">
                       <div className="flex flex-col gap-3 py-5 sm:flex-row sm:items-center sm:justify-between">
                         <div>
-                          <div className="text-[12px] font-semibold text-[#304638]">
+                          <div className="text-[12px] font-semibold text-[var(--ink)]">
                             Nome
                           </div>
-                          <div className="mt-1 text-[11px] text-[#87948b]">
+                          <div className="mt-1 text-[11px] text-[var(--muted)]">
                             Nome exibido nos planos e recibos.
                           </div>
                         </div>
@@ -1139,15 +1139,15 @@ export default function SettingsPage() {
                           type="text"
                           value={nome}
                           onChange={(e) => setNome(e.target.value)}
-                          className="rounded-lg border border-[#e3eae4] bg-white px-3 py-2.5 text-[11px] text-[#53665a] sm:w-[220px]"
+                          className="rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2.5 text-[11px] text-[var(--ink-soft)] sm:w-[220px]"
                         />
                       </div>
                       <div className="flex flex-col gap-3 py-5 sm:flex-row sm:items-center sm:justify-between">
                         <div>
-                          <div className="text-[12px] font-semibold text-[#304638]">
+                          <div className="text-[12px] font-semibold text-[var(--ink)]">
                             E-mail
                           </div>
-                          <div className="mt-1 text-[11px] text-[#87948b]">
+                          <div className="mt-1 text-[11px] text-[var(--muted)]">
                             A troca de e-mail não está disponível nesta versão.
                           </div>
                         </div>
@@ -1155,15 +1155,15 @@ export default function SettingsPage() {
                           type="email"
                           value={user?.email ?? ''}
                           disabled
-                          className="rounded-lg border border-[#e3eae4] bg-[#f8faf8] px-3 py-2.5 text-[11px] text-[#87948b] sm:w-[220px]"
+                          className="rounded-lg border border-[var(--line)] bg-[var(--panel-soft)] px-3 py-2.5 text-[11px] text-[var(--muted)] sm:w-[220px]"
                         />
                       </div>
                       <div className="flex flex-col gap-3 py-5 sm:flex-row sm:items-center sm:justify-between">
                         <div>
-                          <div className="text-[12px] font-semibold text-[#304638]">
+                          <div className="text-[12px] font-semibold text-[var(--ink)]">
                             CRN
                           </div>
-                          <div className="mt-1 text-[11px] text-[#87948b]">
+                          <div className="mt-1 text-[11px] text-[var(--muted)]">
                             Registro no Conselho Regional de Nutrição.
                           </div>
                         </div>
@@ -1174,15 +1174,15 @@ export default function SettingsPage() {
                           value={crn}
                           onChange={(e) => setCrn(somenteDigitos(e.target.value))}
                           placeholder="Ex.: 123456"
-                          className="rounded-lg border border-[#e3eae4] bg-white px-3 py-2.5 text-[11px] text-[#53665a] sm:w-[220px]"
+                          className="rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2.5 text-[11px] text-[var(--ink-soft)] sm:w-[220px]"
                         />
                       </div>
                       <div className="flex flex-col gap-3 py-5 sm:flex-row sm:items-center sm:justify-between">
                         <div>
-                          <div className="text-[12px] font-semibold text-[#304638]">
+                          <div className="text-[12px] font-semibold text-[var(--ink)]">
                             Logo do consultório
                           </div>
-                          <div className="mt-1 text-[11px] text-[#87948b]">
+                          <div className="mt-1 text-[11px] text-[var(--muted)]">
                             Aparece nos recibos e relatórios em PDF. PNG, JPEG
                             ou WebP com até 5 MB.
                           </div>
@@ -1193,21 +1193,21 @@ export default function SettingsPage() {
                             <img
                               src={`/api/me/logo?v=${logoVersion}`}
                               alt="Logo do consultório"
-                              className="h-12 w-12 rounded-lg border border-[#e3eae4] bg-white object-contain"
+                              className="h-12 w-12 rounded-lg border border-[var(--line)] bg-[var(--panel)] object-contain"
                             />
                           ) : logoPreview ? (
                             // eslint-disable-next-line @next/next/no-img-element
                             <img
                               src={logoPreview}
                               alt="Pré-visualização da logo"
-                              className="h-12 w-12 rounded-lg border border-[#e3eae4] bg-white object-contain"
+                              className="h-12 w-12 rounded-lg border border-[var(--line)] bg-[var(--panel)] object-contain"
                             />
                           ) : (
-                            <span className="flex h-12 w-12 items-center justify-center rounded-lg border border-dashed border-[#d6ded7] text-[10px] text-[#87948b]">
+                            <span className="flex h-12 w-12 items-center justify-center rounded-lg border border-dashed border-[var(--line)] text-[10px] text-[var(--muted)]">
                               Sem logo
                             </span>
                           )}
-                          <label className="cursor-pointer rounded-lg border border-[#e3eae4] bg-white px-3 py-2.5 text-[11px] font-semibold text-[#53665a]">
+                          <label className="cursor-pointer rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2.5 text-[11px] font-semibold text-[var(--ink-soft)]">
                             Escolher arquivo
                             <input
                               type="file"
@@ -1233,7 +1233,7 @@ export default function SettingsPage() {
                           {user?.logoPath && !logoFile && (
                             <button
                               type="button"
-                              className="rounded-lg border border-[#e3eae4] bg-white px-3 py-2.5 text-[11px] font-semibold text-[#53665a] disabled:cursor-not-allowed disabled:opacity-50"
+                              className="rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2.5 text-[11px] font-semibold text-[var(--ink-soft)] disabled:cursor-not-allowed disabled:opacity-50"
                               onClick={removeLogo}
                               disabled={removingLogo}
                             >
@@ -1253,35 +1253,35 @@ export default function SettingsPage() {
                         </button>
                       </div>
                       <div className="py-5">
-                        <div className="text-[12px] font-semibold text-[#304638]">
+                        <div className="text-[12px] font-semibold text-[var(--ink)]">
                           Trocar senha
                         </div>
-                        <p className="mt-1 text-[11px] text-[#87948b]">
+                        <p className="mt-1 text-[11px] text-[var(--muted)]">
                           A senha nova precisa ter ao menos 12 caracteres. Ao
                           trocar, suas outras sessões são encerradas.
                         </p>
                         <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
-                          <label className="block text-[11px] font-semibold text-[#53665a]">
+                          <label className="block text-[11px] font-semibold text-[var(--ink-soft)]">
                             Senha atual
                             <input
                               type="password"
                               value={senhaAtual}
                               onChange={(e) => setSenhaAtual(e.target.value)}
                               autoComplete="current-password"
-                              className="mt-1.5 w-full rounded-lg border border-[#e3eae4] bg-white px-3 py-2.5 text-[11px] font-normal text-[#53665a]"
+                              className="mt-1.5 w-full rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2.5 text-[11px] font-normal text-[var(--ink-soft)]"
                             />
                           </label>
-                          <label className="block text-[11px] font-semibold text-[#53665a]">
+                          <label className="block text-[11px] font-semibold text-[var(--ink-soft)]">
                             Senha nova
                             <input
                               type="password"
                               value={senhaNova}
                               onChange={(e) => setSenhaNova(e.target.value)}
                               autoComplete="new-password"
-                              className="mt-1.5 w-full rounded-lg border border-[#e3eae4] bg-white px-3 py-2.5 text-[11px] font-normal text-[#53665a]"
+                              className="mt-1.5 w-full rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2.5 text-[11px] font-normal text-[var(--ink-soft)]"
                             />
                           </label>
-                          <label className="block text-[11px] font-semibold text-[#53665a]">
+                          <label className="block text-[11px] font-semibold text-[var(--ink-soft)]">
                             Confirmar senha nova
                             <input
                               type="password"
@@ -1290,7 +1290,7 @@ export default function SettingsPage() {
                                 setSenhaConfirmacao(e.target.value)
                               }
                               autoComplete="new-password"
-                              className="mt-1.5 w-full rounded-lg border border-[#e3eae4] bg-white px-3 py-2.5 text-[11px] font-normal text-[#53665a]"
+                              className="mt-1.5 w-full rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2.5 text-[11px] font-normal text-[var(--ink-soft)]"
                             />
                           </label>
                         </div>
@@ -1489,23 +1489,23 @@ export default function SettingsPage() {
                 )}
                 {activeTab === 'Lembretes' && (
                   <>
-                    <div className="border-b border-[#edf1ed] p-5">
+                    <div className="border-b border-[var(--line)] p-5">
                       <h2 className="section-title">Lembretes</h2>
                       <p className="section-subtitle">
                         Escolha quais avisos receber e com quanta antecedência.
                       </p>
                     </div>
-                    <div className="divide-y divide-[#edf1ed] px-5">
+                    <div className="divide-y divide-[var(--line)] px-5">
                       {LEMBRETE_TIPOS.map(({ key, title, desc, comAntecedencia }) => {
                         const lembrete = form.lembretes[key];
                         return (
                           <div key={key} className="py-5">
                             <div className="flex items-center justify-between gap-4">
                               <div>
-                                <div className="text-[12px] font-semibold text-[#304638]">
+                                <div className="text-[12px] font-semibold text-[var(--ink)]">
                                   {title}
                                 </div>
-                                <div className="mt-1 text-[11px] text-[#87948b]">
+                                <div className="mt-1 text-[11px] text-[var(--muted)]">
                                   {desc}
                                 </div>
                               </div>
@@ -1522,7 +1522,7 @@ export default function SettingsPage() {
                             </div>
                             {lembrete.ativo && (
                               <div className="mt-4 flex flex-wrap items-end gap-3">
-                                <label className="block text-[11px] font-semibold text-[#53665a]">
+                                <label className="block text-[11px] font-semibold text-[var(--ink-soft)]">
                                   Canal
                                   <select
                                     value={lembrete.canal}
@@ -1536,7 +1536,7 @@ export default function SettingsPage() {
                                         },
                                       })
                                     }
-                                    className="mt-1.5 block rounded-lg border border-[#e3eae4] bg-white px-3 py-2.5 text-[11px] font-normal text-[#53665a]"
+                                    className="mt-1.5 block rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2.5 text-[11px] font-normal text-[var(--ink-soft)]"
                                   >
                                     <option value="sistema">
                                       Só no sistema
@@ -1546,7 +1546,7 @@ export default function SettingsPage() {
                                 </label>
                                 {comAntecedencia &&
                                   'antecedenciaHoras' in lembrete && (
-                                  <label className="block text-[11px] font-semibold text-[#53665a]">
+                                  <label className="block text-[11px] font-semibold text-[var(--ink-soft)]">
                                     Antecedência
                                     <span className="mt-1.5 flex items-center gap-2 font-normal">
                                       <input
@@ -1567,14 +1567,14 @@ export default function SettingsPage() {
                                             },
                                           })
                                         }
-                                        className="w-[90px] rounded-lg border border-[#e3eae4] bg-white px-3 py-2.5 text-[11px] text-[#53665a]"
+                                        className="w-[90px] rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2.5 text-[11px] text-[var(--ink-soft)]"
                                       />
                                       horas antes
                                     </span>
                                   </label>
                                 )}
                                 {lembrete.canal === 'email' && (
-                                  <p className="w-full text-[10px] leading-4 text-[#a8752c]">
+                                  <p className="w-full text-[10px] leading-4 text-[var(--amber-text)]">
                                     O envio por e-mail está em breve: por
                                     enquanto, este lembrete aparece só no
                                     sistema.
@@ -1587,14 +1587,14 @@ export default function SettingsPage() {
                       })}
                       <div className="flex flex-col gap-3 py-5 sm:flex-row sm:items-center sm:justify-between">
                         <div>
-                          <div className="text-[12px] font-semibold text-[#304638]">
+                          <div className="text-[12px] font-semibold text-[var(--ink)]">
                             Intervalo padrão de retorno
                           </div>
-                          <div className="mt-1 text-[11px] text-[#87948b]">
+                          <div className="mt-1 text-[11px] text-[var(--muted)]">
                             Dias sugeridos entre uma consulta e o retorno.
                           </div>
                         </div>
-                        <label className="flex items-center gap-2 text-[11px] text-[#53665a] sm:w-[220px]">
+                        <label className="flex items-center gap-2 text-[11px] text-[var(--ink-soft)] sm:w-[220px]">
                           <input
                             type="number"
                             min={1}
@@ -1606,13 +1606,13 @@ export default function SettingsPage() {
                                 Number(e.target.value),
                               )
                             }
-                            className="w-full rounded-lg border border-[#e3eae4] bg-white px-3 py-2.5 text-[11px] text-[#53665a]"
+                            className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2.5 text-[11px] text-[var(--ink-soft)]"
                           />
                           dias
                         </label>
                       </div>
                     </div>
-                    <div className="flex justify-end border-t border-[#edf1ed] bg-[#fcfdfc] px-5 py-4">
+                    <div className="flex justify-end border-t border-[var(--line)] bg-[var(--panel-soft)] px-5 py-4">
                       <button
                         className="btn-primary disabled:cursor-not-allowed disabled:opacity-50"
                         onClick={saveSettings}
@@ -1628,13 +1628,13 @@ export default function SettingsPage() {
                   <>
                     {!isAdmin ? (
                       <div className="flex flex-col items-center px-6 py-14 text-center">
-                        <div className="mb-3 grid h-12 w-12 place-items-center rounded-2xl bg-[#fdecec] text-[#b93030]">
+                        <div className="mb-3 grid h-12 w-12 place-items-center rounded-2xl bg-[var(--red-soft)] text-[var(--red-text)]">
                           <ShieldAlert size={20} />
                         </div>
-                        <h3 className="text-[14px] font-semibold text-[#304638]">
+                        <h3 className="text-[14px] font-semibold text-[var(--ink)]">
                           Acesso restrito
                         </h3>
-                        <p className="mt-1 max-w-sm text-[12px] leading-5 text-[#87948b]">
+                        <p className="mt-1 max-w-sm text-[12px] leading-5 text-[var(--muted)]">
                           Esta área é exclusiva para administradores do
                           sistema. Se você deveria ter acesso, peça a um
                           administrador para verificar o seu perfil.
@@ -1642,9 +1642,9 @@ export default function SettingsPage() {
                       </div>
                     ) : (
                       <>
-                        <div className="border-b border-[#edf1ed] p-5">
+                        <div className="border-b border-[var(--line)] p-5">
                           <div className="flex items-center gap-3">
-                            <div className="grid h-10 w-10 place-items-center rounded-xl bg-[#e9f5ed] text-[#287653]">
+                            <div className="grid h-10 w-10 place-items-center rounded-xl bg-[var(--green-soft)] text-[var(--green-text)]">
                               <Database size={19} />
                             </div>
                             <div>
@@ -1659,17 +1659,17 @@ export default function SettingsPage() {
                           </div>
                         </div>
                         <div className="space-y-5 p-5">
-                          <div className="rounded-xl border border-[#e3ebe4] bg-[#f8fbf8] p-4">
+                          <div className="rounded-xl border border-[var(--line)] bg-[var(--panel-soft)] p-4">
                             <div className="flex items-start gap-3">
                               <Info
                                 size={16}
-                                className="mt-0.5 shrink-0 text-[#71927b]"
+                                className="mt-0.5 shrink-0 text-[var(--muted)]"
                               />
                               <div>
-                                <div className="text-[11px] font-semibold text-[#355743]">
+                                <div className="text-[11px] font-semibold text-[var(--ink-soft)]">
                                   Formato esperado do arquivo
                                 </div>
-                                <p className="mt-1 text-[10px] leading-5 text-[#7d8b83]">
+                                <p className="mt-1 text-[10px] leading-5 text-[var(--muted)]">
                                   O CSV deve conter cabeçalhos para nome, kcal,
                                   proteína, carboidrato e gordura. Categoria,
                                   porção e fibra são opcionais. São aceitos
@@ -1691,7 +1691,7 @@ export default function SettingsPage() {
                                     a.click();
                                     URL.revokeObjectURL(url);
                                   }}
-                                  className="mt-2 inline-flex items-center gap-1.5 text-[10px] font-semibold text-[#287653]"
+                                  className="mt-2 inline-flex items-center gap-1.5 text-[10px] font-semibold text-[var(--green-text)]"
                                 >
                                   <Download size={12} />
                                   Baixar modelo CSV
@@ -1699,17 +1699,17 @@ export default function SettingsPage() {
                               </div>
                             </div>
                           </div>
-                          <label className="flex cursor-pointer flex-col items-center rounded-2xl border-2 border-dashed border-[#dce7dd] bg-white px-5 py-8 text-center transition hover:border-[#91b99b] hover:bg-[#fbfdfb]">
-                            <div className="mb-3 grid h-11 w-11 place-items-center rounded-xl bg-[#e9f5ed] text-[#287653]">
+                          <label className="flex cursor-pointer flex-col items-center rounded-2xl border-2 border-dashed border-[var(--line)] bg-[var(--panel)] px-5 py-8 text-center transition hover:border-[var(--line-strong)] hover:bg-[var(--panel-soft)]">
+                            <div className="mb-3 grid h-11 w-11 place-items-center rounded-xl bg-[var(--green-soft)] text-[var(--green-text)]">
                               <UploadCloud size={21} />
                             </div>
-                            <span className="text-[13px] font-semibold text-[#304638]">
+                            <span className="text-[13px] font-semibold text-[var(--ink)]">
                               Selecione seu arquivo CSV
                             </span>
-                            <span className="mt-1 text-[11px] text-[#87948b]">
+                            <span className="mt-1 text-[11px] text-[var(--muted)]">
                               ou arraste e solte aqui · máximo recomendado: 10 MB
                             </span>
-                            <span className="mt-3 rounded-lg border border-[#e3eae4] px-3 py-2 text-[11px] font-semibold text-[#53665a]">
+                            <span className="mt-3 rounded-lg border border-[var(--line)] px-3 py-2 text-[11px] font-semibold text-[var(--ink-soft)]">
                               Escolher arquivo
                             </span>
                             <input
@@ -1722,15 +1722,15 @@ export default function SettingsPage() {
                             />
                           </label>
                           {fileName && (
-                            <div className="flex items-center gap-3 rounded-xl border border-[#e5ece5] p-3">
-                              <div className="grid h-9 w-9 place-items-center rounded-lg bg-[#edf2fa] text-[#5576a3]">
+                            <div className="flex items-center gap-3 rounded-xl border border-[var(--line)] p-3">
+                              <div className="grid h-9 w-9 place-items-center rounded-lg bg-[var(--blue-soft)] text-[var(--blue-text)]">
                                 <FileSpreadsheet size={17} />
                               </div>
                               <div className="min-w-0 flex-1">
-                                <div className="truncate text-[11px] font-semibold text-[#304638]">
+                                <div className="truncate text-[11px] font-semibold text-[var(--ink)]">
                                   {fileName}
                                 </div>
-                                <div className="mt-1 text-[10px] text-[#87948b]">
+                                <div className="mt-1 text-[10px] text-[var(--muted)]">
                                   {csvRows.length} linhas identificadas ·{' '}
                                   {validRows.length} válidas · {invalidRows.length}{' '}
                                   com problema
@@ -1744,7 +1744,7 @@ export default function SettingsPage() {
                                   setImportMessage('');
                                   setImportResult(null);
                                 }}
-                                className="p-2 text-[#87948b]"
+                                className="p-2 text-[var(--muted)]"
                                 aria-label="Remover arquivo"
                               >
                                 <X size={15} />
@@ -1754,21 +1754,21 @@ export default function SettingsPage() {
                           {importMessage && (
                             <div
                               role="status"
-                              className="flex items-start gap-2 rounded-xl border border-[#e3ebe4] bg-[#f8fbf8] p-3 text-[11px] text-[#53665a]"
+                              className="flex items-start gap-2 rounded-xl border border-[var(--line)] bg-[var(--panel-soft)] p-3 text-[11px] text-[var(--ink-soft)]"
                             >
                               <CircleAlert
                                 size={15}
-                                className="mt-0.5 shrink-0 text-[#7b9882]"
+                                className="mt-0.5 shrink-0 text-[var(--muted)]"
                               />
                               <span>{importMessage}</span>
                             </div>
                           )}
                           {importResult && importResult.erros.length > 0 && (
-                            <div className="rounded-xl border border-[#f0d6d0] bg-[#fff5f2] p-3">
-                              <div className="text-[11px] font-semibold text-[#b65c50]">
+                            <div className="rounded-xl border border-[#f0d6d0] bg-[var(--red-soft)] p-3">
+                              <div className="text-[11px] font-semibold text-[var(--red-text)]">
                                 Linhas ignoradas
                               </div>
-                              <ul className="mt-2 space-y-1 text-[10px] leading-4 text-[#7d5a52]">
+                              <ul className="mt-2 space-y-1 text-[10px] leading-4 text-[var(--red-text)]">
                                 {importResult.erros.slice(0, 10).map((erro) => (
                                   <li key={`${erro.linha}-${erro.nome}`}>
                                     Linha {erro.linha} ({erro.nome}): {erro.motivo}
@@ -1787,15 +1787,15 @@ export default function SettingsPage() {
                             <>
                               <div className="flex flex-wrap items-center justify-between gap-2">
                                 <div>
-                                  <h3 className="text-[12px] font-bold text-[#304638]">
+                                  <h3 className="text-[12px] font-bold text-[var(--ink)]">
                                     Prévia dos dados
                                   </h3>
-                                  <p className="mt-1 text-[10px] text-[#87948b]">
+                                  <p className="mt-1 text-[10px] text-[var(--muted)]">
                                     Confira os valores antes de confirmar a
                                     importação.
                                   </p>
                                 </div>
-                                <label className="flex items-center gap-2 text-[10px] text-[#53665a]">
+                                <label className="flex items-center gap-2 text-[10px] text-[var(--ink-soft)]">
                                   <input
                                     type="checkbox"
                                     checked={overwrite}
@@ -1807,9 +1807,9 @@ export default function SettingsPage() {
                                   Atualizar alimentos com mesmo nome
                                 </label>
                               </div>
-                              <div className="overflow-x-auto rounded-xl border border-[#edf1ed]">
+                              <div className="overflow-x-auto rounded-xl border border-[var(--line)]">
                                 <table className="w-full min-w-[650px] text-left">
-                                  <thead className="bg-[#fafcf9] text-[9px] uppercase tracking-wide text-[#87948b]">
+                                  <thead className="bg-[var(--panel-soft)] text-[9px] uppercase tracking-wide text-[var(--muted)]">
                                     <tr>
                                       <th className="px-3 py-2.5">Nome</th>
                                       <th className="px-3 py-2.5">Categoria</th>
@@ -1819,13 +1819,13 @@ export default function SettingsPage() {
                                       <th className="px-3 py-2.5">Validação</th>
                                     </tr>
                                   </thead>
-                                  <tbody className="divide-y divide-[#edf1ed]">
+                                  <tbody className="divide-y divide-[var(--line)]">
                                     {csvRows.slice(0, 8).map((row, i) => (
                                       <tr key={i}>
-                                        <td className="px-3 py-2.5 text-[11px] text-[#304638]">
+                                        <td className="px-3 py-2.5 text-[11px] text-[var(--ink)]">
                                           {row.name || '—'}
                                         </td>
-                                        <td className="px-3 py-2.5 text-[10px] text-[#718278]">
+                                        <td className="px-3 py-2.5 text-[10px] text-[var(--muted)]">
                                           {row.category}
                                         </td>
                                         <td className="px-3 py-2.5 text-[11px]">
@@ -1839,13 +1839,13 @@ export default function SettingsPage() {
                                         </td>
                                         <td className="px-3 py-2.5">
                                           {row.valid ? (
-                                            <span className="pill bg-[#e9f5ed] text-[#287653]">
+                                            <span className="pill bg-[var(--green-soft)] text-[var(--green-text)]">
                                               <Check size={10} />
                                               Válido
                                             </span>
                                           ) : (
                                             <span
-                                              className="pill bg-[#fff0ed] text-[#b65c50]"
+                                              className="pill bg-[var(--red-soft)] text-[var(--red-text)]"
                                               title={row.error}
                                             >
                                               Inválido
@@ -1857,13 +1857,13 @@ export default function SettingsPage() {
                                   </tbody>
                                 </table>
                                 {csvRows.length > 8 && (
-                                  <div className="border-t border-[#edf1ed] px-3 py-2 text-[10px] text-[#87948b]">
+                                  <div className="border-t border-[var(--line)] px-3 py-2 text-[10px] text-[var(--muted)]">
                                     Mostrando 8 de {csvRows.length} linhas na prévia.
                                   </div>
                                 )}
                               </div>
                               <div className="flex flex-wrap items-center justify-between gap-3">
-                                <p className="text-[10px] text-[#87948b]">
+                                <p className="text-[10px] text-[var(--muted)]">
                                   {validRows.length} linhas prontas para importar;{' '}
                                   {invalidRows.length} serão ignoradas.
                                 </p>
@@ -1880,7 +1880,7 @@ export default function SettingsPage() {
                               </div>
                             </>
                           )}
-                          <p className="text-[10px] leading-5 text-[#9aa59d]">
+                          <p className="text-[10px] leading-5 text-[var(--muted)]">
                             Os alimentos importados entram na biblioteca com
                             fonte manual e podem ser usados nos planos
                             alimentares. Linhas com o mesmo nome de um alimento
@@ -1904,11 +1904,11 @@ export default function SettingsPage() {
           aria-label="Alterações não salvas"
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
         >
-          <div className="w-full max-w-sm rounded-2xl bg-white p-5 shadow-lg">
-            <h2 className="text-[14px] font-semibold text-[#304638]">
+          <div className="w-full max-w-sm rounded-2xl bg-[var(--panel)] p-5 shadow-lg">
+            <h2 className="text-[14px] font-semibold text-[var(--ink)]">
               Alterações não salvas
             </h2>
-            <p className="mt-2 text-[12px] leading-5 text-[#87948b]">
+            <p className="mt-2 text-[12px] leading-5 text-[var(--muted)]">
               Você alterou as configurações e ainda não salvou. Se trocar de
               aba agora, as alterações serão descartadas.
             </p>
@@ -1916,7 +1916,7 @@ export default function SettingsPage() {
               <button
                 type="button"
                 onClick={() => setPendingTab(null)}
-                className="rounded-lg border border-[#e3eae4] px-4 py-2 text-[11px] font-semibold text-[#53665a]"
+                className="rounded-lg border border-[var(--line)] px-4 py-2 text-[11px] font-semibold text-[var(--ink-soft)]"
               >
                 Continuar editando
               </button>

@@ -28,9 +28,9 @@ export const InputDate = forwardRef<HTMLInputElement, InputDateProps>(
 
     return (
       <label className="block">
-        <span className="mb-1.5 block text-[11px] font-semibold text-[#53665a]">
+        <span className="mb-1.5 block text-[11px] font-semibold text-[var(--ink-soft)]">
           {label}
-          {required && <span className="text-[#b65c50]"> *</span>}
+          {required && <span className="text-[var(--red-text)]"> *</span>}
         </span>
 
         <input
@@ -41,8 +41,8 @@ export const InputDate = forwardRef<HTMLInputElement, InputDateProps>(
           onChange={handleChange}
           disabled={disabled}
           required={required}
-          className={`w-full border border-[#e4eae4] rounded-lg px-3 py-2.5 text-xs outline-none focus:border-[#8ab69a] ${
-            disabled ? "bg-[#f3f6f3] text-[#849188]" : ""
+          className={`w-full border border-[var(--line)] rounded-lg px-3 py-2.5 text-xs outline-none focus:border-[var(--line-strong)] ${
+            disabled ? "bg-[var(--panel-soft)] text-[var(--muted)]" : ""
           } ${className}`}
         />
       </label>

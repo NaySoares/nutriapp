@@ -36,7 +36,7 @@ export default function ForgotPasswordPage() {
           {loading ? "Enviando..." : "Enviar instruções"}
         </button>
         <p className="text-center text-sm">
-          <Link className="text-emerald-700 hover:underline" href="/login/">Voltar para o login</Link>
+          <Link className="text-[var(--green-text)] hover:underline" href="/login/">Voltar para o login</Link>
         </p>
       </form>
     </AuthShell>

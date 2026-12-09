@@ -29,11 +29,11 @@ function AppointmentCard({ appointment, onClick }: { appointment: WeekCalendarIt
       onClick={onClick}
       className={`appointment-card ${statusToColor(appointment.status)}`}
     >
-      <div className="mb-1 text-[10px] font-bold text-[#355743]">{appointment.horario}</div>
-      <div className="mb-2 line-clamp-2 text-[10px] font-semibold leading-[1.45] text-[#405448]">
+      <div className="mb-1 text-[10px] font-bold text-[var(--ink-soft)]">{appointment.horario}</div>
+      <div className="mb-2 line-clamp-2 text-[10px] font-semibold leading-[1.45] text-[var(--ink-soft)]">
         {appointment.pacienteNome}
       </div>
-      <div className="mb-2 text-[9px] leading-[1.4] text-[#89968e]">{TIPOS_CONSULTA_LABELS[appointment.tipoConsulta]}</div>
+      <div className="mb-2 text-[9px] leading-[1.4] text-[var(--muted)]">{TIPOS_CONSULTA_LABELS[appointment.tipoConsulta]}</div>
       <span className={`appointment-status ${statusStyles[appointment.status]}`}>
         {STATUS_AGENDAMENTO_LABELS[(appointment.status)]}
       </span>
@@ -53,31 +53,31 @@ export function WeekCalendar<T extends WeekCalendarItem>({
 
   return (
     <div className="agenda-week-scroll">
-      <div className="agenda-week-grid grid grid-cols-7 divide-x divide-[#edf1ed]">
+      <div className="agenda-week-grid grid grid-cols-7 divide-x divide-[var(--line)]">
         {weekDates.map((date) => {
           const dayAppointments = byDay.get(date) ?? [];
           const isSelected = selectedDate === date;
 
           return (
-            <div key={date} className={`min-h-[330px] ${isSelected ? 'bg-[#fbfdfb]' : 'bg-white'}`}>
+            <div key={date} className={`min-h-[330px] ${isSelected ? 'bg-[var(--panel-soft)]' : 'bg-[var(--panel)]'}`}>
               <button
                 type="button"
                 onClick={() => onSelectDate(date)}
                 className={`flex w-full flex-col items-center border-b px-2 py-3 transition ${
-                  isSelected ? 'border-[#cde2d2] bg-[#edf6ef]' : 'border-[#edf1ed] hover:bg-[#fafcfa]'
+                  isSelected ? 'border-[var(--line-strong)] bg-[var(--green-soft)]' : 'border-[var(--line)] hover:bg-[var(--panel-soft)]'
                 }`}
               >
-                <span className={`text-[10px] font-semibold ${isSelected ? 'text-[#287653]' : 'text-[#87948b]'}`}>
+                <span className={`text-[10px] font-semibold ${isSelected ? 'text-[var(--green-text)]' : 'text-[var(--muted)]'}`}>
                   {diaSemanaCurto(date)}
                 </span>
                 <span
                   className={`mt-1 grid h-8 w-8 place-items-center rounded-full text-[13px] font-bold ${
-                    isSelected ? 'bg-[#287653] text-white' : 'text-[#304638]'
+                    isSelected ? 'bg-[var(--green)] text-white' : 'text-[var(--ink)]'
                   }`}
                 >
                   {Number(date.slice(8, 10))}
                 </span>
-                <span className="mt-1 text-[9px] text-[#87948b]">
+                <span className="mt-1 text-[9px] text-[var(--muted)]">
                   {dayAppointments.length} {dayAppointments.length === 1 ? 'consulta' : 'consultas'}
                 </span>
               </button>
@@ -95,7 +95,7 @@ export function WeekCalendar<T extends WeekCalendarItem>({
                       <button
                         type="button"
                         onClick={() => onAddAppointment(date)}
-                        className="flex min-h-[66px] w-full flex-col items-center justify-center gap-1 rounded-lg border border-dashed border-[#e4ebe5] text-[#a1aca5] transition hover:border-[#9fc5aa] hover:bg-[#f8fbf8] hover:text-[#287653]"
+                        className="flex min-h-[66px] w-full flex-col items-center justify-center gap-1 rounded-lg border border-dashed border-[var(--line)] text-[var(--muted)] transition hover:border-[var(--line-strong)] hover:bg-[var(--panel-soft)] hover:text-[var(--green-text)]"
                       >
                         <Plus size={15} />
                         <span className="text-[9px]">Adicionar</span>

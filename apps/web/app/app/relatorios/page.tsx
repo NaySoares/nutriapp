@@ -35,6 +35,7 @@ import {
 } from '../../../lib/pdf-cabecalho';
 import {
   construirCsv,
+  detalheErroRelatorio,
   formatarDataBr,
   formatarMoeda,
   formatarTaxa,
@@ -80,6 +81,10 @@ export default function ReportsPage() {
   const [relatorio, setRelatorio] = useState<VisaoGeralRelatorio | null>(null);
   const [loading, setLoading] = useState(false);
   const [erro, setErro] = useState('');
+  const [detalheErro, setDetalheErro] = useState('');
+  // Contador de tentativas: o botão "Tentar novamente" dispara um novo
+  // carregamento sem precisar trocar o período.
+  const [recarregar, setRecarregar] = useState(0);
   const [evolucao, setEvolucao] = useState<EvolucaoClinica | null>(null);
   const [erroEvolucao, setErroEvolucao] = useState('');
   const [pacientes, setPacientes] = useState<PatientListRecord[]>([]);
@@ -105,12 +110,14 @@ export default function ReportsPage() {
     if (!inicio || !fim) return;
     setLoading(true);
     setErro('');
+    setDetalheErro('');
     apiRequest(`/reports/overview?inicio=${inicio}&fim=${fim}`, {
       schema: relatorioOverviewResponseSchema,
     })
       .then((response) => setRelatorio(response.relatorio))
-      .catch(() => {
+      .catch((reason: unknown) => {
         setErro('Não foi possível carregar o relatório. Tente novamente.');
+        setDetalheErro(detalheErroRelatorio(reason));
         setRelatorio(null);
       })
       .finally(() => setLoading(false));
@@ -123,7 +130,7 @@ export default function ReportsPage() {
         setErroEvolucao('Não foi possível carregar a evolução clínica.');
         setEvolucao(null);
       });
-  }, [inicio, fim]);
+  }, [inicio, fim, recarregar]);
 
   // Lista de pacientes para o seletor do relatório por paciente.
   useEffect(() => {
@@ -315,45 +322,46 @@ export default function ReportsPage() {
         <div className="content">
           <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
             <div>
-              <div className="mb-1 text-[11px] font-semibold uppercase tracking-[1.1px] text-[#7c8c81]">
+              <div className="mb-1 text-[11px] font-semibold uppercase tracking-[1.1px] text-[var(--muted)]">
                 VISÃO DO CONSULTÓRIO
               </div>
-              <h1 className="text-[26px] font-bold tracking-[-1px] text-[#20352c]">
+              <h1 className="text-[26px] font-bold tracking-[-1px] text-[var(--ink)]">
                 Decisões com contexto
               </h1>
-              <p className="mt-1 max-w-[620px] text-[12px] leading-5 text-[#7d8b83]">
+              <p className="mt-1 max-w-[620px] text-[12px] leading-5 text-[var(--muted)]">
                 Acompanhe os indicadores que ajudam a entender a saúde do
                 consultório e identificar onde agir.
               </p>
             </div>
 
             <div className="relative flex items-center gap-1.5 rounded-lg border border-[#e5ebe6] bg-white p-1">
-              <button
-                className="btn-secondary"
-                onClick={() => setShowPeriodMenu((current) => !current)}
-              >
-                <CalendarDays size={14} />
-                <span className="hidden sm:inline">
-                  {inicio && fim ? rotuloPeriodo(inicio, fim) : preset}
-                </span>
-                <span className="sm:hidden">Período</span>
-                <ChevronDown size={13} />
-              </button>
+              <div className="relative">
+                <button
+                  className="btn-secondary"
+                  onClick={() => setShowPeriodMenu((current) => !current)}
+                >
+                  <CalendarDays size={14} />
+                  <span className="hidden sm:inline">
+                    {inicio && fim ? rotuloPeriodo(inicio, fim) : preset}
+                  </span>
+                  <span className="sm:hidden">Período</span>
+                  <ChevronDown size={13} />
+                </button>
 
-              {showPeriodMenu && (
-                <div className="absolute right-0 top-11 z-20 w-56 rounded-xl border border-[#e5ebe6] bg-white p-1.5 shadow-lg">
+                {showPeriodMenu && (
+                  <div className="absolute left-0 top-11 z-20 w-56 rounded-xl border border-[#e5ebe6] bg-white p-1.5 shadow-lg">
                   {PERIODOS.map((item) => (
                     <button
                       key={item}
                       onClick={() => aplicarPreset(item)}
-                      className={`block w-full rounded-lg px-3 py-2.5 text-left text-[11px] ${preset === item ? 'bg-[#edf5ef] font-semibold text-[#287653]' : 'text-[#53665a] hover:bg-[#f7f9f7]'}`}
+                      className={`block w-full rounded-lg px-3 py-2.5 text-left text-[11px] ${preset === item ? 'bg-[var(--green-soft)] font-semibold text-[var(--green-text)]' : 'text-[var(--ink-soft)] hover:bg-[var(--panel-soft)]'}`}
                     >
                       {item}
                     </button>
                   ))}
                   {preset === 'Personalizado' && (
-                    <div className="mt-1 border-t border-[#edf1ed] p-2">
-                      <label className="mb-1 block text-[10px] font-semibold text-[#53665a]">
+                    <div className="mt-1 border-t border-[var(--line)] p-2">
+                      <label className="mb-1 block text-[10px] font-semibold text-[var(--ink-soft)]">
                         Início
                       </label>
                       <input
@@ -362,16 +370,16 @@ export default function ReportsPage() {
                         onChange={(event) =>
                           setCustomInicio(event.target.value)
                         }
-                        className="mb-2 w-full rounded-lg border border-[#e7ece7] px-2 py-1.5 text-[11px] text-[#304638] outline-none"
+                        className="mb-2 w-full rounded-lg border border-[var(--line)] px-2 py-1.5 text-[11px] text-[var(--ink)] outline-none"
                       />
-                      <label className="mb-1 block text-[10px] font-semibold text-[#53665a]">
+                      <label className="mb-1 block text-[10px] font-semibold text-[var(--ink-soft)]">
                         Fim
                       </label>
                       <input
                         type="date"
                         value={customFim}
                         onChange={(event) => setCustomFim(event.target.value)}
-                        className="mb-2 w-full rounded-lg border border-[#e7ece7] px-2 py-1.5 text-[11px] text-[#304638] outline-none"
+                        className="mb-2 w-full rounded-lg border border-[var(--line)] px-2 py-1.5 text-[11px] text-[var(--ink)] outline-none"
                       />
                       <button
                         onClick={aplicarPersonalizado}
@@ -383,6 +391,7 @@ export default function ReportsPage() {
                   )}
                 </div>
               )}
+              </div>
 
               {(
                 [
@@ -395,7 +404,7 @@ export default function ReportsPage() {
                 <button
                   key={item}
                   onClick={() => setTab(item)}
-                  className={`rounded-md px-3 py-2 text-[10px] font-semibold transition ${tab === item ? 'bg-[#eaf4ed] text-[#287653]' : 'text-[#7d8b83] hover:bg-[#f7f9f7]'}`}
+                  className={`rounded-md px-3 py-2 text-[10px] font-semibold transition ${tab === item ? 'bg-[var(--green-soft)] text-[var(--green-text)]' : 'text-[var(--muted)] hover:bg-[var(--panel-soft)]'}`}
                 >
                   {item}
                 </button>
@@ -404,28 +413,40 @@ export default function ReportsPage() {
           </div>
 
           {loading && (
-            <p className="mb-4 text-[12px] text-[#87948b]">
+            <p className="mb-4 text-[12px] text-[var(--muted)]">
               Carregando relatório...
             </p>
           )}
 
           {erro && (
-            <div className="mb-4 flex items-start gap-2 rounded-xl border border-[#f3d9d7] bg-[#fdf6f5] px-4 py-3">
-              <div className="mt-0.5 text-[#b85c52]">
+            <div className="mb-4 flex items-start gap-2 rounded-xl border border-[#f3d9d7] bg-[var(--amber-soft)] px-4 py-3">
+              <div className="mt-0.5 text-[var(--red-text)]">
                 <CircleAlert size={15} />
               </div>
-              <p className="text-[11px] leading-5 text-[#7a4a45]">{erro}</p>
+              <div className="flex-1">
+                <p className="text-[11px] leading-5 text-[#7a4a45]">{erro}</p>
+                {detalheErro && (
+                  <p className="mt-1 text-[11px] leading-5 text-[#7a4a45]">{detalheErro}</p>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setRecarregar((current) => current + 1)}
+                  className="btn-secondary mt-2"
+                >
+                  Tentar novamente
+                </button>
+              </div>
             </div>
           )}
 
           {data && (
             <>
-              <div className="mb-4 flex items-start gap-2 rounded-xl border border-[#e5eee7] bg-[#f5f9f5] px-4 py-3">
-                <div className="mt-0.5 text-[#4f966d]">
+              <div className="mb-4 flex items-start gap-2 rounded-xl border border-[var(--line)] bg-[var(--panel-soft)] px-4 py-3">
+                <div className="mt-0.5 text-[var(--green-text)]">
                   <CheckCircle2 size={15} />
                 </div>
-                <p className="text-[11px] leading-5 text-[#627568]">
-                  <span className="font-semibold text-[#355743]">
+                <p className="text-[11px] leading-5 text-[var(--muted)]">
+                  <span className="font-semibold text-[var(--ink-soft)]">
                     Leitura rápida:
                   </span>{' '}
                   no período selecionado, a receita é de{' '}
@@ -444,65 +465,65 @@ export default function ReportsPage() {
                   <section className="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
                     <div className="panel p-4">
                       <div className="flex items-center justify-between">
-                        <span className="text-[11px] text-[#7d8b83]">
+                        <span className="text-[11px] text-[var(--muted)]">
                           Receita recebida
                         </span>
-                        <span className="grid h-8 w-8 place-items-center rounded-lg bg-[#e9f5ed] text-[#287653]">
+                        <span className="grid h-8 w-8 place-items-center rounded-lg bg-[var(--green-soft)] text-[var(--green-text)]">
                           <Wallet size={16} />
                         </span>
                       </div>
-                      <div className="mt-3 text-[25px] font-bold tracking-[-1px] text-[#20352c]">
+                      <div className="mt-3 text-[25px] font-bold tracking-[-1px] text-[var(--ink)]">
                         {formatarMoeda(data.financeiro.receitaPaga)}
                       </div>
-                      <div className="mt-2 text-[10px] text-[#87948b]">
+                      <div className="mt-2 text-[10px] text-[var(--muted)]">
                         Receitas pagas no período
                       </div>
                     </div>
                     <div className="panel p-4">
                       <div className="flex items-center justify-between">
-                        <span className="text-[11px] text-[#7d8b83]">
+                        <span className="text-[11px] text-[var(--muted)]">
                           Consultas realizadas
                         </span>
-                        <span className="grid h-8 w-8 place-items-center rounded-lg bg-[#edf2fa] text-[#5576a3]">
+                        <span className="grid h-8 w-8 place-items-center rounded-lg bg-[var(--blue-soft)] text-[var(--blue-text)]">
                           <CalendarDays size={16} />
                         </span>
                       </div>
-                      <div className="mt-3 text-[25px] font-bold tracking-[-1px] text-[#20352c]">
+                      <div className="mt-3 text-[25px] font-bold tracking-[-1px] text-[var(--ink)]">
                         {data.consultorio.consultasRealizadas}
                       </div>
-                      <div className="mt-2 text-[10px] text-[#87948b]">
+                      <div className="mt-2 text-[10px] text-[var(--muted)]">
                         Atendimentos concluídos no período
                       </div>
                     </div>
                     <div className="panel p-4">
                       <div className="flex items-center justify-between">
-                        <span className="text-[11px] text-[#7d8b83]">
+                        <span className="text-[11px] text-[var(--muted)]">
                           Novos pacientes
                         </span>
-                        <span className="grid h-8 w-8 place-items-center rounded-lg bg-[#f2edf9] text-[#8664a7]">
+                        <span className="grid h-8 w-8 place-items-center rounded-lg bg-[var(--purple-soft)] text-[#8664a7]">
                           <Users size={16} />
                         </span>
                       </div>
-                      <div className="mt-3 text-[25px] font-bold tracking-[-1px] text-[#20352c]">
+                      <div className="mt-3 text-[25px] font-bold tracking-[-1px] text-[var(--ink)]">
                         {data.consultorio.novosPacientes}
                       </div>
-                      <div className="mt-2 text-[10px] text-[#87948b]">
+                      <div className="mt-2 text-[10px] text-[var(--muted)]">
                         Primeiro atendimento no período
                       </div>
                     </div>
                     <div className="panel p-4">
                       <div className="flex items-center justify-between">
-                        <span className="text-[11px] text-[#7d8b83]">
+                        <span className="text-[11px] text-[var(--muted)]">
                           Taxa de comparecimento
                         </span>
-                        <span className="grid h-8 w-8 place-items-center rounded-lg bg-[#fff5e6] text-[#a8752c]">
+                        <span className="grid h-8 w-8 place-items-center rounded-lg bg-[var(--amber-soft)] text-[var(--amber-text)]">
                           <CheckCircle2 size={16} />
                         </span>
                       </div>
-                      <div className="mt-3 text-[25px] font-bold tracking-[-1px] text-[#20352c]">
+                      <div className="mt-3 text-[25px] font-bold tracking-[-1px] text-[var(--ink)]">
                         {formatarTaxa(data.consultorio.taxaComparecimento)}
                       </div>
-                      <div className="mt-2 text-[10px] text-[#87948b]">
+                      <div className="mt-2 text-[10px] text-[var(--muted)]">
                         Consultas realizadas ÷ agendadas
                       </div>
                     </div>
@@ -516,19 +537,19 @@ export default function ReportsPage() {
                             Valores recebidos ao longo do período
                           </p>
                         </div>
-                        <span className="rounded-lg bg-[#f5f8f5] p-2 text-[#718278]">
+                        <span className="rounded-lg bg-[var(--panel-soft)] p-2 text-[var(--muted)]">
                           <TrendingUp size={16} />
                         </span>
                       </div>
                       <div className="mb-4 flex items-baseline gap-2">
-                        <span className="text-[22px] font-bold tracking-[-.8px] text-[#20352c]">
+                        <span className="text-[22px] font-bold tracking-[-.8px] text-[var(--ink)]">
                           {formatarMoeda(receitaTotal)}
                         </span>
-                        <span className="text-[10px] text-[#87948b]">
+                        <span className="text-[10px] text-[var(--muted)]">
                           no total
                         </span>
                       </div>
-                      <div className="flex h-[178px] items-end gap-3 border-b border-[#e9eee9] px-1 sm:gap-5">
+                      <div className="flex h-[178px] items-end gap-3 border-b border-[var(--line)] px-1 sm:gap-5">
                         {data.receitaPorMes.map((item) => (
                           <div
                             key={item.mes}
@@ -543,13 +564,13 @@ export default function ReportsPage() {
                                 }}
                               />
                             </div>
-                            <span className="pb-2 text-[10px] text-[#87948b]">
+                            <span className="pb-2 text-[10px] text-[var(--muted)]">
                               {rotuloMes(item.mes)}
                             </span>
                           </div>
                         ))}
                       </div>
-                      <div className="mt-4 flex items-center gap-2 text-[10px] text-[#87948b]">
+                      <div className="mt-4 flex items-center gap-2 text-[10px] text-[var(--muted)]">
                         <span className="h-2 w-2 rounded-sm bg-[#76ae87]" />
                         Receita recebida{' '}
                       </div>
@@ -563,7 +584,7 @@ export default function ReportsPage() {
                       </div>
                       {data.financeiro.receitaPorFormaPagamento.length ===
                       0 ? (
-                        <p className="text-[11px] text-[#87948b]">
+                        <p className="text-[11px] text-[var(--muted)]">
                           Sem receitas pagas no período.
                         </p>
                       ) : (
@@ -579,14 +600,14 @@ export default function ReportsPage() {
                               return (
                                 <div key={row.formaPagamento ?? 'sem-forma'}>
                                   <div className="mb-2 flex items-center justify-between gap-3">
-                                    <span className="text-[11px] text-[#53665a]">
+                                    <span className="text-[11px] text-[var(--ink-soft)]">
                                       {rotuloFormaPagamento(row.formaPagamento)}
                                     </span>
-                                    <span className="whitespace-nowrap text-[11px] font-semibold text-[#304638]">
+                                    <span className="whitespace-nowrap text-[11px] font-semibold text-[var(--ink)]">
                                       {formatarMoeda(row.total)}
                                     </span>
                                   </div>
-                                  <div className="h-2 overflow-hidden rounded-full bg-[#edf1ed]">
+                                  <div className="h-2 overflow-hidden rounded-full bg-[var(--panel-soft)]">
                                     <div
                                       className="h-full rounded-full"
                                       style={{
@@ -598,7 +619,7 @@ export default function ReportsPage() {
                                       }}
                                     />
                                   </div>
-                                  <div className="mt-1 text-right text-[9px] text-[#98a39b]">
+                                  <div className="mt-1 text-right text-[9px] text-[var(--muted)]">
                                     {percent}%
                                   </div>
                                 </div>
@@ -607,7 +628,7 @@ export default function ReportsPage() {
                           )}
                         </div>
                       )}
-                      <div className="mt-5 rounded-lg bg-[#f6f9f6] p-3 text-[10px] leading-4 text-[#7d8b83]">
+                      <div className="mt-5 rounded-lg bg-[var(--panel-soft)] p-3 text-[10px] leading-4 text-[var(--muted)]">
                         Atendimentos hospitalares sem cobrança individual não
                         entram nesta composição. Ajuste as categorias conforme
                         o modelo de faturamento.
@@ -619,59 +640,59 @@ export default function ReportsPage() {
 
               {(tab === 'Visão geral' || tab === 'Atendimentos') && (
                 <section className="panel mb-5 overflow-hidden">
-                  <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#edf1ed] p-4 sm:p-5">
+                  <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--line)] p-4 sm:p-5">
                     <div>
                       <h2 className="section-title">Resumo de atendimentos</h2>
                       <p className="section-subtitle">
                         Volume, faltas e novos pacientes no período
                       </p>
                     </div>
-                    <label className="flex items-center gap-2 rounded-lg border border-[#e7ece7] bg-[#fbfcfb] px-3 py-2 text-[#98a39b]">
+                    <label className="flex items-center gap-2 rounded-lg border border-[var(--line)] bg-[var(--panel-soft)] px-3 py-2 text-[var(--muted)]">
                       <Search size={14} />
                       <input
                         value={query}
                         onChange={(event) => setQuery(event.target.value)}
                         placeholder="Buscar indicador"
                         aria-label="Buscar indicador"
-                        className="w-[130px] bg-transparent text-[11px] text-[#304638] outline-none placeholder:text-[#9ba69e]"
+                        className="w-[130px] bg-transparent text-[11px] text-[var(--ink)] outline-none placeholder:text-[var(--muted)]"
                       />
                     </label>
                   </div>
-                  <div className="divide-y divide-[#f0f3f0]">
+                  <div className="divide-y divide-[var(--line)]">
                     {visibleRows.map((row) => (
                       <div
                         key={row.label}
                         className="flex flex-wrap items-center gap-3 px-4 py-3.5 sm:px-5"
                       >
-                        <div className="grid h-9 w-9 place-items-center rounded-lg bg-[#f3f7f3] text-[#65816d]">
+                        <div className="grid h-9 w-9 place-items-center rounded-lg bg-[var(--panel-soft)] text-[var(--muted)]">
                           <ClipboardList size={16} />
                         </div>
                         <div className="min-w-[150px] flex-1">
-                          <div className="text-[12px] font-semibold text-[#304638]">
+                          <div className="text-[12px] font-semibold text-[var(--ink)]">
                             {row.label}
                           </div>
-                          <div className="mt-1 text-[10px] text-[#87948b]">
+                          <div className="mt-1 text-[10px] text-[var(--muted)]">
                             {row.detail}
                           </div>
                         </div>
-                        <div className="min-w-[48px] text-right text-[18px] font-bold text-[#304638]">
+                        <div className="min-w-[48px] text-right text-[18px] font-bold text-[var(--ink)]">
                           {row.value}
                         </div>
                       </div>
                     ))}
                   </div>
                   {visibleRows.length === 0 && (
-                    <div className="p-8 text-center text-[12px] text-[#87948b]">
+                    <div className="p-8 text-center text-[12px] text-[var(--muted)]">
                       Nenhum indicador corresponde à busca.
                     </div>
                   )}
-                  <div className="flex items-center justify-between border-t border-[#edf1ed] bg-[#fafcf9] px-4 py-3 sm:px-5">
-                    <span className="text-[10px] text-[#87948b]">
+                  <div className="flex items-center justify-between border-t border-[var(--line)] bg-[var(--panel-soft)] px-4 py-3 sm:px-5">
+                    <span className="text-[10px] text-[var(--muted)]">
                       Indicadores reais do período
                     </span>
                     <button
                       onClick={() => setShowDetails((current) => !current)}
-                      className="flex items-center gap-1 text-[10px] font-semibold text-[#287653]"
+                      className="flex items-center gap-1 text-[10px] font-semibold text-[var(--green-text)]"
                     >
                       {showDetails ? 'Ocultar metodologia' : 'Como interpretar'}
                       <ChevronDown
@@ -681,7 +702,7 @@ export default function ReportsPage() {
                     </button>
                   </div>
                   {showDetails && (
-                    <div className="border-t border-[#edf1ed] bg-[#fafcf9] px-4 py-3 text-[10px] leading-5 text-[#718278] sm:px-5">
+                    <div className="border-t border-[var(--line)] bg-[var(--panel-soft)] px-4 py-3 text-[10px] leading-5 text-[var(--muted)] sm:px-5">
                       Compare períodos de duração equivalente. Taxa de
                       comparecimento: consultas realizadas sobre consultas
                       efetivamente agendadas (cancelamentos não entram).
@@ -706,34 +727,34 @@ export default function ReportsPage() {
                       </p>
                     </div>
                     {data.pacientesEmRisco.length === 0 ? (
-                      <p className="text-[11px] text-[#87948b]">
+                      <p className="text-[11px] text-[var(--muted)]">
                         Nenhum paciente em risco no momento.
                       </p>
                     ) : (
-                      <div className="divide-y divide-[#f0f3f0]">
+                      <div className="divide-y divide-[var(--line)]">
                         {data.pacientesEmRisco.map((paciente) => (
                           <div
                             key={paciente.id}
                             className="flex flex-wrap items-center gap-3 py-3"
                           >
-                            <div className="grid h-9 w-9 place-items-center rounded-lg bg-[#fff5e6] text-[#a8752c]">
+                            <div className="grid h-9 w-9 place-items-center rounded-lg bg-[var(--amber-soft)] text-[var(--amber-text)]">
                               <Users size={16} />
                             </div>
                             <div className="min-w-[150px] flex-1">
-                              <div className="text-[12px] font-semibold text-[#304638]">
+                              <div className="text-[12px] font-semibold text-[var(--ink)]">
                                 {paciente.nome}
                               </div>
-                              <div className="mt-1 text-[10px] text-[#87948b]">
+                              <div className="mt-1 text-[10px] text-[var(--muted)]">
                                 {paciente.contato}
                               </div>
                             </div>
                             <div className="text-right">
-                              <div className="text-[11px] font-semibold text-[#304638]">
+                              <div className="text-[11px] font-semibold text-[var(--ink)]">
                                 {paciente.ultimaConsulta === null
                                   ? 'Nunca atendido'
                                   : `${paciente.diasSemConsulta} dias sem consulta`}
                               </div>
-                              <div className="mt-1 text-[10px] text-[#87948b]">
+                              <div className="mt-1 text-[10px] text-[var(--muted)]">
                                 {paciente.ultimaConsulta === null
                                   ? 'Sem retorno agendado'
                                   : `Última em ${formatarDataBr(paciente.ultimaConsulta)}`}
@@ -743,7 +764,7 @@ export default function ReportsPage() {
                         ))}
                       </div>
                     )}
-                    <p className="mt-4 rounded-lg bg-[#f6f9f6] p-3 text-[10px] leading-4 text-[#7d8b83]">
+                    <p className="mt-4 rounded-lg bg-[var(--panel-soft)] p-3 text-[10px] leading-4 text-[var(--muted)]">
                       O limite usa o intervalo padrão de retorno das
                       Configurações. Ajuste-o por lá para deixar a lista mais
                       ou menos sensível.
@@ -757,7 +778,7 @@ export default function ReportsPage() {
                           Próximos passos a partir dos indicadores
                         </p>
                       </div>
-                      <span className="rounded-lg bg-[#fff5e6] p-2 text-[#a8752c]">
+                      <span className="rounded-lg bg-[var(--amber-soft)] p-2 text-[var(--amber-text)]">
                         <CircleAlert size={16} />
                       </span>
                     </div>
@@ -769,59 +790,59 @@ export default function ReportsPage() {
                           );
                           window.setTimeout(() => setNotice(''), 4000);
                         }}
-                        className="flex w-full items-start gap-3 rounded-xl border border-[#edf1ed] p-3 text-left transition hover:border-[#c9dfcf] hover:bg-[#fbfdfb]"
+                        className="flex w-full items-start gap-3 rounded-xl border border-[var(--line)] p-3 text-left transition hover:border-[var(--line-strong)] hover:bg-[var(--panel-soft)]"
                       >
-                        <div className="mt-0.5 text-[#a8752c]">
+                        <div className="mt-0.5 text-[var(--amber-text)]">
                           <CalendarDays size={16} />
                         </div>
                         <div className="min-w-0 flex-1">
-                          <div className="text-[11px] font-semibold text-[#304638]">
+                          <div className="text-[11px] font-semibold text-[var(--ink)]">
                             Revisar faltas e cancelamentos
                           </div>
-                          <p className="mt-1 text-[10px] leading-4 text-[#87948b]">
+                          <p className="mt-1 text-[10px] leading-4 text-[var(--muted)]">
                             Houve {data.consultorio.faltas} faltas no período.
                             Verifique quais precisam de contato ou remarcação.
                           </p>
                         </div>
-                        <ArrowRight size={14} className="mt-0.5 text-[#87948b]" />
+                        <ArrowRight size={14} className="mt-0.5 text-[var(--muted)]" />
                       </button>
                       <button
                         onClick={() => setTab('Financeiro')}
-                        className="flex w-full items-start gap-3 rounded-xl border border-[#edf1ed] p-3 text-left transition hover:border-[#c9dfcf] hover:bg-[#fbfdfb]"
+                        className="flex w-full items-start gap-3 rounded-xl border border-[var(--line)] p-3 text-left transition hover:border-[var(--line-strong)] hover:bg-[var(--panel-soft)]"
                       >
-                        <div className="mt-0.5 text-[#287653]">
+                        <div className="mt-0.5 text-[var(--green-text)]">
                           <Wallet size={16} />
                         </div>
                         <div className="min-w-0 flex-1">
-                          <div className="text-[11px] font-semibold text-[#304638]">
+                          <div className="text-[11px] font-semibold text-[var(--ink)]">
                             Acompanhar a evolução financeira
                           </div>
-                          <p className="mt-1 text-[10px] leading-4 text-[#87948b]">
+                          <p className="mt-1 text-[10px] leading-4 text-[var(--muted)]">
                             A receita paga no período é de{' '}
                             {formatarMoeda(data.financeiro.receitaPaga)} e há{' '}
                             {formatarMoeda(data.financeiro.aReceber)} a receber.
                           </p>
                         </div>
-                        <ArrowRight size={14} className="mt-0.5 text-[#87948b]" />
+                        <ArrowRight size={14} className="mt-0.5 text-[var(--muted)]" />
                       </button>
                       <button
                         onClick={() => setTab('Pacientes')}
-                        className="flex w-full items-start gap-3 rounded-xl border border-[#edf1ed] p-3 text-left transition hover:border-[#c9dfcf] hover:bg-[#fbfdfb]"
+                        className="flex w-full items-start gap-3 rounded-xl border border-[var(--line)] p-3 text-left transition hover:border-[var(--line-strong)] hover:bg-[var(--panel-soft)]"
                       >
-                        <div className="mt-0.5 text-[#5576a3]">
+                        <div className="mt-0.5 text-[var(--blue-text)]">
                           <Users size={16} />
                         </div>
                         <div className="min-w-0 flex-1">
-                          <div className="text-[11px] font-semibold text-[#304638]">
+                          <div className="text-[11px] font-semibold text-[var(--ink)]">
                             Retomar contato com pacientes em risco
                           </div>
-                          <p className="mt-1 text-[10px] leading-4 text-[#87948b]">
+                          <p className="mt-1 text-[10px] leading-4 text-[var(--muted)]">
                             {data.pacientesEmRisco.length === 0
                               ? 'Nenhum paciente em risco no momento.'
                               : `${data.pacientesEmRisco.length} ${data.pacientesEmRisco.length === 1 ? 'paciente precisa' : 'pacientes precisam'} de contato para agendar o retorno.`}
                           </p>
                         </div>
-                        <ArrowRight size={14} className="mt-0.5 text-[#87948b]" />
+                        <ArrowRight size={14} className="mt-0.5 text-[var(--muted)]" />
                       </button>
                     </div>
                   </div>
@@ -840,56 +861,56 @@ export default function ReportsPage() {
                         </p>
                       </div>
                       {erroEvolucao ? (
-                        <p className="text-[11px] text-[#b85c52]">
+                        <p className="text-[11px] text-[var(--red-text)]">
                           {erroEvolucao}
                         </p>
                       ) : !evolucao ? (
-                        <p className="text-[11px] text-[#87948b]">
+                        <p className="text-[11px] text-[var(--muted)]">
                           Carregando evolução clínica...
                         </p>
                       ) : evolucao.pacientesComMedicoes === 0 ? (
-                        <p className="text-[11px] leading-5 text-[#87948b]">
+                        <p className="text-[11px] leading-5 text-[var(--muted)]">
                           Nenhuma medição registrada no período. Quando houver
                           medições registradas, a variação média de peso e IMC
                           aparece aqui.
                         </p>
                       ) : (
                         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-                          <div className="rounded-xl bg-[#f6f9f6] p-4">
-                            <div className="text-[11px] text-[#7d8b83]">
+                          <div className="rounded-xl bg-[var(--panel-soft)] p-4">
+                            <div className="text-[11px] text-[var(--muted)]">
                               Pacientes com medições
                             </div>
-                            <div className="mt-2 text-[20px] font-bold text-[#20352c]">
+                            <div className="mt-2 text-[20px] font-bold text-[var(--ink)]">
                               {evolucao.pacientesComMedicoes}
                             </div>
                           </div>
-                          <div className="rounded-xl bg-[#f6f9f6] p-4">
-                            <div className="text-[11px] text-[#7d8b83]">
+                          <div className="rounded-xl bg-[var(--panel-soft)] p-4">
+                            <div className="text-[11px] text-[var(--muted)]">
                               Pacientes com evolução
                             </div>
-                            <div className="mt-2 text-[20px] font-bold text-[#20352c]">
+                            <div className="mt-2 text-[20px] font-bold text-[var(--ink)]">
                               {evolucao.pacientesComEvolucao}
                             </div>
-                            <div className="mt-1 text-[10px] text-[#87948b]">
+                            <div className="mt-1 text-[10px] text-[var(--muted)]">
                               Com ao menos duas medições no período
                             </div>
                           </div>
-                          <div className="rounded-xl bg-[#f6f9f6] p-4">
-                            <div className="text-[11px] text-[#7d8b83]">
+                          <div className="rounded-xl bg-[var(--panel-soft)] p-4">
+                            <div className="text-[11px] text-[var(--muted)]">
                               Variação média de peso
                             </div>
-                            <div className="mt-2 text-[20px] font-bold text-[#20352c]">
+                            <div className="mt-2 text-[20px] font-bold text-[var(--ink)]">
                               {formatarVariacao(
                                 evolucao.variacaoMediaPesoKg,
                                 'kg',
                               )}
                             </div>
                           </div>
-                          <div className="rounded-xl bg-[#f6f9f6] p-4">
-                            <div className="text-[11px] text-[#7d8b83]">
+                          <div className="rounded-xl bg-[var(--panel-soft)] p-4">
+                            <div className="text-[11px] text-[var(--muted)]">
                               Variação média de IMC
                             </div>
-                            <div className="mt-2 text-[20px] font-bold text-[#20352c]">
+                            <div className="mt-2 text-[20px] font-bold text-[var(--ink)]">
                               {formatarVariacao(
                                 evolucao.variacaoMediaImc,
                                 '',
@@ -918,7 +939,7 @@ export default function ReportsPage() {
                             setPacienteSelecionado(event.target.value)
                           }
                           aria-label="Paciente do relatório"
-                          className="min-w-[220px] flex-1 rounded-lg border border-[#e7ece7] bg-white px-3 py-2 text-[12px] text-[#304638] outline-none"
+                          className="min-w-[220px] flex-1 rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2 text-[12px] text-[var(--ink)] outline-none"
                         >
                           <option value="">Selecione um paciente</option>
                           {pacientes.map((paciente) => (
@@ -943,7 +964,7 @@ export default function ReportsPage() {
                             : 'Gerar PDF'}
                         </button>
                       </div>
-                      <p className="mt-4 rounded-lg bg-[#f6f9f6] p-3 text-[10px] leading-4 text-[#7d8b83]">
+                      <p className="mt-4 rounded-lg bg-[var(--panel-soft)] p-3 text-[10px] leading-4 text-[var(--muted)]">
                         O relatório inclui os dados do paciente, as consultas
                         do período e as medições registradas (quando houver).
                         Planos alimentares não entram neste relatório por
@@ -964,43 +985,43 @@ export default function ReportsPage() {
                     </p>
                   </div>
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-                    <div className="rounded-xl bg-[#f6f9f6] p-4">
-                      <div className="text-[11px] text-[#7d8b83]">
+                    <div className="rounded-xl bg-[var(--panel-soft)] p-4">
+                      <div className="text-[11px] text-[var(--muted)]">
                         Receita paga
                       </div>
-                      <div className="mt-2 text-[20px] font-bold text-[#20352c]">
+                      <div className="mt-2 text-[20px] font-bold text-[var(--ink)]">
                         {formatarMoeda(data.financeiro.receitaPaga)}
                       </div>
                     </div>
-                    <div className="rounded-xl bg-[#f6f9f6] p-4">
-                      <div className="text-[11px] text-[#7d8b83]">
+                    <div className="rounded-xl bg-[var(--panel-soft)] p-4">
+                      <div className="text-[11px] text-[var(--muted)]">
                         Ticket médio por consulta
                       </div>
-                      <div className="mt-2 text-[20px] font-bold text-[#20352c]">
+                      <div className="mt-2 text-[20px] font-bold text-[var(--ink)]">
                         {data.financeiro.ticketMedioConsulta === null
                           ? '—'
                           : formatarMoeda(data.financeiro.ticketMedioConsulta)}
                       </div>
                     </div>
-                    <div className="rounded-xl bg-[#f6f9f6] p-4">
-                      <div className="text-[11px] text-[#7d8b83]">
+                    <div className="rounded-xl bg-[var(--panel-soft)] p-4">
+                      <div className="text-[11px] text-[var(--muted)]">
                         A receber
                       </div>
-                      <div className="mt-2 text-[20px] font-bold text-[#20352c]">
+                      <div className="mt-2 text-[20px] font-bold text-[var(--ink)]">
                         {formatarMoeda(data.financeiro.aReceber)}
                       </div>
-                      <div className="mt-1 text-[10px] text-[#87948b]">
+                      <div className="mt-1 text-[10px] text-[var(--muted)]">
                         {data.financeiro.aReceberQuantidade === 1
                           ? '1 lançamento pendente'
                           : `${data.financeiro.aReceberQuantidade} lançamentos pendentes`}
                       </div>
                     </div>
-                    <div className="rounded-xl bg-[#f6f9f6] p-4">
-                      <div className="text-[11px] text-[#7d8b83]">Vencido</div>
-                      <div className="mt-2 text-[20px] font-bold text-[#b85c52]">
+                    <div className="rounded-xl bg-[var(--panel-soft)] p-4">
+                      <div className="text-[11px] text-[var(--muted)]">Vencido</div>
+                      <div className="mt-2 text-[20px] font-bold text-[var(--red-text)]">
                         {formatarMoeda(data.financeiro.vencido)}
                       </div>
-                      <div className="mt-1 text-[10px] text-[#87948b]">
+                      <div className="mt-1 text-[10px] text-[var(--muted)]">
                         {data.financeiro.vencidoQuantidade === 1
                           ? '1 lançamento vencido'
                           : `${data.financeiro.vencidoQuantidade} lançamentos vencidos`}
@@ -1010,22 +1031,22 @@ export default function ReportsPage() {
                 </section>
               )}
 
-              <div className="flex flex-col gap-2 border-t border-[#e9eee9] py-4 sm:flex-row sm:items-center sm:justify-between">
-                <p className="text-[10px] text-[#9aa59d]">
+              <div className="flex flex-col gap-2 border-t border-[var(--line)] py-4 sm:flex-row sm:items-center sm:justify-between">
+                <p className="text-[10px] text-[var(--muted)]">
                   Dados reais do consultório no período selecionado
                   {inicio && fim ? ` (${rotuloPeriodo(inicio, fim)})` : ''}.
                 </p>
                 <div className="flex items-center gap-3">
                   <button
                     onClick={exportarCsv}
-                    className="flex items-center gap-1.5 text-[10px] font-semibold text-[#287653]"
+                    className="flex items-center gap-1.5 text-[10px] font-semibold text-[var(--green-text)]"
                   >
                     <FileSpreadsheet size={13} />
                     Exportar CSV
                   </button>
                   <button
                     onClick={exportarPdf}
-                    className="flex items-center gap-1.5 text-[10px] font-semibold text-[#718278]"
+                    className="flex items-center gap-1.5 text-[10px] font-semibold text-[var(--muted)]"
                   >
                     <FileText size={13} />
                     Exportar PDF
@@ -1040,14 +1061,14 @@ export default function ReportsPage() {
       {notice && (
         <div
           role="status"
-          className="fixed bottom-5 right-5 z-50 flex max-w-[calc(100vw-2rem)] items-start gap-2 rounded-xl border border-[#dce9df] bg-white px-4 py-3 text-[12px] text-[#355743] shadow-lg"
+          className="fixed bottom-5 right-5 z-50 flex max-w-[calc(100vw-2rem)] items-start gap-2 rounded-xl border border-[var(--line)] bg-[var(--panel)] px-4 py-3 text-[12px] text-[var(--ink-soft)] shadow-lg"
         >
-          <CheckCircle2 size={16} className="mt-0.5 shrink-0 text-[#287653]" />
+          <CheckCircle2 size={16} className="mt-0.5 shrink-0 text-[var(--green-text)]" />
           <span>{notice}</span>
           <button
             aria-label="Fechar aviso"
             onClick={() => setNotice('')}
-            className="ml-2 text-[#87948b]"
+            className="ml-2 text-[var(--muted)]"
           >
             <X size={14} />
           </button>

@@ -19,13 +19,13 @@ describe("FormMessage", () => {
     render(<FormMessage message="Dados salvos." />);
     const message = screen.getByRole("status");
     expect(message).toHaveTextContent("Dados salvos.");
-    expect(message).toHaveClass("bg-emerald-50", "text-emerald-700");
+    expect(message).toHaveClass("bg-[var(--green-soft)]", "text-[var(--green-text)]");
   });
 
   it("renderiza mensagem de erro com role alert", () => {
     render(<FormMessage message="Não foi possível salvar." error />);
     const message = screen.getByRole("alert");
     expect(message).toHaveTextContent("Não foi possível salvar.");
-    expect(message).toHaveClass("bg-red-50", "text-red-700");
+    expect(message).toHaveClass("bg-[var(--red-soft)]", "text-[var(--red-text)]");
   });
 });
