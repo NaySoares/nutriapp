@@ -177,7 +177,16 @@ export function createAppointmentRepository(db: Db) {
           nutricionistaId: nutritionistId,
           ...(filters.status ? { status: filters.status } : {}),
           ...(filters.from || filters.to
-            ? { data: { ...(filters.from ? { gte: filters.from } : {}), ...(filters.to ? { lte: filters.to } : {}) } }
+            ? {
+                data: {
+                  ...(filters.from
+                    ? { gte: new Date(`${filters.from}T00:00:00.000Z`) }
+                    : {}),
+                  ...(filters.to
+                    ? { lte: new Date(`${filters.to}T00:00:00.000Z`) }
+                    : {}),
+                },
+              }
             : {}),
         },
         orderBy: [{ data: "asc" }, { horario: "asc" }],
