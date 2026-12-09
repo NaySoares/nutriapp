@@ -42,9 +42,9 @@ export default function RegisterPage() {
         <button disabled={loading} className="w-full rounded-xl bg-emerald-600 px-4 py-3 font-semibold text-white hover:bg-emerald-700 disabled:opacity-60">
           {loading ? "Criando..." : "Criar conta"}
         </button>
-        <p className="text-center text-sm text-slate-500">
+        <p className="text-center text-sm text-[var(--muted)]">
           Já possui uma conta?
-          <Link className="font-semibold text-emerald-700 hover:underline" href="/login/">
+          <Link className="font-semibold text-[var(--green-text)] hover:underline" href="/login/">
             Entrar
           </Link>
         </p>

@@ -46,10 +46,10 @@ export function TablePagination({
   };
 
   return (
-    <div className="flex flex-col gap-2 border-t border-[#edf1ed] px-5 py-3.5 sm:flex-row sm:justify-between">
-      <span className="text-[10px] text-[#87948b]">
-        Exibindo <span className="font-medium text-gray-700">{startItem}-{endItem}</span> de{" "}
-        <span className="font-medium text-gray-700">{totalItems}</span> registros
+    <div className="flex flex-col gap-2 border-t border-[var(--line)] px-5 py-3.5 sm:flex-row sm:justify-between">
+      <span className="text-[10px] text-[var(--muted)]">
+        Exibindo <span className="font-medium text-[var(--ink-soft)]">{startItem}-{endItem}</span> de{" "}
+        <span className="font-medium text-[var(--ink-soft)]">{totalItems}</span> registros
       </span>
 
       <div className="flex items-center gap-1">
@@ -58,7 +58,7 @@ export function TablePagination({
           disabled={page <= 1}
           onClick={() => onPageChange(page - 1)}
           aria-label="Página anterior"
-          className="flex h-7 w-7 items-center justify-center rounded-md text-gray-500 transition hover:bg-[#fbfdfb] disabled:cursor-not-allowed disabled:opacity-30"
+          className="flex h-7 w-7 items-center justify-center rounded-md text-[var(--muted)] transition hover:bg-[var(--panel-soft)] disabled:cursor-not-allowed disabled:opacity-30"
         >
           <ChevronLeft size={14} />
         </button>
@@ -67,7 +67,7 @@ export function TablePagination({
           item === "..." ? (
             <span
               key={`ellipsis-${index}`}
-              className="flex h-7 w-6 items-center justify-center text-gray-400"
+              className="flex h-7 w-6 items-center justify-center text-[var(--muted)]"
             >
               <MoreHorizontal size={13} />
             </span>
@@ -81,7 +81,7 @@ export function TablePagination({
               className={`flex h-7 min-w-7 items-center justify-center rounded-md px-2 text-[9px] transition ${
                 page === item
                   ? "bg-green-700 font-semibold text-white"
-                  : "text-gray-600 hover:bg-gray-100"
+                  : "text-[var(--ink-soft)] hover:bg-[var(--panel-soft)]"
               }`}
             >
               {item}
@@ -94,7 +94,7 @@ export function TablePagination({
           disabled={page >= totalPages}
           onClick={() => onPageChange(page + 1)}
           aria-label="Próxima página"
-          className="flex h-7 w-7 items-center justify-center rounded-md text-gray-500 transition hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-30"
+          className="flex h-7 w-7 items-center justify-center rounded-md text-[var(--muted)] transition hover:bg-[var(--panel-soft)] disabled:cursor-not-allowed disabled:opacity-30"
         >
           <ChevronRight size={14} />
         </button>

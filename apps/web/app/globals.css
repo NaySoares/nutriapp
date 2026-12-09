@@ -2,7 +2,31 @@
 @tailwind components;
 @tailwind utilities;
 
-:root { --bg: #f6f8f5; --panel: #ffffff; --ink: #20352c; --muted: #7d8b83; --line: #e8eee9; --green: #287653; --green-dark: #1c5c3d; --green-soft: #e9f5ed; }
+:root {
+  --bg: #f6f8f5;
+  --panel: #ffffff;
+  --panel-soft: #f6f9f6;
+  --ink: #20352c;
+  --ink-soft: #53665a;
+  --muted: #7d8b83;
+  --line: #e8eee9;
+  --line-strong: #8ab69a;
+  --green: #287653;
+  --green-dark: #1c5c3d;
+  --green-soft: #e9f5ed;
+  --green-text: #287653;
+  --red: #b65c50;
+  --red-soft: #fdecec;
+  --red-text: #b65c50;
+  --amber: #a8752c;
+  --amber-soft: #fff5e6;
+  --amber-text: #a8752c;
+  --blue: #5576a3;
+  --blue-soft: #edf2fa;
+  --blue-text: #5576a3;
+  --purple-soft: #f2edf9;
+  color-scheme: light;
+}
 * { box-sizing: border-box; }
 html, body { min-height: 100%; }
 body { margin: 0; background: var(--bg); color: var(--ink); font-family: Arial, Helvetica, sans-serif; -webkit-font-smoothing: antialiased; }
@@ -263,3 +287,76 @@ button { cursor: pointer; }
     padding-bottom: 6px;
   }
 }
+/* ------------------------------------------------------------------ */
+/* Tema escuro: ativado por [data-theme="dark"] no <html> (ver        */
+/* stores/theme-store.ts e o script anti-flash em app/layout.tsx).    */
+/* As cores do sistema vivem nas variáveis acima; os componentes usam  */
+/* var(--...) via Tailwind (bg-[var(--panel)] etc.), então a maior    */
+/* parte do tema escuro é só redefinir as variáveis. As regras abaixo */
+/* cobrem as classes customizadas deste arquivo que ainda usam cores  */
+/* literais.                                                          */
+/* ------------------------------------------------------------------ */
+
+[data-theme="dark"] {
+  --bg: #141f19;
+  --panel: #1c2a23;
+  --panel-soft: #223329;
+  --ink: #e6efe8;
+  --ink-soft: #b9c8bd;
+  --muted: #8fa398;
+  --line: #2e4237;
+  --line-strong: #4d7a5e;
+  --green: #3f9e6d;
+  --green-dark: #6fbf92;
+  --green-soft: #1e3327;
+  --green-text: #8fceab;
+  --red: #c96a5e;
+  --red-soft: #3a2320;
+  --red-text: #e08a7d;
+  --amber: #c99a4d;
+  --amber-soft: #33291a;
+  --amber-text: #d9a354;
+  --blue: #7d9cc4;
+  --blue-soft: #1e2a3a;
+  --blue-text: #8aa8cc;
+  --purple-soft: #2a2436;
+  color-scheme: dark;
+}
+
+[data-theme="dark"] .sidebar { background: var(--panel); }
+[data-theme="dark"] .nav-item { color: var(--muted); }
+[data-theme="dark"] .nav-item:hover { background: var(--panel-soft); color: var(--green-text); }
+[data-theme="dark"] .nav-item.active { color: var(--green-text); background: var(--green-soft); }
+[data-theme="dark"] .topbar { background: rgba(20, 31, 25, 0.85); }
+[data-theme="dark"] .btn-secondary { background: var(--panel); color: var(--ink-soft); }
+[data-theme="dark"] .btn-secondary:hover { background: var(--panel-soft); }
+[data-theme="dark"] .table-row { border-bottom-color: var(--line); }
+[data-theme="dark"] .kpi-label { color: var(--muted); }
+[data-theme="dark"] .section-subtitle { color: var(--muted); }
+[data-theme="dark"] .avatar { background: var(--panel-soft); color: var(--green-text); }
+[data-theme="dark"] .avatar.alt1 { background: #3a2f22; color: #d9a354; }
+[data-theme="dark"] .avatar.alt2 { background: #22303f; color: #8aa8cc; }
+[data-theme="dark"] .avatar.alt3 { background: #33262f; color: #d08ab8; }
+[data-theme="dark"] .chart-donut:after { background: var(--panel); }
+[data-theme="dark"] .bar-track { background: var(--panel-soft); }
+[data-theme="dark"] .agenda-select { background: var(--panel); color: var(--ink-soft); border-color: var(--line); }
+[data-theme="dark"] .agenda-primary:hover { background: #35855c; }
+[data-theme="dark"] .agenda-secondary { background: var(--panel); color: var(--ink-soft); border-color: var(--line); }
+[data-theme="dark"] .agenda-secondary:hover { background: var(--panel-soft); }
+[data-theme="dark"] .agenda-panel { background: var(--panel); border-color: var(--line); }
+[data-theme="dark"] .appointment-card { background: var(--panel-soft); border-color: var(--line); }
+[data-theme="dark"] .appointment-card.blue { background: var(--blue-soft); }
+[data-theme="dark"] .appointment-card.gray { background: var(--panel-soft); }
+[data-theme="dark"] .appointment-card.lilac { background: #3a2a2a; }
+[data-theme="dark"] .appointment-card.peach { background: #33291f; }
+[data-theme="dark"] .status-confirmed { background: var(--green-soft); color: var(--green-text); }
+[data-theme="dark"] .status-waiting { background: var(--amber-soft); color: var(--amber-text); }
+[data-theme="dark"] .status-done { background: var(--blue-soft); color: var(--blue-text); }
+[data-theme="dark"] .status-missed { background: var(--red-soft); color: var(--red-text); }
+[data-theme="dark"] .status-cancelled { background: var(--panel-soft); color: var(--muted); }
+[data-theme="dark"] .agenda-avatar { background: var(--green-soft); color: var(--green-text); }
+[data-theme="dark"] .agenda-avatar.blue { background: var(--blue-soft); color: var(--blue-text); }
+[data-theme="dark"] .agenda-avatar.lilac { background: var(--purple-soft); color: #b79ad1; }
+[data-theme="dark"] .agenda-avatar.peach { background: var(--amber-soft); color: var(--amber-text); }
+[data-theme="dark"] .agenda-avatar.sage { background: var(--green-soft); color: var(--green-text); }
+[data-theme="dark"] .agenda-avatar.gray { background: var(--panel-soft); color: var(--muted); }
