@@ -564,28 +564,6 @@ describe("SettingsPage — lembretes", () => {
     useAuthStore.setState({ user, isAuthenticated: true });
     apiMock.apiRequest.mockImplementation(async (path: string) => {
       if (path === "/me/settings") return { configuracoes: settings };
-describe("SettingsPage — aba por query string (?aba=)", () => {
-  const planos = PLANOS_ASSINATURA.map(
-    ({ id, nome, descricao, recursos }) => ({ id, nome, descricao, recursos }),
-  );
-
-  const semPlano: Assinatura = {
-    planoId: null,
-    planoNome: null,
-    status: "sem_plano",
-    renovacaoEm: null,
-    cancelamentoAgendado: false,
-    stripeConfigurado: false,
-  };
-
-  beforeEach(() => {
-    vi.clearAllMocks();
-    searchParamsState.value = "";
-    useAuthStore.setState({ user, isAuthenticated: true });
-    apiMock.apiRequest.mockImplementation(async (path: string) => {
-      if (path === "/me/settings") return { configuracoes: settings };
-      if (path === "/me/subscription")
-        return { assinatura: semPlano, planos };
       throw new Error(`rota não mockada: ${path}`);
     });
   });
@@ -626,6 +604,35 @@ describe("SettingsPage — aba por query string (?aba=)", () => {
     expect(
       screen.getByText(/O envio por e-mail está em breve/),
     ).toBeInTheDocument();
+  });
+});
+
+describe("SettingsPage — aba por query string (?aba=)", () => {
+  const planos = PLANOS_ASSINATURA.map(
+    ({ id, nome, descricao, recursos }) => ({ id, nome, descricao, recursos }),
+  );
+
+  const semPlano: Assinatura = {
+    planoId: null,
+    planoNome: null,
+    status: "sem_plano",
+    renovacaoEm: null,
+    cancelamentoAgendado: false,
+    stripeConfigurado: false,
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    searchParamsState.value = "";
+    useAuthStore.setState({ user, isAuthenticated: true });
+    apiMock.apiRequest.mockImplementation(async (path: string) => {
+      if (path === "/me/settings") return { configuracoes: settings };
+      if (path === "/me/subscription")
+        return { assinatura: semPlano, planos };
+      throw new Error(`rota não mockada: ${path}`);
+    });
+  });
+
   it("?aba=Plano abre direto a aba Plano", async () => {
     searchParamsState.value = "aba=Plano";
     renderPage();
