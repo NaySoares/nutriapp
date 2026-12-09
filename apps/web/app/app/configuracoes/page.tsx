@@ -7,6 +7,7 @@ import {
   CheckCircle2,
   ChevronRight,
   CircleAlert,
+  CreditCard,
   Database,
   Download,
   FileSpreadsheet,
@@ -33,9 +34,12 @@ import {
   formatarExpediente,
   parseFoodCsv,
   settingsResponseSchema,
+  subscriptionResponseSchema,
+  type Assinatura,
   type CsvImportRow,
   type FoodImportSummary,
   type LembreteCanal,
+  type PlanoAssinatura,
   type Settings,
   type User,
 } from '@salgaapp/shared';
@@ -45,6 +49,7 @@ type TabName =
   | 'Consultório'
   | 'Cálculos'
   | 'Conta'
+  | 'Plano'
   | 'Lembretes'
   | 'Importação de dados';
 
@@ -52,8 +57,21 @@ const TABS_MINHAS: { name: TabName; icon: typeof SlidersHorizontal; desc: string
   { name: 'Consultório', icon: SlidersHorizontal, desc: 'Valores, expediente e agenda' },
   { name: 'Cálculos', icon: Calculator, desc: 'Fórmula e fatores de atividade' },
   { name: 'Conta', icon: LockKeyhole, desc: 'Nome, CRN e senha' },
+  { name: 'Plano', icon: CreditCard, desc: 'Plano ativo e cobrança' },
   { name: 'Lembretes', icon: Bell, desc: 'Avisos de consulta, retorno e fechamento' },
 ];
+
+/** Rótulo e cor do status da assinatura na aba Plano. */
+const STATUS_ASSINATURA_LABELS: Record<
+  Assinatura['status'],
+  { label: string; className: string }
+> = {
+  sem_plano: { label: 'Sem plano ativo', className: 'bg-[#f2f4f2] text-[#718278]' },
+  ativa: { label: 'Ativa', className: 'bg-[#e9f5ed] text-[#287653]' },
+  inadimplente: { label: 'Inadimplente', className: 'bg-[#fff0ed] text-[#b65c50]' },
+  cancelada: { label: 'Cancelada', className: 'bg-[#f2f4f2] text-[#718278]' },
+  teste: { label: 'Em teste', className: 'bg-[#edf2fa] text-[#5576a3]' },
+};
 
 const TAB_IMPORTACAO: { name: TabName; icon: typeof Database; desc: string } = {
   name: 'Importação de dados',
@@ -144,6 +162,15 @@ export default function SettingsPage() {
   const [importing, setImporting] = useState(false);
   const [overwrite, setOverwrite] = useState(false);
 
+  // Plano e cobrança (aba Plano): carregado à parte para uma falha aqui
+  // não impedir o carregamento das demais configurações.
+  const [assinatura, setAssinatura] = useState<Assinatura | null>(null);
+  const [planosAssinatura, setPlanosAssinatura] = useState<PlanoAssinatura[]>([]);
+  const [planoLoading, setPlanoLoading] = useState(true);
+  const [planoError, setPlanoError] = useState(false);
+  // Ação de cobrança em andamento: `checkout:<planoId>` ou `portal`.
+  const [planoAction, setPlanoAction] = useState<string | null>(null);
+
   const setConfig = useHeaderStore((state) => state.setConfig);
   const reset = useHeaderStore((state) => state.reset);
   const storeUser = useAuthStore((state) => state.user);
@@ -207,6 +234,68 @@ export default function SettingsPage() {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Plano ativo e catálogo de planos (aba Plano).
+  useEffect(() => {
+    let ignore = false;
+    apiRequest<{ assinatura: Assinatura; planos: PlanoAssinatura[] }>(
+      '/me/subscription',
+      { schema: subscriptionResponseSchema },
+    )
+      .then(({ assinatura, planos }) => {
+        if (ignore) return;
+        setAssinatura(assinatura);
+        setPlanosAssinatura(planos);
+      })
+      .catch(() => {
+        if (ignore) return;
+        setPlanoError(true);
+      })
+      .finally(() => {
+        if (!ignore) setPlanoLoading(false);
+      });
+    return () => {
+      ignore = true;
+    };
+  }, []);
+
+  /** Abre o checkout do Stripe para assinar ou trocar de plano. */
+  async function handleCheckout(planoId: PlanoAssinatura['id']) {
+    setPlanoAction(`checkout:${planoId}`);
+    try {
+      const { url } = await apiRequest<{ url: string }>(
+        '/me/subscription/checkout',
+        { method: 'POST', data: { planoId } },
+      );
+      window.location.assign(url);
+    } catch (reason) {
+      toast.error(
+        reason instanceof Error
+          ? reason.message
+          : 'Não foi possível abrir a página de pagamento.',
+      );
+      setPlanoAction(null);
+    }
+  }
+
+  /** Abre o Portal do Cliente do Stripe para gerenciar a cobrança. */
+  async function handlePortal() {
+    setPlanoAction('portal');
+    try {
+      const { url } = await apiRequest<{ url: string }>(
+        '/me/subscription/portal',
+        { method: 'POST', data: {} },
+      );
+      window.location.assign(url);
+    } catch (reason) {
+      toast.error(
+        reason instanceof Error
+          ? reason.message
+          : 'Não foi possível abrir o portal de cobrança.',
+      );
+      setPlanoAction(null);
+    }
+  }
 
   const set = <K extends keyof Settings>(key: K, value: Settings[K]) =>
     setForm((current) => ({ ...current, [key]: value }));
@@ -1221,6 +1310,180 @@ export default function SettingsPage() {
                           </button>
                         </div>
                       </div>
+                    </div>
+                  </>
+                )}
+                {activeTab === 'Plano' && (
+                  <>
+                    <div className="border-b border-[#edf1ed] p-5">
+                      <h2 className="section-title">Plano</h2>
+                      <p className="section-subtitle">
+                        Seu plano ativo e a cobrança, gerenciados pelo Stripe.
+                      </p>
+                    </div>
+                    <div className="divide-y divide-[#edf1ed] px-5">
+                      {planoLoading ? (
+                        <div className="py-8 text-center text-[12px] text-[#87948b]">
+                          Carregando plano...
+                        </div>
+                      ) : planoError || !assinatura ? (
+                        <div className="py-5">
+                          <div className="flex items-start gap-2 rounded-xl border border-[#f0d6d0] bg-[#fff5f2] p-3 text-[11px] text-[#7d5a52]">
+                            <CircleAlert
+                              size={15}
+                              className="mt-0.5 shrink-0 text-[#b65c50]"
+                            />
+                            <span>
+                              Não foi possível carregar o plano. Tente
+                              novamente mais tarde.
+                            </span>
+                          </div>
+                        </div>
+                      ) : (
+                        <>
+                          <div className="flex flex-col gap-3 py-5 sm:flex-row sm:items-center sm:justify-between">
+                            <div>
+                              <div className="text-[12px] font-semibold text-[#304638]">
+                                Plano ativo
+                              </div>
+                              <div className="mt-1 text-[11px] text-[#87948b]">
+                                {assinatura.planoNome ??
+                                  'Você ainda não tem um plano ativo.'}
+                              </div>
+                              {assinatura.renovacaoEm && (
+                                <div className="mt-1 text-[11px] text-[#87948b]">
+                                  {assinatura.cancelamentoAgendado
+                                    ? 'Encerra em '
+                                    : 'Renova em '}
+                                  {new Date(
+                                    assinatura.renovacaoEm,
+                                  ).toLocaleDateString('pt-BR')}
+                                </div>
+                              )}
+                              {assinatura.status === 'inadimplente' && (
+                                <div className="mt-1 text-[11px] text-[#b65c50]">
+                                  O pagamento está em atraso. Regularize no
+                                  portal de cobrança para não perder o acesso.
+                                </div>
+                              )}
+                            </div>
+                            <span
+                              className={`pill ${STATUS_ASSINATURA_LABELS[assinatura.status].className}`}
+                            >
+                              {STATUS_ASSINATURA_LABELS[assinatura.status].label}
+                            </span>
+                          </div>
+                          {!assinatura.stripeConfigurado && (
+                            <div className="py-5">
+                              <div className="flex items-start gap-2 rounded-xl border border-[#e3ebe4] bg-[#f8fbf8] p-3 text-[11px] text-[#53665a]">
+                                <Info
+                                  size={15}
+                                  className="mt-0.5 shrink-0 text-[#71927b]"
+                                />
+                                <span>
+                                  A cobrança ainda não foi configurada. A
+                                  assinatura pelo Stripe ficará disponível
+                                  quando as chaves forem configuradas.
+                                </span>
+                              </div>
+                            </div>
+                          )}
+                          {assinatura.stripeConfigurado &&
+                            assinatura.status !== 'sem_plano' && (
+                              <div className="flex flex-col gap-3 py-5 sm:flex-row sm:items-center sm:justify-between">
+                                <div>
+                                  <div className="text-[12px] font-semibold text-[#304638]">
+                                    Cobrança
+                                  </div>
+                                  <div className="mt-1 text-[11px] text-[#87948b]">
+                                    Gerencie o cartão, as faturas e o
+                                    cancelamento no portal do Stripe.
+                                  </div>
+                                </div>
+                                <button
+                                  type="button"
+                                  className="btn-primary disabled:cursor-not-allowed disabled:opacity-50"
+                                  onClick={() => void handlePortal()}
+                                  disabled={planoAction !== null}
+                                >
+                                  {planoAction === 'portal'
+                                    ? 'Abrindo...'
+                                    : 'Gerenciar cobrança'}
+                                </button>
+                              </div>
+                            )}
+                          <div className="py-5">
+                            <div className="text-[12px] font-semibold text-[#304638]">
+                              Planos disponíveis
+                            </div>
+                            <p className="mt-1 text-[11px] text-[#87948b]">
+                              O valor é exibido na página de pagamento do
+                              Stripe.
+                            </p>
+                            <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                              {planosAssinatura.map((plano) => {
+                                const isCurrent =
+                                  assinatura.planoId === plano.id;
+                                return (
+                                  <div
+                                    key={plano.id}
+                                    className="rounded-xl border border-[#e3ebe4] p-4"
+                                  >
+                                    <div className="flex items-center justify-between gap-2">
+                                      <span className="text-[13px] font-bold text-[#304638]">
+                                        {plano.nome}
+                                      </span>
+                                      {isCurrent && (
+                                        <span className="pill bg-[#e9f5ed] text-[#287653]">
+                                          Plano atual
+                                        </span>
+                                      )}
+                                    </div>
+                                    <p className="mt-1 text-[11px] leading-5 text-[#87948b]">
+                                      {plano.descricao}
+                                    </p>
+                                    <ul className="mt-3 space-y-1.5">
+                                      {plano.recursos.map((recurso) => (
+                                        <li
+                                          key={recurso}
+                                          className="flex items-start gap-2 text-[11px] text-[#53665a]"
+                                        >
+                                          <Check
+                                            size={13}
+                                            className="mt-0.5 shrink-0 text-[#287653]"
+                                          />
+                                          {recurso}
+                                        </li>
+                                      ))}
+                                    </ul>
+                                    <button
+                                      type="button"
+                                      className="mt-4 w-full rounded-lg border border-[#e3eae4] bg-white px-3 py-2.5 text-[11px] font-semibold text-[#53665a] disabled:cursor-not-allowed disabled:opacity-50"
+                                      onClick={() =>
+                                        void handleCheckout(plano.id)
+                                      }
+                                      disabled={
+                                        !assinatura.stripeConfigurado ||
+                                        planoAction !== null ||
+                                        isCurrent
+                                      }
+                                    >
+                                      {planoAction ===
+                                      `checkout:${plano.id}`
+                                        ? 'Abrindo...'
+                                        : isCurrent
+                                          ? 'Plano atual'
+                                          : assinatura.planoId
+                                            ? 'Trocar de plano'
+                                            : 'Assinar plano'}
+                                    </button>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        </>
+                      )}
                     </div>
                   </>
                 )}

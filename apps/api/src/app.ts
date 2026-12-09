@@ -34,6 +34,9 @@ import { createPlanService } from "./services/planService.js";
 import { createPlanController } from "./controllers/planController.js";
 import { createPatientPlanService } from "./services/patientPlanService.js";
 import { createPatientPlanController } from "./controllers/patientPlanController.js";
+import { createSubscriptionService } from "./services/subscriptionService.js";
+import { createSubscriptionController } from "./controllers/subscriptionController.js";
+import { createStripeHttpGateway } from "./services/stripeGateway.js";
 
 export async function buildApp(
   prisma = new PrismaClient(),
@@ -163,8 +166,52 @@ export async function buildApp(
     audit: auditService,
   }));
 
+  const subscriptions = createSubscriptionController(createSubscriptionService({
+    sessions: repositories.sessions,
+    subscriptions: repositories.subscriptions,
+    gateway: createStripeHttpGateway(),
+  }));
+
+  // O webhook do Stripe precisa do corpo bruto para verificar a assinatura
+  // HMAC: o parser padrão de JSON descarta o texto original. Este parser
+  // substitui o padrão só para guardar o corpo bruto nas requisições do
+  // webhook; nas demais rotas o comportamento é o mesmo (JSON.parse,
+  // corpo vazio vira {}).
+  app.addContentTypeParser(
+    "application/json",
+    { parseAs: "string" },
+    (request, body, done) => {
+      // Com `parseAs: "string"` o corpo chega como string; o tipo do
+      // Fastify admite Buffer, então normaliza para string aqui.
+      const text = typeof body === "string" ? body : body.toString("utf8");
+      if (request.url.startsWith("/webhooks/stripe")) {
+        (request as typeof request & { rawBody?: string }).rawBody = text;
+      }
+      if (text.trim() === "") {
+        done(null, {});
+        return;
+      }
+      try {
+        done(null, JSON.parse(text));
+      } catch {
+        // Sem statusCode, o error handler trataria como 500; JSON
+        // inválido é erro do cliente (400, como o parser padrão).
+        done(
+          Object.assign(new Error("Corpo JSON inválido."), {
+            statusCode: 400,
+          }),
+          undefined,
+        );
+      }
+    },
+  );
+
   // Rotas Públicas
   app.get("/health", async () => healthResponseSchema.parse({ status: "ok", service: "api" }));
+
+  // Webhook do Stripe: rota pública (sem sessão), com verificação de
+  // assinatura HMAC no serviço. O Caddy faz proxy de /api para cá.
+  app.post("/webhooks/stripe", subscriptions.webhook);
 
   app.post("/auth/register", { config: { rateLimit: AUTH_RATE_LIMITS.register } }, auth.register);
   app.post("/auth/login", { config: { rateLimit: AUTH_RATE_LIMITS.login } }, auth.login);
@@ -185,6 +232,9 @@ export async function buildApp(
     privateApp.delete("/me/logo", profile.removeLogo);
     privateApp.get("/me/settings", profile.getSettings);
     privateApp.patch("/me/settings", profile.updateSettings);
+    privateApp.get("/me/subscription", subscriptions.get);
+    privateApp.post("/me/subscription/checkout", subscriptions.checkout);
+    privateApp.post("/me/subscription/portal", subscriptions.portal);
 
     privateApp.get("/patients", patients.list);
     privateApp.post("/patients", patients.create);
