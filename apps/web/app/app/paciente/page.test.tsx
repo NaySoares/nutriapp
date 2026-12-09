@@ -9,6 +9,7 @@ import type {
   PlanoPacienteRecord,
 } from "@salgaapp/shared";
 import PatientDetailPage from "./page";
+import { calculateAgeByDate } from "../../../utils/date";
 
 const { apiMock, searchParamsState } = vi.hoisted(() => ({
   apiMock: { apiRequest: vi.fn() },
@@ -137,7 +138,7 @@ beforeEach(() => {
   searchParamsState.value = `id=${PACIENTE_ID}`;
   apiMock.apiRequest.mockImplementation(async (url: string) => {
     if (url === `/patients/${PACIENTE_ID}`) {
-      return { patient: pacienteExemplo() };
+      return { paciente: pacienteExemplo() };
     }
     if (url === `/patients/${PACIENTE_ID}/measurements`) {
       return {
@@ -204,10 +205,51 @@ describe("PatientDetailPage — aba Resumo", () => {
     ).toBeInTheDocument();
   });
 
+  it("exibe os dados do paciente no card superior (nome, idade, telefone, e-mail)", async () => {
+    // Regressão: a API devolve `{ paciente }` e a página lia
+    // `response.patient` — o card ficava vazio (sem nome, idade,
+    // telefone) embora as abas carregassem. O mock aqui usa a chave
+    // real da API, com nascimento em ISO e telefone preenchido.
+    apiMock.apiRequest.mockImplementation(async (url: string) => {
+      if (url === `/patients/${PACIENTE_ID}`) {
+        return {
+          paciente: {
+            ...pacienteExemplo(),
+            dataNascimento: "1990-03-15",
+            telefone: "(91) 99999-0000",
+          },
+        };
+      }
+      if (url === `/patients/${PACIENTE_ID}/measurements`) {
+        return { medicoes: [] };
+      }
+      if (url === `/patients/${PACIENTE_ID}/plans`) {
+        return { planos: { items: [], total: 0, page: 1, pageSize: 50 } };
+      }
+      if (url === "/appointments") {
+        return { agendamentos: [] };
+      }
+      throw new Error(`URL não mockada: ${url}`);
+    });
+
+    render(<PatientDetailPage />);
+
+    const idade = calculateAgeByDate(new Date("1990-03-15"));
+    expect(
+      await screen.findByRole("heading", { name: "Maria Silva" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText(new RegExp(`${idade} anos`))).toBeInTheDocument();
+    expect(screen.getByText("(91) 99999-0000")).toBeInTheDocument();
+    expect(screen.getByText("maria@example.com")).toBeInTheDocument();
+    expect(
+      screen.queryByText("Paciente não identificado"),
+    ).not.toBeInTheDocument();
+  });
+
   it("mostra os estados vazios quando não há medições nem planos", async () => {
     apiMock.apiRequest.mockImplementation(async (url: string) => {
       if (url === `/patients/${PACIENTE_ID}`) {
-        return { patient: pacienteExemplo() };
+        return { paciente: pacienteExemplo() };
       }
       if (url === `/patients/${PACIENTE_ID}/measurements`) {
         return { medicoes: [] };
