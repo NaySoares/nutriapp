@@ -55,6 +55,42 @@ export function createMealController(service: MealService) {
       if (!result.success) return sendErrorReply(result, reply);
 
       return reply.send({ status: "ok" });
+    },
+
+    archive: async (request: FastifyRequest, reply: FastifyReply) => {
+      const sessionId = requireSession(request);
+      const id = mealIdSchema.safeParse((request.params as { id?: string }).id);
+
+      if (!id.success) return sendErrorReply({ success: false, reason: "NOT_FOUND" }, reply);
+
+      const result = await service.archive(sessionId, id.data);
+      if (!result.success) return sendErrorReply(result, reply);
+
+      return reply.send({ refeicoes: result.data });
+    },
+
+    restore: async (request: FastifyRequest, reply: FastifyReply) => {
+      const sessionId = requireSession(request);
+      const id = mealIdSchema.safeParse((request.params as { id?: string }).id);
+
+      if (!id.success) return sendErrorReply({ success: false, reason: "NOT_FOUND" }, reply);
+
+      const result = await service.restore(sessionId, id.data);
+      if (!result.success) return sendErrorReply(result, reply);
+
+      return reply.send({ refeicoes: result.data });
+    },
+
+    duplicate: async (request: FastifyRequest, reply: FastifyReply) => {
+      const sessionId = requireSession(request);
+      const id = mealIdSchema.safeParse((request.params as { id?: string }).id);
+
+      if (!id.success) return sendErrorReply({ success: false, reason: "NOT_FOUND" }, reply);
+
+      const result = await service.duplicate(sessionId, id.data);
+      if (!result.success) return sendErrorReply(result, reply);
+
+      return reply.status(201).send({ refeicoes: result.data });
     }
   };
 }
@@ -67,5 +103,6 @@ function toFilter(filters: unknown): MealFilters {
   if (typeof f.tipo === "string" && Object.values(TYPE_MEAL).includes(f.tipo as TypeMeal)) result.tipo = f.tipo as TypeMeal;
   if (typeof f.page === "string" && !isNaN(parseInt(f.page))) result.page = parseInt(f.page);
   if (typeof f.pageSize === "string" && !isNaN(parseInt(f.pageSize))) result.pageSize = parseInt(f.pageSize);
+  if (f.incluirArquivados === "true") result.incluirArquivados = true;
   return result;
 }

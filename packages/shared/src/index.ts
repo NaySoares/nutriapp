@@ -77,11 +77,14 @@ export type {
   FoodPage,
   FoodCreateInput,
   FoodUpdateInput,
+  FoodUsage,
   ListFoodResult,
   ListFoodByIdsResult,
   CreateFoodResult,
   UpdateFoodResult,
   DeleteFoodResult,
+  ArchiveFoodResult,
+  MergeFoodsResult,
   FoodImportError,
   FoodImportSummary,
   ImportFoodsResult,
@@ -94,6 +97,9 @@ export {
   FOOD_CATEGORIES,
   parseFoodCsv,
   normalizeSearchName,
+  ehNomeSimilar,
+  palavraChave,
+  buscarSimilares,
 } from "./domain/food/index.js";
 
 export type {
@@ -108,6 +114,9 @@ export type {
   MealListData,
   MealListPage,
   ItemsMealListData,
+  MealUsage,
+  ArchiveMealResult,
+  DuplicateMealResult,
 } from "./domain/meal/index.js";
 export {
   TYPE_MEAL,
@@ -123,6 +132,48 @@ export {
   DeleteMealResult,
   MealRecord,
 } from "./domain/meal/index.js";
+
+export type {
+  RefeicaoPlanoCreate,
+  RefeicaoPlanoUpdate,
+  ItemRefeicaoPlanoCreate,
+  ItemRefeicaoPlanoUpdate,
+  RefeicaoPlanoRecord,
+  ItemRefeicaoPlanoRecord,
+} from "./domain/plan-meal/index.js";
+export {
+  TIPO_REFEICAO,
+  CATEGORIA_REFEICAO,
+  RefeicaoPlanoCreateSchema,
+  RefeicaoPlanoUpdateSchema,
+  ItemRefeicaoPlanoCreateSchema,
+  ItemRefeicaoPlanoUpdateSchema,
+} from "./domain/plan-meal/index.js";
+
+export type {
+  PlanoModeloCreateInput,
+  PlanoModeloUpdateInput,
+  AplicarModeloInput,
+  PlanoModeloRecord,
+  PlanoModeloPage,
+  PlanoModeloTotais,
+  ListPlanosModeloResult,
+  GetPlanoModeloResult,
+  CreatePlanoModeloResult,
+  UpdatePlanoModeloResult,
+  DeletePlanoModeloResult,
+  DuplicatePlanoModeloResult,
+  AplicarModeloResult,
+} from "./domain/plan/index.js";
+export {
+  planoModeloCreateSchema,
+  planoModeloUpdateSchema,
+  planoModeloIdSchema,
+  aplicarModeloSchema,
+  planoModeloFiltersSchema,
+  OBJETIVOS_PLANO_MODELO,
+  CATEGORIAS_PLANO_MODELO,
+} from "./domain/plan/index.js";
 
 export type {
   NutritionistCreate,
@@ -147,6 +198,8 @@ export {
   classificarImc,
   CLASSIFICACAO_IMC_LABELS,
   FORMULA_GORDURA_LABELS,
+  nutrientesParaGramas,
+  somarNutrientes,
 } from "./nutri-calc/index.js";
 export type {
   Circunferencias,
@@ -157,4 +210,5 @@ export type {
   NutriCalcInput,
   NutritionalMetrics,
   TmbFormula,
+  NutrientesPorcao,
 } from "./nutri-calc/index.js";

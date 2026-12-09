@@ -1,535 +1,285 @@
 'use client';
 
 import {
-  Archive,
-  Check,
-  CircleAlert,
   Copy,
+  Eye,
   Filter,
-  MoreHorizontal,
+  Flame,
   Pencil,
   Plus,
   Search,
-  Sparkles,
   Target,
+  Trash2,
   Users,
-  X,
-  Clock3,
   Utensils,
-  Flame,
-  Eye,
-  ClipboardList,
-  ArrowRight,
 } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { useModalStore } from '../../../stores/modal-store';
 import { useHeaderStore } from '../../../stores/header-store';
+import { useAuthStore } from '../../../stores/auth-store';
 import { ShortcutLabel } from '../../../components/ui/label';
 import { FormsNewPlan } from '../../../components/planos/forms-plan';
 import { TablePagination } from '../../../components/ui/table/table-pagination';
+import { ModalDelete } from '../../../components/ui/modal';
+import { toast } from 'sonner';
 import { apiRequest } from '../../../lib/api';
+import { useKeyboardShortcut } from '../../../hooks/use-keyboard-shortcut';
+import {
+  OBJETIVOS_PLANO_MODELO,
+  type PatientPage,
+  type PatientRecord,
+  type PlanoModeloPage,
+  type PlanoModeloRecord,
+} from '@salgaapp/shared';
 
-type PlanListPage = {
-  page: number
-  pageSize: number
-  total: number
-  items: any
-}
-interface Meal {
-  name: string;
-  time: string;
-  items: string[];
-}
-interface FoodPlanTemplate {
-  id: number;
-  name: string;
-  description: string;
-  goal: string;
-  category: string;
-  calories: number;
-  protein: number;
-  carbs: number;
-  fat: number;
-  meals: Meal[];
-  restrictions: string[];
-  tags: string[];
-  status: 'Publicado' | 'Rascunho';
-  uses: number;
-  updated: string;
-}
-
-const initialTemplates: FoodPlanTemplate[] = [
-  {
-    id: 1,
-    name: 'Ganho de massa — rotina equilibrada',
-    description:
-      'Estrutura inicial para adultos com foco em aumento de massa muscular e refeições distribuídas ao longo do dia.',
-    goal: 'Ganho de massa',
-    category: 'Hipertrofia',
-    calories: 2600,
-    protein: 150,
-    carbs: 320,
-    fat: 75,
-    meals: [
-      {
-        name: 'Café da manhã',
-        time: '07:00',
-        items: ['Ovos mexidos', 'Pão integral', 'Banana'],
-      },
-      {
-        name: 'Lanche da manhã',
-        time: '10:00',
-        items: ['Iogurte natural', 'Aveia'],
-      },
-      {
-        name: 'Almoço',
-        time: '12:30',
-        items: ['Arroz integral', 'Feijão', 'Frango grelhado', 'Salada'],
-      },
-      {
-        name: 'Lanche da tarde',
-        time: '16:00',
-        items: ['Vitamina de banana', 'Pasta de amendoim'],
-      },
-      {
-        name: 'Jantar',
-        time: '19:30',
-        items: ['Batata-doce', 'Peixe grelhado', 'Legumes'],
-      },
-      { name: 'Ceia', time: '21:30', items: ['Queijo branco', 'Fruta'] },
-    ],
-    restrictions: [],
-    tags: ['6 refeições', 'Alta proteína'],
-    status: 'Publicado',
-    uses: 18,
-    updated: '11/10/2026',
-  },
-  {
-    id: 2,
-    name: 'Ganho de massa — sem leite',
-    description:
-      'Modelo de referência para hipertrofia com alternativas sem leite e derivados lácteos.',
-    goal: 'Ganho de massa',
-    category: 'Hipertrofia',
-    calories: 2450,
-    protein: 145,
-    carbs: 300,
-    fat: 70,
-    meals: [
-      {
-        name: 'Café da manhã',
-        time: '07:00',
-        items: ['Ovos mexidos', 'Pão integral', 'Mamão'],
-      },
-      {
-        name: 'Lanche da manhã',
-        time: '10:00',
-        items: ['Banana', 'Aveia', 'Bebida vegetal'],
-      },
-      {
-        name: 'Almoço',
-        time: '12:30',
-        items: ['Arroz', 'Feijão', 'Frango grelhado', 'Legumes'],
-      },
-      {
-        name: 'Lanche da tarde',
-        time: '16:00',
-        items: ['Sanduíche de atum', 'Fruta'],
-      },
-      {
-        name: 'Jantar',
-        time: '19:30',
-        items: ['Mandioca', 'Carne magra', 'Salada'],
-      },
-    ],
-    restrictions: ['Sem leite e derivados'],
-    tags: ['5 refeições', 'Sem lácteos'],
-    status: 'Publicado',
-    uses: 11,
-    updated: '11/10/2026',
-  },
-  {
-    id: 3,
-    name: 'Reeducação alimentar — rotina prática',
-    description:
-      'Base flexível para organizar refeições simples e favorecer consistência na rotina alimentar.',
-    goal: 'Reeducação alimentar',
-    category: 'Hábitos',
-    calories: 1900,
-    protein: 105,
-    carbs: 220,
-    fat: 60,
-    meals: [
-      {
-        name: 'Café da manhã',
-        time: '07:30',
-        items: ['Pão integral', 'Ovo', 'Fruta'],
-      },
-      {
-        name: 'Almoço',
-        time: '12:00',
-        items: ['Arroz', 'Feijão', 'Proteína magra', 'Salada'],
-      },
-      {
-        name: 'Lanche da tarde',
-        time: '15:30',
-        items: ['Iogurte natural', 'Fruta'],
-      },
-      { name: 'Jantar', time: '19:00', items: ['Sopa de legumes com frango'] },
-    ],
-    restrictions: [],
-    tags: ['4 refeições', 'Rotina prática'],
-    status: 'Publicado',
-    uses: 24,
-    updated: '11/10/2026',
-  },
-  {
-    id: 4,
-    name: 'Manutenção — rotina vegetariana',
-    description:
-      'Modelo vegetariano para manutenção de peso, com variedade de fontes de proteína vegetal.',
-    goal: 'Manutenção',
-    category: 'Vegetariano',
-    calories: 2100,
-    protein: 95,
-    carbs: 275,
-    fat: 65,
-    meals: [
-      {
-        name: 'Café da manhã',
-        time: '07:30',
-        items: ['Aveia', 'Bebida vegetal', 'Fruta'],
-      },
-      {
-        name: 'Almoço',
-        time: '12:30',
-        items: ['Arroz integral', 'Lentilha', 'Tofu', 'Salada'],
-      },
-      { name: 'Lanche da tarde', time: '16:00', items: ['Castanhas', 'Fruta'] },
-      {
-        name: 'Jantar',
-        time: '19:30',
-        items: ['Grão-de-bico', 'Legumes assados', 'Quinoa'],
-      },
-    ],
-    restrictions: ['Vegetariano'],
-    tags: ['4 refeições', 'Vegetariano'],
-    status: 'Rascunho',
-    uses: 3,
-    updated: '11/10/2026',
-  },
-  {
-    id: 5,
-    name: 'Rotina esportiva — treino à tarde',
-    description:
-      'Distribuição de refeições para rotina com treino no período da tarde; ajustar horários e porções individualmente.',
-    goal: 'Performance esportiva',
-    category: 'Esportivo',
-    calories: 2800,
-    protein: 160,
-    carbs: 360,
-    fat: 75,
-    meals: [
-      { name: 'Café da manhã', time: '07:00', items: ['Ovos', 'Pão', 'Fruta'] },
-      {
-        name: 'Almoço',
-        time: '12:00',
-        items: ['Arroz', 'Feijão', 'Frango', 'Legumes'],
-      },
-      { name: 'Pré-treino', time: '15:30', items: ['Banana', 'Aveia'] },
-      {
-        name: 'Pós-treino',
-        time: '18:00',
-        items: ['Sanduíche de frango', 'Suco natural'],
-      },
-      { name: 'Jantar', time: '20:00', items: ['Batata', 'Peixe', 'Salada'] },
-    ],
-    restrictions: [],
-    tags: ['5 refeições', 'Treino à tarde'],
-    status: 'Publicado',
-    uses: 9,
-    updated: '10/11/2026',
-  },
-];
-
-const goals = [
-  'Todos os objetivos',
-  'Ganho de massa',
-  'Reeducação alimentar',
-  'Manutenção',
-  'Performance esportiva',
-];
-const blankTemplate = {
-  name: '',
-  description: '',
-  goal: 'Ganho de massa',
-  category: 'Hipertrofia',
-  calories: '2000',
-  protein: '120',
-  carbs: '250',
-  fat: '65',
-  status: 'Rascunho' as FoodPlanTemplate['status'],
-  restrictions: '',
-  mealsText:
-    'Café da manhã | 07:00 | Ovos, pão e fruta\nAlmoço | 12:30 | Arroz, feijão, proteína e salada\nJantar | 19:30 | Proteína, carboidrato e legumes',
+const CATEGORIA_LABELS: Record<string, string> = {
+  cafe_da_manha: 'Café da manhã',
+  lanche: 'Lanche',
+  almoco: 'Almoço',
+  jantar: 'Jantar',
+  ceia: 'Ceia',
+  outro: 'Outro',
 };
 
 export default function PlansPage() {
-  const [templates, setTemplates] = useState(initialTemplates);
+  const [modelos, setModelos] = useState<PlanoModeloRecord[]>([]);
   const [query, setQuery] = useState('');
-  const [goal, setGoal] = useState('Todos os objetivos');
-  const [status, setStatus] = useState('Todos os status');
-  const [sort, setSort] = useState('Mais utilizados');
-  const [notice, setNotice] = useState('');
-  const [modal, setModal] = useState<
-    'create' | 'edit' | 'details' | 'assign' | null
-  >(null);
-  const [selected, setSelected] = useState<FoodPlanTemplate | null>(null);
-  const [form, setForm] = useState(blankTemplate);
-  const [patient, setPatient] = useState('Mariana Costa');
-  const [patientSearch, setPatientSearch] = useState('');
-  const [plans, setPlans] = useState([]);
-
+  const [objetivo, setObjetivo] = useState('Todos os objetivos');
+  const [publicado, setPublicado] = useState('Todos os status');
+  const [loading, setLoading] = useState(false);
   const [pagination, setPagination] = useState({ page: 1, pageSize: 10, totalItems: 0 });
+
+  const router = useRouter();
+  const user = useAuthStore((state) => state.user);
+  const isAdmin = user?.role === 'ADMINISTRADOR';
+  /** Editar/apagar: quem criou ou o admin. Duplicar e usar pode qualquer um. */
+  const podeGerenciar = (modelo: PlanoModeloRecord) =>
+    isAdmin || (modelo.criadoPor != null && modelo.criadoPor === user?.id);
 
   const setConfig = useHeaderStore((state) => state.setConfig);
   const reset = useHeaderStore((state) => state.reset);
   const openModal = useModalStore((state) => state.openModal);
   const closeModal = useModalStore((state) => state.closeModal);
 
+  const loadModelos = useCallback(
+    async (page: number) => {
+      const params = new URLSearchParams({
+        page: String(page),
+        pageSize: String(pagination.pageSize),
+      });
+      if (query.trim()) params.set('q', query.trim());
+      if (objetivo !== 'Todos os objetivos') params.set('objetivo', objetivo);
+      if (publicado === 'Publicado') params.set('publicado', 'true');
+      if (publicado === 'Rascunho') params.set('publicado', 'false');
+      const response = await apiRequest<{ modelos: PlanoModeloPage }>(
+        `/plan-templates?${params.toString()}`
+      );
+      setModelos(response.modelos.items);
+      setPagination({
+        page: response.modelos.page,
+        pageSize: response.modelos.pageSize,
+        totalItems: response.modelos.total,
+      });
+    },
+    [pagination.pageSize, query, objetivo, publicado]
+  );
+
   useEffect(() => {
     setConfig({
-      title: "Planos alimentares",
-      subtitle: "Biblioteca clínica",
+      title: 'Planos Alimentares',
+      subtitle: 'Modelos compartilhados',
       actions: (
         <button
           className="btn-primary"
-          onClick={() => startCreate()/*openModal(<FormsNewPlan onClose={() => { closeModal(); }} />, "default") */}
+          onClick={() =>
+            openModal(
+              <FormsNewPlan
+                onClose={() => {
+                  closeModal();
+                }}
+                onCreated={(modelo) => {
+                  setModelos((current) => [modelo, ...current]);
+                  setPagination((current) => ({
+                    ...current,
+                    totalItems: current.totalItems + 1,
+                  }));
+                }}
+              />,
+              'default'
+            )
+          }
         >
           <Plus size={15} />
-          Criar modelo
+          Novo modelo
           <ShortcutLabel label="Ctrl N" />
         </button>
-      )
+      ),
     });
 
     return reset;
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [setConfig, reset]);
 
-  const filtered = useMemo(() => {
-    const result = templates
-      .filter((item) =>
-        `${item.name} ${item.description} ${item.goal} ${item.tags.join(' ')}`
-          .toLocaleLowerCase('pt-BR')
-          .includes(query.toLocaleLowerCase('pt-BR')),
-      )
-      .filter((item) => goal === 'Todos os objetivos' || item.goal === goal)
-      .filter((item) => status === 'Todos os status' || item.status === status);
-    if (sort === 'Mais recentes') result.sort((a, b) => b.id - a.id);
-    else if (sort === 'Nome A–Z')
-      result.sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
-    else result.sort((a, b) => b.uses - a.uses);
-    return result;
-  }, [templates, query, goal, status, sort]);
-
-  const totalUses = templates.reduce((sum, item) => sum + item.uses, 0);
-  const published = templates.filter(
-    (item) => item.status === 'Publicado',
-  ).length;
-  const mostUsed = [...templates].sort((a, b) => b.uses - a.uses)[0];
-
-  function toast(message: string) {
-    setNotice(message);
-    window.setTimeout(() => setNotice(''), 3000);
-  }
-
-  function startCreate() {
-    setSelected(null);
-    setForm(blankTemplate);
-    setModal('create');
-  }
-
-  function startEdit(template: FoodPlanTemplate) {
-    setSelected(template);
-    setForm({
-      name: template.name,
-      description: template.description,
-      goal: template.goal,
-      category: template.category,
-      calories: String(template.calories),
-      protein: String(template.protein),
-      carbs: String(template.carbs),
-      fat: String(template.fat),
-      status: template.status,
-      restrictions: template.restrictions.join(', '),
-      mealsText: template.meals
-        .map((meal) => `${meal.name} | ${meal.time} | ${meal.items.join(', ')}`)
-        .join('\n'),
-    });
-    setModal('edit');
-  }
-
-  function saveTemplate(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const meals: Meal[] = form.mealsText
-      .split('\n')
-      .map((line) => line.trim())
-      .filter(Boolean)
-      .map((line, index) => {
-        const parts = line.split('|').map((part) => part.trim());
-        return {
-          name: parts[0] || `Refeição ${index + 1}`,
-          time: parts[1] || 'A definir',
-          items: (parts[2] || 'Itens a definir')
-            .split(',')
-            .map((item) => item.trim())
-            .filter(Boolean),
-        };
+  useEffect(() => {
+    setLoading(true);
+    loadModelos(1)
+      .catch((reason) => {
+        toast.error(
+          reason instanceof Error ? reason.message : 'Erro ao buscar dados.'
+        );
+      })
+      .finally(() => {
+        setLoading(false);
       });
-    const next: FoodPlanTemplate = {
-      id: selected?.id ?? Math.max(0, ...templates.map((item) => item.id)) + 1,
-      name: form.name.trim(),
-      description: form.description.trim(),
-      goal: form.goal,
-      category: form.category,
-      calories: Number(form.calories) || 0,
-      protein: Number(form.protein) || 0,
-      carbs: Number(form.carbs) || 0,
-      fat: Number(form.fat) || 0,
-      meals,
-      restrictions: form.restrictions
-        .split(',')
-        .map((item) => item.trim())
-        .filter(Boolean),
-      tags: [`${meals.length} refeições`, form.goal],
-      status: form.status,
-      uses: selected?.uses ?? 0,
-      updated: 'Hoje',
-    };
-    setTemplates((current) =>
-      selected
-        ? current.map((item) => (item.id === selected.id ? next : item))
-        : [next, ...current],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [query, objetivo, publicado]);
+
+  const handleOpenShortcuts = useCallback(() => {
+    openModal(
+      <FormsNewPlan
+        onClose={() => {
+          closeModal();
+        }}
+        onCreated={(modelo) => {
+          setModelos((current) => [modelo, ...current]);
+        }}
+      />
     );
-    setModal(null);
-    toast(
-      selected
-        ? 'Modelo atualizado nesta demonstração.'
-        : 'Modelo criado nesta demonstração.',
+  }, [openModal, closeModal]);
+
+  useKeyboardShortcut('n', handleOpenShortcuts);
+
+  const totalUsos = useMemo(
+    () => modelos.reduce((sum, modelo) => sum + modelo.usos, 0),
+    [modelos]
+  );
+  const publicados = useMemo(
+    () => modelos.filter((modelo) => modelo.publicado).length,
+    [modelos]
+  );
+  const maisUsado = useMemo(
+    () => [...modelos].sort((a, b) => b.usos - a.usos)[0],
+    [modelos]
+  );
+
+  function openEdit(modelo: PlanoModeloRecord) {
+    openModal(
+      <FormsNewPlan
+        data={modelo}
+        onClose={() => {
+          closeModal();
+        }}
+        onCreated={(updated) => {
+          setModelos((current) =>
+            current.map((item) => (item.id === updated.id ? updated : item))
+          );
+        }}
+      />,
+      'default'
     );
   }
 
-  function duplicateTemplate(template: FoodPlanTemplate) {
-    const copy: FoodPlanTemplate = {
-      ...template,
-      id: Math.max(0, ...templates.map((item) => item.id)) + 1,
-      name: `${template.name} (cópia)`,
-      status: 'Rascunho',
-      uses: 0,
-      updated: 'Hoje',
-      meals: template.meals.map((meal) => ({
-        ...meal,
-        items: [...meal.items],
-      })),
-      restrictions: [...template.restrictions],
-      tags: [...template.tags],
-    };
-    setTemplates((current) => [copy, ...current]);
-    toast('Cópia criada como rascunho.');
-  }
-
-  function archiveTemplate(template: FoodPlanTemplate) {
-    if (
-      window.confirm(
-        `Arquivar o modelo “${template.name}”? Ele deixará de aparecer na lista principal.`,
-      )
-    ) {
-      setTemplates((current) =>
-        current.filter((item) => item.id !== template.id),
+  async function duplicateModelo(modelo: PlanoModeloRecord) {
+    try {
+      const response = await apiRequest<{ modelo: PlanoModeloRecord }>(
+        `/plan-templates/${modelo.id}/duplicate`,
+        { method: 'POST' }
       );
-      toast('Modelo arquivado nesta demonstração.');
+      setModelos((current) => [response.modelo, ...current]);
+      setPagination((current) => ({
+        ...current,
+        totalItems: current.totalItems + 1,
+      }));
+      toast.success(`Cópia de "${modelo.nome}" criada como rascunho.`);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Erro ao duplicar modelo.');
     }
   }
 
-  function assignTemplate(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!selected) return;
-    toast(
-      `Modelo preparado para ${patient}. A cópia individual será ajustada no prontuário do paciente.`,
-    );
-    setModal(null);
+  async function removeModelo(modelo: PlanoModeloRecord) {
+    try {
+      await apiRequest<{ status: string }>(`/plan-templates/${modelo.id}`, {
+        method: 'DELETE',
+      });
+      setModelos((current) => current.filter((item) => item.id !== modelo.id));
+      closeModal();
+      toast.success(`Modelo "${modelo.nome}" removido. Planos de paciente copiados dele não são apagados.`);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Erro ao remover modelo.');
+    }
   }
 
-  const fieldClass =
-    'w-full rounded-lg border border-[#e3eae4] bg-white px-3 py-2.5 text-[12px] text-[#304638] outline-none focus:border-[#7fb18e]';
-  const labelClass = 'mb-1.5 block text-[11px] font-semibold text-[#53665a]';
-
-  async function loadPlans(page: number) {
-    const response = await apiRequest<{ planos: PlanListPage }>(
-      `/meals?page=${page}&pageSize=${pagination.pageSize}`
+  function openApply(modelo: PlanoModeloRecord) {
+    openModal(
+      <ModalApplyModel
+        modelo={modelo}
+        onApplied={(pacienteId) => {
+          closeModal();
+          toast.success(`Modelo "${modelo.nome}" aplicado.`);
+          router.push(`/app/paciente?id=${pacienteId}`);
+        }}
+        onCancel={() => closeModal()}
+      />,
+      'default'
     );
+  }
 
-    setPlans(response.planos.items);
-
-    setPagination({
-      page: response.planos.page,
-      pageSize: response.planos.pageSize,
-      totalItems: response.planos.total,
-    });
+  function openDetail(modelo: PlanoModeloRecord) {
+    openModal(
+      <ModalModelDetail
+        modelo={modelo}
+        podeGerenciar={podeGerenciar(modelo)}
+        onEdit={() => openEdit(modelo)}
+        onDuplicate={() => {
+          closeModal();
+          duplicateModelo(modelo);
+        }}
+        onApply={() => openApply(modelo)}
+        onClose={() => closeModal()}
+      />,
+      'default'
+    );
   }
 
   return (
     <div className="min-h-screen">
       <main className="main">
-
         <div className="content">
           <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
             <div>
               <div className="mb-1 text-[11px] font-semibold uppercase tracking-[1.1px] text-[#7c8c81]">
-                BIBLIOTECA DE MODELOS
+                PLANOS ALIMENTARES
               </div>
               <h1 className="text-[26px] font-bold tracking-[-1px] text-[#20352c]">
-                Modelos de planos alimentares
+                Modelos de plano alimentar
               </h1>
-              <p className="mt-1 max-w-[690px] text-[12px] leading-5 text-[#7d8b83]">
-                Reaproveite estruturas de refeições e adapte cada plano às
-                necessidades do paciente.
+              <p className="mt-1 max-w-[650px] text-[12px] leading-5 text-[#7d8b83]">
+                Modelos compartilhados entre todos os nutricionistas. Para
+                personalizar um modelo para um paciente, duplique-o ou use-o
+                direto na ficha do paciente — o plano do paciente é uma cópia
+                e não muda quando o modelo muda.
               </p>
             </div>
           </div>
 
-          <div className="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-4">
             <div className="panel flex items-center gap-3 p-4">
               <div className="grid h-10 w-10 place-items-center rounded-xl bg-[#e9f5ed] text-[#287653]">
-                <ClipboardList size={18} />
+                <Utensils size={18} />
               </div>
               <div>
-                <div className="text-[11px] text-[#7d8b83]">
-                  Modelos cadastrados
-                </div>
-                <div className="mt-1 text-[24px] font-bold text-[#20352c]">
-                  {templates.length}
-                </div>
-                <div className="mt-0.5 text-[10px] text-[#87948b]">
-                  Estruturas reutilizáveis
-                </div>
+                <div className="text-[11px] text-[#7d8b83]">Modelos cadastrados</div>
+                <div className="mt-1 text-[24px] font-bold">{pagination.totalItems}</div>
               </div>
             </div>
             <div className="panel flex items-center gap-3 p-4">
               <div className="grid h-10 w-10 place-items-center rounded-xl bg-[#edf2fa] text-[#5576a3]">
-                <Check size={18} />
+                <Target size={18} />
               </div>
               <div>
-                <div className="text-[11px] text-[#7d8b83]">
-                  Disponíveis para uso
-                </div>
-                <div className="mt-1 text-[24px] font-bold text-[#20352c]">
-                  {published}
-                </div>
-                <div className="mt-0.5 text-[10px] text-[#87948b]">
-                  Modelos publicados
-                </div>
+                <div className="text-[11px] text-[#7d8b83]">Publicados</div>
+                <div className="mt-1 text-[24px] font-bold">{publicados}</div>
               </div>
             </div>
             <div className="panel flex items-center gap-3 p-4">
@@ -537,63 +287,39 @@ export default function PlansPage() {
                 <Users size={18} />
               </div>
               <div>
-                <div className="text-[11px] text-[#7d8b83]">
-                  Usos registrados
-                </div>
-                <div className="mt-1 text-[24px] font-bold text-[#20352c]">
-                  {totalUses}
-                </div>
-                <div className="mt-0.5 text-[10px] text-[#87948b]">
-                  Atribuições demonstrativas
-                </div>
+                <div className="text-[11px] text-[#7d8b83]">Planos aplicados</div>
+                <div className="mt-1 text-[24px] font-bold">{totalUsos}</div>
               </div>
             </div>
-            <div className="panel p-4">
-              <div className="flex items-center gap-2 text-[11px] font-semibold text-[#6b7b70]">
-                <Sparkles size={15} className="text-[#4a9569]" />
-                Modelo mais utilizado
+            <div className="panel flex items-center gap-3 p-4">
+              <div className="grid h-10 w-10 place-items-center rounded-xl bg-[#f6f9f6] text-[#287653]">
+                <Flame size={18} />
               </div>
-              <div className="mt-2 line-clamp-1 text-[13px] font-bold text-[#304638]">
-                {mostUsed?.name}
+              <div>
+                <div className="text-[11px] text-[#7d8b83]">Mais usado</div>
+                <div className="mt-1 truncate text-[16px] font-bold">
+                  {maisUsado ? maisUsado.nome : '—'}
+                </div>
               </div>
-              <div className="mt-1 text-[10px] text-[#87948b]">
-                {mostUsed?.uses} usos · bom ponto de partida
-              </div>
-            </div>
-          </div>
-
-          <div className="mb-4 flex items-start gap-3 rounded-xl border border-[#dfece2] bg-[#f5faf6] p-4">
-            <div className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-white text-[#3f8057]">
-              <Target size={17} />
-            </div>
-            <div className="min-w-0">
-              <p className="text-[12px] font-semibold text-[#355743]">
-                Modelo não é o plano ativo do paciente
-              </p>
-              <p className="mt-1 text-[11px] leading-5 text-[#718278]">
-                Ao aplicar um modelo em um paciente as alterações não modificam o
-                modelo original. Revise alergias, restrições, porções e metas antes de finalizar.
-              </p>
             </div>
           </div>
 
           <section className="panel overflow-hidden">
             <div className="border-b border-[#edf1ed] p-4 sm:p-5">
-              <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
+              <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
                 <div>
-                  <h2 className="section-title">Biblioteca de modelos</h2>
+                  <h2 className="section-title">Modelos cadastrados</h2>
                   <p className="section-subtitle">
-                    Encontre uma estrutura para adaptar · {filtered.length}{' '}
-                    {filtered.length === 1 ? 'resultado' : 'resultados'}
+                    {pagination.totalItems} modelos · valores por dia
                   </p>
                 </div>
-                <label className="flex items-center gap-2 rounded-lg border border-[#e7ece7] bg-[#fbfcfb] px-3 py-2.5 text-[#98a39b] xl:w-[300px]">
+                <label className="flex items-center gap-2 rounded-lg border border-[#e7ece7] bg-[#fbfcfb] px-3 py-2.5 text-[#98a39b] sm:w-[280px]">
                   <Search size={15} />
                   <input
-                    aria-label="Buscar modelos"
+                    aria-label="Buscar modelo"
                     value={query}
-                    onChange={(event) => setQuery(event.target.value)}
-                    placeholder="Buscar por nome, objetivo..."
+                    onChange={(e) => setQuery(e.target.value)}
+                    placeholder="Buscar modelo..."
                     className="w-full bg-transparent text-[12px] outline-none placeholder:text-[#9ba69e]"
                   />
                 </label>
@@ -604,46 +330,32 @@ export default function PlansPage() {
                   Filtros:
                 </span>
                 <select
-                  aria-label="Filtrar por objetivo"
-                  value={goal}
-                  onChange={(event) => setGoal(event.target.value)}
+                  value={objetivo}
+                  onChange={(e) => setObjetivo(e.target.value)}
                   className="rounded-lg border border-[#e5ebe6] bg-white px-3 py-2 text-[11px] text-[#53665a] outline-none"
                 >
-                  {goals.map((item) => (
+                  <option>Todos os objetivos</option>
+                  {OBJETIVOS_PLANO_MODELO.map((item) => (
                     <option key={item}>{item}</option>
                   ))}
                 </select>
                 <select
-                  aria-label="Filtrar por status"
-                  value={status}
-                  onChange={(event) => setStatus(event.target.value)}
+                  value={publicado}
+                  onChange={(e) => setPublicado(e.target.value)}
                   className="rounded-lg border border-[#e5ebe6] bg-white px-3 py-2 text-[11px] text-[#53665a] outline-none"
                 >
                   <option>Todos os status</option>
                   <option>Publicado</option>
                   <option>Rascunho</option>
                 </select>
-                <div className="ml-auto flex items-center gap-2 text-[11px] text-[#87948b]">
-                  <span>Ordenar por</span>
-                  <select
-                    aria-label="Ordenar modelos"
-                    value={sort}
-                    onChange={(event) => setSort(event.target.value)}
-                    className="rounded-lg border border-[#e5ebe6] bg-white px-3 py-2 text-[11px] text-[#53665a] outline-none"
-                  >
-                    <option>Mais utilizados</option>
-                    <option>Mais recentes</option>
-                    <option>Nome A–Z</option>
-                  </select>
-                </div>
                 {(query ||
-                  goal !== 'Todos os objetivos' ||
-                  status !== 'Todos os status') && (
+                  objetivo !== 'Todos os objetivos' ||
+                  publicado !== 'Todos os status') && (
                   <button
                     onClick={() => {
                       setQuery('');
-                      setGoal('Todos os objetivos');
-                      setStatus('Todos os status');
+                      setObjetivo('Todos os objetivos');
+                      setPublicado('Todos os status');
                     }}
                     className="text-[11px] font-semibold text-[#287653]"
                   >
@@ -654,652 +366,367 @@ export default function PlansPage() {
             </div>
 
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[980px] border-collapse text-left">
+              <table className="w-full min-w-[930px] border-collapse text-left">
                 <thead>
                   <tr className="bg-[#fafcf9] text-[10px] font-semibold uppercase tracking-[.65px] text-[#87948b]">
                     <th className="px-5 py-3">Modelo</th>
                     <th className="px-4 py-3">Objetivo</th>
-                    <th className="px-4 py-3">Energia / dia</th>
-                    <th className="px-4 py-3">Proteínas</th>
+                    <th className="px-4 py-3">Energia</th>
                     <th className="px-4 py-3">Refeições</th>
-                    <th className="px-4 py-3">Utilizada</th>
+                    <th className="px-4 py-3">Usos</th>
                     <th className="px-4 py-3">Status</th>
-                    <th className="px-4 py-3"> </th>
+                    <th className="px-4 py-3"></th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#f0f3f0]">
-                  {filtered.map((template) => (
-                    <tr key={template.id} className="group hover:bg-[#fbfdfb]">
-                      <td className="px-5 py-4">
-                        <div className="flex items-start gap-3">
-                          <div className="min-w-0">
-                            <button
-                              className="text-left text-[12px] font-semibold text-[#304638] hover:text-[#287653]"
-                              onClick={() => {
-                                setSelected(template);
-                                setModal('details');
-                              }}
-                            >
-                              {template.name}
-                            </button>
-                            <div className="mt-1 max-w-[330px] text-[10px] leading-4 text-[#87948b]">
-                              {template.description}
-                            </div>
-                            <div className="mt-2 flex flex-wrap gap-1">
-                              {template.restrictions.map((restriction) => (
-                                <span
-                                  key={restriction}
-                                  className="rounded-md bg-[#fff4e5] px-2 py-1 text-[9px] font-medium text-[#9b6c29]"
-                                >
-                                  {restriction}
-                                </span>
-                              ))}
-                              {template.tags.slice(0, 2).map((tag) => (
-                                <span
-                                  key={tag}
-                                  className="rounded-md bg-[#f1f5f1] px-2 py-1 text-[9px] text-[#6c7d71]"
-                                >
-                                  {tag}
-                                </span>
-                              ))}
-                            </div>
-                          </div>
-                        </div>
-                      </td>
-                      <td className="px-4 py-4">
-                        <span className="rounded-full bg-[#edf5ee] px-2.5 py-1 text-[10px] font-medium text-[#477653]">
-                          {template.goal}
-                        </span>
-                      </td>
-                      <td className="px-4 py-4">
-                        <div className="flex items-center gap-1.5 text-[12px] font-semibold text-[#304638]">
-                          <Flame size={14} className="text-[#c18a46]" />
-                          {template.calories.toLocaleString('pt-BR')}{' '}
-                          <span className="text-[10px] font-normal text-[#87948b]">
-                            kcal
-                          </span>
-                        </div>
-                        <div className="mt-1 text-[10px] text-[#87948b]">
-                          {template.carbs} g carb. · {template.fat} g gord.
-                        </div>
-                      </td>
-                      <td className="px-4 py-4 text-[12px] font-semibold text-[#304638]">
-                        {template.protein} g
-                      </td>
-                      <td className="px-4 py-4">
-                        <div className="flex items-center gap-1.5 text-[11px] text-[#53665a]">
-                          <Utensils size={13} className="text-[#87948b]" />
-                          {template.meals.length} refeições
-                        </div>
-                      </td>
-                      <td className="px-4 py-4">
-                        <div className="mt-1 text-[10px] text-[#87948b]">
-                          {template.updated}
-                        </div>
-                      </td>
-                      <td className="px-4 py-4">
-                        <span
-                          className={`pill ${template.status === 'Publicado' ? 'bg-[#e9f5ed] text-[#287653]' : 'bg-[#fff5e6] text-[#a8752c]'}`}
-                        >
-                          {template.status}
-                        </span>
-                      </td>
-                      <td className="px-4 py-4">
-                        <div className="flex items-center gap-1">
-                          <button
-                            aria-label={`Visualizar ${template.name}`}
-                            title="Visualizar"
-                            onClick={() => {
-                              setSelected(template);
-                              setModal('details');
-                            }}
-                            className="rounded-lg p-2 text-[#819087] hover:bg-white hover:text-[#287653]"
-                          >
-                            <Eye size={14} />
-                          </button>
-                          <button
-                            aria-label={`Aplicar ${template.name}`}
-                            title="Usar modelo"
-                            onClick={() => {
-                              setSelected(template);
-                              setModal('assign');
-                            }}
-                            className="rounded-lg p-2 text-[#287653] hover:bg-[#e9f5ed]"
-                          >
-                            <ArrowRight size={14} />
-                          </button>
-                          <div className="relative">
-                            <details className="group/menu">
-                              <summary
-                                aria-label="Mais ações"
-                                className="cursor-pointer list-none rounded-lg p-2 text-[#819087] hover:bg-white"
-                              >
-                                <MoreHorizontal size={15} />
-                              </summary>
-                              <div className="absolute right-0 z-20 mt-1 w-40 rounded-xl border border-[#e5ebe6] bg-white p-1 shadow-lg">
-                                <button
-                                  onClick={() => startEdit(template)}
-                                  className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-[11px] text-[#53665a] hover:bg-[#f6f9f6]"
-                                >
-                                  <Pencil size={13} />
-                                  Editar modelo
-                                </button>
-                                <button
-                                  onClick={() => duplicateTemplate(template)}
-                                  className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-[11px] text-[#53665a] hover:bg-[#f6f9f6]"
-                                >
-                                  <Copy size={13} />
-                                  Duplicar
-                                </button>
-                                <button
-                                  onClick={() => archiveTemplate(template)}
-                                  className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-[11px] text-[#a65c4e] hover:bg-[#fff6f4]"
-                                >
-                                  <Archive size={13} />
-                                  Arquivar
-                                </button>
-                              </div>
-                            </details>
-                          </div>
-                        </div>
+                  {loading ? (
+                    <tr>
+                      <td colSpan={7} className="px-5 py-8 text-center text-[12px] text-[#87948b]">
+                        Carregando modelos…
                       </td>
                     </tr>
-                  ))}
+                  ) : (
+                    modelos.map((modelo) => (
+                      <tr key={modelo.id} className="group hover:bg-[#fbfdfb]">
+                        <td className="px-5 py-3.5">
+                          <button
+                            className="text-left"
+                            onClick={() => openDetail(modelo)}
+                          >
+                            <span className="block text-[12px] font-semibold text-[#304638] group-hover:text-[#287653]">
+                              {modelo.nome}
+                            </span>
+                            <span className="mt-1 block max-w-[280px] truncate text-[10px] text-[#8a978f]">
+                              {modelo.descricao ?? modelo.categoria ?? '—'}
+                            </span>
+                          </button>
+                        </td>
+                        <td className="px-4 py-3.5 text-[11px] text-[#53665a]">
+                          {modelo.objetivo ?? '—'}
+                        </td>
+                        <td className="px-4 py-3.5 text-[12px] font-semibold text-[#53665a]">
+                          <div className="flex items-center gap-1.5">
+                            <Flame size={14} className="text-[#c18a46]" />
+                            {Math.round(modelo.totais.energiaKcal)}
+                            <span className="text-[10px] font-normal text-[#87948b]">
+                              kcal
+                            </span>
+                          </div>
+                        </td>
+                        <td className="px-4 py-3.5 text-[11px] text-[#53665a]">
+                          {modelo.refeicoes.length}
+                        </td>
+                        <td className="px-4 py-3.5 text-[11px] text-[#53665a]">
+                          {modelo.usos}
+                        </td>
+                        <td className="px-4 py-3.5">
+                          <span
+                            className={`pill ${modelo.publicado ? 'bg-[#e9f5ed] text-[#287653]' : 'bg-[#f0f0f0] text-[#87948b]'}`}
+                          >
+                            {modelo.publicado ? 'Publicado' : 'Rascunho'}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3.5">
+                          <div className="flex gap-1">
+                            <button
+                              aria-label={`Ver ${modelo.nome}`}
+                              title="Ver detalhes"
+                              onClick={() => openDetail(modelo)}
+                              className="rounded-lg p-2 text-[#819087] hover:bg-white hover:text-[#287653]"
+                            >
+                              <Eye size={14} />
+                            </button>
+                            <button
+                              aria-label={`Duplicar ${modelo.nome}`}
+                              title="Duplicar"
+                              onClick={() => duplicateModelo(modelo)}
+                              className="rounded-lg p-2 text-[#819087] hover:bg-white hover:text-[#287653]"
+                            >
+                              <Copy size={14} />
+                            </button>
+                            {podeGerenciar(modelo) && (
+                              <>
+                                <button
+                                  aria-label={`Editar ${modelo.nome}`}
+                                  onClick={() => openEdit(modelo)}
+                                  className="rounded-lg p-2 text-[#819087] hover:bg-white hover:text-[#287653]"
+                                >
+                                  <Pencil size={14} />
+                                </button>
+                                <button
+                                  aria-label={`Remover ${modelo.nome}`}
+                                  onClick={() =>
+                                    openModal(
+                                      <ModalDelete
+                                        title="Remover modelo"
+                                        description={`Tem certeza que deseja remover "${modelo.nome}"? Os planos de paciente copiados dele não são apagados.`}
+                                        onConfirm={() => removeModelo(modelo)}
+                                        onCancel={() => closeModal()}
+                                      />
+                                    )
+                                  }
+                                  className="rounded-lg p-2 text-[#a0aaa2] hover:bg-white hover:text-[#b65c50]"
+                                >
+                                  <Trash2 size={14} />
+                                </button>
+                              </>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    ))
+                  )}
                 </tbody>
               </table>
-              {filtered.length === 0 && (
+              {!loading && modelos.length === 0 && (
                 <div className="px-6 py-12 text-center">
                   <Search size={22} className="mx-auto mb-3 text-[#8e9c92]" />
                   <p className="text-[13px] font-semibold text-[#304638]">
                     Nenhum modelo encontrado
                   </p>
                   <p className="mt-1 text-[11px] text-[#87948b]">
-                    Tente alterar os filtros ou crie um novo modelo.
+                    Ajuste a busca ou crie um novo modelo.
                   </p>
-                  <button onClick={startCreate} className="btn-primary mt-4">
-                    <Plus size={14} />
-                    Criar modelo
-                  </button>
                 </div>
               )}
             </div>
-            <TablePagination pagination={pagination} onPageChange={loadPlans} />
+            <TablePagination
+              pagination={pagination}
+              onPageChange={(page) => loadModelos(page)}
+            />
           </section>
         </div>
       </main>
+    </div>
+  );
+}
 
-      {notice && (
-        <div
-          role="status"
-          className="fixed bottom-5 right-5 z-50 flex max-w-[calc(100vw-2rem)] items-center gap-2 rounded-xl border border-[#dce9df] bg-white px-4 py-3 text-[12px] text-[#355743] shadow-lg"
-        >
-          <Check size={15} />
-          {notice}
-          <button aria-label="Fechar aviso" onClick={() => setNotice('')}>
-            <X size={13} />
+function ModalModelDetail({
+  modelo,
+  podeGerenciar,
+  onEdit,
+  onDuplicate,
+  onApply,
+  onClose,
+}: {
+  modelo: PlanoModeloRecord;
+  podeGerenciar: boolean;
+  onEdit: () => void;
+  onDuplicate: () => void;
+  onApply: () => void;
+  onClose: () => void;
+}) {
+  return (
+    <div className="w-full min-w-[400px] max-w-[640px] px-4">
+      <div className="flex items-start justify-between">
+        <div>
+          <span
+            className={`pill ${modelo.publicado ? 'bg-[#e9f5ed] text-[#287653]' : 'bg-[#f0f0f0] text-[#87948b]'}`}
+          >
+            {modelo.publicado ? 'Publicado' : 'Rascunho'}
+          </span>
+          <h2 className="mt-3 text-[18px] font-bold text-[#20352c]">{modelo.nome}</h2>
+          <p className="mt-1 text-[11px] text-[#87948b]">
+            {modelo.descricao ?? '—'}
+          </p>
+          <p className="mt-1 text-[11px] text-[#87948b]">
+            {modelo.objetivo ?? '—'}
+            {modelo.categoria ? ` · ${modelo.categoria}` : ''}
+            {modelo.restricoes.length > 0
+              ? ` · Restrições: ${modelo.restricoes.join(', ')}`
+              : ''}
+            {` · Usado em ${modelo.usos} ${modelo.usos === 1 ? 'plano' : 'planos'}`}
+          </p>
+        </div>
+      </div>
+
+      <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
+        {[
+          { label: 'Energia', value: `${Math.round(modelo.totais.energiaKcal)} kcal` },
+          { label: 'Proteínas', value: `${modelo.totais.proteinaG.toFixed(1)} g` },
+          { label: 'Carboidratos', value: `${modelo.totais.carboidratoG.toFixed(1)} g` },
+          { label: 'Gorduras', value: `${modelo.totais.lipidiosG.toFixed(1)} g` },
+        ].map((item) => (
+          <div key={item.label} className="rounded-xl bg-[#f6f9f6] p-3">
+            <div className="text-[10px] text-[#87948b]">{item.label}</div>
+            <div className="mt-1 text-[13px] font-bold text-[#304638]">{item.value}</div>
+          </div>
+        ))}
+      </div>
+      {modelo.metaKcal !== null && (
+        <p className="mt-2 text-[11px] text-[#53665a]">
+          Meta: {modelo.metaKcal} kcal · desvio{' '}
+          {Math.round(modelo.totais.energiaKcal - modelo.metaKcal)} kcal
+        </p>
+      )}
+
+      <div className="mt-4">
+        <h3 className="mb-2 text-[11px] font-bold text-[#304638]">Refeições</h3>
+        {modelo.refeicoes.map((refeicao) => (
+          <div
+            key={refeicao.id}
+            className="border-b border-[#edf1ed] py-3 last:border-0"
+          >
+            <div className="flex items-baseline justify-between gap-2">
+              <span className="text-[12px] font-semibold text-[#304638]">
+                {CATEGORIA_LABELS[refeicao.categoria] ?? refeicao.categoria} ·{' '}
+                {refeicao.nome}
+              </span>
+              <span className="text-[11px] text-[#53665a]">
+                {refeicao.horario ?? ''}
+                {refeicao.energiaKcal !== null
+                  ? ` · ${Math.round(refeicao.energiaKcal)} kcal`
+                  : ''}
+              </span>
+            </div>
+            <ul className="mt-1 space-y-1">
+              {refeicao.itens.map((item) => (
+                <li
+                  key={item.id}
+                  className="flex justify-between text-[11px] text-[#53665a]"
+                >
+                  <span>{item.alimentoNome}</span>
+                  <span>
+                    {item.gramas} g
+                    {item.energiaKcal !== null
+                      ? ` · ${Math.round(item.energiaKcal)} kcal`
+                      : ''}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))}
+      </div>
+
+      <div className="mt-5 flex flex-wrap justify-end gap-2">
+        <button className="btn-secondary" onClick={onClose}>
+          Fechar
+        </button>
+        <button className="btn-secondary" onClick={onDuplicate}>
+          <Copy size={14} />
+          Duplicar
+        </button>
+        {podeGerenciar && (
+          <button className="btn-secondary" onClick={onEdit}>
+            <Pencil size={14} />
+            Editar
           </button>
-        </div>
-      )}
+        )}
+        <button className="btn-primary" onClick={onApply}>
+          Usar modelo
+        </button>
+      </div>
+    </div>
+  );
+}
 
-      {(modal === 'create' || modal === 'edit') && (
-        <div
-          className="fixed inset-0 z-40 flex items-center justify-center overflow-y-auto bg-[#17251d]/35 p-4"
-          onMouseDown={(event) => {
-            if (event.target === event.currentTarget) setModal(null);
-          }}
-        >
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="template-modal-title"
-            className="my-auto max-h-[92vh] w-full max-w-[760px] overflow-y-auto rounded-2xl border border-[#e8eee9] bg-white p-5 shadow-xl sm:p-6"
-          >
-            <div className="mb-5 flex items-start justify-between">
-              <div>
-                <div className="mb-1 text-[10px] font-bold uppercase tracking-[1px] text-[#7c8c81]">
-                  BIBLIOTECA DE MODELOS
-                </div>
-                <h2
-                  id="template-modal-title"
-                  className="text-[20px] font-bold text-[#20352c]"
-                >
-                  {modal === 'edit' ? 'Editar modelo' : 'Novo modelo alimentar'}
-                </h2>
-                <p className="mt-1 text-[11px] text-[#87948b]">
-                  Defina uma estrutura que possa ser adaptada antes de ser
-                  atribuída a um paciente.
-                </p>
-              </div>
-              <button
-                onClick={() => setModal(null)}
-                aria-label="Fechar"
-                className="p-2 text-[#87948b]"
-              >
-                <X size={17} />
-              </button>
-            </div>
-            <form onSubmit={saveTemplate} className="space-y-4">
-              <label className="block">
-                <span className={labelClass}>Nome do modelo *</span>
-                <input
-                  required
-                  value={form.name}
-                  onChange={(event) =>
-                    setForm({ ...form, name: event.target.value })
-                  }
-                  placeholder="Ex.: Ganho de massa — sem lactose"
-                  className={fieldClass}
-                />
-              </label>
-              <label className="block">
-                <span className={labelClass}>Descrição</span>
-                <textarea
-                  rows={2}
-                  value={form.description}
-                  onChange={(event) =>
-                    setForm({ ...form, description: event.target.value })
-                  }
-                  placeholder="Para que tipo de rotina este modelo serve?"
-                  className={fieldClass}
-                />
-              </label>
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <label>
-                  <span className={labelClass}>Objetivo principal</span>
-                  <select
-                    value={form.goal}
-                    onChange={(event) =>
-                      setForm({ ...form, goal: event.target.value })
-                    }
-                    className={fieldClass}
-                  >
-                    {goals.slice(1).map((item) => (
-                      <option key={item}>{item}</option>
-                    ))}
-                    <option>Emagrecimento</option>
-                    <option>Saúde e bem-estar</option>
-                  </select>
-                </label>
-                <label>
-                  <span className={labelClass}>Categoria</span>
-                  <select
-                    value={form.category}
-                    onChange={(event) =>
-                      setForm({ ...form, category: event.target.value })
-                    }
-                    className={fieldClass}
-                  >
-                    {[
-                      'Hipertrofia',
-                      'Hábitos',
-                      'Vegetariano',
-                      'Esportivo',
-                      'Clínico',
-                      'Rotina prática',
-                      'Outro',
-                    ].map((item) => (
-                      <option key={item}>{item}</option>
-                    ))}
-                  </select>
-                </label>
-              </div>
-              <div>
-                <div className={labelClass}>
-                  Valores nutricionais de referência por dia
-                </div>
-                <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                  <label>
-                    <span className="mb-1 block text-[10px] text-[#87948b]">
-                      Energia (kcal)
-                    </span>
-                    <input
-                      type="number"
-                      min="0"
-                      value={form.calories}
-                      onChange={(event) =>
-                        setForm({ ...form, calories: event.target.value })
-                      }
-                      className={fieldClass}
-                    />
-                  </label>
-                  <label>
-                    <span className="mb-1 block text-[10px] text-[#87948b]">
-                      Proteínas (g)
-                    </span>
-                    <input
-                      type="number"
-                      min="0"
-                      value={form.protein}
-                      onChange={(event) =>
-                        setForm({ ...form, protein: event.target.value })
-                      }
-                      className={fieldClass}
-                    />
-                  </label>
-                  <label>
-                    <span className="mb-1 block text-[10px] text-[#87948b]">
-                      Carboidratos (g)
-                    </span>
-                    <input
-                      type="number"
-                      min="0"
-                      value={form.carbs}
-                      onChange={(event) =>
-                        setForm({ ...form, carbs: event.target.value })
-                      }
-                      className={fieldClass}
-                    />
-                  </label>
-                  <label>
-                    <span className="mb-1 block text-[10px] text-[#87948b]">
-                      Gorduras (g)
-                    </span>
-                    <input
-                      type="number"
-                      min="0"
-                      value={form.fat}
-                      onChange={(event) =>
-                        setForm({ ...form, fat: event.target.value })
-                      }
-                      className={fieldClass}
-                    />
-                  </label>
-                </div>
-                <p className="mt-2 text-[10px] text-[#87948b]">
-                  Valores informativos do modelo; devem ser recalculados e
-                  individualizados no plano do paciente.
-                </p>
-              </div>
-              <label className="block">
-                <span className={labelClass}>
-                  Restrições ou marcadores (separados por vírgula)
-                </span>
-                <input
-                  value={form.restrictions}
-                  onChange={(event) =>
-                    setForm({ ...form, restrictions: event.target.value })
-                  }
-                  placeholder="Ex.: sem leite, vegetariano"
-                  className={fieldClass}
-                />
-              </label>
-              <label className="block">
-                <span className={labelClass}>Estrutura de refeições *</span>
-                <span className="mb-2 block text-[10px] leading-4 text-[#87948b]">
-                  Uma por linha no formato: Nome da refeição | horário |
-                  alimentos separados por vírgula. Você poderá detalhar porções
-                  na edição individual do plano.
-                </span>
-                <textarea
-                  required
-                  rows={5}
-                  value={form.mealsText}
-                  onChange={(event) =>
-                    setForm({ ...form, mealsText: event.target.value })
-                  }
-                  className={`${fieldClass} font-mono text-[11px] leading-5`}
-                />
-              </label>
-              <label className="block">
-                <span className={labelClass}>Status do modelo</span>
-                <select
-                  value={form.status}
-                  onChange={(event) =>
-                    setForm({
-                      ...form,
-                      status: event.target.value as FoodPlanTemplate['status'],
-                    })
-                  }
-                  className={fieldClass}
-                >
-                  <option>Rascunho</option>
-                  <option>Publicado</option>
-                </select>
-              </label>
-              <div className="flex justify-end gap-2 border-t border-[#edf1ed] pt-4">
-                <button
-                  type="button"
-                  className="btn-secondary"
-                  onClick={() => setModal(null)}
-                >
-                  Cancelar
-                </button>
-                <button type="submit" className="btn-primary">
-                  <Check size={14} />
-                  {modal === 'edit' ? 'Salvar alterações' : 'Salvar modelo'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
+function ModalApplyModel({
+  modelo,
+  onApplied,
+  onCancel,
+}: {
+  modelo: PlanoModeloRecord;
+  onApplied: (pacienteId: string) => void;
+  onCancel: () => void;
+}) {
+  const [busca, setBusca] = useState('');
+  const [pacientes, setPacientes] = useState<PatientRecord[]>([]);
+  const [selecionado, setSelecionado] = useState<PatientRecord | null>(null);
+  const [saving, setSaving] = useState(false);
 
-      {modal === 'details' && selected && (
-        <div
-          className="fixed inset-0 z-40 flex items-center justify-center overflow-y-auto bg-[#17251d]/35 p-4"
-          onMouseDown={(event) => {
-            if (event.target === event.currentTarget) setModal(null);
-          }}
-        >
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="details-title"
-            className="my-auto max-h-[92vh] w-full max-w-[680px] overflow-y-auto rounded-2xl border border-[#e8eee9] bg-white p-5 shadow-xl sm:p-6"
-          >
-            <div className="flex items-start justify-between gap-4">
-              <div>
-                <div className="mb-2 flex flex-wrap gap-2">
-                  <span
-                    className={`pill ${selected.status === 'Publicado' ? 'bg-[#e9f5ed] text-[#287653]' : 'bg-[#fff5e6] text-[#a8752c]'}`}
-                  >
-                    {selected.status}
-                  </span>
-                  <span className="rounded-full bg-[#edf5ee] px-2.5 py-1 text-[10px] text-[#477653]">
-                    {selected.goal}
-                  </span>
-                </div>
-                <h2
-                  id="details-title"
-                  className="text-[20px] font-bold text-[#20352c]"
-                >
-                  {selected.name}
-                </h2>
-                <p className="mt-1 text-[11px] leading-5 text-[#87948b]">
-                  {selected.description}
-                </p>
-              </div>
-              <button
-                onClick={() => setModal(null)}
-                aria-label="Fechar"
-                className="p-2 text-[#87948b]"
-              >
-                <X size={17} />
-              </button>
-            </div>
-            <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
-              <div className="rounded-xl bg-[#f7faf7] p-3">
-                <div className="text-[10px] text-[#87948b]">Energia</div>
-                <div className="mt-1 text-[16px] font-bold text-[#304638]">
-                  {selected.calories.toLocaleString('pt-BR')}{' '}
-                  <span className="text-[10px] font-normal">kcal</span>
-                </div>
-              </div>
-              <div className="rounded-xl bg-[#f7faf7] p-3">
-                <div className="text-[10px] text-[#87948b]">Proteínas</div>
-                <div className="mt-1 text-[16px] font-bold text-[#304638]">
-                  {selected.protein} g
-                </div>
-              </div>
-              <div className="rounded-xl bg-[#f7faf7] p-3">
-                <div className="text-[10px] text-[#87948b]">Carboidratos</div>
-                <div className="mt-1 text-[16px] font-bold text-[#304638]">
-                  {selected.carbs} g
-                </div>
-              </div>
-              <div className="rounded-xl bg-[#f7faf7] p-3">
-                <div className="text-[10px] text-[#87948b]">Gorduras</div>
-                <div className="mt-1 text-[16px] font-bold text-[#304638]">
-                  {selected.fat} g
-                </div>
-              </div>
-            </div>
-            {selected.restrictions.length > 0 && (
-              <div className="mt-4 rounded-lg bg-[#fff8ed] p-3 text-[11px] text-[#946a31]">
-                Marcadores: {selected.restrictions.join(', ')}
-              </div>
-            )}
-            <div className="mt-5">
-              <h3 className="text-[13px] font-bold text-[#304638]">
-                Estrutura de refeições
-              </h3>
-              <div className="mt-3 space-y-2">
-                {selected.meals.map((meal, index) => (
-                  <div
-                    key={`${meal.name}-${index}`}
-                    className="flex gap-3 rounded-xl border border-[#edf1ed] p-3"
-                  >
-                    <div className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-[#e9f5ed] text-[#287653]">
-                      <Utensils size={15} />
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <p className="text-[12px] font-semibold text-[#304638]">
-                          {meal.name}
-                        </p>
-                        <span className="flex items-center gap-1 text-[10px] text-[#87948b]">
-                          <Clock3 size={12} />
-                          {meal.time}
-                        </span>
-                      </div>
-                      <p className="mt-1 text-[11px] leading-5 text-[#718278]">
-                        {meal.items.join(' · ')}
-                      </p>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-            <div className="mt-5 flex flex-col-reverse gap-2 border-t border-[#edf1ed] pt-4 sm:flex-row sm:justify-between">
-              <button
-                onClick={() => duplicateTemplate(selected)}
-                className="btn-secondary"
-              >
-                <Copy size={14} />
-                Duplicar modelo
-              </button>
-              <div className="flex justify-end gap-2">
-                <button
-                  className="btn-secondary"
-                  onClick={() => setModal(null)}
-                >
-                  Fechar
-                </button>
-                <button
-                  className="btn-primary"
-                  onClick={() => setModal('assign')}
-                >
-                  <ArrowRight size={14} />
-                  Usar modelo
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
+  useEffect(() => {
+    if (busca.trim().length < 2) {
+      setPacientes([]);
+      return;
+    }
+    const timer = setTimeout(() => {
+      apiRequest<{ pacientes: PatientPage }>(
+        `/patients?q=${encodeURIComponent(busca)}&pageSize=5`
+      )
+        .then((response) => setPacientes(response.pacientes.items))
+        .catch(() => setPacientes([]));
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [busca]);
 
-      {modal === 'assign' && selected && (
-        <div
-          className="fixed inset-0 z-40 flex items-center justify-center overflow-y-auto bg-[#17251d]/35 p-4"
-          onMouseDown={(event) => {
-            if (event.target === event.currentTarget) setModal(null);
-          }}
-        >
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="assign-title"
-            className="my-auto w-full max-w-[500px] rounded-2xl border border-[#e8eee9] bg-white p-5 shadow-xl sm:p-6"
-          >
-            <div className="mb-5 flex items-start justify-between">
-              <div>
-                <div className="mb-1 text-[10px] font-bold uppercase tracking-[1px] text-[#7c8c81]">
-                  CRIAR PLANO INDIVIDUAL
-                </div>
-                <h2
-                  id="assign-title"
-                  className="text-[20px] font-bold text-[#20352c]"
-                >
-                  Usar modelo
-                </h2>
-                <p className="mt-1 text-[11px] leading-5 text-[#87948b]">
-                  O modelo será usado como ponto de partida. O plano individual
-                  deverá ser revisado antes de ser finalizado.
-                </p>
-              </div>
+  async function apply() {
+    if (!selecionado) return;
+    setSaving(true);
+    try {
+      await apiRequest<{ plano: { planoId: string; nome: string } }>(
+        `/plan-templates/${modelo.id}/aplicar`,
+        { method: 'POST', data: { pacienteId: selecionado.id } }
+      );
+      onApplied(selecionado.id);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Erro ao aplicar modelo.');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <div className="flex w-full min-w-[400px] flex-col gap-4">
+      <div>
+        <h2 className="text-base font-semibold">Usar modelo</h2>
+        <p className="mt-1 text-xs leading-5 text-gray-600">
+          Uma cópia de <strong>“{modelo.nome}”</strong> será criada como plano
+          do paciente. O plano do paciente é independente do modelo a partir
+          daí.
+        </p>
+      </div>
+      <label className="block">
+        <span className="mb-1.5 block text-[11px] font-semibold text-[#53665a]">
+          Paciente
+        </span>
+        <span className="flex items-center gap-2 rounded-lg border border-[#e7ece7] bg-[#fbfcfb] px-3 py-2.5 text-[#98a39b]">
+          <Search size={15} />
+          <input
+            aria-label="Buscar paciente"
+            value={busca}
+            onChange={(e) => setBusca(e.target.value)}
+            placeholder="Buscar paciente..."
+            className="w-full bg-transparent text-[12px] outline-none placeholder:text-[#9ba69e]"
+          />
+        </span>
+      </label>
+      {pacientes.length > 0 && (
+        <ul className="divide-y divide-[#f0f3f0] rounded-xl border border-[#e5ebe6]">
+          {pacientes.map((paciente) => (
+            <li key={paciente.id}>
               <button
-                onClick={() => setModal(null)}
-                aria-label="Fechar"
-                className="p-2 text-[#87948b]"
+                type="button"
+                onClick={() => {
+                  setSelecionado(paciente);
+                  setBusca(paciente.nome);
+                  setPacientes([]);
+                }}
+                className="w-full px-3 py-2 text-left text-[12px] text-[#304638] hover:bg-[#fbfdfb]"
               >
-                <X size={17} />
+                {paciente.nome}
               </button>
-            </div>
-            <div className="mb-4 rounded-xl bg-[#f6faf6] p-3">
-              <p className="text-[10px] text-[#87948b]">Modelo selecionado</p>
-              <p className="mt-1 text-[12px] font-semibold text-[#304638]">
-                {selected.name}
-              </p>
-              <p className="mt-1 text-[10px] text-[#718278]">
-                {selected.calories.toLocaleString('pt-BR')} kcal de referência ·{' '}
-                {selected.meals.length} refeições
-              </p>
-            </div>
-            <form onSubmit={assignTemplate} className="space-y-4">
-              <label className="block">
-                <span className={labelClass}>Paciente *</span>
-                <input
-                  required
-                  value={patientSearch}
-                  onChange={(event) => {
-                    setPatientSearch(event.target.value);
-                    setPatient(event.target.value);
-                  }}
-                  placeholder="Buscar paciente por nome..."
-                  className={fieldClass}
-                />
-                <span className="mt-1.5 block text-[10px] text-[#87948b]">
-                  Demonstração: digite o nome do paciente que receberá uma cópia
-                  individual.
-                </span>
-              </label>
-              <div className="flex items-start gap-2 rounded-lg border border-[#f0dfc3] bg-[#fff9ef] p-3">
-                <CircleAlert
-                  size={15}
-                  className="mt-0.5 shrink-0 text-[#b17a31]"
-                />
-                <p className="text-[10px] leading-4 text-[#8b6a39]">
-                  Antes de concluir, confira alergias,
-                  restrições, porções e metas nutricionais no prontuário do paciente.
-                </p>
-              </div>
-              <div className="flex justify-end gap-2 border-t border-[#edf1ed] pt-4">
-                <button
-                  type="button"
-                  className="btn-secondary"
-                  onClick={() => setModal(null)}
-                >
-                  Cancelar
-                </button>
-                <button type="submit" className="btn-primary">
-                  <Users size={14} />
-                  Preparar plano individual
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
+            </li>
+          ))}
+        </ul>
       )}
+      {selecionado && (
+        <p className="text-[11px] text-[#53665a]">
+          Paciente: <strong>{selecionado.nome}</strong>
+        </p>
+      )}
+      <div className="flex justify-end gap-2">
+        <button className="btn-secondary" onClick={onCancel}>
+          Cancelar
+        </button>
+        <button
+          className="btn-primary"
+          onClick={apply}
+          disabled={!selecionado || saving}
+        >
+          Aplicar modelo
+        </button>
+      </div>
     </div>
   );
 }
