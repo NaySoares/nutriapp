@@ -18,18 +18,18 @@ import {
   RotateCcw,
   FileText,
 } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, Suspense } from 'react';
 import { useHeaderStore } from '../../../stores/header-store';
 import { useModalStore } from '../../../stores/modal-store';
 import { FormsNewAppointment } from '../../../components/agenda/forms-appointment';
 import { CompleteAppointmentForm } from '../../../components/agenda/complete-appointment-form';
 import { apiRequest } from '../../../lib/api';
 import { toast } from 'sonner';
-import { AppointmentRecord, AppointmentStatus, STATUS_AGENDAMENTO_LABELS, TIPOS_CONSULTA_LABELS, LOCAIS_LABELS, AppointmentCreateInput, DEFAULT_SETTINGS, horasAteConsulta, type ConclusaoFinanceira } from '@salgaapp/shared';
+import { AppointmentRecord, AppointmentStatus, ATENDIMENTOS_LABELS, STATUS_AGENDAMENTO, STATUS_AGENDAMENTO_LABELS, TIPOS_CONSULTA_LABELS, LOCAIS_LABELS, AppointmentCreateInput, DEFAULT_SETTINGS, horasAteConsulta, type Atendimentos, type ConclusaoFinanceira } from '@salgaapp/shared';
 import { getInitials } from '../../../utils/name';
 import { diaSemanaLongo } from '../../../utils/date';
 import { Button } from '../../../components/ui/button';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useSettingsStore } from '../../../stores/settings-store';
 
 import {
@@ -52,12 +52,29 @@ const dateLabel = (date: string) => {
     .replace('.', '');
 };
 
-export default function AgendaPage() {
+function AgendaPageContent() {
   const [appointments, setAppointments] = useState<AppointmentRecord[]>([]);
   const [view, setView] = useState<'Semana' | 'Dia' | 'Mês'>('Semana');
   const [query, setQuery] = useState('');
-  const [typeFilter, setTypeFilter] = useState('Todos os atendimentos');
-  const [statusFilter, setStatusFilter] = useState('Todos os status');
+  // Os filtros guardam os valores do enum, não os rótulos exibidos:
+  // `atendimento` é "particular" | "hospitalar" e `status` é
+  // "confirmada" | "aguardando_confirmacao" | ... — comparar com os
+  // rótulos ("Particular", "Confirmada") nunca casava e qualquer filtro
+  // diferente de "Todos" esvaziava o calendário (ver docs/decisoes.md).
+  const [typeFilter, setTypeFilter] = useState<'todos' | Atendimentos>(
+    'todos',
+  );
+  // Filtro inicial por query string (ex.: Relatórios → /app/agenda?status=falta).
+  // Valor inválido é ignorado e cai em "todos".
+  const statusInicial = useSearchParams()?.get('status');
+  const [statusFilter, setStatusFilter] = useState<
+    'todos' | AppointmentStatus
+  >(() =>
+    statusInicial &&
+    (STATUS_AGENDAMENTO as readonly string[]).includes(statusInicial)
+      ? (statusInicial as AppointmentStatus)
+      : 'todos',
+  );
   const [showFilters, setShowFilters] = useState(false);
   const [selectedAppointment, setSelectedAppointment] =
     useState<AppointmentRecord | null>(null);
@@ -133,11 +150,9 @@ export default function AgendaPage() {
         .toLocaleLowerCase('pt-BR')
         .includes(query.trim().toLocaleLowerCase('pt-BR'));
       const matchesType =
-        typeFilter === 'Todos os atendimentos' ||
-        appointment.atendimento === typeFilter;
+        typeFilter === 'todos' || appointment.atendimento === typeFilter;
       const matchesStatus =
-        statusFilter === 'Todos os status' ||
-        appointment.status === statusFilter;
+        statusFilter === 'todos' || appointment.status === statusFilter;
       return matchesName && matchesType && matchesStatus;
     },
     [query, typeFilter, statusFilter],
@@ -181,14 +196,12 @@ export default function AgendaPage() {
     (appointment) => appointment.status === 'falta',
   ).length;
   const hasFilters =
-    query.trim() !== '' ||
-    typeFilter !== 'Todos os atendimentos' ||
-    statusFilter !== 'Todos os status';
+    query.trim() !== '' || typeFilter !== 'todos' || statusFilter !== 'todos';
 
   function resetFilters() {
     setQuery('');
-    setTypeFilter('Todos os atendimentos');
-    setStatusFilter('Todos os status');
+    setTypeFilter('todos');
+    setStatusFilter('todos');
   }
 
   async function updateStatus(appointment: AppointmentRecord, status: AppointmentStatus) {
@@ -317,7 +330,7 @@ export default function AgendaPage() {
               </div>
             </div>
             <button
-              onClick={() => setStatusFilter('Aguardando confirmação')}
+              onClick={() => setStatusFilter('aguardando_confirmacao')}
               className="agenda-panel flex items-center gap-3 p-4 text-left transition hover:border-[var(--line-strong)]"
             >
               <div className="grid h-10 w-10 place-items-center rounded-xl bg-[var(--amber-soft)] text-[var(--amber-text)]">
@@ -334,7 +347,7 @@ export default function AgendaPage() {
               <ChevronRight size={15} className="ml-auto text-[var(--muted)]" />
             </button>
             <button
-              onClick={() => setStatusFilter('Falta')}
+              onClick={() => setStatusFilter('falta')}
               className="agenda-panel flex items-center gap-3 p-4 text-left transition hover:border-[var(--line-strong)]"
             >
               <div className="grid h-10 w-10 place-items-center rounded-xl bg-[var(--red-soft)] text-[var(--red-text)]">
@@ -399,25 +412,37 @@ export default function AgendaPage() {
                   <select
                     aria-label="Filtrar modalidade"
                     value={typeFilter}
-                    onChange={(event) => setTypeFilter(event.target.value)}
+                    onChange={(event) =>
+                      setTypeFilter(
+                        event.target.value as 'todos' | Atendimentos,
+                      )
+                    }
                     className="agenda-select"
                   >
-                    <option>Todos os atendimentos</option>
-                    <option>Particular</option>
-                    <option>Hospitalar</option>
+                    <option value="todos">Todos os atendimentos</option>
+                    <option value="particular">
+                      {ATENDIMENTOS_LABELS.particular}
+                    </option>
+                    <option value="hospitalar">
+                      {ATENDIMENTOS_LABELS.hospitalar}
+                    </option>
                   </select>
                   <select
                     aria-label="Filtrar status da consulta"
                     value={statusFilter}
-                    onChange={(event) => setStatusFilter(event.target.value)}
+                    onChange={(event) =>
+                      setStatusFilter(
+                        event.target.value as 'todos' | AppointmentStatus,
+                      )
+                    }
                     className="agenda-select"
                   >
-                    <option>Todos os status</option>
-                    <option>Confirmada</option>
-                    <option>Aguardando confirmação</option>
-                    <option>Concluída</option>
-                    <option>Falta</option>
-                    <option>Cancelada</option>
+                    <option value="todos">Todos os status</option>
+                    {STATUS_AGENDAMENTO.map((status) => (
+                      <option key={status} value={status}>
+                        {STATUS_AGENDAMENTO_LABELS[status]}
+                      </option>
+                    ))}
                   </select>
                   <button
                     className="agenda-secondary"
@@ -822,5 +847,16 @@ export default function AgendaPage() {
         </div>
       )}
     </div>
+  );
+}
+
+// O `useSearchParams()` da página exige um Suspense boundary para o
+// `next build` com `output: 'export'` conseguir pré-renderizar a página
+// estática (o filtro inicial vem por query string, sem valor em build).
+export default function AgendaPage() {
+  return (
+    <Suspense>
+      <AgendaPageContent />
+    </Suspense>
   );
 }

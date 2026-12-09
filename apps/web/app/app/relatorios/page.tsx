@@ -17,6 +17,7 @@ import {
   X,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useRouter } from 'next/navigation';
 
 import { useHeaderStore } from '../../../stores/header-store';
 import { apiRequest } from '../../../lib/api';
@@ -91,6 +92,31 @@ export default function ReportsPage() {
   const [pacienteSelecionado, setPacienteSelecionado] = useState('');
   const [gerandoPdfPaciente, setGerandoPdfPaciente] = useState(false);
   const profileRef = useRef<PerfilConsultorio | null>(null);
+  const router = useRouter();
+  // Brilho discreto no card de pacientes em risco: ao clicar em "Retomar
+  // contato" já estando na aba Pacientes, só trocar a aba não mudava nada
+  // visível na tela — o destaque (com scroll até o card) dá o feedback.
+  // Some sozinho após alguns segundos; o contador re-dispara o efeito
+  // quando o botão é clicado com o brilho já ativo.
+  const riscoRef = useRef<HTMLDivElement | null>(null);
+  const [destacarRisco, setDestacarRisco] = useState(false);
+  const [destaqueVezes, setDestaqueVezes] = useState(0);
+
+  useEffect(() => {
+    if (!destacarRisco) return;
+    riscoRef.current?.scrollIntoView?.({
+      behavior: 'smooth',
+      block: 'nearest',
+    });
+    const timer = window.setTimeout(() => setDestacarRisco(false), 3500);
+    return () => window.clearTimeout(timer);
+  }, [destacarRisco, destaqueVezes]);
+
+  function retomarContato() {
+    setTab('Pacientes');
+    setDestacarRisco(true);
+    setDestaqueVezes((current) => current + 1);
+  }
 
   const setConfig = useHeaderStore((state) => state.setConfig);
   const reset = useHeaderStore((state) => state.reset);
@@ -718,7 +744,11 @@ export default function ReportsPage() {
               {(tab === 'Visão geral' || tab === 'Pacientes') && (
                 <>
                 <section className="mb-5 grid grid-cols-1 gap-4 xl:grid-cols-[1.1fr_1fr]">
-                  <div className="panel p-4 sm:p-5">
+                  <div
+                    ref={riscoRef}
+                    data-testid="pacientes-em-risco"
+                    className={`panel painel-destaque p-4 sm:p-5 ${destacarRisco ? 'destaque-risco' : ''}`}
+                  >
                     <div className="mb-4">
                       <h2 className="section-title">Pacientes em risco</h2>
                       <p className="section-subtitle">
@@ -784,12 +814,9 @@ export default function ReportsPage() {
                     </div>
                     <div className="space-y-3">
                       <button
-                        onClick={() => {
-                          setNotice(
-                            'Abra a tela de agenda para revisar as faltas e combinar retornos conforme o contexto de cada paciente.',
-                          );
-                          window.setTimeout(() => setNotice(''), 4000);
-                        }}
+                        onClick={() =>
+                          router.push('/app/agenda?status=falta')
+                        }
                         className="flex w-full items-start gap-3 rounded-xl border border-[var(--line)] p-3 text-left transition hover:border-[var(--line-strong)] hover:bg-[var(--panel-soft)]"
                       >
                         <div className="mt-0.5 text-[var(--amber-text)]">
@@ -826,7 +853,7 @@ export default function ReportsPage() {
                         <ArrowRight size={14} className="mt-0.5 text-[var(--muted)]" />
                       </button>
                       <button
-                        onClick={() => setTab('Pacientes')}
+                        onClick={retomarContato}
                         className="flex w-full items-start gap-3 rounded-xl border border-[var(--line)] p-3 text-left transition hover:border-[var(--line-strong)] hover:bg-[var(--panel-soft)]"
                       >
                         <div className="mt-0.5 text-[var(--blue-text)]">

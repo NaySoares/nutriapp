@@ -73,6 +73,14 @@ button { cursor: pointer; }
 
 .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 15px; }
 
+/* Destaque temporário do card de pacientes em risco (Relatórios →
+   "Retomar contato"): brilho discreto em âmbar para dar feedback visual
+   mesmo quando o usuário já está na aba Pacientes. A transição vive na
+   classe permanente para o brilho sumir suavemente quando a classe de
+   destaque sai (após alguns segundos). */
+.painel-destaque { transition: box-shadow .5s ease, border-color .5s ease; }
+.painel-destaque.destaque-risco { border-color: var(--amber); box-shadow: 0 0 0 3px color-mix(in srgb, var(--amber) 28%, transparent), 0 0 26px color-mix(in srgb, var(--amber) 28%, transparent); }
+
 .muted { color: var(--muted); }
 
 .kpi-value { font-size: 27px; line-height: 1.15; letter-spacing: -1px; font-weight: 700; color: var(--ink); }
@@ -384,6 +392,9 @@ button { cursor: pointer; }
 [data-theme="dark"] .app-theme .agenda-secondary { background: var(--panel); color: var(--ink-soft); border-color: var(--line); }
 [data-theme="dark"] .app-theme .agenda-secondary:hover { background: var(--panel-soft); }
 [data-theme="dark"] .app-theme .agenda-panel { background: var(--panel); border-color: var(--line); }
+/* Hallmark: sem sombra projetada no escuro — o brilho é um anel interno
+   em âmbar mais um anel externo suave. */
+[data-theme="dark"] .app-theme .painel-destaque.destaque-risco { border-color: var(--amber); box-shadow: inset 0 0 0 1px var(--amber), 0 0 0 3px color-mix(in srgb, var(--amber) 30%, transparent); }
 [data-theme="dark"] .app-theme .appointment-card { background: var(--panel-soft); border-color: var(--line); border-left-color: var(--green); }
 [data-theme="dark"] .app-theme .appointment-card.blue { background: var(--blue-soft); border-left-color: var(--blue); }
 [data-theme="dark"] .app-theme .appointment-card.gray { background: var(--panel-soft); border-left-color: var(--muted); }
