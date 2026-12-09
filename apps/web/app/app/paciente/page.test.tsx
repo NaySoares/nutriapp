@@ -1,0 +1,230 @@
+// @vitest-environment jsdom
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import { render, screen } from "@testing-library/react";
+import "@testing-library/jest-dom/vitest";
+import type {
+  AppointmentRecord,
+  MeasurementRecord,
+  PatientRecord,
+  PlanoPacienteRecord,
+} from "@salgaapp/shared";
+import PatientDetailPage from "./page";
+
+const { apiMock } = vi.hoisted(() => ({
+  apiMock: { apiRequest: vi.fn() },
+}));
+
+vi.mock("../../../lib/api", () => ({
+  apiRequest: apiMock.apiRequest,
+}));
+
+vi.mock("sonner", () => ({
+  toast: { error: vi.fn(), info: vi.fn(), success: vi.fn() },
+}));
+
+const PACIENTE_ID = "33333333-3333-4333-8333-333333333333";
+
+vi.mock("next/navigation", () => ({
+  useSearchParams: () => new URLSearchParams(`id=${PACIENTE_ID}`),
+  useRouter: () => ({ push: vi.fn() }),
+}));
+
+function pacienteExemplo(): PatientRecord {
+  return {
+    id: PACIENTE_ID,
+    cpf: null,
+    nutricionistaId: "11111111-1111-4111-8111-111111111111",
+    nome: "Maria Silva",
+    dataNascimento: "15/03/1990",
+    sexo: "F",
+    contato: "maria@example.com",
+    email: "maria@example.com",
+    telefone: null,
+    metaPesoKg: null,
+    metaPesoData: null,
+    arquivadoEm: null,
+    status: "ativo",
+    criadoEm: new Date("2026-12-01T10:00:00.000Z"),
+    atualizadoEm: new Date("2026-12-01T10:00:00.000Z"),
+  };
+}
+
+function medicaoExemplo(
+  overrides: Partial<MeasurementRecord> = {},
+): MeasurementRecord {
+  return {
+    id: "77777777-7777-4777-8777-000000000001",
+    pacienteId: PACIENTE_ID,
+    data: "2026-12-08",
+    pesoKg: 70,
+    alturaCm: 165,
+    circunferencias: { cintura: 78, quadril: 102 },
+    dobrasCutaneas: null,
+    nivelAtividade: "moderado",
+    tmbKcal: 1400.25,
+    getKcal: 2170.39,
+    imc: 25.71,
+    classificacaoImc: "sobrepeso",
+    rcq: 0.76,
+    percentualGordura: null,
+    massaMagraKg: null,
+    massaGordaKg: null,
+    formulaUsada: "mifflin",
+    fatorUsado: 1.55,
+    formulaGordura: "jackson_pollock_4",
+    aguaCorporalPct: null,
+    gorduraVisceral: null,
+    massaMuscularKg: null,
+    observacao: null,
+    consultaId: null,
+    registradoPorId: null,
+    criadoEm: "2026-12-08T10:00:00.000Z",
+    atualizadoEm: "2026-12-08T10:00:00.000Z",
+    ...overrides,
+  };
+}
+
+function planoExemplo(): PlanoPacienteRecord {
+  return {
+    id: "plan-1",
+    pacienteId: PACIENTE_ID,
+    nome: "Emagrecimento — semana 1",
+    objetivo: "Emagrecimento",
+    categoria: "Clínico",
+    metaKcal: 1800,
+    distribuicaoMacros: null,
+    versaoDe: null,
+    refeicoes: [],
+    totais: {
+      energiaKcal: 1750,
+      proteinaG: 90,
+      lipidiosG: 50,
+      carboidratoG: 200,
+      fibraG: 20,
+      sodioMg: 1500,
+    },
+    criadoPor: "nutri-1",
+    criadoEm: new Date("2026-12-01T10:00:00.000Z"),
+    atualizadoEm: new Date("2026-12-01T10:00:00.000Z"),
+  };
+}
+
+function agendamentoExemplo(): AppointmentRecord {
+  return {
+    id: "55555555-5555-4555-8555-555555555555",
+    nutricionistaId: "11111111-1111-4111-8111-111111111111",
+    pacienteId: PACIENTE_ID,
+    pacienteNome: "Maria Silva",
+    data: "2027-01-15",
+    horario: "09:00",
+    duracao: 60,
+    atendimento: "particular",
+    tipoConsulta: "primeira_consulta",
+    local: "consultorio",
+    note: null,
+    status: "confirmada",
+    criadoEm: new Date("2026-12-01T10:00:00.000Z"),
+    atualizadoEm: new Date("2026-12-01T10:00:00.000Z"),
+  };
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  apiMock.apiRequest.mockImplementation(async (url: string) => {
+    if (url === `/patients/${PACIENTE_ID}`) {
+      return { patient: pacienteExemplo() };
+    }
+    if (url === `/patients/${PACIENTE_ID}/measurements`) {
+      return {
+        medicoes: [
+          medicaoExemplo(),
+          medicaoExemplo({
+            id: "77777777-7777-4777-8777-000000000002",
+            data: "2026-12-01",
+            pesoKg: 72,
+            getKcal: 2200,
+            tmbKcal: 1420,
+            imc: 26.45,
+          }),
+        ],
+      };
+    }
+    if (url === `/patients/${PACIENTE_ID}/plans`) {
+      return {
+        planos: { items: [planoExemplo()], total: 1, page: 1, pageSize: 50 },
+      };
+    }
+    if (url === "/appointments") {
+      return { agendamentos: [agendamentoExemplo()] };
+    }
+    throw new Error(`URL não mockada: ${url}`);
+  });
+});
+
+describe("PatientDetailPage — aba Resumo", () => {
+  it("mostra peso, IMC, GET e evolução a partir das medições reais", async () => {
+    render(<PatientDetailPage />);
+
+    expect(await screen.findAllByText("Maria Silva")).toHaveLength(2);
+    // Peso atual aparece no cartão de métrica e no bloco de evolução.
+    expect(screen.getAllByText(/70,0/)).toHaveLength(2);
+    expect(screen.getByText("25,7")).toBeInTheDocument();
+    expect(screen.getByText("Sobrepeso")).toBeInTheDocument();
+    expect(screen.getByText("2.170 kcal")).toBeInTheDocument();
+    expect(
+      screen.getByText(/GET da última medição, 08\/12\/2026/),
+    ).toBeInTheDocument();
+    expect(screen.getByText("0,47")).toBeInTheDocument();
+    expect(
+      screen.getByText(/-2,0 kg desde a última avaliação/),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/72,0/)).toBeInTheDocument();
+  });
+
+  it("mostra o plano vigente, as metas de macros e a próxima consulta reais", async () => {
+    render(<PatientDetailPage />);
+
+    await screen.findAllByText("Maria Silva");
+    expect(
+      screen.getByText(/Próxima consulta: 15\/01\/2027, 09:00/),
+    ).toBeInTheDocument();
+    expect(
+      screen.getAllByText("Emagrecimento — semana 1").length,
+    ).toBeGreaterThan(0);
+    expect(screen.getByText("Meta de proteína diária")).toBeInTheDocument();
+    expect(screen.getByText("Meta de carboidratos")).toBeInTheDocument();
+    expect(screen.getByText("Meta de lipídios")).toBeInTheDocument();
+    expect(
+      screen.getByText(/alvo de 1\.800 kcal com distribuição 50\/30\/20%/),
+    ).toBeInTheDocument();
+  });
+
+  it("mostra os estados vazios quando não há medições nem planos", async () => {
+    apiMock.apiRequest.mockImplementation(async (url: string) => {
+      if (url === `/patients/${PACIENTE_ID}`) {
+        return { patient: pacienteExemplo() };
+      }
+      if (url === `/patients/${PACIENTE_ID}/measurements`) {
+        return { medicoes: [] };
+      }
+      if (url === `/patients/${PACIENTE_ID}/plans`) {
+        return { planos: { items: [], total: 0, page: 1, pageSize: 50 } };
+      }
+      if (url === "/appointments") {
+        return { agendamentos: [] };
+      }
+      throw new Error(`URL não mockada: ${url}`);
+    });
+
+    render(<PatientDetailPage />);
+
+    await screen.findAllByText("Maria Silva");
+    expect(
+      screen.getAllByText("Sem medições registradas").length,
+    ).toBeGreaterThan(0);
+    expect(
+      screen.getByText(/Nenhum plano vigente para comparar as metas de macros/),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Sem avaliação")).toBeInTheDocument();
+  });
+});

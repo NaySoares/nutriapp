@@ -14,7 +14,9 @@ export {
 } from "./functions.js";
 export {
   calculateMacronutrients,
+  DISTRIBUICAO_MACROS_PADRAO,
   listarDadosAusentes,
+  metasMacros,
   nutrientesParaGramas,
   somarNutrientes,
 } from "./macronutrients.js";
@@ -22,6 +24,7 @@ export type { DadoAusente, NutrientesPorcao } from "./macronutrients.js";
 export type {
   Circunferencias,
   ClassificacaoImc,
+  DistribuicaoMacros,
   DobrasCutaneas,
   FormulaGordura,
   GetInput,

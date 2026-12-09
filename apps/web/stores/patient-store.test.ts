@@ -12,6 +12,8 @@ const patient: PatientRecord = {
   contato: "91999999999",
   email: "maria@example.com",
   telefone: "9133333333",
+  metaPesoKg: null,
+  metaPesoData: null,
   arquivadoEm: null,
   status: "ativo",
   criadoEm: new Date(2026, 0, 10),

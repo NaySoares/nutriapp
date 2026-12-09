@@ -1,7 +1,9 @@
 import { Prisma, type CategoriaRefeicao, type PrismaClient } from "@prisma/client";
 import {
+  distribuicaoMacrosSchema,
   listarDadosAusentes,
   somarNutrientes,
+  type DistribuicaoMacros,
   type ItemRefeicaoPlanoRecord,
   type PlanoModeloTotais,
   type PlanoPacientePage,
@@ -32,6 +34,7 @@ export type PlanoPacienteCreateData = {
   objetivo: string | null;
   categoria: string | null;
   metaKcal: number | null;
+  distribuicaoMacros: DistribuicaoMacros | null;
   refeicoes: RefeicaoPlanoSnapshot[];
 };
 
@@ -86,6 +89,7 @@ const planoSelect = {
   objetivo: true,
   categoria: true,
   metaKcal: true,
+  distribuicaoMacros: true,
   versaoDe: true,
   criadoPor: true,
   criadoEm: true,
@@ -99,6 +103,17 @@ const planoSelect = {
 type Row = Prisma.PlanoGetPayload<{ select: typeof planoSelect }>;
 
 const num = (value: Prisma.Decimal | null) => (value === null ? null : value.toNumber());
+
+/**
+ * Lê a distribuição de macros gravada (JSON). Valor fora do formato
+ * esperado é tratado como ausente, nunca quebra a leitura do plano.
+ */
+const parseDistribuicaoMacros = (
+  value: unknown,
+): DistribuicaoMacros | null => {
+  const parsed = distribuicaoMacrosSchema.nullable().safeParse(value);
+  return parsed.success ? parsed.data : null;
+};
 
 const toItemRecord = (
   item: Row["refeicaoPlanos"][number]["itens"][number],
@@ -151,6 +166,7 @@ const toRecord = (row: Row): PlanoPacienteRecord => {
     objetivo: row.objetivo,
     categoria: row.categoria,
     metaKcal: num(row.metaKcal),
+    distribuicaoMacros: parseDistribuicaoMacros(row.distribuicaoMacros),
     versaoDe: row.versaoDe,
     criadoPor: row.criadoPor,
     criadoEm: row.criadoEm,
@@ -274,6 +290,7 @@ export function createPatientPlanRepository(db: Db) {
         objetivo: data.objetivo,
         categoria: data.categoria,
         metaKcal: data.metaKcal,
+        distribuicaoMacros: data.distribuicaoMacros ?? undefined,
         publicado: false,
         restricoes: [],
         criadoPor: ownerId,
@@ -375,6 +392,7 @@ export function createPatientPlanRepository(db: Db) {
           objetivo: original.objetivo,
           categoria: original.categoria,
           metaKcal: original.metaKcal,
+          distribuicaoMacros: original.distribuicaoMacros,
           refeicoes: original.refeicoes.map(toSnapshot),
         },
         ownerId,

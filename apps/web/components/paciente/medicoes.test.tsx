@@ -211,9 +211,9 @@ describe("MedicoesTab", () => {
 
     await waitFor(() => {
       const chamada = apiMock.apiRequest.mock.calls.find(
-        ([url, config]: [string, { method?: string } | undefined]) =>
-          url === `/patients/${PACIENTE_ID}/measurements` &&
-          config?.method === "POST",
+        (call) =>
+          call[0] === `/patients/${PACIENTE_ID}/measurements` &&
+          call[1]?.method === "POST",
       );
       expect(chamada).toBeDefined();
       const corpo = chamada?.[1]?.data as Record<string, unknown>;
@@ -237,9 +237,9 @@ describe("MedicoesTab", () => {
 
     await waitFor(() => {
       const chamada = apiMock.apiRequest.mock.calls.find(
-        ([url, config]: [string, { method?: string } | undefined]) =>
-          url === "/measurements/77777777-7777-4777-8777-000000000001" &&
-          config?.method === "PATCH",
+        (call) =>
+          call[0] === "/measurements/77777777-7777-4777-8777-000000000001" &&
+          call[1]?.method === "PATCH",
       );
       expect(chamada).toBeDefined();
       expect(
@@ -310,9 +310,9 @@ describe("MedicoesTab", () => {
 
     await waitFor(() => {
       const chamada = apiMock.apiRequest.mock.calls.find(
-        ([url, config]: [string, { method?: string } | undefined]) =>
-          url === `/patients/${PACIENTE_ID}/measurements` &&
-          config?.method === "POST",
+        (call) =>
+          call[0] === `/patients/${PACIENTE_ID}/measurements` &&
+          call[1]?.method === "POST",
       );
       expect(chamada).toBeDefined();
       const corpo = chamada?.[1]?.data as Record<string, unknown>;

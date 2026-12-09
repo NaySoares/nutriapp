@@ -10,9 +10,11 @@ import {
   calculateTmb,
   classificarImc,
   listarDadosAusentes,
+  metasMacros,
   nutrientesParaGramas,
   somarNutrientes,
 } from "./index.js";
+import { distribuicaoMacrosSchema } from "../domain/patient-plan/schemas.js";
 
 describe("nutri-calc", () => {
   const male = { pesoKg: 80, alturaCm: 180, idade: 30, sexo: "M" as const };
@@ -352,5 +354,53 @@ describe("listarDadosAusentes", () => {
         },
       ])
     ).toEqual([]);
+  });
+});
+
+describe("metasMacros", () => {
+  it("converte o alvo e a distribuição em gramas (4 kcal/g proteína e carboidrato, 9 kcal/g gordura)", () => {
+    // 2000 kcal, 50/30/20: 250 g carboidrato, 150 g proteína, 44,44 g gordura.
+    expect(
+      metasMacros(2000, { carboidratoPct: 50, proteinaPct: 30, gorduraPct: 20 }),
+    ).toEqual({ proteinaG: 150, carboidratoG: 250, lipidiosG: 44.44 });
+  });
+
+  it("usa a distribuição do plano, não o padrão", () => {
+    // 1800 kcal, 30/40/30: 135 g carboidrato, 180 g proteína, 60 g gordura.
+    expect(
+      metasMacros(1800, { carboidratoPct: 30, proteinaPct: 40, gorduraPct: 30 }),
+    ).toEqual({ proteinaG: 180, carboidratoG: 135, lipidiosG: 60 });
+  });
+});
+
+describe("distribuicaoMacrosSchema", () => {
+  it("aceita percentuais que somam 100", () => {
+    expect(
+      distribuicaoMacrosSchema.safeParse({
+        carboidratoPct: 50,
+        proteinaPct: 30,
+        gorduraPct: 20,
+      }).success,
+    ).toBe(true);
+  });
+
+  it("rejeita soma diferente de 100", () => {
+    expect(
+      distribuicaoMacrosSchema.safeParse({
+        carboidratoPct: 50,
+        proteinaPct: 30,
+        gorduraPct: 10,
+      }).success,
+    ).toBe(false);
+  });
+
+  it("rejeita percentual fora de 0–100", () => {
+    expect(
+      distribuicaoMacrosSchema.safeParse({
+        carboidratoPct: 110,
+        proteinaPct: 0,
+        gorduraPct: -10,
+      }).success,
+    ).toBe(false);
   });
 });

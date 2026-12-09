@@ -282,6 +282,9 @@ model Plano {
   // Marcadores/restrições do modelo (ex.: ["sem leite", "vegetariano"]).
   restricoes     Json            @default("[]")
   metaKcal       Decimal?        @map("meta_kcal") @db.Decimal(10, 2)
+  // Distribuição de macros em % das calorias-alvo (item 4). Null = sem
+  // distribuição definida; o alvo usa o padrão 50/30/20 só para exibição.
+  distribuicaoMacros Json?         @map("distribuicao_macros")
   versaoDe       String?         @map("versao_de") @db.Uuid
   criadoPor      String?         @map("criado_por") @db.Uuid
   criadoEm       DateTime        @default(now()) @map("criado_em")

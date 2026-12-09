@@ -3,14 +3,21 @@ import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import {
   CATEGORIA_REFEICAO,
+  DISTRIBUICAO_MACROS_PADRAO,
+  metasMacros,
   nutrientesParaGramas,
   somarNutrientes,
+  type DistribuicaoMacros,
   type FoodPage,
   type FoodRecord,
   type MealListData,
   type MealListPage,
+  type MeasurementRecord,
+  type PlanoModeloPage,
+  type PlanoModeloRecord,
   type PlanoPacienteCreateInput,
   type PlanoPacienteRecord,
+  type RefeicaoPlanoRecord,
 } from "@salgaapp/shared";
 import { apiRequest } from "../../lib/api";
 import { InputNumber, InputSelect, InputText } from "../ui/input";
@@ -74,6 +81,15 @@ function nextKey() {
   return `key-${Date.now()}-${keyCounter}`;
 }
 
+const fmt = (value: number, digits = 0) =>
+  value.toLocaleString("pt-BR", {
+    maximumFractionDigits: digits,
+    minimumFractionDigits: digits,
+  });
+
+const formatarData = (value: string) =>
+  new Date(`${value}T00:00:00`).toLocaleDateString("pt-BR");
+
 function blankRefeicao(ordem: number): RefeicaoEditor {
   return {
     key: nextKey(),
@@ -87,6 +103,82 @@ function blankRefeicao(ordem: number): RefeicaoEditor {
     ordem,
     itens: [],
   };
+}
+
+/**
+ * Converte as refeições de um plano (ou modelo) já salvo para editores do
+ * formulário. Refeições de receita usam o snapshot de macros; refeições
+ * livres trazem os itens para recalcular ao editar as gramas (os
+ * alimentos atuais são buscados depois, por `carregarAlimentos`).
+ */
+function editorsFromRecord(refeicoes: RefeicaoPlanoRecord[]): RefeicaoEditor[] {
+  return refeicoes.map((refeicao, index) => {
+    const base = {
+      key: nextKey(),
+      refeicaoId: refeicao.refeicaoId,
+      nome: refeicao.nome,
+      descricao: refeicao.descricao ?? "",
+      tipo: (refeicao.tipo === "preparada" ? "preparada" : "composta") as
+        | "preparada"
+        | "composta",
+      categoria: (CATEGORIA_REFEICAO as readonly string[]).includes(
+        refeicao.categoria,
+      )
+        ? (refeicao.categoria as CategoriaRefeicao)
+        : "outro",
+      horario: refeicao.horario ?? "",
+      ordem: refeicao.ordem ?? index,
+      macrosSnapshot: {
+        energiaKcal: refeicao.energiaKcal,
+        proteinaG: refeicao.proteinaG,
+        lipidiosG: refeicao.lipidiosG,
+        carboidratoG: refeicao.carboidratoG,
+        fibraG: refeicao.fibraG,
+        sodioMg: refeicao.sodioMg,
+      },
+    };
+    if (refeicao.refeicaoId) {
+      return { ...base, origem: "receita" as const, itens: [] };
+    }
+    return {
+      ...base,
+      origem: "livre" as const,
+      itens: refeicao.itens.map((item, itemIndex) => ({
+        key: nextKey(),
+        alimentoId: item.alimentoId,
+        alimentoNome: item.alimentoNome,
+        gramas: item.gramas,
+        ordem: item.ordem ?? itemIndex,
+      })),
+    };
+  });
+}
+
+/** Busca os alimentos atuais das refeições livres para recalcular ao editar gramas. */
+async function carregarAlimentos(
+  editors: RefeicaoEditor[],
+): Promise<RefeicaoEditor[]> {
+  const ids = editors.flatMap((editor) =>
+    editor.itens
+      .map((item) => item.alimentoId)
+      .filter((id): id is string => id !== null),
+  );
+  if (ids.length === 0) return editors;
+  try {
+    const alimentos = await apiRequest<FoodRecord[]>(
+      `/foods?ids=${[...new Set(ids)].join(",")}`,
+    );
+    const porId = new Map(alimentos.map((alimento) => [alimento.id, alimento]));
+    return editors.map((editor) => ({
+      ...editor,
+      itens: editor.itens.map((item) => ({
+        ...item,
+        alimento: item.alimentoId ? porId.get(item.alimentoId) : undefined,
+      })),
+    }));
+  } catch {
+    return editors;
+  }
 }
 
 function macrosOf(meal: RefeicaoEditor): Macros {
@@ -148,86 +240,95 @@ export function FormsPlanoPaciente({
   const [nome, setNome] = useState(data?.nome ?? "");
   const [descricao, setDescricao] = useState(data?.descricao ?? "");
   const [metaKcal, setMetaKcal] = useState<number | undefined>(
-    data?.metaKcal ?? undefined
+    data?.metaKcal ?? undefined,
+  );
+  const [distribuicao, setDistribuicao] = useState<DistribuicaoMacros>(
+    data?.distribuicaoMacros ?? { ...DISTRIBUICAO_MACROS_PADRAO },
   );
   const [refeicoes, setRefeicoes] = useState<RefeicaoEditor[]>([]);
   const [saving, setSaving] = useState(false);
+  // Última medição do paciente: o GET dela é o alvo quando o plano não
+  // tem meta própria.
+  const [ultimaMedicao, setUltimaMedicao] = useState<MeasurementRecord | null>(
+    null,
+  );
+  // Modelos publicados, para começar um plano novo a partir de um deles.
+  const [modelos, setModelos] = useState<PlanoModeloRecord[]>([]);
+  const [modeloId, setModeloId] = useState("");
+  const [carregandoModelo, setCarregandoModelo] = useState(false);
+
+  // Alvo energético do plano: a meta definida, senão o GET da última medição.
+  const alvoKcal = metaKcal ?? ultimaMedicao?.getKcal ?? null;
+  const somaDistribuicao =
+    distribuicao.carboidratoPct + distribuicao.proteinaPct + distribuicao.gorduraPct;
+
+  useEffect(() => {
+    apiRequest<{ medicoes: MeasurementRecord[] }>(
+      `/patients/${pacienteId}/measurements`,
+    )
+      .then((response) => setUltimaMedicao(response.medicoes[0] ?? null))
+      .catch(() => setUltimaMedicao(null));
+    if (!isEditing) {
+      apiRequest<{ modelos: PlanoModeloPage }>(
+        "/plan-templates?publicado=true&pageSize=50",
+      )
+        .then((response) => setModelos(response.modelos.items))
+        .catch(() => setModelos([]));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pacienteId]);
 
   useEffect(() => {
     if (!data) {
       setRefeicoes([blankRefeicao(0)]);
       return;
     }
-    const editors: RefeicaoEditor[] = data.refeicoes.map((refeicao, index) => {
-      const base = {
-        key: nextKey(),
-        refeicaoId: refeicao.refeicaoId,
-        nome: refeicao.nome,
-        descricao: refeicao.descricao ?? "",
-        tipo: (refeicao.tipo === "preparada" ? "preparada" : "composta") as
-          | "preparada"
-          | "composta",
-        categoria: (CATEGORIA_REFEICAO as readonly string[]).includes(
-          refeicao.categoria
-        )
-          ? (refeicao.categoria as CategoriaRefeicao)
-          : "outro",
-        horario: refeicao.horario ?? "",
-        ordem: refeicao.ordem ?? index,
-        macrosSnapshot: {
-          energiaKcal: refeicao.energiaKcal,
-          proteinaG: refeicao.proteinaG,
-          lipidiosG: refeicao.lipidiosG,
-          carboidratoG: refeicao.carboidratoG,
-          fibraG: refeicao.fibraG,
-          sodioMg: refeicao.sodioMg,
-        },
-      };
-      if (refeicao.refeicaoId) {
-        return { ...base, origem: "receita" as const, itens: [] };
-      }
-      return {
-        ...base,
-        origem: "livre" as const,
-        itens: refeicao.itens.map((item, itemIndex) => ({
-          key: nextKey(),
-          alimentoId: item.alimentoId,
-          alimentoNome: item.alimentoNome,
-          gramas: item.gramas,
-          ordem: item.ordem ?? itemIndex,
-        })),
-      };
-    });
+    const editors = editorsFromRecord(data.refeicoes);
     setRefeicoes(editors.length > 0 ? editors : [blankRefeicao(0)]);
-
-    // Refeições livres: busca os alimentos atuais para recalcular ao editar gramas.
-    const ids = editors.flatMap((editor) =>
-      editor.itens
-        .map((item) => item.alimentoId)
-        .filter((id): id is string => id !== null)
-    );
-    if (ids.length > 0) {
-      apiRequest<FoodRecord[]>(`/foods?ids=${[...new Set(ids)].join(",")}`)
-        .then((alimentos) => {
-          const porId = new Map(alimentos.map((alimento) => [alimento.id, alimento]));
-          setRefeicoes((current) =>
-            current.map((editor) => ({
-              ...editor,
-              itens: editor.itens.map((item) => ({
-                ...item,
-                alimento: item.alimentoId ? porId.get(item.alimentoId) : undefined,
-              })),
-            }))
-          );
-        })
-        .catch(() => undefined);
-    }
+    void carregarAlimentos(editors).then(setRefeicoes);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data]);
+
+  async function carregarModelo(id: string) {
+    setModeloId(id);
+    if (!id) return;
+    setCarregandoModelo(true);
+    try {
+      const response = await apiRequest<{ modelo: PlanoModeloRecord }>(
+        `/plan-templates/${id}`,
+      );
+      const modelo = response.modelo;
+      const editors = editorsFromRecord(modelo.refeicoes);
+      const comAlimentos = await carregarAlimentos(editors);
+      setRefeicoes(comAlimentos.length > 0 ? comAlimentos : [blankRefeicao(0)]);
+      if (!nome.trim()) setNome(modelo.nome);
+      if (modelo.metaKcal !== null && metaKcal === undefined) {
+        setMetaKcal(modelo.metaKcal);
+      }
+      toast.success(
+        `Modelo "${modelo.nome}" carregado — personalize antes de salvar.`,
+      );
+    } catch (error) {
+      toast.error(
+        error instanceof Error ? error.message : "Erro ao carregar modelo.",
+      );
+    } finally {
+      setCarregandoModelo(false);
+    }
+  }
 
   const totais = useMemo(() => {
     return somarNutrientes(refeicoes.map((refeicao) => macrosOf(refeicao)));
   }, [refeicoes]);
+
+  // Metas de macros em gramas para o alvo, pela distribuição do plano.
+  const metas = alvoKcal !== null ? metasMacros(alvoKcal, distribuicao) : null;
+  const diferencaKcal =
+    alvoKcal !== null ? Math.round(totais.energiaKcal - alvoKcal) : null;
+  const percentualAlvo =
+    alvoKcal !== null && alvoKcal > 0
+      ? Math.round((totais.energiaKcal / alvoKcal) * 100)
+      : null;
 
   function updateRefeicao(key: string, patch: Partial<RefeicaoEditor>) {
     setRefeicoes((current) =>
@@ -320,10 +421,16 @@ export function FormsPlanoPaciente({
       }
     }
 
+    if (somaDistribuicao !== 100) {
+      toast.error("A distribuição de macros deve somar 100%.");
+      return;
+    }
+
     const payload: PlanoPacienteCreateInput = {
       nome: nome.trim(),
       descricao: descricao.trim() || null,
       metaKcal: metaKcal ?? null,
+      distribuicaoMacros: distribuicao,
       refeicoes: refeicoes.map((refeicao, index) => {
         const base = {
           nome:
@@ -425,6 +532,82 @@ export function FormsPlanoPaciente({
         />
 
         <div>
+          <span className="mb-1.5 block text-[11px] font-semibold text-[#53665a]">
+            Distribuição de macros (% das calorias-alvo)
+          </span>
+          <div className="grid grid-cols-3 gap-3">
+            <InputNumber
+              label="Carboidrato"
+              value={distribuicao.carboidratoPct}
+              onChange={(value) =>
+                setDistribuicao((current) => ({
+                  ...current,
+                  carboidratoPct: value,
+                }))
+              }
+              step={1}
+              unit="%"
+            />
+            <InputNumber
+              label="Proteína"
+              value={distribuicao.proteinaPct}
+              onChange={(value) =>
+                setDistribuicao((current) => ({ ...current, proteinaPct: value }))
+              }
+              step={1}
+              unit="%"
+            />
+            <InputNumber
+              label="Gordura"
+              value={distribuicao.gorduraPct}
+              onChange={(value) =>
+                setDistribuicao((current) => ({ ...current, gorduraPct: value }))
+              }
+              step={1}
+              unit="%"
+            />
+          </div>
+          <p
+            className={`mt-1.5 text-[11px] ${
+              somaDistribuicao === 100
+                ? "text-[#849188]"
+                : "font-semibold text-[#b65c50]"
+            }`}
+          >
+            Soma: {somaDistribuicao}%
+            {somaDistribuicao !== 100 && " — a soma precisa ser 100%"}
+          </p>
+        </div>
+
+        {!isEditing && modelos.length > 0 && (
+          <div>
+            <InputSelect
+              label="Começar de um modelo (opcional)"
+              value={modeloId}
+              onChange={(value) => void carregarModelo(value)}
+              options={[
+                { value: "", label: "Começar do zero" },
+                ...modelos.map((modelo) => ({
+                  value: modelo.id,
+                  label: `${modelo.nome} (${Math.round(modelo.totais.energiaKcal)} kcal)`,
+                })),
+              ]}
+            />
+            {carregandoModelo ? (
+              <p className="mt-1.5 text-[11px] text-[#849188]">
+                Carregando modelo…
+              </p>
+            ) : (
+              modeloId && (
+                <p className="mt-1.5 text-[11px] text-[#849188]">
+                  Refeições do modelo carregadas — personalize antes de salvar.
+                </p>
+              )
+            )}
+          </div>
+        )}
+
+        <div>
           <div className="mb-2 flex items-center justify-between">
             <span className="text-[11px] font-semibold text-[#53665a]">
               Refeições do plano
@@ -457,15 +640,56 @@ export function FormsPlanoPaciente({
         </div>
 
         <div className="rounded-xl bg-[#f6f9f6] p-3">
-          <div className="text-[11px] font-semibold text-[#355743]">
-            Total do plano
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="text-[11px] font-semibold text-[#355743]">
+              Alvo × planejado
+            </div>
+            {ultimaMedicao && metaKcal === undefined && (
+              <button
+                type="button"
+                className="text-[11px] font-semibold text-[#287653]"
+                onClick={() => setMetaKcal(Math.round(ultimaMedicao.getKcal))}
+              >
+                Usar GET ({fmt(ultimaMedicao.getKcal)} kcal) como meta
+              </button>
+            )}
           </div>
-          <div className="mt-1 text-[12px] text-[#53665a]">
-            {Math.round(totais.energiaKcal)} kcal · {totais.proteinaG.toFixed(1)} g
-            proteína · {totais.carboidratoG.toFixed(1)} g carboidrato ·{" "}
-            {totais.lipidiosG.toFixed(1)} g gordura
-            {metaKcal ? ` · meta ${metaKcal} kcal` : ""}
-          </div>
+          {alvoKcal !== null && metas !== null ? (
+            <>
+              <div className="mt-1 text-[12px] leading-5 text-[#53665a]">
+                Alvo: {fmt(alvoKcal)} kcal (
+                {metaKcal !== undefined
+                  ? "meta do plano"
+                  : `GET da última medição, ${formatarData(ultimaMedicao!.data)} · TMB ${fmt(ultimaMedicao!.tmbKcal)} kcal`}
+                ) · Planejado: {Math.round(totais.energiaKcal)} kcal · Diferença:{" "}
+                {diferencaKcal !== null && diferencaKcal > 0 ? "+" : ""}
+                {diferencaKcal !== null ? fmt(diferencaKcal) : "—"} kcal
+                {percentualAlvo !== null && ` (${percentualAlvo}% do alvo)`}
+              </div>
+              <div className="mt-2 space-y-1 text-[11px] text-[#53665a]">
+                <div>
+                  Proteína: {totais.proteinaG.toFixed(1)} g /{" "}
+                  {metas.proteinaG.toFixed(1)} g
+                </div>
+                <div>
+                  Carboidrato: {totais.carboidratoG.toFixed(1)} g /{" "}
+                  {metas.carboidratoG.toFixed(1)} g
+                </div>
+                <div>
+                  Gordura: {totais.lipidiosG.toFixed(1)} g /{" "}
+                  {metas.lipidiosG.toFixed(1)} g
+                </div>
+              </div>
+            </>
+          ) : (
+            <p className="mt-1 text-[12px] leading-5 text-[#53665a]">
+              Sem alvo energético: registre uma medição ou defina a meta do
+              plano. Planejado até aqui: {Math.round(totais.energiaKcal)} kcal ·{" "}
+              {totais.proteinaG.toFixed(1)} g proteína ·{" "}
+              {totais.carboidratoG.toFixed(1)} g carboidrato ·{" "}
+              {totais.lipidiosG.toFixed(1)} g gordura.
+            </p>
+          )}
         </div>
 
         <div className="flex justify-end gap-2 border-t border-[#edf1ed] pt-4">

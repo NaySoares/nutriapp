@@ -6,11 +6,12 @@ import type {
 } from "./schemas.js";
 import type { RefeicaoPlanoRecord } from "../plan-meal/types.js";
 import type { PlanoModeloTotais } from "../plan/types.js";
-import type { DadoAusente } from "../../nutri-calc/index.js";
+import type { DadoAusente, DistribuicaoMacros } from "../../nutri-calc/index.js";
 
 export type PlanoPacienteCreateInput = z.infer<typeof planoPacienteCreateSchema>;
 export type PlanoPacienteUpdateInput = z.infer<typeof planoPacienteUpdateSchema>;
 export type PlanoPacienteMealsInput = z.infer<typeof planoPacienteMealsSchema>;
+export type { DistribuicaoMacros } from "../../nutri-calc/index.js";
 
 /**
  * Plano alimentar de um paciente, como devolvido pela API. É privado de
@@ -26,6 +27,12 @@ export type PlanoPacienteRecord = {
   objetivo: string | null;
   categoria: string | null;
   metaKcal: number | null;
+  /**
+   * Distribuição de macros do plano, em % das calorias-alvo. Null quando
+   * o plano não define a sua — o alvo de macros usa o padrão 50/30/20
+   * só para exibição.
+   */
+  distribuicaoMacros: DistribuicaoMacros | null;
   /** Modelo de origem, quando o plano nasceu de "aplicar modelo"; null nos demais. */
   versaoDe: string | null;
   criadoPor: string | null;

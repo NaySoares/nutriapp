@@ -248,6 +248,7 @@ export function createPatientPlanService({
           objetivo: input.objetivo ?? null,
           categoria: input.categoria ?? null,
           metaKcal: input.metaKcal ?? null,
+          distribuicaoMacros: input.distribuicaoMacros ?? null,
           refeicoes: resolvido.snapshots,
         },
         ownerId,
@@ -279,6 +280,7 @@ export function createPatientPlanService({
         objetivo: input.objetivo,
         categoria: input.categoria,
         metaKcal: input.metaKcal,
+        distribuicaoMacros: input.distribuicaoMacros,
         refeicoes,
       });
       if (!result) return { success: false, reason: "NOT_FOUND" };

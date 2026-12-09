@@ -15,6 +15,32 @@ export type NutrientesPorcao = Macronutrients;
 const arredondar2 = (valor: number) => Math.round(valor * 100) / 100;
 
 /**
+ * Distribuição de macros padrão (50% carboidrato, 30% proteína, 20%
+ * gordura), usada como alvo quando o plano não define a sua própria.
+ * É só um padrão de exibição — nunca é gravado como dado do plano.
+ */
+export const DISTRIBUICAO_MACROS_PADRAO = {
+  carboidratoPct: 50,
+  proteinaPct: 30,
+  gorduraPct: 20,
+} as const;
+
+/**
+ * Metas de macros em gramas para um alvo energético, dada a distribuição
+ * do plano (carboidrato e proteína: 4 kcal/g; gordura: 9 kcal/g).
+ */
+export function metasMacros(
+  alvoKcal: number,
+  distribuicao: { carboidratoPct: number; proteinaPct: number; gorduraPct: number },
+): { proteinaG: number; carboidratoG: number; lipidiosG: number } {
+  return {
+    proteinaG: arredondar2((alvoKcal * distribuicao.proteinaPct) / 100 / 4),
+    carboidratoG: arredondar2((alvoKcal * distribuicao.carboidratoPct) / 100 / 4),
+    lipidiosG: arredondar2((alvoKcal * distribuicao.gorduraPct) / 100 / 9),
+  };
+}
+
+/**
  * Valores nutricionais de `gramas` de um alimento cujos valores são dados
  * por `porcaoReferencia` gramas. Nutriente ausente (null) continua null —
  * nunca vira zero, para o plano saber que o dado não existe.
