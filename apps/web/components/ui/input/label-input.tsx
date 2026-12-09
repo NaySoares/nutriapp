@@ -7,9 +7,9 @@ type LabelInputProps = {
 export function LabelInput({ label, required, children }: LabelInputProps) {
   return (
     <label className="block">
-      <span className="mb-1.5 block text-[11px] font-semibold text-[#53665a]">
+      <span className="mb-1.5 block text-[11px] font-semibold text-[var(--ink-soft)]">
         {label}
-        {required && <span className="text-[#b65c50]"> *</span>}
+        {required && <span className="text-[var(--red-text)]"> *</span>}
       </span>
 
       {children}

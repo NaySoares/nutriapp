@@ -149,16 +149,16 @@ export function FormsNewFood({ data, onClose, onCreated }: FormsNewFoodProps) {
   }
 
   return (
-    <div role="dialog" aria-modal="true" className="my-auto w-full rounded-2xl border border-[#e8eee9] bg-white p-5 shadow-xl sm:p-6">
+    <div role="dialog" aria-modal="true" className="my-auto w-full rounded-2xl border border-[var(--line)] bg-[var(--panel)] p-5 shadow-xl sm:p-6">
       <div className="mb-5 flex items-start justify-between">
         <div>
-          <div className="mb-1 text-[10px] font-bold uppercase tracking-[1px] text-[#7c8c81]">
+          <div className="mb-1 text-[10px] font-bold uppercase tracking-[1px] text-[var(--muted)]">
             BIBLIOTECA NUTRICIONAL
           </div>
-          <h2 className="text-[20px] font-bold text-[#20352c]">
+          <h2 className="text-[20px] font-bold text-[var(--ink)]">
             {isEditing ? "Editar alimento" : "Adicionar alimento"}
           </h2>
-          <p className="mt-1 text-[11px] text-[#87948b]">Informe os valores para a porção de referência indicada.</p>
+          <p className="mt-1 text-[11px] text-[var(--muted)]">Informe os valores para a porção de referência indicada.</p>
         </div>
       </div>
       <form
@@ -177,10 +177,10 @@ export function FormsNewFood({ data, onClose, onCreated }: FormsNewFoodProps) {
         {similares.length > 0 && (
           <div
             role="alert"
-            className="flex items-start gap-2 rounded-xl border border-[#f3ddb0] bg-[#fff8e6] px-3 py-2.5"
+            className="flex items-start gap-2 rounded-xl border border-[#f3ddb0] bg-[var(--amber-soft)] px-3 py-2.5"
           >
-            <AlertTriangle size={15} className="mt-0.5 shrink-0 text-[#a8752c]" />
-            <p className="text-[11px] leading-5 text-[#7a5c22]">
+            <AlertTriangle size={15} className="mt-0.5 shrink-0 text-[var(--amber-text)]" />
+            <p className="text-[11px] leading-5 text-[var(--amber-text)]">
               Já existe um alimento parecido no catálogo:{" "}
               <strong>{similares.map((item) => item.nome).join(", ")}</strong>.
               Considere usá-lo em vez de criar outro — o catálogo é
@@ -189,7 +189,7 @@ export function FormsNewFood({ data, onClose, onCreated }: FormsNewFoodProps) {
           </div>
         )}
         {checkingSimilar && (
-          <p className="text-[11px] text-[#87948b]">
+          <p className="text-[11px] text-[var(--muted)]">
             Verificando alimentos parecidos…
           </p>
         )}
@@ -211,13 +211,13 @@ export function FormsNewFood({ data, onClose, onCreated }: FormsNewFoodProps) {
           />
         </div>
         <div>
-          <div className="mb-2 text-[11px] font-semibold text-[#53665a]">
+          <div className="mb-2 text-[11px] font-semibold text-[var(--ink-soft)]">
             Informações nutricionais
           </div>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
             {(labelsInput).map(item=>
               <label key={item.key} className="block">
-                <span className="mb-1.5 block text-[10px] text-[#87948b]">
+                <span className="mb-1.5 block text-[10px] text-[var(--muted)]">
                   {item.label}
                 </span>
                 <input
@@ -226,14 +226,14 @@ export function FormsNewFood({ data, onClose, onCreated }: FormsNewFoodProps) {
                   step="0.01"
                   value={form[item.key]}
                   onChange={e=>setForm({...form,[item.key]:e.target.value})}
-                  className="w-full rounded-lg border border-[#e3eae4] px-3 py-2.5 text-[12px] outline-none focus:border-[#7fb18e]"
+                  className="w-full rounded-lg border border-[var(--line)] px-3 py-2.5 text-[12px] outline-none focus:border-[var(--line-strong)]"
                 />
               </label>
             )}
           </div>
         </div>
 
-        <div className="flex justify-end gap-2 border-t border-[#edf1ed] pt-4">
+        <div className="flex justify-end gap-2 border-t border-[var(--line)] pt-4">
           <button
             type="button"
             className="btn-secondary"

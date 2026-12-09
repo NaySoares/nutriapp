@@ -67,9 +67,9 @@ const money = (value: number) =>
   value.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 
 const statusPill: Record<StatusLancamento, string> = {
-  pago: 'bg-[#e9f5ed] text-[#287653]',
-  pendente: 'bg-[#fff5e6] text-[#a8752c]',
-  vencido: 'bg-[#fbeceb] text-[#b85c52]',
+  pago: 'bg-[var(--green-soft)] text-[var(--green-text)]',
+  pendente: 'bg-[var(--amber-soft)] text-[var(--amber-text)]',
+  vencido: 'bg-[var(--red-soft)] text-[var(--red-text)]',
 };
 
 type EntryForm = {
@@ -569,22 +569,22 @@ export default function FinancePage() {
   }
 
   return (
-    <div className="min-h-screen bg-[#f7f9f6] text-[#263b30] main">
+    <div className="min-h-screen bg-[var(--panel-soft)] text-[var(--ink-soft)] main">
       <div className="content">
         <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
           <div>
-            <div className="mb-1 text-[11px] font-semibold uppercase tracking-[1.1px] text-[#7c8c81]">
+            <div className="mb-1 text-[11px] font-semibold uppercase tracking-[1.1px] text-[var(--muted)]">
               SAÚDE FINANCEIRA DO CONSULTÓRIO
             </div>
-            <h1 className="text-[26px] font-bold tracking-[-1px] text-[#20352c]">
+            <h1 className="text-[26px] font-bold tracking-[-1px] text-[var(--ink)]">
               Seu financeiro, em perspectiva
             </h1>
-            <p className="mt-1 max-w-[620px] text-[12px] leading-5 text-[#7d8b83]">
+            <p className="mt-1 max-w-[620px] text-[12px] leading-5 text-[var(--muted)]">
               Veja o que já entrou, o que está previsto e quais pagamentos
               precisam de atenção.
             </p>
           </div>
-          <label className="flex items-center gap-2 rounded-lg border border-[#e4eae4] bg-white px-3 py-2.5 text-[11px] text-[#6e7e73]">
+          <label className="flex items-center gap-2 rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2.5 text-[11px] text-[var(--muted)]">
             <CalendarDays size={14} />
             <select
               aria-label="Selecionar mês"
@@ -605,84 +605,84 @@ export default function FinancePage() {
         <section className="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
           <div className="panel p-4">
             <div className="flex items-center justify-between">
-              <div className="text-[11px] font-medium text-[#7d8b83]">
+              <div className="text-[11px] font-medium text-[var(--muted)]">
                 Receitas no mês
               </div>
-              <div className="grid h-8 w-8 place-items-center rounded-lg bg-[#e9f5ed] text-[#287653]">
+              <div className="grid h-8 w-8 place-items-center rounded-lg bg-[var(--green-soft)] text-[var(--green-text)]">
                 <Wallet size={16} />
               </div>
             </div>
             <div
               data-testid="kpi-receitas"
-              className="mt-3 text-[25px] font-bold tracking-[-1px] text-[#20352c]"
+              className="mt-3 text-[25px] font-bold tracking-[-1px] text-[var(--ink)]"
             >
               {money(receitas)}
             </div>
-            <div className="mt-2 flex items-center gap-1.5 text-[10px] text-[#287653]">
+            <div className="mt-2 flex items-center gap-1.5 text-[10px] text-[var(--green-text)]">
               <ArrowUpRight size={13} />
               Valores recebidos no mês
             </div>
           </div>
           <div className="panel p-4">
             <div className="flex items-center justify-between">
-              <div className="text-[11px] font-medium text-[#7d8b83]">
+              <div className="text-[11px] font-medium text-[var(--muted)]">
                 Despesas no mês
               </div>
-              <div className="grid h-8 w-8 place-items-center rounded-lg bg-[#fbeceb] text-[#b85c52]">
+              <div className="grid h-8 w-8 place-items-center rounded-lg bg-[var(--red-soft)] text-[var(--red-text)]">
                 <TrendingUp size={16} />
               </div>
             </div>
             <div
               data-testid="kpi-despesas"
-              className="mt-3 text-[25px] font-bold tracking-[-1px] text-[#20352c]"
+              className="mt-3 text-[25px] font-bold tracking-[-1px] text-[var(--ink)]"
             >
               {money(despesas)}
             </div>
-            <div className="mt-2 text-[10px] text-[#7d8b83]">
+            <div className="mt-2 text-[10px] text-[var(--muted)]">
               Valores pagos no mês
             </div>
           </div>
           <div className="panel p-4">
             <div className="flex items-center justify-between">
-              <div className="text-[11px] font-medium text-[#7d8b83]">
+              <div className="text-[11px] font-medium text-[var(--muted)]">
                 Saldo do mês
               </div>
-              <div className="grid h-8 w-8 place-items-center rounded-lg bg-[#edf2fa] text-[#5576a3]">
+              <div className="grid h-8 w-8 place-items-center rounded-lg bg-[var(--blue-soft)] text-[var(--blue-text)]">
                 <Wallet size={16} />
               </div>
             </div>
             <div
               data-testid="kpi-saldo"
-              className="mt-3 text-[25px] font-bold tracking-[-1px] text-[#20352c]"
+              className="mt-3 text-[25px] font-bold tracking-[-1px] text-[var(--ink)]"
             >
               {money(saldo)}
             </div>
-            <div className="mt-2 text-[10px] text-[#7d8b83]">
+            <div className="mt-2 text-[10px] text-[var(--muted)]">
               Receitas menos despesas pagas
             </div>
           </div>
           <div className="panel p-4">
             <div className="flex items-center justify-between">
-              <div className="text-[11px] font-medium text-[#7d8b83]">
+              <div className="text-[11px] font-medium text-[var(--muted)]">
                 A receber
               </div>
-              <div className="grid h-8 w-8 place-items-center rounded-lg bg-[#fff5e6] text-[#a8752c]">
+              <div className="grid h-8 w-8 place-items-center rounded-lg bg-[var(--amber-soft)] text-[var(--amber-text)]">
                 <Clock3 size={16} />
               </div>
             </div>
             <div
               data-testid="kpi-a-receber"
-              className="mt-3 text-[25px] font-bold tracking-[-1px] text-[#20352c]"
+              className="mt-3 text-[25px] font-bold tracking-[-1px] text-[var(--ink)]"
             >
               {money(aReceber)}
             </div>
-            <div className="mt-2 text-[10px] text-[#7d8b83]">
+            <div className="mt-2 text-[10px] text-[var(--muted)]">
               {aReceberQuantidade}{' '}
               {aReceberQuantidade === 1
                 ? 'lançamento pendente'
                 : 'lançamentos pendentes'}
               {vencidoQuantidade > 0 && (
-                <span className="text-[#b85c52]">
+                <span className="text-[var(--red-text)]">
                   {' '}
                   · {money(vencido)} vencido
                   {vencidoQuantidade === 1 ? '' : 's'}
@@ -701,7 +701,7 @@ export default function FinancePage() {
                   Valores recebidos por semana do mês
                 </p>
               </div>
-              <span className="rounded-lg bg-[#f3f7f3] px-2.5 py-1.5 text-[10px] font-semibold text-[#64806d]">
+              <span className="rounded-lg bg-[var(--panel-soft)] px-2.5 py-1.5 text-[10px] font-semibold text-[var(--muted)]">
                 {month ? rotuloMes(month) : '—'}
               </span>
             </div>
@@ -710,11 +710,11 @@ export default function FinancePage() {
                 <div className="text-[25px] font-bold tracking-[-1px]">
                   {money(receitas)}
                 </div>
-                <div className="mt-1 text-[10px] text-[#87948b]">
+                <div className="mt-1 text-[10px] text-[var(--muted)]">
                   Total recebido no período
                 </div>
               </div>
-              <div className="flex items-center gap-1 text-[10px] font-semibold text-[#287653]">
+              <div className="flex items-center gap-1 text-[10px] font-semibold text-[var(--green-text)]">
                 <ArrowUpRight size={13} />
                 Entradas registradas
               </div>
@@ -725,7 +725,7 @@ export default function FinancePage() {
                   key={faixa.rotulo}
                   className="flex h-full flex-col items-center justify-end gap-2"
                 >
-                  <div className="flex h-[82px] w-full items-end overflow-hidden rounded-t-md bg-[#f0f5f0]">
+                  <div className="flex h-[82px] w-full items-end overflow-hidden rounded-t-md bg-[var(--panel-soft)]">
                     <div
                       title={`${faixa.rotulo}: ${money(faixa.valor)}`}
                       className="w-full rounded-t-md bg-[#76aa88] transition-all"
@@ -734,7 +734,7 @@ export default function FinancePage() {
                       }}
                     />
                   </div>
-                  <span className="text-[9px] text-[#96a198]">
+                  <span className="text-[9px] text-[var(--muted)]">
                     {faixa.rotulo}
                   </span>
                 </div>
@@ -751,15 +751,15 @@ export default function FinancePage() {
             <div className="mt-5 space-y-4">
               <div>
                 <div className="mb-2 flex items-center justify-between text-[11px]">
-                  <span className="flex items-center gap-2 text-[#607168]">
+                  <span className="flex items-center gap-2 text-[var(--ink-soft)]">
                     <span className="h-2 w-2 rounded-full bg-[#5c9c73]" />
                     Recebido
                   </span>
-                  <span className="font-semibold text-[#304638]">
+                  <span className="font-semibold text-[var(--ink)]">
                     {money(receitas)}
                   </span>
                 </div>
-                <div className="h-2 overflow-hidden rounded-full bg-[#edf2ed]">
+                <div className="h-2 overflow-hidden rounded-full bg-[var(--green-soft)]">
                   <div
                     className="h-full rounded-full bg-[#5c9c73]"
                     style={{
@@ -770,15 +770,15 @@ export default function FinancePage() {
               </div>
               <div>
                 <div className="mb-2 flex items-center justify-between text-[11px]">
-                  <span className="flex items-center gap-2 text-[#607168]">
+                  <span className="flex items-center gap-2 text-[var(--ink-soft)]">
                     <span className="h-2 w-2 rounded-full bg-[#d6a452]" />
                     Pendente
                   </span>
-                  <span className="font-semibold text-[#304638]">
+                  <span className="font-semibold text-[var(--ink)]">
                     {money(pendente)}
                   </span>
                 </div>
-                <div className="h-2 overflow-hidden rounded-full bg-[#edf2ed]">
+                <div className="h-2 overflow-hidden rounded-full bg-[var(--green-soft)]">
                   <div
                     className="h-full rounded-full bg-[#d6a452]"
                     style={{
@@ -789,15 +789,15 @@ export default function FinancePage() {
               </div>
               <div>
                 <div className="mb-2 flex items-center justify-between text-[11px]">
-                  <span className="flex items-center gap-2 text-[#607168]">
+                  <span className="flex items-center gap-2 text-[var(--ink-soft)]">
                     <span className="h-2 w-2 rounded-full bg-[#c86f64]" />
                     Vencido
                   </span>
-                  <span className="font-semibold text-[#304638]">
+                  <span className="font-semibold text-[var(--ink)]">
                     {money(vencido)}
                   </span>
                 </div>
-                <div className="h-2 overflow-hidden rounded-full bg-[#edf2ed]">
+                <div className="h-2 overflow-hidden rounded-full bg-[var(--green-soft)]">
                   <div
                     className="h-full rounded-full bg-[#c86f64]"
                     style={{
@@ -807,17 +807,17 @@ export default function FinancePage() {
                 </div>
               </div>
             </div>
-            <div className="mt-5 rounded-xl bg-[#f7f9f6] p-3">
+            <div className="mt-5 rounded-xl bg-[var(--panel-soft)] p-3">
               <div className="flex items-start gap-2">
                 <CircleAlert
                   size={15}
-                  className="mt-0.5 shrink-0 text-[#b1813e]"
+                  className="mt-0.5 shrink-0 text-[var(--amber-text)]"
                 />
                 <div>
-                  <div className="text-[11px] font-semibold text-[#52675a]">
+                  <div className="text-[11px] font-semibold text-[var(--ink-soft)]">
                     Próxima ação recomendada
                   </div>
-                  <p className="mt-1 text-[10px] leading-4 text-[#87948b]">
+                  <p className="mt-1 text-[10px] leading-4 text-[var(--muted)]">
                     Revise os pagamentos vencidos e confirme o contexto antes
                     de enviar lembretes.
                   </p>
@@ -826,7 +826,7 @@ export default function FinancePage() {
                       setStatusFilter('vencido');
                       setShowFilters(true);
                     }}
-                    className="mt-2 text-[10px] font-bold text-[#287653]"
+                    className="mt-2 text-[10px] font-bold text-[var(--green-text)]"
                   >
                     Revisar vencidos →
                   </button>
@@ -844,7 +844,7 @@ export default function FinancePage() {
                 Receitas e despesas pagas nos últimos 12 meses
               </p>
             </div>
-            <div className="flex items-center gap-4 text-[10px] font-semibold text-[#718278]">
+            <div className="flex items-center gap-4 text-[10px] font-semibold text-[var(--muted)]">
               <span className="flex items-center gap-1.5">
                 <span className="h-2 w-2 rounded-full bg-[#5c9c73]" />
                 Receitas
@@ -856,7 +856,7 @@ export default function FinancePage() {
             </div>
           </div>
           {evolution.length === 0 ? (
-            <p className="mt-5 text-[11px] text-[#87948b]">
+            <p className="mt-5 text-[11px] text-[var(--muted)]">
               {loading
                 ? 'Carregando evolução...'
                 : 'Sem dados de evolução para o período.'}
@@ -884,7 +884,7 @@ export default function FinancePage() {
                       }}
                     />
                   </div>
-                  <span className="text-[9px] text-[#96a198]">
+                  <span className="text-[9px] text-[var(--muted)]">
                     {rotuloMesCurto(item.mes)}
                   </span>
                 </div>
@@ -894,7 +894,7 @@ export default function FinancePage() {
         </section>
 
         <section className="panel overflow-hidden">
-          <div className="border-b border-[#edf1ed] p-4 sm:p-5">
+          <div className="border-b border-[var(--line)] p-4 sm:p-5">
             <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
               <div>
                 <h2 className="section-title">Lançamentos financeiros</h2>
@@ -904,14 +904,14 @@ export default function FinancePage() {
                 </p>
               </div>
               <div className="flex flex-col gap-2 sm:flex-row">
-                <label className="flex min-w-0 items-center gap-2 rounded-lg border border-[#e7ece7] bg-[#fbfcfb] px-3 py-2.5 text-[#98a39b] sm:w-[240px]">
+                <label className="flex min-w-0 items-center gap-2 rounded-lg border border-[var(--line)] bg-[var(--panel-soft)] px-3 py-2.5 text-[var(--muted)] sm:w-[240px]">
                   <Search size={15} />
                   <input
                     aria-label="Buscar por paciente ou descrição"
                     value={query}
                     onChange={(event) => setQuery(event.target.value)}
                     placeholder="Buscar paciente ou descrição..."
-                    className="w-full bg-transparent text-[12px] text-[#304638] outline-none placeholder:text-[#9ba69e]"
+                    className="w-full bg-transparent text-[12px] text-[var(--ink)] outline-none placeholder:text-[var(--muted)]"
                   />
                 </label>
                 <button
@@ -945,22 +945,22 @@ export default function FinancePage() {
                         className="fixed inset-0 z-20"
                         onClick={() => setShowExportMenu(false)}
                       />
-                      <div className="absolute right-0 z-30 mt-2 w-[230px] rounded-xl border border-[#e8eee9] bg-white p-1.5 shadow-xl">
+                      <div className="absolute right-0 z-30 mt-2 w-[230px] rounded-xl border border-[var(--line)] bg-[var(--panel)] p-1.5 shadow-xl">
                         <button
                           onClick={exportCsv}
-                          className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-[11px] font-semibold text-[#53665a] hover:bg-[#f6f9f6]"
+                          className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-[11px] font-semibold text-[var(--ink-soft)] hover:bg-[var(--panel-soft)]"
                         >
                           <Download size={13} />
                           Exportar CSV do mês
                         </button>
                         <button
                           onClick={() => void exportPdf()}
-                          className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-[11px] font-semibold text-[#53665a] hover:bg-[#f6f9f6]"
+                          className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-[11px] font-semibold text-[var(--ink-soft)] hover:bg-[var(--panel-soft)]"
                         >
                           <FileText size={13} />
                           Exportar PDF do mês
                         </button>
-                        <p className="px-3 pb-1.5 pt-1 text-[9px] leading-4 text-[#9aa59d]">
+                        <p className="px-3 pb-1.5 pt-1 text-[9px] leading-4 text-[var(--muted)]">
                           Exporta os lançamentos do mês com os filtros
                           aplicados acima.
                         </p>
@@ -971,7 +971,7 @@ export default function FinancePage() {
               </div>
             </div>
             <div className="mt-4 flex flex-wrap items-center gap-2">
-              <span className="mr-1 flex items-center gap-1.5 text-[11px] font-semibold text-[#78877e]">
+              <span className="mr-1 flex items-center gap-1.5 text-[11px] font-semibold text-[var(--muted)]">
                 <Filter size={13} />
                 Status:
               </span>
@@ -980,7 +980,7 @@ export default function FinancePage() {
                   <button
                     key={status}
                     onClick={() => setStatusFilter(status)}
-                    className={`rounded-lg px-3 py-2 text-[10px] font-semibold transition-colors ${statusFilter === status ? 'bg-[#e7f2e9] text-[#287653]' : 'border border-[#e7ece7] bg-white text-[#718278] hover:bg-[#f7f9f6]'}`}
+                    className={`rounded-lg px-3 py-2 text-[10px] font-semibold transition-colors ${statusFilter === status ? 'bg-[var(--green-soft)] text-[var(--green-text)]' : 'border border-[var(--line)] bg-[var(--panel)] text-[var(--muted)] hover:bg-[var(--panel-soft)]'}`}
                   >
                     {status === 'todos'
                       ? 'Todos os status'
@@ -991,7 +991,7 @@ export default function FinancePage() {
               {hasFilters && (
                 <button
                   onClick={clearFilters}
-                  className="ml-auto flex items-center gap-1 px-2 py-2 text-[10px] font-semibold text-[#287653]"
+                  className="ml-auto flex items-center gap-1 px-2 py-2 text-[10px] font-semibold text-[var(--green-text)]"
                 >
                   <RotateCcw size={12} />
                   Limpar filtros
@@ -999,8 +999,8 @@ export default function FinancePage() {
               )}
             </div>
             {showFilters && (
-              <div className="mt-3 flex flex-wrap items-center gap-3 rounded-xl bg-[#f6f9f6] p-3">
-                <label className="text-[10px] text-[#718278]">
+              <div className="mt-3 flex flex-wrap items-center gap-3 rounded-xl bg-[var(--panel-soft)] p-3">
+                <label className="text-[10px] text-[var(--muted)]">
                   Tipo{' '}
                   <select
                     value={typeFilter}
@@ -1009,14 +1009,14 @@ export default function FinancePage() {
                         event.target.value as 'todos' | TipoLancamento,
                       )
                     }
-                    className="ml-2 rounded-lg border border-[#e3eae4] bg-white px-2.5 py-2 text-[11px] text-[#53665a] outline-none"
+                    className="ml-2 rounded-lg border border-[var(--line)] bg-[var(--panel)] px-2.5 py-2 text-[11px] text-[var(--ink-soft)] outline-none"
                   >
                     <option value="todos">Receitas e despesas</option>
                     <option value="receita">Receitas</option>
                     <option value="despesa">Despesas</option>
                   </select>
                 </label>
-                <label className="text-[10px] text-[#718278]">
+                <label className="text-[10px] text-[var(--muted)]">
                   Pagamento{' '}
                   <select
                     value={paymentFilter}
@@ -1025,7 +1025,7 @@ export default function FinancePage() {
                         event.target.value as 'todos' | FormaPagamento,
                       )
                     }
-                    className="ml-2 rounded-lg border border-[#e3eae4] bg-white px-2.5 py-2 text-[11px] text-[#53665a] outline-none"
+                    className="ml-2 rounded-lg border border-[var(--line)] bg-[var(--panel)] px-2.5 py-2 text-[11px] text-[var(--ink-soft)] outline-none"
                   >
                     <option value="todos">Todas as formas</option>
                     {Object.entries(FORMAS_PAGAMENTO_LABELS).map(
@@ -1039,7 +1039,7 @@ export default function FinancePage() {
                 </label>
                 <button
                   onClick={() => setSortByAmount((current) => !current)}
-                  className="rounded-lg border border-[#e3eae4] bg-white px-3 py-2 text-[10px] font-semibold text-[#53665a]"
+                  className="rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2 text-[10px] font-semibold text-[var(--ink-soft)]"
                 >
                   Ordenar por valor {sortByAmount ? '↓' : '↕'}
                 </button>
@@ -1049,7 +1049,7 @@ export default function FinancePage() {
           <div className="overflow-x-auto">
             <table className="w-full min-w-[830px] border-collapse text-left">
               <thead>
-                <tr className="bg-[#fafcf9] text-[10px] font-semibold uppercase tracking-[.65px] text-[#87948b]">
+                <tr className="bg-[var(--panel-soft)] text-[10px] font-semibold uppercase tracking-[.65px] text-[var(--muted)]">
                   <th className="px-5 py-3">Paciente / descrição</th>
                   <th className="px-4 py-3">Data</th>
                   <th className="px-4 py-3">Vencimento</th>
@@ -1059,42 +1059,42 @@ export default function FinancePage() {
                   <th className="px-4 py-3">Ação</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#f0f3f0]">
+              <tbody className="divide-y divide-[var(--line)]">
                 {filteredEntries.map((entry) => (
                   <tr
                     key={entry.id}
-                    className="group transition-colors hover:bg-[#fbfdfb]"
+                    className="group transition-colors hover:bg-[var(--panel-soft)]"
                   >
                     <td className="px-5 py-3.5">
                       <div className="flex items-center gap-3">
-                        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-[#edf4ee] text-[10px] font-bold text-[#4e8060]">
+                        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-[var(--panel-soft)] text-[10px] font-bold text-[var(--green-text)]">
                           {iniciaisDoNome(entry.pacienteNome)}
                         </span>
                         <span>
-                          <span className="block whitespace-nowrap text-[11px] font-semibold text-[#304638]">
+                          <span className="block whitespace-nowrap text-[11px] font-semibold text-[var(--ink)]">
                             {entry.pacienteNome ?? entry.descricao}
                           </span>
-                          <span className="mt-1 block text-[10px] text-[#8a978f]">
+                          <span className="mt-1 block text-[10px] text-[var(--muted)]">
                             {entry.descricao}
-                            <span className="mx-1.5 text-[#c3ccc5]">·</span>
+                            <span className="mx-1.5 text-[var(--muted)]">·</span>
                             {entry.categoria}
-                            <span className="mx-1.5 text-[#c3ccc5]">·</span>
+                            <span className="mx-1.5 text-[var(--muted)]">·</span>
                             {entry.tipo === 'receita' ? 'Receita' : 'Despesa'}
                           </span>
                         </span>
                       </div>
                     </td>
-                    <td className="whitespace-nowrap px-4 py-3.5 text-[11px] text-[#718278]">
+                    <td className="whitespace-nowrap px-4 py-3.5 text-[11px] text-[var(--muted)]">
                       {formatarData(entry.data)}
                     </td>
-                    <td className="whitespace-nowrap px-4 py-3.5 text-[11px] text-[#718278]">
+                    <td className="whitespace-nowrap px-4 py-3.5 text-[11px] text-[var(--muted)]">
                       {formatarData(entry.dataVencimento)}
                     </td>
-                    <td className="whitespace-nowrap px-4 py-3.5 text-[11px] font-semibold text-[#304638]">
+                    <td className="whitespace-nowrap px-4 py-3.5 text-[11px] font-semibold text-[var(--ink)]">
                       {entry.tipo === 'despesa' ? '− ' : ''}
                       {money(entry.valor)}
                     </td>
-                    <td className="px-4 py-3.5 text-[11px] text-[#718278]">
+                    <td className="px-4 py-3.5 text-[11px] text-[var(--muted)]">
                       {entry.formaPagamento
                         ? FORMAS_PAGAMENTO_LABELS[entry.formaPagamento]
                         : '—'}
@@ -1116,7 +1116,7 @@ export default function FinancePage() {
                         {entry.status !== 'pago' && (
                           <button
                             onClick={() => void markPaid(entry)}
-                            className="whitespace-nowrap rounded-lg border border-[#dce9df] bg-white px-2.5 py-1.5 text-[10px] font-semibold text-[#287653] hover:bg-[#edf7ef]"
+                            className="whitespace-nowrap rounded-lg border border-[var(--line)] bg-[var(--panel)] px-2.5 py-1.5 text-[10px] font-semibold text-[var(--green-text)] hover:bg-[var(--green-soft)]"
                           >
                             Marcar pago
                           </button>
@@ -1126,7 +1126,7 @@ export default function FinancePage() {
                             aria-label={`Recibo de ${entry.pacienteNome ?? entry.descricao}`}
                             title="Baixar recibo em PDF"
                             onClick={() => void downloadReceipt(entry)}
-                            className="rounded-lg p-1.5 text-[#718278] hover:bg-[#f5f8f5]"
+                            className="rounded-lg p-1.5 text-[var(--muted)] hover:bg-[var(--panel-soft)]"
                           >
                             <Receipt size={13} />
                           </button>
@@ -1134,14 +1134,14 @@ export default function FinancePage() {
                         <button
                           aria-label={`Editar lançamento de ${entry.pacienteNome ?? entry.descricao}`}
                           onClick={() => openEdit(entry)}
-                          className="rounded-lg p-1.5 text-[#718278] hover:bg-[#f5f8f5]"
+                          className="rounded-lg p-1.5 text-[var(--muted)] hover:bg-[var(--panel-soft)]"
                         >
                           <Pencil size={13} />
                         </button>
                         <button
                           aria-label={`Excluir lançamento de ${entry.pacienteNome ?? entry.descricao}`}
                           onClick={() => setDeleteTarget(entry)}
-                          className="rounded-lg p-1.5 text-[#b65c50] hover:bg-[#fff5f2]"
+                          className="rounded-lg p-1.5 text-[var(--red-text)] hover:bg-[var(--red-soft)]"
                         >
                           <Trash2 size={13} />
                         </button>
@@ -1153,13 +1153,13 @@ export default function FinancePage() {
             </table>
             {filteredEntries.length === 0 && (
               <div className="flex flex-col items-center px-6 py-12 text-center">
-                <div className="mb-3 grid h-12 w-12 place-items-center rounded-2xl bg-[#edf5ef] text-[#4c8965]">
+                <div className="mb-3 grid h-12 w-12 place-items-center rounded-2xl bg-[var(--green-soft)] text-[var(--green-text)]">
                   <Search size={20} />
                 </div>
-                <h3 className="text-[14px] font-semibold text-[#304638]">
+                <h3 className="text-[14px] font-semibold text-[var(--ink)]">
                   Nenhum lançamento encontrado
                 </h3>
-                <p className="mt-1 text-[12px] text-[#87948b]">
+                <p className="mt-1 text-[12px] text-[var(--muted)]">
                   {loading
                     ? 'Carregando lançamentos...'
                     : 'Tente outro nome ou ajuste os filtros.'}
@@ -1167,7 +1167,7 @@ export default function FinancePage() {
                 {!loading && (
                   <button
                     onClick={clearFilters}
-                    className="mt-4 text-[12px] font-semibold text-[#287653]"
+                    className="mt-4 text-[12px] font-semibold text-[var(--green-text)]"
                   >
                     Limpar filtros
                   </button>
@@ -1175,26 +1175,26 @@ export default function FinancePage() {
               </div>
             )}
           </div>
-          <div className="flex flex-col gap-2 border-t border-[#edf1ed] px-5 py-3.5 sm:flex-row sm:items-center sm:justify-between">
-            <p className="text-[10px] text-[#87948b]">
+          <div className="flex flex-col gap-2 border-t border-[var(--line)] px-5 py-3.5 sm:flex-row sm:items-center sm:justify-between">
+            <p className="text-[10px] text-[var(--muted)]">
               Exibindo{' '}
-              <span className="font-semibold text-[#53665a]">
+              <span className="font-semibold text-[var(--ink-soft)]">
                 {filteredEntries.length}
               </span>{' '}
               de{' '}
-              <span className="font-semibold text-[#53665a]">
+              <span className="font-semibold text-[var(--ink-soft)]">
                 {entries.length}
               </span>{' '}
               lançamentos
             </p>
-            <p className="text-[10px] text-[#9aa59d]">
+            <p className="text-[10px] text-[var(--muted)]">
               {month ? rotuloMes(month) : '—'}
             </p>
           </div>
         </section>
 
         <section className="panel mb-5 mt-5 overflow-hidden">
-          <div className="flex flex-col gap-3 border-b border-[#edf1ed] p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
+          <div className="flex flex-col gap-3 border-b border-[var(--line)] p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
             <div>
               <h2 className="section-title">Despesas recorrentes</h2>
               <p className="section-subtitle">
@@ -1215,30 +1215,30 @@ export default function FinancePage() {
             </button>
           </div>
           {recurring.length === 0 ? (
-            <p className="px-5 py-6 text-[11px] text-[#87948b]">
+            <p className="px-5 py-6 text-[11px] text-[var(--muted)]">
               Nenhuma despesa recorrente cadastrada. Ex.: aluguel, software
               ou plano de internet do consultório.
             </p>
           ) : (
-            <ul className="divide-y divide-[#f0f3f0]">
+            <ul className="divide-y divide-[var(--line)]">
               {recurring.map((item) => (
                 <li
                   key={item.id}
                   className="flex flex-wrap items-center gap-3 px-5 py-3.5"
                 >
-                  <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-[#edf4ee] text-[#4e8060]">
+                  <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-[var(--panel-soft)] text-[var(--green-text)]">
                     <Repeat size={15} />
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className="block text-[11px] font-semibold text-[#304638]">
+                    <span className="block text-[11px] font-semibold text-[var(--ink)]">
                       {item.descricao}
                       {!item.ativa && (
-                        <span className="ml-2 rounded-full bg-[#f3f0ec] px-2 py-0.5 text-[9px] font-bold text-[#8a7a68]">
+                        <span className="ml-2 rounded-full bg-[var(--panel-soft)] px-2 py-0.5 text-[9px] font-bold text-[var(--muted)]">
                           Pausada
                         </span>
                       )}
                     </span>
-                    <span className="mt-1 block text-[10px] text-[#8a978f]">
+                    <span className="mt-1 block text-[10px] text-[var(--muted)]">
                       {money(item.valor)} por mês · vence dia{' '}
                       {item.diaVencimento} · {item.categoria}
                       {item.formaPagamento
@@ -1255,21 +1255,21 @@ export default function FinancePage() {
                           : 'Retomar a geração mensal'
                       }
                       onClick={() => void toggleRecurring(item)}
-                      className="rounded-lg p-1.5 text-[#718278] hover:bg-[#f5f8f5]"
+                      className="rounded-lg p-1.5 text-[var(--muted)] hover:bg-[var(--panel-soft)]"
                     >
                       {item.ativa ? <Pause size={13} /> : <Play size={13} />}
                     </button>
                     <button
                       aria-label={`Editar ${item.descricao}`}
                       onClick={() => openRecurringEdit(item)}
-                      className="rounded-lg p-1.5 text-[#718278] hover:bg-[#f5f8f5]"
+                      className="rounded-lg p-1.5 text-[var(--muted)] hover:bg-[var(--panel-soft)]"
                     >
                       <Pencil size={13} />
                     </button>
                     <button
                       aria-label={`Excluir ${item.descricao}`}
                       onClick={() => setDeleteRecurringTarget(item)}
-                      className="rounded-lg p-1.5 text-[#b65c50] hover:bg-[#fff5f2]"
+                      className="rounded-lg p-1.5 text-[var(--red-text)] hover:bg-[var(--red-soft)]"
                     >
                       <Trash2 size={13} />
                     </button>
@@ -1280,9 +1280,9 @@ export default function FinancePage() {
           )}
         </section>
 
-        <div className="mt-4 flex items-start gap-2 rounded-xl border border-[#e8eee9] bg-white p-3.5">
-          <CircleAlert size={15} className="mt-0.5 shrink-0 text-[#819087]" />
-          <p className="text-[10px] leading-5 text-[#87948b]">
+        <div className="mt-4 flex items-start gap-2 rounded-xl border border-[var(--line)] bg-[var(--panel)] p-3.5">
+          <CircleAlert size={15} className="mt-0.5 shrink-0 text-[var(--muted)]" />
+          <p className="text-[10px] leading-5 text-[var(--muted)]">
             Lançamentos pendentes com vencimento passado aparecem como
             vencidos. Ao concluir uma consulta particular na agenda, o
             lançamento de receita é criado automaticamente com o valor base
@@ -1304,20 +1304,20 @@ export default function FinancePage() {
             role="dialog"
             aria-modal="true"
             aria-labelledby="entry-form-title"
-            className="my-auto w-full max-w-[500px] rounded-2xl border border-[#e8eee9] bg-white p-5 shadow-xl sm:p-6"
+            className="my-auto w-full max-w-[500px] rounded-2xl border border-[var(--line)] bg-[var(--panel)] p-5 shadow-xl sm:p-6"
           >
             <div className="mb-5 flex items-start justify-between">
               <div>
-                <div className="mb-1 text-[10px] font-bold uppercase tracking-[1px] text-[#7c8c81]">
+                <div className="mb-1 text-[10px] font-bold uppercase tracking-[1px] text-[var(--muted)]">
                   FINANCEIRO
                 </div>
                 <h2
                   id="entry-form-title"
-                  className="text-[20px] font-bold tracking-[-.5px] text-[#20352c]"
+                  className="text-[20px] font-bold tracking-[-.5px] text-[var(--ink)]"
                 >
                   {editing ? 'Editar lançamento' : 'Novo lançamento'}
                 </h2>
-                <p className="mt-1 text-[11px] text-[#87948b]">
+                <p className="mt-1 text-[11px] text-[var(--muted)]">
                   {editing
                     ? 'Atualize os dados do lançamento.'
                     : 'Registre uma receita ou despesa do consultório.'}
@@ -1326,7 +1326,7 @@ export default function FinancePage() {
               <button
                 aria-label="Fechar"
                 onClick={() => setShowAddModal(false)}
-                className="rounded-lg p-2 text-[#87948b] hover:bg-[#f5f8f5]"
+                className="rounded-lg p-2 text-[var(--muted)] hover:bg-[var(--panel-soft)]"
               >
                 <X size={17} />
               </button>
@@ -1334,7 +1334,7 @@ export default function FinancePage() {
             <form onSubmit={(event) => void saveEntry(event)} className="space-y-4">
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <label className="block">
-                  <span className="mb-1.5 block text-[11px] font-semibold text-[#53665a]">
+                  <span className="mb-1.5 block text-[11px] font-semibold text-[var(--ink-soft)]">
                     Tipo
                   </span>
                   <select
@@ -1345,14 +1345,14 @@ export default function FinancePage() {
                         tipo: event.target.value as TipoLancamento,
                       }))
                     }
-                    className="w-full rounded-lg border border-[#e3eae4] bg-white px-3 py-2.5 text-[12px] outline-none focus:border-[#7fb18e]"
+                    className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2.5 text-[12px] outline-none focus:border-[var(--line-strong)]"
                   >
                     <option value="receita">Receita</option>
                     <option value="despesa">Despesa</option>
                   </select>
                 </label>
                 <label className="block">
-                  <span className="mb-1.5 block text-[11px] font-semibold text-[#53665a]">
+                  <span className="mb-1.5 block text-[11px] font-semibold text-[var(--ink-soft)]">
                     Paciente (opcional)
                   </span>
                   <select
@@ -1363,7 +1363,7 @@ export default function FinancePage() {
                         pacienteId: event.target.value,
                       }))
                     }
-                    className="w-full rounded-lg border border-[#e3eae4] bg-white px-3 py-2.5 text-[12px] outline-none focus:border-[#7fb18e]"
+                    className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2.5 text-[12px] outline-none focus:border-[var(--line-strong)]"
                   >
                     <option value="">Sem paciente</option>
                     {patients.map((patient) => (
@@ -1375,8 +1375,8 @@ export default function FinancePage() {
                 </label>
               </div>
               <label className="block">
-                <span className="mb-1.5 block text-[11px] font-semibold text-[#53665a]">
-                  Descrição <span className="text-[#b65c50]">*</span>
+                <span className="mb-1.5 block text-[11px] font-semibold text-[var(--ink-soft)]">
+                  Descrição <span className="text-[var(--red-text)]">*</span>
                 </span>
                 <input
                   required
@@ -1389,13 +1389,13 @@ export default function FinancePage() {
                     }))
                   }
                   placeholder="Ex.: Consulta, Aluguel do consultório"
-                  className="w-full rounded-lg border border-[#e3eae4] px-3 py-2.5 text-[12px] outline-none focus:border-[#7fb18e]"
+                  className="w-full rounded-lg border border-[var(--line)] px-3 py-2.5 text-[12px] outline-none focus:border-[var(--line-strong)]"
                 />
               </label>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <label className="block">
-                  <span className="mb-1.5 block text-[11px] font-semibold text-[#53665a]">
-                    Valor (R$) <span className="text-[#b65c50]">*</span>
+                  <span className="mb-1.5 block text-[11px] font-semibold text-[var(--ink-soft)]">
+                    Valor (R$) <span className="text-[var(--red-text)]">*</span>
                   </span>
                   <input
                     required
@@ -1409,11 +1409,11 @@ export default function FinancePage() {
                         valor: event.target.value,
                       }))
                     }
-                    className="w-full rounded-lg border border-[#e3eae4] px-3 py-2.5 text-[12px] outline-none focus:border-[#7fb18e]"
+                    className="w-full rounded-lg border border-[var(--line)] px-3 py-2.5 text-[12px] outline-none focus:border-[var(--line-strong)]"
                   />
                 </label>
                 <label className="block">
-                  <span className="mb-1.5 block text-[11px] font-semibold text-[#53665a]">
+                  <span className="mb-1.5 block text-[11px] font-semibold text-[var(--ink-soft)]">
                     Categoria
                   </span>
                   <input
@@ -1426,7 +1426,7 @@ export default function FinancePage() {
                     }
                     list="categorias-lancamento"
                     placeholder="Ex.: Consulta"
-                    className="w-full rounded-lg border border-[#e3eae4] px-3 py-2.5 text-[12px] outline-none focus:border-[#7fb18e]"
+                    className="w-full rounded-lg border border-[var(--line)] px-3 py-2.5 text-[12px] outline-none focus:border-[var(--line-strong)]"
                   />
                   <datalist id="categorias-lancamento">
                     {CATEGORIAS_LANCAMENTO_SUGERIDAS.map((categoria) => (
@@ -1437,7 +1437,7 @@ export default function FinancePage() {
               </div>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <label className="block">
-                  <span className="mb-1.5 block text-[11px] font-semibold text-[#53665a]">
+                  <span className="mb-1.5 block text-[11px] font-semibold text-[var(--ink-soft)]">
                     Data do lançamento
                   </span>
                   <input
@@ -1450,11 +1450,11 @@ export default function FinancePage() {
                         data: event.target.value,
                       }))
                     }
-                    className="w-full rounded-lg border border-[#e3eae4] px-3 py-2.5 text-[12px] outline-none focus:border-[#7fb18e]"
+                    className="w-full rounded-lg border border-[var(--line)] px-3 py-2.5 text-[12px] outline-none focus:border-[var(--line-strong)]"
                   />
                 </label>
                 <label className="block">
-                  <span className="mb-1.5 block text-[11px] font-semibold text-[#53665a]">
+                  <span className="mb-1.5 block text-[11px] font-semibold text-[var(--ink-soft)]">
                     Vencimento (opcional)
                   </span>
                   <input
@@ -1466,13 +1466,13 @@ export default function FinancePage() {
                         dataVencimento: event.target.value,
                       }))
                     }
-                    className="w-full rounded-lg border border-[#e3eae4] px-3 py-2.5 text-[12px] outline-none focus:border-[#7fb18e]"
+                    className="w-full rounded-lg border border-[var(--line)] px-3 py-2.5 text-[12px] outline-none focus:border-[var(--line-strong)]"
                   />
                 </label>
               </div>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <label className="block">
-                  <span className="mb-1.5 block text-[11px] font-semibold text-[#53665a]">
+                  <span className="mb-1.5 block text-[11px] font-semibold text-[var(--ink-soft)]">
                     Forma de pagamento
                   </span>
                   <select
@@ -1485,7 +1485,7 @@ export default function FinancePage() {
                           | '',
                       }))
                     }
-                    className="w-full rounded-lg border border-[#e3eae4] bg-white px-3 py-2.5 text-[12px] outline-none focus:border-[#7fb18e]"
+                    className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2.5 text-[12px] outline-none focus:border-[var(--line-strong)]"
                   >
                     <option value="">Não informado</option>
                     {Object.entries(FORMAS_PAGAMENTO_LABELS).map(
@@ -1498,7 +1498,7 @@ export default function FinancePage() {
                   </select>
                 </label>
                 <label className="block">
-                  <span className="mb-1.5 block text-[11px] font-semibold text-[#53665a]">
+                  <span className="mb-1.5 block text-[11px] font-semibold text-[var(--ink-soft)]">
                     Status inicial
                   </span>
                   <select
@@ -1509,14 +1509,14 @@ export default function FinancePage() {
                         status: event.target.value as 'pago' | 'pendente',
                       }))
                     }
-                    className="w-full rounded-lg border border-[#e3eae4] bg-white px-3 py-2.5 text-[12px] outline-none focus:border-[#7fb18e]"
+                    className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2.5 text-[12px] outline-none focus:border-[var(--line-strong)]"
                   >
                     <option value="pendente">Pendente</option>
                     <option value="pago">Pago</option>
                   </select>
                 </label>
               </div>
-              <div className="flex justify-end gap-2 border-t border-[#edf1ed] pt-4">
+              <div className="flex justify-end gap-2 border-t border-[var(--line)] pt-4">
                 <button
                   type="button"
                   className="btn-secondary"
@@ -1539,15 +1539,15 @@ export default function FinancePage() {
           <div
             role="dialog"
             aria-modal="true"
-            className="w-full max-w-[420px] rounded-2xl bg-white p-5 shadow-xl"
+            className="w-full max-w-[420px] rounded-2xl bg-[var(--panel)] p-5 shadow-xl"
           >
-            <div className="mb-3 grid h-10 w-10 place-items-center rounded-xl bg-[#fbeceb] text-[#b85c52]">
+            <div className="mb-3 grid h-10 w-10 place-items-center rounded-xl bg-[var(--red-soft)] text-[var(--red-text)]">
               <Trash2 size={19} />
             </div>
-            <h2 className="text-[16px] font-bold text-[#20352c]">
+            <h2 className="text-[16px] font-bold text-[var(--ink)]">
               Excluir lançamento?
             </h2>
-            <p className="mt-2 text-[11px] leading-5 text-[#7d8b83]">
+            <p className="mt-2 text-[11px] leading-5 text-[var(--muted)]">
               {deleteTarget.descricao} · {money(deleteTarget.valor)} ·{' '}
               {formatarData(deleteTarget.data)}. Esta ação não pode ser
               desfeita.
@@ -1582,22 +1582,22 @@ export default function FinancePage() {
             role="dialog"
             aria-modal="true"
             aria-labelledby="recurring-form-title"
-            className="my-auto w-full max-w-[500px] rounded-2xl border border-[#e8eee9] bg-white p-5 shadow-xl sm:p-6"
+            className="my-auto w-full max-w-[500px] rounded-2xl border border-[var(--line)] bg-[var(--panel)] p-5 shadow-xl sm:p-6"
           >
             <div className="mb-5 flex items-start justify-between">
               <div>
-                <div className="mb-1 text-[10px] font-bold uppercase tracking-[1px] text-[#7c8c81]">
+                <div className="mb-1 text-[10px] font-bold uppercase tracking-[1px] text-[var(--muted)]">
                   FINANCEIRO
                 </div>
                 <h2
                   id="recurring-form-title"
-                  className="text-[20px] font-bold tracking-[-.5px] text-[#20352c]"
+                  className="text-[20px] font-bold tracking-[-.5px] text-[var(--ink)]"
                 >
                   {editingRecurring
                     ? 'Editar despesa recorrente'
                     : 'Nova despesa recorrente'}
                 </h2>
-                <p className="mt-1 text-[11px] text-[#87948b]">
+                <p className="mt-1 text-[11px] text-[var(--muted)]">
                   Todo mês, no dia escolhido, um lançamento de despesa é
                   gerado automaticamente. Em meses mais curtos, o dia 31 vira
                   o último dia do mês.
@@ -1606,7 +1606,7 @@ export default function FinancePage() {
               <button
                 aria-label="Fechar"
                 onClick={() => setShowRecurringModal(false)}
-                className="rounded-lg p-2 text-[#87948b] hover:bg-[#f5f8f5]"
+                className="rounded-lg p-2 text-[var(--muted)] hover:bg-[var(--panel-soft)]"
               >
                 <X size={17} />
               </button>
@@ -1616,8 +1616,8 @@ export default function FinancePage() {
               className="space-y-4"
             >
               <label className="block">
-                <span className="mb-1.5 block text-[11px] font-semibold text-[#53665a]">
-                  Descrição <span className="text-[#b65c50]">*</span>
+                <span className="mb-1.5 block text-[11px] font-semibold text-[var(--ink-soft)]">
+                  Descrição <span className="text-[var(--red-text)]">*</span>
                 </span>
                 <input
                   required
@@ -1630,13 +1630,13 @@ export default function FinancePage() {
                     }))
                   }
                   placeholder="Ex.: Aluguel do consultório"
-                  className="w-full rounded-lg border border-[#e3eae4] px-3 py-2.5 text-[12px] outline-none focus:border-[#7fb18e]"
+                  className="w-full rounded-lg border border-[var(--line)] px-3 py-2.5 text-[12px] outline-none focus:border-[var(--line-strong)]"
                 />
               </label>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <label className="block">
-                  <span className="mb-1.5 block text-[11px] font-semibold text-[#53665a]">
-                    Valor mensal (R$) <span className="text-[#b65c50]">*</span>
+                  <span className="mb-1.5 block text-[11px] font-semibold text-[var(--ink-soft)]">
+                    Valor mensal (R$) <span className="text-[var(--red-text)]">*</span>
                   </span>
                   <input
                     required
@@ -1650,12 +1650,12 @@ export default function FinancePage() {
                         valor: event.target.value,
                       }))
                     }
-                    className="w-full rounded-lg border border-[#e3eae4] px-3 py-2.5 text-[12px] outline-none focus:border-[#7fb18e]"
+                    className="w-full rounded-lg border border-[var(--line)] px-3 py-2.5 text-[12px] outline-none focus:border-[var(--line-strong)]"
                   />
                 </label>
                 <label className="block">
-                  <span className="mb-1.5 block text-[11px] font-semibold text-[#53665a]">
-                    Dia do vencimento <span className="text-[#b65c50]">*</span>
+                  <span className="mb-1.5 block text-[11px] font-semibold text-[var(--ink-soft)]">
+                    Dia do vencimento <span className="text-[var(--red-text)]">*</span>
                   </span>
                   <input
                     required
@@ -1669,13 +1669,13 @@ export default function FinancePage() {
                         diaVencimento: event.target.value,
                       }))
                     }
-                    className="w-full rounded-lg border border-[#e3eae4] px-3 py-2.5 text-[12px] outline-none focus:border-[#7fb18e]"
+                    className="w-full rounded-lg border border-[var(--line)] px-3 py-2.5 text-[12px] outline-none focus:border-[var(--line-strong)]"
                   />
                 </label>
               </div>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <label className="block">
-                  <span className="mb-1.5 block text-[11px] font-semibold text-[#53665a]">
+                  <span className="mb-1.5 block text-[11px] font-semibold text-[var(--ink-soft)]">
                     Categoria
                   </span>
                   <input
@@ -1688,7 +1688,7 @@ export default function FinancePage() {
                     }
                     list="categorias-recorrencia"
                     placeholder="Ex.: Aluguel"
-                    className="w-full rounded-lg border border-[#e3eae4] px-3 py-2.5 text-[12px] outline-none focus:border-[#7fb18e]"
+                    className="w-full rounded-lg border border-[var(--line)] px-3 py-2.5 text-[12px] outline-none focus:border-[var(--line-strong)]"
                   />
                   <datalist id="categorias-recorrencia">
                     {CATEGORIAS_LANCAMENTO_SUGERIDAS.map((categoria) => (
@@ -1697,7 +1697,7 @@ export default function FinancePage() {
                   </datalist>
                 </label>
                 <label className="block">
-                  <span className="mb-1.5 block text-[11px] font-semibold text-[#53665a]">
+                  <span className="mb-1.5 block text-[11px] font-semibold text-[var(--ink-soft)]">
                     Forma de pagamento
                   </span>
                   <select
@@ -1710,7 +1710,7 @@ export default function FinancePage() {
                           | '',
                       }))
                     }
-                    className="w-full rounded-lg border border-[#e3eae4] bg-white px-3 py-2.5 text-[12px] outline-none focus:border-[#7fb18e]"
+                    className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2.5 text-[12px] outline-none focus:border-[var(--line-strong)]"
                   >
                     <option value="">Não informado</option>
                     {Object.entries(FORMAS_PAGAMENTO_LABELS).map(
@@ -1723,7 +1723,7 @@ export default function FinancePage() {
                   </select>
                 </label>
               </div>
-              <div className="flex justify-end gap-2 border-t border-[#edf1ed] pt-4">
+              <div className="flex justify-end gap-2 border-t border-[var(--line)] pt-4">
                 <button
                   type="button"
                   className="btn-secondary"
@@ -1750,15 +1750,15 @@ export default function FinancePage() {
           <div
             role="dialog"
             aria-modal="true"
-            className="w-full max-w-[420px] rounded-2xl bg-white p-5 shadow-xl"
+            className="w-full max-w-[420px] rounded-2xl bg-[var(--panel)] p-5 shadow-xl"
           >
-            <div className="mb-3 grid h-10 w-10 place-items-center rounded-xl bg-[#fbeceb] text-[#b85c52]">
+            <div className="mb-3 grid h-10 w-10 place-items-center rounded-xl bg-[var(--red-soft)] text-[var(--red-text)]">
               <Trash2 size={19} />
             </div>
-            <h2 className="text-[16px] font-bold text-[#20352c]">
+            <h2 className="text-[16px] font-bold text-[var(--ink)]">
               Excluir despesa recorrente?
             </h2>
-            <p className="mt-2 text-[11px] leading-5 text-[#7d8b83]">
+            <p className="mt-2 text-[11px] leading-5 text-[var(--muted)]">
               {deleteRecurringTarget.descricao} ·{' '}
               {money(deleteRecurringTarget.valor)} por mês. Os lançamentos já
               gerados serão mantidos; só os próximos meses deixam de gerar o

@@ -249,22 +249,22 @@ export default function AgendaPage() {
   useKeyboardShortcut("n", handleOpenShortcuts);
 
   return (
-    <div className="min-h-screen bg-[#f7f9f6] text-[#263a2f]">
+    <div className="min-h-screen bg-[var(--panel-soft)] text-[var(--ink-soft)]">
       <main className="agenda-main">
         <div className="agenda-content">
           <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
             <div>
-              <div className="mb-1 text-[11px] font-semibold uppercase tracking-[1.1px] text-[#7c8c81]">
+              <div className="mb-1 text-[11px] font-semibold uppercase tracking-[1.1px] text-[var(--muted)]">
                 {view === 'Mês'
                   ? 'PLANEJAMENTO MENSAL'
                   : view === 'Dia'
                     ? 'AGENDA DO DIA'
                     : 'PLANEJAMENTO SEMANAL'}
               </div>
-              <h1 className="text-[26px] font-bold tracking-[-1px] text-[#20352c]">
+              <h1 className="text-[26px] font-bold tracking-[-1px] text-[var(--ink)]">
                 Sua agenda, sem complicação
               </h1>
-              <p className="mt-1 max-w-[620px] text-[12px] leading-5 text-[#7d8b83]">
+              <p className="mt-1 max-w-[620px] text-[12px] leading-5 text-[var(--muted)]">
                 Visualize os atendimentos, confirme horários e identifique
                 espaços livres para organizar a rotina.
               </p>
@@ -293,11 +293,11 @@ export default function AgendaPage() {
 
           <section className="mb-5 grid grid-cols-2 gap-3 xl:grid-cols-4">
             <div className="agenda-panel flex items-center gap-3 p-4">
-              <div className="grid h-10 w-10 place-items-center rounded-xl bg-[#e9f5ed] text-[#287653]">
+              <div className="grid h-10 w-10 place-items-center rounded-xl bg-[var(--green-soft)] text-[var(--green-text)]">
                 <CalendarDays size={18} />
               </div>
               <div>
-                <div className="text-[11px] text-[#7d8b83]">
+                <div className="text-[11px] text-[var(--muted)]">
                   Atendimentos na semana
                 </div>
                 <div className="mt-1 text-[24px] font-bold tracking-[-.8px]">
@@ -306,11 +306,11 @@ export default function AgendaPage() {
               </div>
             </div>
             <div className="agenda-panel flex items-center gap-3 p-4">
-              <div className="grid h-10 w-10 place-items-center rounded-xl bg-[#e9f5ed] text-[#287653]">
+              <div className="grid h-10 w-10 place-items-center rounded-xl bg-[var(--green-soft)] text-[var(--green-text)]">
                 <CheckCircle2 size={18} />
               </div>
               <div>
-                <div className="text-[11px] text-[#7d8b83]">Confirmadas</div>
+                <div className="text-[11px] text-[var(--muted)]">Confirmadas</div>
                 <div className="mt-1 text-[24px] font-bold tracking-[-.8px]">
                   {confirmedCount}
                 </div>
@@ -320,79 +320,79 @@ export default function AgendaPage() {
               onClick={() => setStatusFilter('Aguardando confirmação')}
               className="agenda-panel flex items-center gap-3 p-4 text-left transition hover:border-[#e2d4b9]"
             >
-              <div className="grid h-10 w-10 place-items-center rounded-xl bg-[#fff5e6] text-[#a8752c]">
+              <div className="grid h-10 w-10 place-items-center rounded-xl bg-[var(--amber-soft)] text-[var(--amber-text)]">
                 <Clock3 size={18} />
               </div>
               <div>
-                <div className="text-[11px] text-[#7d8b83]">
+                <div className="text-[11px] text-[var(--muted)]">
                   Aguardando confirmação
                 </div>
                 <div className="mt-1 text-[24px] font-bold tracking-[-.8px]">
                   {pendingCount}
                 </div>
               </div>
-              <ChevronRight size={15} className="ml-auto text-[#a1aca5]" />
+              <ChevronRight size={15} className="ml-auto text-[var(--muted)]" />
             </button>
             <button
               onClick={() => setStatusFilter('Falta')}
               className="agenda-panel flex items-center gap-3 p-4 text-left transition hover:border-[#ebc9c1]"
             >
-              <div className="grid h-10 w-10 place-items-center rounded-xl bg-[#fff0ed] text-[#b65c50]">
+              <div className="grid h-10 w-10 place-items-center rounded-xl bg-[var(--red-soft)] text-[var(--red-text)]">
                 <CircleAlert size={18} />
               </div>
               <div>
-                <div className="text-[11px] text-[#7d8b83]">
+                <div className="text-[11px] text-[var(--muted)]">
                   Faltas para revisar
                 </div>
                 <div className="mt-1 text-[24px] font-bold tracking-[-.8px]">
                   {missedCount}
                 </div>
               </div>
-              <ChevronRight size={15} className="ml-auto text-[#a1aca5]" />
+              <ChevronRight size={15} className="ml-auto text-[var(--muted)]" />
             </button>
           </section>
 
           <section className="agenda-panel overflow-hidden">
-            <div className="flex flex-col gap-4 border-b border-[#edf1ed] p-4 sm:p-5">
+            <div className="flex flex-col gap-4 border-b border-[var(--line)] p-4 sm:p-5">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
-                  <h2 className="text-[14px] font-bold text-[#304638]">
+                  <h2 className="text-[14px] font-bold text-[var(--ink)]">
                     Calendário de atendimentos
                   </h2>
-                  <p className="mt-1 text-[11px] text-[#87948b]">
+                  <p className="mt-1 text-[11px] text-[var(--muted)]">
                     Selecione um dia para ver a agenda detalhada.
                   </p>
                 </div>
-                <div className="flex items-center gap-1 rounded-lg bg-[#f3f6f3] p-1">
+                <div className="flex items-center gap-1 rounded-lg bg-[var(--panel-soft)] p-1">
                   <button
                     onClick={() => setView('Semana')}
-                    className={`rounded-md px-3 py-1.5 text-[11px] font-semibold ${view === 'Semana' ? 'bg-white text-[#287653] shadow-sm' : 'text-[#849188]'}`}
+                    className={`rounded-md px-3 py-1.5 text-[11px] font-semibold ${view === 'Semana' ? 'bg-[var(--panel)] text-[var(--green-text)] shadow-sm' : 'text-[var(--muted)]'}`}
                   >
                     Semana
                   </button>
                   <button
                     onClick={() => setView('Mês')}
-                    className={`rounded-md px-3 py-1.5 text-[11px] font-semibold ${view === 'Mês' ? 'bg-white text-[#287653] shadow-sm' : 'text-[#849188]'}`}
+                    className={`rounded-md px-3 py-1.5 text-[11px] font-semibold ${view === 'Mês' ? 'bg-[var(--panel)] text-[var(--green-text)] shadow-sm' : 'text-[var(--muted)]'}`}
                   >
                     Mês
                   </button>
                   <button
                     onClick={() => setView('Dia')}
-                    className={`rounded-md px-3 py-1.5 text-[11px] font-semibold ${view === 'Dia' ? 'bg-white text-[#287653] shadow-sm' : 'text-[#849188]'}`}
+                    className={`rounded-md px-3 py-1.5 text-[11px] font-semibold ${view === 'Dia' ? 'bg-[var(--panel)] text-[var(--green-text)] shadow-sm' : 'text-[var(--muted)]'}`}
                   >
                     Dia
                   </button>
                 </div>
               </div>
               <div className="flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between">
-                <label className="flex items-center gap-2 rounded-lg border border-[#e7ece7] bg-[#fbfcfb] px-3 py-2.5 text-[#98a39b] lg:w-[260px]">
+                <label className="flex items-center gap-2 rounded-lg border border-[var(--line)] bg-[var(--panel-soft)] px-3 py-2.5 text-[var(--muted)] lg:w-[260px]">
                   <Search size={14} />
                   <input
                     aria-label="Buscar consulta por nome do paciente"
                     value={query}
                     onChange={(event) => setQuery(event.target.value)}
                     placeholder="Buscar paciente..."
-                    className="w-full bg-transparent text-[11px] text-[#304638] outline-none placeholder:text-[#9ba69e]"
+                    className="w-full bg-transparent text-[11px] text-[var(--ink)] outline-none placeholder:text-[var(--muted)]"
                   />
                 </label>
                 <div className="flex flex-wrap items-center gap-2">
@@ -429,7 +429,7 @@ export default function AgendaPage() {
                   {hasFilters && (
                     <button
                       onClick={resetFilters}
-                      className="flex items-center gap-1 px-2 text-[11px] font-semibold text-[#287653]"
+                      className="flex items-center gap-1 px-2 text-[11px] font-semibold text-[var(--green-text)]"
                     >
                       <RotateCcw size={12} />
                       Limpar
@@ -438,14 +438,14 @@ export default function AgendaPage() {
                 </div>
               </div>
               {showFilters && (
-                <div className="flex flex-wrap items-center gap-2 rounded-xl bg-[#f6f9f6] p-3 text-[11px] text-[#718278]">
+                <div className="flex flex-wrap items-center gap-2 rounded-xl bg-[var(--panel-soft)] p-3 text-[11px] text-[var(--muted)]">
                   <ListFilter size={14} />
                   <span>
                     Os filtros afetam os cartões da semana, os contadores do
                     mês e a lista do dia selecionado.
                   </span>
                   <button
-                    className="ml-auto font-semibold text-[#287653]"
+                    className="ml-auto font-semibold text-[var(--green-text)]"
                     onClick={resetFilters}
                   >
                     Redefinir filtros
@@ -489,14 +489,14 @@ export default function AgendaPage() {
             ) : (
               <div className="p-4 sm:p-5">
                 <div className="mb-4 flex items-center gap-3">
-                  <div className="grid h-11 w-11 place-items-center rounded-xl bg-[#e9f5ed] text-[#287653]">
+                  <div className="grid h-11 w-11 place-items-center rounded-xl bg-[var(--green-soft)] text-[var(--green-text)]">
                     <CalendarDays size={20} />
                   </div>
                   <div>
-                    <h3 className="text-[13px] font-bold text-[#304638]">
+                    <h3 className="text-[13px] font-bold text-[var(--ink)]">
                       {diaSemanaLongo(selectedDate)}
                     </h3>
-                    <p className="mt-1 text-[11px] text-[#87948b]">
+                    <p className="mt-1 text-[11px] text-[var(--muted)]">
                       {dateLabel(selectedDate)} ·{' '}
                       {selectedDayAppointments.length} atendimentos
                     </p>
@@ -527,22 +527,22 @@ export default function AgendaPage() {
                       <button
                         key={appointment.id}
                         onClick={() => setSelectedAppointment(appointment)}
-                        className="flex w-full items-center gap-3 rounded-xl border border-[#e8eee8] p-3 text-left transition hover:bg-[#fbfdfb] sm:gap-4 sm:p-4"
+                        className="flex w-full items-center gap-3 rounded-xl border border-[var(--line)] p-3 text-left transition hover:bg-[var(--panel-soft)] sm:gap-4 sm:p-4"
                       >
-                        <div className="w-12 shrink-0 text-[12px] font-bold text-[#355743]">
+                        <div className="w-12 shrink-0 text-[12px] font-bold text-[var(--ink-soft)]">
                           {appointment.horario}
                         </div>
                         <div className={`agenda-avatar ${statusToColor(appointment.status)}`}>
                           {getInitials(appointment.pacienteNome)}
                         </div>
                         <div className="min-w-0 flex-1">
-                          <div className="truncate text-[12px] font-semibold text-[#304638]">
+                          <div className="truncate text-[12px] font-semibold text-[var(--ink)]">
                             {appointment.pacienteNome}
                           </div>
-                          <div className="mt-1 text-[10px] text-[#87948b]">
+                          <div className="mt-1 text-[10px] text-[var(--muted)]">
                             {TIPOS_CONSULTA_LABELS[appointment.tipoConsulta]} · {appointment.duracao} min
                           </div>
-                          <div className="mt-1 flex items-center gap-1 text-[10px] text-[#87948b]">
+                          <div className="mt-1 flex items-center gap-1 text-[10px] text-[var(--muted)]">
                             <MapPin size={11} />
                             {LOCAIS_LABELS[appointment.local]}
                           </div>
@@ -552,20 +552,20 @@ export default function AgendaPage() {
                         >
                           {STATUS_AGENDAMENTO_LABELS[appointment.status]}
                         </span>
-                        <ChevronRight size={15} className="text-[#9ba69e]" />
+                        <ChevronRight size={15} className="text-[var(--muted)]" />
                       </button>
                     ))}
                   </div>
                 ) : (
-                  <div className="rounded-xl border border-dashed border-[#e2eae3] px-5 py-12 text-center">
+                  <div className="rounded-xl border border-dashed border-[var(--line)] px-5 py-12 text-center">
                     <CalendarDays
                       size={24}
-                      className="mx-auto text-[#9cb9a4]"
+                      className="mx-auto text-[var(--muted)]"
                     />
-                    <p className="mt-3 text-[13px] font-semibold text-[#304638]">
+                    <p className="mt-3 text-[13px] font-semibold text-[var(--ink)]">
                       Agenda livre neste dia
                     </p>
-                    <p className="mt-1 text-[11px] text-[#87948b]">
+                    <p className="mt-1 text-[11px] text-[var(--muted)]">
                       Você pode reservar um horário para um paciente.
                     </p>
                     <button
@@ -591,8 +591,8 @@ export default function AgendaPage() {
                 )}
               </div>
             )}
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-[#edf1ed] px-4 py-3 sm:px-5">
-              <span className="text-[10px] font-semibold text-[#87948b]">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-[var(--line)] px-4 py-3 sm:px-5">
+              <span className="text-[10px] font-semibold text-[var(--muted)]">
                 STATUS
               </span>
               <span className="appointment-status status-confirmed">
@@ -616,14 +616,14 @@ export default function AgendaPage() {
       {notice && (
         <div
           role="status"
-          className="fixed bottom-5 right-5 z-50 flex max-w-[calc(100vw-2rem)] items-start gap-2 rounded-xl border border-[#dce9df] bg-white px-4 py-3 text-[12px] text-[#355743] shadow-lg"
+          className="fixed bottom-5 right-5 z-50 flex max-w-[calc(100vw-2rem)] items-start gap-2 rounded-xl border border-[var(--line)] bg-[var(--panel)] px-4 py-3 text-[12px] text-[var(--ink-soft)] shadow-lg"
         >
-          <CheckCircle2 size={16} className="mt-0.5 shrink-0 text-[#287653]" />
+          <CheckCircle2 size={16} className="mt-0.5 shrink-0 text-[var(--green-text)]" />
           <span>{notice}</span>
           <button
             aria-label="Fechar aviso"
             onClick={() => setNotice('')}
-            className="ml-2 text-[#87948b]"
+            className="ml-2 text-[var(--muted)]"
           >
             <X size={14} />
           </button>
@@ -642,7 +642,7 @@ export default function AgendaPage() {
             role="dialog"
             aria-modal="true"
             aria-labelledby="appointment-detail-title"
-            className="my-auto w-full max-w-[460px] rounded-2xl border border-[#e8eee9] bg-white p-5 shadow-xl sm:p-6"
+            className="my-auto w-full max-w-[460px] rounded-2xl border border-[var(--line)] bg-[var(--panel)] p-5 shadow-xl sm:p-6"
           >
             <div className="flex items-start justify-between">
               <div className="flex items-center gap-3">
@@ -654,11 +654,11 @@ export default function AgendaPage() {
                 <div>
                   <h2
                     id="appointment-detail-title"
-                    className="text-[17px] font-bold text-[#20352c]"
+                    className="text-[17px] font-bold text-[var(--ink)]"
                   >
                     {selectedAppointment.pacienteNome}
                   </h2>
-                  <p className="mt-1 text-[11px] text-[#87948b]">
+                  <p className="mt-1 text-[11px] text-[var(--muted)]">
                     {TIPOS_CONSULTA_LABELS[selectedAppointment.tipoConsulta]}
                   </p>
                 </div>
@@ -666,33 +666,33 @@ export default function AgendaPage() {
               <button
                 aria-label="Fechar detalhes"
                 onClick={() => setSelectedAppointment(null)}
-                className="rounded-lg p-2 text-[#87948b] hover:bg-[#f5f8f5]"
+                className="rounded-lg p-2 text-[var(--muted)] hover:bg-[var(--panel-soft)]"
               >
                 <X size={17} />
               </button>
             </div>
-            <div className="mt-5 space-y-3 rounded-xl bg-[#f7f9f7] p-4">
-              <div className="flex items-center gap-2 text-[12px] text-[#53665a]">
-                <CalendarDays size={15} className="text-[#7f9885]" />
+            <div className="mt-5 space-y-3 rounded-xl bg-[var(--panel-soft)] p-4">
+              <div className="flex items-center gap-2 text-[12px] text-[var(--ink-soft)]">
+                <CalendarDays size={15} className="text-[var(--muted)]" />
                 {selectedAppointment.data}
               </div>
-              <div className="flex items-center gap-2 text-[12px] text-[#53665a]">
-                <Clock3 size={15} className="text-[#7f9885]" />
+              <div className="flex items-center gap-2 text-[12px] text-[var(--ink-soft)]">
+                <Clock3 size={15} className="text-[var(--muted)]" />
                 {selectedAppointment.horario} · {selectedAppointment.duracao}{' '}
                 minutos
               </div>
-              <div className="flex items-center gap-2 text-[12px] text-[#53665a]">
+              <div className="flex items-center gap-2 text-[12px] text-[var(--ink-soft)]">
                 {selectedAppointment.local === 'online' ? (
-                  <Video size={15} className="text-[#7f9885]" />
+                  <Video size={15} className="text-[var(--muted)]" />
                 ) : selectedAppointment.local === 'hospital' ? (
-                  <Hospital size={15} className="text-[#7f9885]" />
+                  <Hospital size={15} className="text-[var(--muted)]" />
                 ) : (
-                  <MapPin size={15} className="text-[#7f9885]" />
+                  <MapPin size={15} className="text-[var(--muted)]" />
                 )}
                 {LOCAIS_LABELS[selectedAppointment.local]}
               </div>
-              <div className="flex items-center gap-2 text-[12px] text-[#53665a]">
-                <UserRound size={15} className="text-[#7f9885]" />
+              <div className="flex items-center gap-2 text-[12px] text-[var(--ink-soft)]">
+                <UserRound size={15} className="text-[var(--muted)]" />
                 Atendimento {TIPOS_CONSULTA_LABELS[selectedAppointment.tipoConsulta]}
               </div>
               <div className="pt-1">
@@ -704,7 +704,7 @@ export default function AgendaPage() {
               </div>
             </div>
             <div className="mt-5">
-              <div className="mb-2 text-[11px] font-semibold text-[#53665a]">
+              <div className="mb-2 text-[11px] font-semibold text-[var(--ink-soft)]">
                 Atualizar status
               </div>
               <div className="flex flex-wrap gap-2">
@@ -720,24 +720,24 @@ export default function AgendaPage() {
                     key={status}
                     onClick={() => updateStatus(selectedAppointment, status)}
                     disabled={selectedAppointment.status === status}
-                    className={`rounded-lg border px-3 py-2 text-[10px] font-semibold transition disabled:cursor-default disabled:opacity-45 ${status === 'falta' ? 'border-[#f0d6d0] text-[#b65c50] hover:bg-[#fff5f2]' : 'border-[#e4eae4] text-[#53665a] hover:bg-[#f5f8f5]'}`}
+                    className={`rounded-lg border px-3 py-2 text-[10px] font-semibold transition disabled:cursor-default disabled:opacity-45 ${status === 'falta' ? 'border-[#f0d6d0] text-[var(--red-text)] hover:bg-[var(--red-soft)]' : 'border-[var(--line)] text-[var(--ink-soft)] hover:bg-[var(--panel-soft)]'}`}
                   >
                     {STATUS_AGENDAMENTO_LABELS[status]}
                   </button>
                 ))}
               </div>
-              <p className="mt-3 text-[10px] leading-4 text-[#87948b]">
+              <p className="mt-3 text-[10px] leading-4 text-[var(--muted)]">
                 Registre faltas com cuidado e revise o contexto antes de decidir
                 sobre o próximo contato.
               </p>
               {selectedAppointment.atendimento === 'hospitalar' && (
-                <p className="mt-2 text-[10px] leading-4 text-[#87948b]">
+                <p className="mt-2 text-[10px] leading-4 text-[var(--muted)]">
                   Atendimento hospitalar: ao concluir, nenhum lançamento é
                   criado no Financeiro (faturamento institucional).
                 </p>
               )}
             </div>
-            <div className="mt-5 flex justify-end border-t border-[#edf1ed] pt-4 gap-2">
+            <div className="mt-5 flex justify-end border-t border-[var(--line)] pt-4 gap-2">
               <Button
                 variant="secondary"
                 onClick={() => setSelectedAppointment(null)}
@@ -766,15 +766,15 @@ export default function AgendaPage() {
           <div
             role="dialog"
             aria-modal="true"
-            className="w-full max-w-[420px] rounded-2xl bg-white p-5 shadow-xl"
+            className="w-full max-w-[420px] rounded-2xl bg-[var(--panel)] p-5 shadow-xl"
           >
-            <div className="mb-3 grid h-10 w-10 place-items-center rounded-xl bg-[#fff5e6] text-[#a8752c]">
+            <div className="mb-3 grid h-10 w-10 place-items-center rounded-xl bg-[var(--amber-soft)] text-[var(--amber-text)]">
               <CircleAlert size={19} />
             </div>
-            <h2 className="text-[16px] font-bold text-[#20352c]">
+            <h2 className="text-[16px] font-bold text-[var(--ink)]">
               Cancelar uma consulta próxima
             </h2>
-            <p className="mt-2 text-[11px] leading-5 text-[#7d8b83]">
+            <p className="mt-2 text-[11px] leading-5 text-[var(--muted)]">
               Esta consulta acontece em menos de{" "}
               {settings?.avisoCancelamentoHoras ??
                 DEFAULT_SETTINGS.avisoCancelamentoHoras}{" "}
@@ -807,7 +807,7 @@ export default function AgendaPage() {
             role="dialog"
             aria-modal="true"
             aria-labelledby="complete-appointment-title"
-            className="my-auto w-full max-w-[500px] rounded-2xl border border-[#e8eee9] bg-white p-5 shadow-xl sm:p-6"
+            className="my-auto w-full max-w-[500px] rounded-2xl border border-[var(--line)] bg-[var(--panel)] p-5 shadow-xl sm:p-6"
           >
             <CompleteAppointmentForm
               appointment={pendingComplete}

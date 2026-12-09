@@ -125,7 +125,7 @@ export function FormsNewMeal({data, onClose, onCreated }: FormsNewMealProps) {
     const [selectedFood, setSelectedFood] = useState<FoodRecord | null>(null);
 
     return (
-      <div className="flex flex-col gap-2 relative w-full h-full rounded-xl bg-white">
+      <div className="flex flex-col gap-2 relative w-full h-full rounded-xl bg-[var(--panel)]">
         <LabelInput label="Buscar alimentos">
           <Autocomplete<FoodRecord>
             value={food}
@@ -225,13 +225,13 @@ export function FormsNewMeal({data, onClose, onCreated }: FormsNewMealProps) {
 
   function FieldsForComposedMeal() {
     return (
-      <div className="rounded-xl border border-[#e7eee8] p-4">
+      <div className="rounded-xl border border-[var(--line)] p-4">
         <div className="mb-3 flex items-center justify-between">
           <div>
-            <h3 className="text-[12px] font-bold text-[#304638]">
+            <h3 className="text-[12px] font-bold text-[var(--ink)]">
               Alimentos e quantidades
             </h3>
-            <p className="mt-1 text-[10px] text-[#87948b]">
+            <p className="mt-1 text-[10px] text-[var(--muted)]">
               Informe a quantidade em gramas para cada ingrediente.
             </p>
           </div>
@@ -261,18 +261,18 @@ export function FormsNewMeal({data, onClose, onCreated }: FormsNewMealProps) {
             Adicionar item
           </button>
         </div>
-        <div className="space-y-2 border-t border-[#edf1ed] pt-2">
+        <div className="space-y-2 border-t border-[var(--line)] pt-2">
           {items.map((item, index) => (
             <div
               key={index}
               className="grid grid-cols-[minmax(0,1fr)_100px_32px] items-center gap-2"
             >
               <div className="flex flex-col">
-                <div className="text-[11px] font-bold text-[#304638]">
+                <div className="text-[11px] font-bold text-[var(--ink)]">
                   {item.nome}
                 </div>
               </div>
-              <label className="flex items-center gap-1 rounded-lg border border-[#e3eae4] px-2">
+              <label className="flex items-center gap-1 rounded-lg border border-[var(--line)] px-2">
                 <input
                   aria-label="Quantidade em gramas"
                   type="number"
@@ -284,7 +284,7 @@ export function FormsNewMeal({data, onClose, onCreated }: FormsNewMealProps) {
                   }
                   className="w-full py-2.5 text-[11px] outline-none"
                 />
-                <span className="text-[10px] text-[#87948b]">g</span>
+                <span className="text-[10px] text-[var(--muted)]">g</span>
               </label>
               <button
                 type="button"
@@ -295,15 +295,15 @@ export function FormsNewMeal({data, onClose, onCreated }: FormsNewMealProps) {
                     current.filter((_, i) => i !== index),
                   )
                 }
-                className="grid h-8 w-8 place-items-center rounded-lg text-[#9aa59d] hover:bg-[#fff2ef] hover:text-[#b65c50] disabled:opacity-30"
+                className="grid h-8 w-8 place-items-center rounded-lg text-[var(--muted)] hover:bg-[var(--amber-soft)] hover:text-[var(--red-text)] disabled:opacity-30"
               >
                 <X size={14} />
               </button>
             </div>
           ))}
         </div>
-        <div className="mt-4 rounded-xl bg-[#f3f8f3] p-3">
-          <div className="mb-2 flex items-center gap-2 text-[11px] font-bold text-[#355743]">
+        <div className="mt-4 rounded-xl bg-[var(--panel-soft)] p-3">
+          <div className="mb-2 flex items-center gap-2 text-[11px] font-bold text-[var(--ink-soft)]">
             <Calculator size={14} />
             Total nutricional calculado
           </div>
@@ -335,10 +335,10 @@ export function FormsNewMeal({data, onClose, onCreated }: FormsNewMealProps) {
               },
             ].map((n) => (
               <div key={n.label}>
-                <div className="text-[10px] text-[#87948b]">
+                <div className="text-[10px] text-[var(--muted)]">
                   {n.label}
                 </div>
-                <div className="mt-1 text-[13px] font-bold text-[#304638]">
+                <div className="mt-1 text-[13px] font-bold text-[var(--ink)]">
                   {n.value}
                 </div>
               </div>
@@ -351,17 +351,17 @@ export function FormsNewMeal({data, onClose, onCreated }: FormsNewMealProps) {
 
   function FieldsForPreparedMeal() {
     return (
-      <div className="rounded-xl border border-[#e7eee8] p-4">
-        <h3 className="mb-1 text-[12px] font-bold text-[#304638]">
+      <div className="rounded-xl border border-[var(--line)] p-4">
+        <h3 className="mb-1 text-[12px] font-bold text-[var(--ink)]">
           Valores nutricionais por porção
         </h3>
-        <p className="mb-3 text-[10px] text-[#87948b]">
+        <p className="mb-3 text-[10px] text-[var(--muted)]">
           Para preparações, informe os valores calculados da receita
           por porção.
         </p>
         <div className="mb-4">
           <label className="mt-3 block">
-            <span className="mb-1.5 block text-[10px] text-[#87948b]">
+            <span className="mb-1.5 block text-[10px] text-[var(--muted)]">
               Gramas da porção (porção é a quantidade que será usada para calcular os macros)
             </span>
             <div className="sm:max-w-[130px]">
@@ -380,7 +380,7 @@ export function FormsNewMeal({data, onClose, onCreated }: FormsNewMealProps) {
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           {(NUTRIENTS_VALUES).map((n) => (
             <label key={n.key}>
-              <span className="mb-1.5 block text-[10px] text-[#87948b]">
+              <span className="mb-1.5 block text-[10px] text-[var(--muted)]">
                 {n.label}
               </span>
               <InputNumber
@@ -404,17 +404,17 @@ export function FormsNewMeal({data, onClose, onCreated }: FormsNewMealProps) {
     <div
       role="dialog"
       aria-modal="true"
-      className="my-auto w-full max-w-[680px] rounded-2xl border border-[#e8eee9] bg-white p-5 shadow-xl sm:p-6"
+      className="my-auto w-full max-w-[680px] rounded-2xl border border-[var(--line)] bg-[var(--panel)] p-5 shadow-xl sm:p-6"
     >
       <div className="mb-5 flex items-start justify-between">
         <div>
-          <div className="mb-1 text-[10px] font-bold uppercase tracking-[1px] text-[#7c8c81]">
+          <div className="mb-1 text-[10px] font-bold uppercase tracking-[1px] text-[var(--muted)]">
             BIBLIOTECA DE REFEIÇÕES
           </div>
-          <h2 className="text-[20px] font-bold text-[#20352c]">
+          <h2 className="text-[20px] font-bold text-[var(--ink)]">
             {editing ? 'Editar refeição' : 'Nova refeição'}
           </h2>
-          <p className="mt-1 text-[11px] text-[#87948b]">
+          <p className="mt-1 text-[11px] text-[var(--muted)]">
             Escolha o tipo para definir como os valores nutricionais serão
             calculados.
           </p>
@@ -425,28 +425,28 @@ export function FormsNewMeal({data, onClose, onCreated }: FormsNewMealProps) {
           <button
             type="button"
             onClick={() => setType(TYPE_MEAL.COMPOSED)}
-            className={`rounded-xl border p-3 text-left ${type === TYPE_MEAL.COMPOSED ? 'border-[#8ab69a] bg-[#f2f8f3]' : 'border-[#e6ece7]'} ${(type === TYPE_MEAL.PREPARED && editing) ? 'opacity-50 cursor-not-allowed' : ''}`}
+            className={`rounded-xl border p-3 text-left ${type === TYPE_MEAL.COMPOSED ? 'border-[var(--line-strong)] bg-[var(--panel-soft)]' : 'border-[var(--line)]'} ${(type === TYPE_MEAL.PREPARED && editing) ? 'opacity-50 cursor-not-allowed' : ''}`}
             disabled={(type === TYPE_MEAL.PREPARED && editing)}
           >
-            <div className="flex items-center gap-2 text-[12px] font-bold text-[#304638]">
-              <Layers3 size={16} className="text-[#287653]" />
+            <div className="flex items-center gap-2 text-[12px] font-bold text-[var(--ink)]">
+              <Layers3 size={16} className="text-[var(--green-text)]" />
               Refeição composta
             </div>
-            <p className="mt-1 text-[10px] leading-4 text-[#87948b]">
+            <p className="mt-1 text-[10px] leading-4 text-[var(--muted)]">
               Selecione alimentos. Os macros são somados automaticamente.
             </p>
           </button>
           <button
             type="button"
             onClick={() => setType(TYPE_MEAL.PREPARED)}
-            className={`rounded-xl border p-3 text-left ${type === TYPE_MEAL.PREPARED ? 'border-[#8ab69a] bg-[#f2f8f3]' : 'border-[#e6ece7]'} ${(type === TYPE_MEAL.COMPOSED && editing) ? 'opacity-50 cursor-not-allowed' : ''}`}
+            className={`rounded-xl border p-3 text-left ${type === TYPE_MEAL.PREPARED ? 'border-[var(--line-strong)] bg-[var(--panel-soft)]' : 'border-[var(--line)]'} ${(type === TYPE_MEAL.COMPOSED && editing) ? 'opacity-50 cursor-not-allowed' : ''}`}
             disabled={(type === TYPE_MEAL.COMPOSED && editing)}
           >
-            <div className="flex items-center gap-2 text-[12px] font-bold text-[#304638]">
-              <Utensils size={16} className="text-[#287653]" />
+            <div className="flex items-center gap-2 text-[12px] font-bold text-[var(--ink)]">
+              <Utensils size={16} className="text-[var(--green-text)]" />
               Preparação pronta
             </div>
-            <p className="mt-1 text-[10px] leading-4 text-[#87948b]">
+            <p className="mt-1 text-[10px] leading-4 text-[var(--muted)]">
               Cadastre receita como bolo, torta ou salada com valores por
               porção.
             </p>
@@ -460,11 +460,11 @@ export function FormsNewMeal({data, onClose, onCreated }: FormsNewMealProps) {
             value={form.nome}
             onChange={(value) => setForm({ ...form, nome: value })}
             placeholder={type === TYPE_MEAL.COMPOSED ? 'Ex: Salada de frango com grão-de-bico' : 'Ex: Bolo de cenoura'}
-            className="w-full rounded-lg border border-[#e3eae4] px-3 py-2.5 text-[12px] outline-none focus:border-[#7fb18e]"
+            className="w-full rounded-lg border border-[var(--line)] px-3 py-2.5 text-[12px] outline-none focus:border-[var(--line-strong)]"
           />
         </div>
         <label className="block">
-          <span className="mb-1.5 block text-[11px] font-semibold text-[#53665a]">
+          <span className="mb-1.5 block text-[11px] font-semibold text-[var(--ink-soft)]">
             Descrição / preparo (opcional)
           </span>
           <textarea
@@ -474,7 +474,7 @@ export function FormsNewMeal({data, onClose, onCreated }: FormsNewMealProps) {
               setForm({ ...form, descricao: e.target.value })
             }
             placeholder="Observações para uso futuro nos planos alimentares"
-            className="w-full resize-y rounded-lg border border-[#e3eae4] px-3 py-2.5 text-[12px] outline-none focus:border-[#7fb18e]"
+            className="w-full resize-y rounded-lg border border-[var(--line)] px-3 py-2.5 text-[12px] outline-none focus:border-[var(--line-strong)]"
           />
         </label>
 
@@ -484,7 +484,7 @@ export function FormsNewMeal({data, onClose, onCreated }: FormsNewMealProps) {
           <FieldsForPreparedMeal />
         )}
 
-        <div className="flex justify-end gap-2 border-t border-[#edf1ed] pt-4">
+        <div className="flex justify-end gap-2 border-t border-[var(--line)] pt-4">
           <button
             type="button"
             className="btn-secondary"

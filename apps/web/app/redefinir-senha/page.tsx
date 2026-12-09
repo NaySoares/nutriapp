@@ -38,7 +38,7 @@ export default function ResetPasswordPage() {
           {loading ? "Salvando..." : "Redefinir senha"}
       </button>
       <p className="text-center text-sm">
-        <Link className="text-emerald-700 hover:underline" href="/login/">Ir para o login</Link>
+        <Link className="text-[var(--green-text)] hover:underline" href="/login/">Ir para o login</Link>
       </p>
     </form>
   </AuthShell>

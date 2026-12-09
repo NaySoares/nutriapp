@@ -69,14 +69,14 @@ function ModalMergeFood({
     <div className="flex w-full min-w-[400px] flex-col gap-4">
       <div>
         <h2 className="text-base font-semibold">Mesclar duplicado</h2>
-        <p className="mt-1 text-xs leading-5 text-gray-600">
+        <p className="mt-1 text-xs leading-5 text-[var(--ink-soft)]">
           As referências de <strong>“{duplicado.nome}”</strong> passam para o
           alimento canônico e o duplicado é arquivado. O canônico continua
           igual.
         </p>
       </div>
       <label className="block">
-        <span className="mb-1.5 block text-[11px] font-semibold text-[#53665a]">
+        <span className="mb-1.5 block text-[11px] font-semibold text-[var(--ink-soft)]">
           Alimento canônico
         </span>
         <input
@@ -84,11 +84,11 @@ function ModalMergeFood({
           value={busca}
           onChange={(e) => buscar(e.target.value)}
           placeholder="Buscar alimento..."
-          className="w-full rounded-lg border border-[#e4eae4] px-3 py-2.5 text-xs outline-none focus:border-[#8ab69a]"
+          className="w-full rounded-lg border border-[var(--line)] px-3 py-2.5 text-xs outline-none focus:border-[var(--line-strong)]"
         />
       </label>
       {candidatos.length > 0 && (
-        <ul className="divide-y divide-[#f0f3f0] rounded-xl border border-[#e5ebe6]">
+        <ul className="divide-y divide-[var(--line)] rounded-xl border border-[var(--line)]">
           {candidatos.map((item) => (
             <li key={item.id}>
               <button
@@ -98,10 +98,10 @@ function ModalMergeFood({
                   setBusca(item.nome);
                   setCandidatos([]);
                 }}
-                className="w-full px-3 py-2 text-left text-[12px] text-[#304638] hover:bg-[#fbfdfb]"
+                className="w-full px-3 py-2 text-left text-[12px] text-[var(--ink)] hover:bg-[var(--panel-soft)]"
               >
                 {item.nome}
-                <span className="ml-2 text-[10px] text-[#87948b]">
+                <span className="ml-2 text-[10px] text-[var(--muted)]">
                   {item.grupo ?? "—"} · {item.energiaKcal} kcal
                 </span>
               </button>
@@ -110,7 +110,7 @@ function ModalMergeFood({
         </ul>
       )}
       {canonico && (
-        <p className="text-[11px] text-[#53665a]">
+        <p className="text-[11px] text-[var(--ink-soft)]">
           Canônico: <strong>{canonico.nome}</strong>
         </p>
       )}
@@ -264,34 +264,34 @@ export default function FoodsPage() {
 
   // todo: mover para um componente separado e adicionar animação de loading
   const skeletonRows = Array.from({ length: pagination.pageSize }, (_, i) => (
-    <tr key={i} className="group hover:bg-[#fbfdfb]">
+    <tr key={i} className="group hover:bg-[var(--panel-soft)]">
       <td className="px-5 py-3.5">
-        <div className="h-[12px] w-[200px] rounded bg-[#e4ece5]"></div>
-        <div className="mt-1 h-[10px] w-[120px] rounded bg-[#e4ece5]"></div>
+        <div className="h-[12px] w-[200px] rounded bg-[var(--panel-soft)]"></div>
+        <div className="mt-1 h-[10px] w-[120px] rounded bg-[var(--panel-soft)]"></div>
       </td>
       <td className="px-4 py-3.5">
-        <div className="h-[11px] w-[100px] rounded bg-[#e4ece5]"></div>
+        <div className="h-[11px] w-[100px] rounded bg-[var(--panel-soft)]"></div>
       </td>
       <td className="px-4 py-3.5">
-        <div className="h-[11px] w-[60px] rounded bg-[#e4ece5]"></div>
+        <div className="h-[11px] w-[60px] rounded bg-[var(--panel-soft)]"></div>
       </td>
       <td className="px-4 py-3.5">
-        <div className="h-[12px] w-[40px] rounded bg-[#e4ece5]"></div>
+        <div className="h-[12px] w-[40px] rounded bg-[var(--panel-soft)]"></div>
       </td>
       <td className="px-4 py-3.5">
-        <div className="h-[11px] w-[40px] rounded bg-[#e4ece5]"></div>
+        <div className="h-[11px] w-[40px] rounded bg-[var(--panel-soft)]"></div>
       </td>
       <td className="px-4 py-3.5">
-        <div className="h-[11px] w-[40px] rounded bg-[#e4ece5]"></div>
+        <div className="h-[11px] w-[40px] rounded bg-[var(--panel-soft)]"></div>
       </td>
       <td className="px-4 py-3.5">
-        <div className="h-[11px] w-[40px] rounded bg-[#e4ece5]"></div>
+        <div className="h-[11px] w-[40px] rounded bg-[var(--panel-soft)]"></div>
       </td>
       <td className="px-4 py-3.5">
-        <div className="h-[11px] w-[60px] rounded bg-[#e4ece5]"></div>
+        <div className="h-[11px] w-[60px] rounded bg-[var(--panel-soft)]"></div>
       </td>
       <td className="px-4 py-3.5">
-        <div className="h-[11px] w-[60px] rounded bg-[#e4ece5]"></div>
+        <div className="h-[11px] w-[60px] rounded bg-[var(--panel-soft)]"></div>
       </td>
     </tr>
   ));
@@ -302,30 +302,30 @@ export default function FoodsPage() {
     <div className="content">
       <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
         <div>
-          <div className="mb-1 text-[11px] font-semibold uppercase tracking-[1.1px] text-[#7c8c81]">
+          <div className="mb-1 text-[11px] font-semibold uppercase tracking-[1.1px] text-[var(--muted)]">
             BASE DE DADOS
           </div>
-          <h1 className="text-[26px] font-bold tracking-[-1px] text-[#20352c]">
+          <h1 className="text-[26px] font-bold tracking-[-1px] text-[var(--ink)]">
             Biblioteca de alimentos
           </h1>
-          <p className="mt-1 max-w-[650px] text-[12px] leading-5 text-[#7d8b83]">
+          <p className="mt-1 max-w-[650px] text-[12px] leading-5 text-[var(--muted)]">
             Consulte e mantenha os valores nutricionais que serão usados nas refeições e nos planos alimentares.
           </p>
         </div>
 
-        <div className="rounded-xl border border-[#e4ece5] bg-[#f5f9f5] px-4 py-3">
-          <div className="flex items-center gap-2 text-[11px] font-semibold text-[#355743]">
+        <div className="rounded-xl border border-[var(--line)] bg-[var(--panel-soft)] px-4 py-3">
+          <div className="flex items-center gap-2 text-[11px] font-semibold text-[var(--ink-soft)]">
             <Database size={15}/>
             Base atualizada
           </div>
-          <div className="mt-1 text-[10px] text-[#87948b]">
+          <div className="mt-1 text-[10px] text-[var(--muted)]">
             {pagination.totalItems} alimentos cadastrados
           </div>
         </div>
       </div>
 
     <section className="panel overflow-hidden">
-      <div className="border-b border-[#edf1ed] p-4 sm:p-5">
+      <div className="border-b border-[var(--line)] p-4 sm:p-5">
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
           <div>
             <h2 className="section-title">
@@ -335,31 +335,31 @@ export default function FoodsPage() {
               Valores de referência por porção indicada · {filtered.length} resultados listados
             </p>
           </div>
-          <label className="flex items-center gap-2 rounded-lg border border-[#e7ece7] bg-[#fbfcfb] px-3 py-2.5 text-[#98a39b] sm:w-[280px]">
+          <label className="flex items-center gap-2 rounded-lg border border-[var(--line)] bg-[var(--panel-soft)] px-3 py-2.5 text-[var(--muted)] sm:w-[280px]">
             <Search size={15}/>
             <input
               aria-label="Buscar alimento"
               value={query}
               onChange={e=>setQuery(e.target.value)}
               placeholder="Buscar alimento..."
-              className="w-full bg-transparent text-[12px] outline-none placeholder:text-[#9ba69e]"
+              className="w-full bg-transparent text-[12px] outline-none placeholder:text-[var(--muted)]"
             />
           </label>
         </div>
         <div className="mt-4 flex flex-wrap items-center gap-2">
-          <span className="mr-1 flex items-center gap-1.5 text-[11px] font-semibold text-[#78877e]">
+          <span className="mr-1 flex items-center gap-1.5 text-[11px] font-semibold text-[var(--muted)]">
             <Filter size={13}/>
             Filtros:
           </span>
           <select
             value={category}
             onChange={e=>setCategory(e.target.value)}
-            className="rounded-lg border border-[#e5ebe6] bg-white px-3 py-2 text-[11px] text-[#53665a] outline-none"
+            className="rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2 text-[11px] text-[var(--ink-soft)] outline-none"
           >
             <option>Todas as categorias</option>
             {FOOD_CATEGORIES.map(c=><option key={c}>{c}</option>)}
           </select>
-          <label className="flex items-center gap-1.5 text-[11px] text-[#53665a]">
+          <label className="flex items-center gap-1.5 text-[11px] text-[var(--ink-soft)]">
             <input
               type="checkbox"
               checked={incluirArquivados}
@@ -371,7 +371,7 @@ export default function FoodsPage() {
           {(query||category!=="Todas as categorias") &&
           <button
             onClick={()=>{setQuery("");setCategory("Todas as categorias")}}
-            className="text-[11px] font-semibold text-[#287653]"
+            className="text-[11px] font-semibold text-[var(--green-text)]"
           >
             Limpar filtros
           </button>
@@ -382,7 +382,7 @@ export default function FoodsPage() {
       <div className="overflow-x-auto">
         <table className="w-full min-w-[950px] border-collapse text-left">
           <thead>
-            <tr className="bg-[#fafcf9] text-[10px] font-semibold uppercase tracking-[.65px] text-[#87948b]">
+            <tr className="bg-[var(--panel-soft)] text-[10px] font-semibold uppercase tracking-[.65px] text-[var(--muted)]">
               <th className="px-5 py-3">
                 Alimento
               </th>
@@ -410,42 +410,42 @@ export default function FoodsPage() {
               <th className="px-4 py-3"> </th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-[#f0f3f0]">
+          <tbody className="divide-y divide-[var(--line)]">
             {loading ? skeletonRows :
             <>
             {filtered.map(f=>
-              <tr key={f.id} className="group hover:bg-[#fbfdfb]">
+              <tr key={f.id} className="group hover:bg-[var(--panel-soft)]">
                 <td className="px-5 py-3.5">
-                  <div className="flex items-center gap-2 text-[12px] font-semibold text-[#304638]">
+                  <div className="flex items-center gap-2 text-[12px] font-semibold text-[var(--ink)]">
                     {f.nome}
                     {f.arquivadoEm && (
-                      <span className="pill bg-[#f0f0f0] text-[#87948b]">Arquivado</span>
+                      <span className="pill bg-[var(--panel-soft)] text-[var(--muted)]">Arquivado</span>
                     )}
                   </div>
-                  <div className="mt-1 text-[10px] text-[#8a978f]">
+                  <div className="mt-1 text-[10px] text-[var(--muted)]">
                     Atualizado: {convertDateFromApi(f.atualizadoEm)}
                   </div>
                 </td>
-                <td className="px-4 py-3.5 text-[11px] text-[#53665a]">
+                <td className="px-4 py-3.5 text-[11px] text-[var(--ink-soft)]">
                   {f?.grupo ?? "—"}
                 </td>
-                <td className="px-4 py-3.5 text-[11px] text-[#53665a]">
+                <td className="px-4 py-3.5 text-[11px] text-[var(--ink-soft)]">
                   {f.porcaoReferencia} g
                 </td>
-                <td className="px-4 py-3.5 text-[12px] font-semibold text-[#304638]">
+                <td className="px-4 py-3.5 text-[12px] font-semibold text-[var(--ink)]">
                   {f.energiaKcal}
                 </td>
-                <td className="px-4 py-3.5 text-[11px] text-[#53665a]">
+                <td className="px-4 py-3.5 text-[11px] text-[var(--ink-soft)]">
                   {f.proteinaG} g
                 </td>
-                <td className="px-4 py-3.5 text-[11px] text-[#53665a]">
+                <td className="px-4 py-3.5 text-[11px] text-[var(--ink-soft)]">
                   {f.carboidratoG} g
                 </td>
-                <td className="px-4 py-3.5 text-[11px] text-[#53665a]">
+                <td className="px-4 py-3.5 text-[11px] text-[var(--ink-soft)]">
                   {f.lipidiosG} g
                 </td>
                 <td className="px-4 py-3.5">
-                  <span className={`pill ${f.fonte==="API"?"bg-[#edf2fa] text-[#5576a3]":f.fonte==="Manual"?"bg-[#e9f5ed] text-[#287653]":"bg-[#fff5e6] text-[#a8752c]"}`}>
+                  <span className={`pill ${f.fonte==="API"?"bg-[var(--blue-soft)] text-[var(--blue-text)]":f.fonte==="Manual"?"bg-[var(--green-soft)] text-[var(--green-text)]":"bg-[var(--amber-soft)] text-[var(--amber-text)]"}`}>
                     {f.fonte}
                   </span>
                 </td>
@@ -464,7 +464,7 @@ export default function FoodsPage() {
                               }}
                             />
                           )}
-                          className="rounded-lg p-2 text-[#819087] hover:bg-white hover:text-[#287653]"
+                          className="rounded-lg p-2 text-[var(--muted)] hover:bg-[var(--panel)] hover:text-[var(--green-text)]"
                         >
                           <Pencil size={14}/>
                         </button>
@@ -473,7 +473,7 @@ export default function FoodsPage() {
                             aria-label={`Restaurar ${f.nome}`}
                             title="Restaurar"
                             onClick={() => restoreFood(f)}
-                            className="rounded-lg p-2 text-[#819087] hover:bg-white hover:text-[#287653]"
+                            className="rounded-lg p-2 text-[var(--muted)] hover:bg-[var(--panel)] hover:text-[var(--green-text)]"
                           >
                             <ArchiveRestore size={14}/>
                           </button>
@@ -482,7 +482,7 @@ export default function FoodsPage() {
                             aria-label={`Arquivar ${f.nome}`}
                             title="Arquivar"
                             onClick={() => archiveFood(f)}
-                            className="rounded-lg p-2 text-[#819087] hover:bg-white hover:text-[#287653]"
+                            className="rounded-lg p-2 text-[var(--muted)] hover:bg-[var(--panel)] hover:text-[var(--green-text)]"
                           >
                             <Archive size={14}/>
                           </button>
@@ -497,7 +497,7 @@ export default function FoodsPage() {
                               onCancel={() => closeModal()}
                             />
                           )}
-                          className="rounded-lg p-2 text-[#a0aaa2] hover:bg-white hover:text-[#b65c50]"
+                          className="rounded-lg p-2 text-[var(--muted)] hover:bg-[var(--panel)] hover:text-[var(--red-text)]"
                         >
                           <Trash2 size={14}/>
                         </button>
@@ -514,7 +514,7 @@ export default function FoodsPage() {
                             onCancel={() => closeModal()}
                           />
                         )}
-                        className="rounded-lg p-2 text-[#819087] hover:bg-white hover:text-[#287653]"
+                        className="rounded-lg p-2 text-[var(--muted)] hover:bg-[var(--panel)] hover:text-[var(--green-text)]"
                       >
                         <GitMerge size={14}/>
                       </button>
@@ -529,11 +529,11 @@ export default function FoodsPage() {
         </table>
         {loading && filtered.length === 0 &&
           <div className="px-6 py-12 text-center">
-            <Search size={22} className="mx-auto mb-3 text-[#8e9c92]"/>
-            <p className="text-[13px] font-semibold text-[#304638]">
+            <Search size={22} className="mx-auto mb-3 text-[var(--muted)]"/>
+            <p className="text-[13px] font-semibold text-[var(--ink)]">
               Nenhum alimento encontrado
             </p>
-            <p className="mt-1 text-[11px] text-[#87948b]">Altere a busca ou remova algum filtro.</p>
+            <p className="mt-1 text-[11px] text-[var(--muted)]">Altere a busca ou remova algum filtro.</p>
           </div>
         }
       </div>

@@ -163,8 +163,8 @@ function PatientDetailPageContent() {
     }
     // privateApp.get("/patients/:id", patients.get);
     setLoading(true);
-    apiRequest<{patient: PatientRecord}>(`/patients/${patientId}`).then((response) => {
-      setPatient(response.patient);
+    apiRequest<{paciente: PatientRecord}>(`/patients/${patientId}`).then((response) => {
+      setPatient(response.paciente);
     }).catch((reason) => {
       toast.error(reason instanceof Error ? reason.message : "Erro ao buscar dados.");
     }).finally(() => {
@@ -244,27 +244,27 @@ function PatientDetailPageContent() {
   }
 
   return (
-    <div className="min-h-screen bg-[#f7f9f7] text-[#24352b]">
+    <div className="min-h-screen bg-[var(--panel-soft)] text-[var(--ink-soft)]">
       <main className="main">
         <div className="content">
-          <div className="mb-5 flex items-center gap-2 text-[11px] text-[#819087] print:hidden">
-            <Link href="/app/pacientes" className="hover:text-[#287653]">
+          <div className="mb-5 flex items-center gap-2 text-[11px] text-[var(--muted)] print:hidden">
+            <Link href="/app/pacientes" className="hover:text-[var(--green-text)]">
               Pacientes
             </Link>
             <ChevronRight size={13} />
-            <span className="text-[#3e5547]">{patient?.nome ?? 'Paciente'}</span>
+            <span className="text-[var(--ink-soft)]">{patient?.nome ?? 'Paciente'}</span>
           </div>
 
           <section className="panel p-4 mb-5 overflow-hidden">
             {loading ? (
-              <div className="flex h-32 items-center justify-center text-[13px] text-[#65766b]">
+              <div className="flex h-32 items-center justify-center text-[13px] text-[var(--ink-soft)]">
                 Carregando dados do paciente...
               </div>
             ) : (
               <>
                 <div className="flex flex-col gap-5 p-5 md:flex-row md:items-center md:justify-between md:p-6">
                 <div className="flex items-start gap-4">
-                  <div className="grid h-16 w-16 shrink-0 place-items-center rounded-2xl bg-[#e0eee2] text-[18px] font-bold text-[#36734f]">
+                  <div className="grid h-16 w-16 shrink-0 place-items-center rounded-2xl bg-[var(--green-soft)] text-[18px] font-bold text-[var(--green-text)]">
                     {getInitials(patient?.nome || 'Paciente não identificado')}
                   </div>
                   <div>
@@ -275,10 +275,10 @@ function PatientDetailPageContent() {
                       <span className="pill pill-success">Paciente ativo</span>
                       <span className="pill">Particular</span>
                     </div>
-                    <p className="text-[12px] text-[#7c8b81]">
+                    <p className="text-[12px] text-[var(--muted)]">
                       {patient?.dataNascimento ? calculateAgeByDate(new Date(patient.dataNascimento)) : 'Idade não informada'} anos · {patient ? getSexExtense(patient.sexo) : 'Sexo não informado'} · Desde {patient?.criadoEm ? new Date(patient.criadoEm).toLocaleDateString('pt-BR') : '—'}
                     </p>
-                    <div className="mt-3 flex flex-wrap gap-x-4 gap-y-2 text-[11px] text-[#65766b]">
+                    <div className="mt-3 flex flex-wrap gap-x-4 gap-y-2 text-[11px] text-[var(--ink-soft)]">
                       <span className="inline-flex items-center gap-1.5">
                         <Mail size={13} />
                         {patient?.email ? patient.email : 'E-mail não informado'}
@@ -311,45 +311,45 @@ function PatientDetailPageContent() {
                   </button>
                 </div>
               </div>
-              <div className="grid grid-cols-2 border-t border-[#edf1ed] md:grid-cols-4">
-                <div className="border-b border-r border-[#edf1ed] p-4 md:border-b-0">
-                  <div className="text-[10px] text-[#87948b]">Objetivo atual</div>
+              <div className="grid grid-cols-2 border-t border-[var(--line)] md:grid-cols-4">
+                <div className="border-b border-r border-[var(--line)] p-4 md:border-b-0">
+                  <div className="text-[10px] text-[var(--muted)]">Objetivo atual</div>
                   <div className="mt-1 text-[13px] font-bold">{patient?.objetivo ?? 'Não informado'}</div>
-                  <div className="mt-1 text-[10px] text-[#7c8b81]">
+                  <div className="mt-1 text-[10px] text-[var(--muted)]">
                     {patient?.objetivo ? 'Definido no cadastro' : 'Informe no cadastro'}
                   </div>
                 </div>
-                <div className="border-b border-[#edf1ed] p-4 md:border-b-0 md:border-r">
-                  <div className="text-[10px] text-[#87948b]">Plano vigente</div>
+                <div className="border-b border-[var(--line)] p-4 md:border-b-0 md:border-r">
+                  <div className="text-[10px] text-[var(--muted)]">Plano vigente</div>
                   <div className="mt-1 text-[13px] font-bold">
                     {ultimoPlano?.nome ?? 'Sem plano vigente'}
                   </div>
-                  <div className="mt-1 text-[10px] text-[#287653]">
+                  <div className="mt-1 text-[10px] text-[var(--green-text)]">
                     {ultimoPlano
                       ? `${fmt(ultimoPlano.metaKcal ?? ultimoPlano.totais.energiaKcal)} kcal/dia`
                       : 'Crie um plano na aba Plano alimentar'}
                   </div>
                 </div>
-                <div className="border-r border-[#edf1ed] p-4">
-                  <div className="text-[10px] text-[#87948b]">
+                <div className="border-r border-[var(--line)] p-4">
+                  <div className="text-[10px] text-[var(--muted)]">
                     Última avaliação
                   </div>
                   <div className="mt-1 text-[13px] font-bold">
                     {ultimaMedicao ? formatarDataCurta(ultimaMedicao.data) : 'Sem avaliação'}
                   </div>
-                  <div className="mt-1 text-[10px] text-[#7c8b81]">
+                  <div className="mt-1 text-[10px] text-[var(--muted)]">
                     {ultimaMedicao ? diasAtras(ultimaMedicao.data) : 'Registre na aba Antropometria'}
                   </div>
                 </div>
                 <div className="p-4">
-                  <div className="text-[10px] text-[#87948b]">
+                  <div className="text-[10px] text-[var(--muted)]">
                     Alertas clínicos
                   </div>
-                  <div className="mt-1 flex items-center gap-1.5 text-[13px] font-bold text-[#a35c35]">
+                  <div className="mt-1 flex items-center gap-1.5 text-[13px] font-bold text-[var(--amber-text)]">
                     <AlertTriangle size={14} />
                     Alergia a leite
                   </div>
-                  <div className="mt-1 text-[10px] text-[#7c8b81]">
+                  <div className="mt-1 text-[10px] text-[var(--muted)]">
                     Considerar em todas as refeições
                   </div>
                 </div>
@@ -358,12 +358,12 @@ function PatientDetailPageContent() {
             )}
           </section>
 
-          <div className="mb-5 flex gap-1 overflow-x-auto border-b border-[#e4ebe5] print:hidden">
+          <div className="mb-5 flex gap-1 overflow-x-auto border-b border-[var(--line)] print:hidden">
             {tabs.map((item) => (
               <button
                 key={item}
                 onClick={() => setTab(item)}
-                className={`whitespace-nowrap border-b-2 px-4 py-3 text-[12px] font-semibold transition ${tab === item ? 'border-[#39835b] text-[#287653]' : 'border-transparent text-[#849188] hover:text-[#3e5547]'}`}
+                className={`whitespace-nowrap border-b-2 px-4 py-3 text-[12px] font-semibold transition ${tab === item ? 'border-[var(--line-strong)] text-[var(--green-text)]' : 'border-transparent text-[var(--muted)] hover:text-[var(--ink-soft)]'}`}
               >
                 {item === 'Plano alimentar' && (
                   <Utensils size={14} className="mr-1.5 inline" />
@@ -443,33 +443,33 @@ function PatientDetailPageContent() {
                     Evolução entre avaliações registradas
                   </div>
                   <div className="mt-5 grid grid-cols-3 gap-3">
-                    <div className="rounded-xl bg-[#f6f9f6] p-3">
-                      <div className="text-[10px] text-[#819087]">
+                    <div className="rounded-xl bg-[var(--panel-soft)] p-3">
+                      <div className="text-[10px] text-[var(--muted)]">
                         Peso inicial
                       </div>
                       <div className="mt-1 text-[18px] font-bold">
                         {primeiraMedicao ? fmt(primeiraMedicao.pesoKg, 1) : '—'}{' '}
-                        <span className="text-[10px] font-medium text-[#819087]">
+                        <span className="text-[10px] font-medium text-[var(--muted)]">
                           kg
                         </span>
                       </div>
                     </div>
-                    <div className="rounded-xl bg-[#f6f9f6] p-3">
-                      <div className="text-[10px] text-[#819087]">
+                    <div className="rounded-xl bg-[var(--panel-soft)] p-3">
+                      <div className="text-[10px] text-[var(--muted)]">
                         Peso atual
                       </div>
                       <div className="mt-1 text-[18px] font-bold">
                         {ultimaMedicao ? fmt(ultimaMedicao.pesoKg, 1) : '—'}{' '}
-                        <span className="text-[10px] font-medium text-[#819087]">
+                        <span className="text-[10px] font-medium text-[var(--muted)]">
                           kg
                         </span>
                       </div>
                     </div>
-                    <div className="rounded-xl bg-[#f6f9f6] p-3">
-                      <div className="text-[10px] text-[#598166]">
+                    <div className="rounded-xl bg-[var(--panel-soft)] p-3">
+                      <div className="text-[10px] text-[var(--ink-soft)]">
                         Variação total
                       </div>
-                      <div className="mt-1 text-[18px] font-bold text-[#287653]">
+                      <div className="mt-1 text-[18px] font-bold text-[var(--green-text)]">
                         {variacaoTotal !== null
                           ? `${variacaoTotal >= 0 ? '+' : ''}${fmt(variacaoTotal, 1)} `
                           : '— '}
@@ -478,7 +478,7 @@ function PatientDetailPageContent() {
                     </div>
                   </div>
                   {medicoes.length === 0 && (
-                    <p className="mt-4 text-[11px] leading-5 text-[#849188]">
+                    <p className="mt-4 text-[11px] leading-5 text-[var(--muted)]">
                       Nenhuma medição registrada. Registre a primeira medição
                       na aba Antropometria para acompanhar a evolução.
                     </p>
@@ -505,12 +505,12 @@ function PatientDetailPageContent() {
                       />
                     </div>
                   ) : (
-                    <p className="mt-5 text-[11px] leading-5 text-[#849188]">
+                    <p className="mt-5 text-[11px] leading-5 text-[var(--muted)]">
                       Nenhum plano vigente para comparar as metas de macros.
                       Crie um plano na aba Plano alimentar.
                     </p>
                   )}
-                  <p className="mt-4 flex items-start gap-2 rounded-lg border border-[#e6eee7] bg-[#fbfdfb] p-3 text-[10px] leading-5 text-[#7b8a80]">
+                  <p className="mt-4 flex items-start gap-2 rounded-lg border border-[var(--line)] bg-[var(--panel-soft)] p-3 text-[10px] leading-5 text-[var(--muted)]">
                     <Info size={14} className="mt-0.5 shrink-0" />
                     {ultimoPlano
                       ? `Totais do plano vigente “${ultimoPlano.nome}” comparados às metas — alvo de ${alvoKcal !== null ? `${fmt(alvoKcal)} kcal` : '—'} com distribuição ${distribuicao.carboidratoPct}/${distribuicao.proteinaPct}/${distribuicao.gorduraPct}%.`
@@ -526,7 +526,7 @@ function PatientDetailPageContent() {
                           Informações importantes para a consulta
                         </div>
                       </div>
-                      <ShieldAlert size={18} className="text-[#a35c35]" />
+                      <ShieldAlert size={18} className="text-[var(--amber-text)]" />
                     </div>
                     <div className="space-y-3">
                       <InfoRow
@@ -553,7 +553,7 @@ function PatientDetailPageContent() {
                     </div>
                     <button
                       onClick={() => setTab('Anamnese')}
-                      className="mt-4 text-[11px] font-bold text-[#287653]"
+                      className="mt-4 text-[11px] font-bold text-[var(--green-text)]"
                     >
                       Ver anamnese completa →
                     </button>
@@ -656,13 +656,13 @@ function PatientDetailPageContent() {
                   />
                 </div>
                 <div className="mt-4">
-                  <label className="mb-1.5 block text-[11px] font-semibold text-[#627368]">
+                  <label className="mb-1.5 block text-[11px] font-semibold text-[var(--muted)]">
                     Preferências alimentares e rotina
                   </label>
                   <textarea
                     disabled={!editing}
                     defaultValue={patient?.anamnese}
-                    className="min-h-24 w-full rounded-lg border border-[#e2e9e3] bg-white p-3 text-[12px] outline-none focus:border-[#72a883] disabled:bg-[#f8faf8]"
+                    className="min-h-24 w-full rounded-lg border border-[var(--line)] bg-[var(--panel)] p-3 text-[12px] outline-none focus:border-[var(--line-strong)] disabled:bg-[var(--panel-soft)]"
                   />
                 </div>
               </section>
@@ -675,7 +675,7 @@ function PatientDetailPageContent() {
                   />
                   <div className="space-y-4">
                     <div>
-                      <label className="mb-1.5 block text-[11px] font-semibold text-[#627368]">
+                      <label className="mb-1.5 block text-[11px] font-semibold text-[var(--muted)]">
                         Nível de atividade geral
                       </label>
                       <select
@@ -692,7 +692,7 @@ function PatientDetailPageContent() {
                     </div>
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                       <div>
-                        <label className="mb-1.5 block text-[11px] font-semibold text-[#627368]">
+                        <label className="mb-1.5 block text-[11px] font-semibold text-[var(--muted)]">
                           Esporte / atividade
                         </label>
                         <select
@@ -713,7 +713,7 @@ function PatientDetailPageContent() {
                         </select>
                       </div>
                       <div>
-                        <label className="mb-1.5 block text-[11px] font-semibold text-[#627368]">
+                        <label className="mb-1.5 block text-[11px] font-semibold text-[var(--muted)]">
                           Frequência semanal
                         </label>
                         <select
@@ -745,7 +745,7 @@ function PatientDetailPageContent() {
                       />
                     </div>
                     <div>
-                      <label className="mb-1.5 block text-[11px] font-semibold text-[#627368]">
+                      <label className="mb-1.5 block text-[11px] font-semibold text-[var(--muted)]">
                         Sono e hidratação
                       </label>
                       <div className="grid grid-cols-2 gap-3">
@@ -773,8 +773,8 @@ function PatientDetailPageContent() {
                     title="Alergias, medicamentos e precauções"
                     description="Informações críticas que devem acompanhar o plano"
                   />
-                  <div className="mb-4 rounded-lg border border-[#f1dfc7] bg-[#fffaf3] p-3">
-                    <div className="flex items-center gap-2 text-[11px] font-bold text-[#9a5b28]">
+                  <div className="mb-4 rounded-lg border border-[#f1dfc7] bg-[var(--amber-soft)] p-3">
+                    <div className="flex items-center gap-2 text-[11px] font-bold text-[var(--amber-text)]">
                       <AlertTriangle size={14} />
                       Alergias registradas
                     </div>
@@ -782,7 +782,7 @@ function PatientDetailPageContent() {
                       {allergies.map((allergy) => (
                         <span
                           key={allergy}
-                          className="inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-1 text-[11px] font-semibold text-[#9a5b28] ring-1 ring-[#f0d9ba]"
+                          className="inline-flex items-center gap-1 rounded-full bg-[var(--panel)] px-2.5 py-1 text-[11px] font-semibold text-[var(--amber-text)] ring-1 ring-[#f0d9ba]"
                         >
                           {allergy}
                           <button
@@ -823,26 +823,26 @@ function PatientDetailPageContent() {
                     </div>
                   </div>
                   <div className="mb-4">
-                    <label className="mb-1.5 block text-[11px] font-semibold text-[#627368]">
+                    <label className="mb-1.5 block text-[11px] font-semibold text-[var(--muted)]">
                       Medicamentos em uso
                     </label>
                     <textarea
                       value={medications}
                       onChange={(e) => setMedications(e.target.value)}
-                      className="min-h-20 w-full rounded-lg border border-[#e2e9e3] bg-white p-3 text-[12px] outline-none focus:border-[#72a883]"
+                      className="min-h-20 w-full rounded-lg border border-[var(--line)] bg-[var(--panel)] p-3 text-[12px] outline-none focus:border-[var(--line-strong)]"
                     />
                   </div>
                   <div>
-                    <label className="mb-1.5 block text-[11px] font-semibold text-[#627368]">
+                    <label className="mb-1.5 block text-[11px] font-semibold text-[var(--muted)]">
                       Precauções e observações clínicas
                     </label>
                     <textarea
                       value={precautions}
                       onChange={(e) => setPrecautions(e.target.value)}
-                      className="min-h-20 w-full rounded-lg border border-[#e2e9e3] bg-white p-3 text-[12px] outline-none focus:border-[#72a883]"
+                      className="min-h-20 w-full rounded-lg border border-[var(--line)] bg-[var(--panel)] p-3 text-[12px] outline-none focus:border-[var(--line-strong)]"
                     />
                   </div>
-                  <p className="mt-3 text-[10px] leading-5 text-[#89968d]">
+                  <p className="mt-3 text-[10px] leading-5 text-[var(--muted)]">
                     Inclua apenas informações relevantes ao cuidado nutricional.
                     Confirme medicamentos, alergias e restrições com o paciente
                     em cada revisão.
@@ -861,7 +861,7 @@ function PatientDetailPageContent() {
           )}
 
           <div className="mt-5 flex flex-wrap items-center justify-between gap-3 print:hidden">
-            <div className="text-[10px] text-[#91a096]">
+            <div className="text-[10px] text-[var(--muted)]">
               Última atualização da ficha:{' '}
               {patient?.atualizadoEm
                 ? new Date(patient.atualizadoEm).toLocaleDateString('pt-BR')
@@ -955,15 +955,15 @@ function Metric({
 }) {
   const color =
     trend === 'good'
-      ? 'text-[#287653]'
+      ? 'text-[var(--green-text)]'
       : trend === 'warning'
-        ? 'text-[#a35c35]'
-        : 'text-[#6d8e76]';
+        ? 'text-[var(--amber-text)]'
+        : 'text-[var(--muted)]';
   return (
     <div className="panel p-4">
       <div className="mb-3 flex items-center justify-between">
-        <span className="text-[10px] font-medium text-[#849188]">{label}</span>
-        <span className="grid h-8 w-8 place-items-center rounded-lg bg-[#eff6f0] text-[#4d8b61]">
+        <span className="text-[10px] font-medium text-[var(--muted)]">{label}</span>
+        <span className="grid h-8 w-8 place-items-center rounded-lg bg-[var(--green-soft)] text-[var(--green-text)]">
           <Icon size={15} />
         </span>
       </div>
@@ -998,12 +998,12 @@ function Progress({
   return (
     <div>
       <div className="mb-1.5 flex items-center justify-between gap-2">
-        <span className="text-[10px] font-medium text-[#65766b]">{label}</span>
-        <span className="text-[10px] font-semibold text-[#3e5547]">
+        <span className="text-[10px] font-medium text-[var(--ink-soft)]">{label}</span>
+        <span className="text-[10px] font-semibold text-[var(--ink-soft)]">
           {fmt(value, 1)} / {fmt(target, 1)} {unit}
         </span>
       </div>
-      <div className="h-1.5 overflow-hidden rounded-full bg-[#edf1ed]">
+      <div className="h-1.5 overflow-hidden rounded-full bg-[var(--panel-soft)]">
         <div
           className="h-full rounded-full bg-[#65a579] transition-all"
           style={{ width: `${percent}%` }}
@@ -1025,13 +1025,13 @@ function InfoRow({
 }) {
   return (
     <div className="flex gap-3">
-      <div className={`mt-0.5 ${alert ? 'text-[#b57837]' : 'text-[#71917a]'}`}>
+      <div className={`mt-0.5 ${alert ? 'text-[var(--amber-text)]' : 'text-[var(--muted)]'}`}>
         <Icon size={15} />
       </div>
       <div>
         <div className="text-[11px] font-semibold">{title}</div>
         <div
-          className={`mt-1 text-[10px] leading-4 ${alert ? 'text-[#a36d36]' : 'text-[#849188]'}`}
+          className={`mt-1 text-[10px] leading-4 ${alert ? 'text-[var(--amber-text)]' : 'text-[var(--muted)]'}`}
         >
           {text}
         </div>
@@ -1042,12 +1042,12 @@ function InfoRow({
 function Task({ title, detail }: { title: string; detail: string }) {
   return (
     <div className="flex items-start gap-3">
-      <span className="mt-0.5 grid h-5 w-5 place-items-center rounded-full border border-[#dce8de] text-[#5a956b]">
+      <span className="mt-0.5 grid h-5 w-5 place-items-center rounded-full border border-[var(--line)] text-[var(--green-text)]">
         <Check size={11} />
       </span>
       <div>
         <div className="text-[11px] font-semibold">{title}</div>
-        <div className="mt-1 text-[10px] text-[#849188]">{detail}</div>
+        <div className="mt-1 text-[10px] text-[var(--muted)]">{detail}</div>
       </div>
     </div>
   );
@@ -1063,12 +1063,12 @@ function SectionHeading({
 }) {
   return (
     <div className="mb-5 flex items-start gap-3">
-      <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-[#eff6f0] text-[#39835b]">
+      <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-[var(--green-soft)] text-[var(--green-text)]">
         <Icon size={17} />
       </span>
       <div>
         <h2 className="text-[14px] font-bold">{title}</h2>
-        <p className="mt-1 text-[10px] leading-4 text-[#849188]">
+        <p className="mt-1 text-[10px] leading-4 text-[var(--muted)]">
           {description}
         </p>
       </div>
@@ -1086,13 +1086,13 @@ function Field({
 }) {
   return (
     <div>
-      <label className="mb-1.5 block text-[11px] font-semibold text-[#627368]">
+      <label className="mb-1.5 block text-[11px] font-semibold text-[var(--muted)]">
         {label}
       </label>
       <input
         defaultValue={value}
         disabled={!editable}
-        className="form-control disabled:bg-[#f8faf8] disabled:text-[#617166]"
+        className="form-control disabled:bg-[var(--panel-soft)] disabled:text-[var(--ink-soft)]"
       />
     </div>
   );
@@ -1114,7 +1114,7 @@ function NumberField({
 }) {
   return (
     <div>
-      <label className="mb-1.5 block text-[11px] font-semibold text-[#627368]">
+      <label className="mb-1.5 block text-[11px] font-semibold text-[var(--muted)]">
         {label}
       </label>
       <div className="relative">
@@ -1125,9 +1125,9 @@ function NumberField({
           value={value}
           onChange={(e) => onChange(Number(e.target.value))}
           disabled={!editable}
-          className="form-control pr-12 disabled:bg-[#f8faf8] disabled:text-[#617166]"
+          className="form-control pr-12 disabled:bg-[var(--panel-soft)] disabled:text-[var(--ink-soft)]"
         />
-        <span className="pointer-events-none absolute right-3 top-2.5 text-[10px] text-[#95a198]">
+        <span className="pointer-events-none absolute right-3 top-2.5 text-[10px] text-[var(--muted)]">
           {unit}
         </span>
       </div>

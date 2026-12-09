@@ -32,9 +32,9 @@ export function InputCPF({
 
   return (
     <label className="block">
-      <span className="mb-1.5 block text-[11px] font-semibold text-[#53665a]">
+      <span className="mb-1.5 block text-[11px] font-semibold text-[var(--ink-soft)]">
         {label}
-        {required && <span className="text-[#b65c50]"> *</span>}
+        {required && <span className="text-[var(--red-text)]"> *</span>}
       </span>
 
       <input
@@ -47,8 +47,8 @@ export function InputCPF({
         required={required}
         maxLength={14}
         placeholder="000.000.000-00"
-        className={`w-full rounded-lg border border-[#e4eae4] px-3 py-2.5 text-xs outline-none focus:border-[#8ab69a] ${
-          disabled ? "bg-[#f3f6f3] text-[#849188]" : ""
+        className={`w-full rounded-lg border border-[var(--line)] px-3 py-2.5 text-xs outline-none focus:border-[var(--line-strong)] ${
+          disabled ? "bg-[var(--panel-soft)] text-[var(--muted)]" : ""
         } ${className}`}
       />
     </label>

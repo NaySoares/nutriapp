@@ -264,13 +264,13 @@ export default function DashboardPage() {
         <button
           onClick={() => goTo('/app/relatorios')}
           aria-label="Mais detalhes clínicos"
-          className="rounded-md p-1.5 text-[#94a097] hover:bg-[#f5f8f5]"
+          className="rounded-md p-1.5 text-[var(--muted)] hover:bg-[var(--panel-soft)]"
         >
           <MoreHorizontal size={18} />
         </button>
       </div>
       {perfil === null ? (
-        <p className="py-9 text-center text-[12px] text-[#87948b]">
+        <p className="py-9 text-center text-[12px] text-[var(--muted)]">
           {carregandoDados
             ? 'Carregando perfil clínico…'
             : 'Não foi possível carregar o perfil clínico.'}
@@ -282,7 +282,7 @@ export default function DashboardPage() {
               <span className="text-[26px] font-bold tracking-[-1px]">
                 {perfil.totalPacientes}
               </span>
-              <span className="mt-0.5 text-[9px] text-[#8b978f]">
+              <span className="mt-0.5 text-[9px] text-[var(--muted)]">
                 pacientes
               </span>
             </div>
@@ -294,13 +294,13 @@ export default function DashboardPage() {
                   className="h-2 w-2 rounded-full"
                   style={{ background: c.color }}
                 />
-                <span className="flex-1 text-[10px] text-[#6e7e73]">
+                <span className="flex-1 text-[10px] text-[var(--muted)]">
                   {c.label}
                 </span>
-                <span className="text-[11px] font-bold text-[#344b3c]">
+                <span className="text-[11px] font-bold text-[var(--ink-soft)]">
                   {c.count}
                 </span>
-                <span className="w-7 text-right text-[9px] text-[#9ba69e]">
+                <span className="w-7 text-right text-[9px] text-[var(--muted)]">
                   {perfil.totalPacientes > 0
                     ? `${Math.round((c.count / perfil.totalPacientes) * 100)}%`
                     : '—'}
@@ -310,16 +310,16 @@ export default function DashboardPage() {
           </div>
         </div>
       )}
-      <div className="mt-6 rounded-xl bg-[#f6f9f6] p-3.5">
+      <div className="mt-6 rounded-xl bg-[var(--panel-soft)] p-3.5">
         <div className="flex items-start gap-2.5">
-          <div className="mt-0.5 rounded-lg bg-white p-2 text-[#3c8058]">
+          <div className="mt-0.5 rounded-lg bg-[var(--panel)] p-2 text-[var(--green-text)]">
             <Activity size={15} />
           </div>
           <div>
-            <div className="text-[11px] font-bold text-[#3b5d46]">
+            <div className="text-[11px] font-bold text-[var(--ink-soft)]">
               Visão para acompanhamento
             </div>
-            <p className="mt-1 text-[10px] leading-[1.6] text-[#829087]">
+            <p className="mt-1 text-[10px] leading-[1.6] text-[var(--muted)]">
               {textoVisao}
             </p>
           </div>
@@ -327,7 +327,7 @@ export default function DashboardPage() {
       </div>
       <button
         onClick={() => goTo('/app/pacientes')}
-        className="mt-4 flex w-full items-center justify-center gap-1.5 border-t border-[#eef2ee] pt-4 text-[11px] font-bold text-[#2d8057]"
+        className="mt-4 flex w-full items-center justify-center gap-1.5 border-t border-[var(--line)] pt-4 text-[11px] font-bold text-[var(--green-text)]"
       >
         Explorar pacientes <ArrowRight size={13} />
       </button>
@@ -347,7 +347,7 @@ export default function DashboardPage() {
           {notice && (
             <div
               role="status"
-              className="mb-5 flex items-center justify-between gap-3 rounded-xl border border-[#d7eadb] bg-[#edf8ef] px-4 py-3 text-[12px] text-[#2d6846]"
+              className="mb-5 flex items-center justify-between gap-3 rounded-xl border border-[var(--line-strong)] bg-[var(--green-soft)] px-4 py-3 text-[12px] text-[var(--ink-soft)]"
             >
               <span className="flex items-center gap-2">
                 <Check size={15} />
@@ -364,7 +364,7 @@ export default function DashboardPage() {
               <h1 className="text-[25px] font-bold tracking-[-1px]">
                 Bom dia, {user?.nome}.
               </h1>
-              <p className="mt-1.5 text-[12px] text-[#7e8c82]">
+              <p className="mt-1.5 text-[12px] text-[var(--muted)]">
                 Aqui está o resumo da sua clínica para hoje.
               </p>
             </div>
@@ -374,20 +374,20 @@ export default function DashboardPage() {
           <section className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <KpiCard
               icon={<CalendarDays size={17} />}
-              iconBg="bg-[#e9f5ed] text-[#2d8057]"
+              iconBg="bg-[var(--green-soft)] text-[var(--green-text)]"
               label="Consultas nesta semana"
               value={appointmentsOnThisWeek(appointments).length.toString()}
               foot={<span>consulte a agenda para detalhes</span>}
             />
             <KpiCard
               icon={<Users size={17} />}
-              iconBg="bg-[#edf1fa] text-[#5e79a9]"
+              iconBg="bg-[var(--blue-soft)] text-[var(--blue-text)]"
               label="Pacientes ativos"
               value={totalPacientes === null ? '—' : String(totalPacientes)}
               foot={
                 overview ? (
                   <>
-                    <span className="font-semibold text-[#328258]">{overview.consultorio.novosPacientes} novos</span>
+                    <span className="font-semibold text-[var(--green-text)]">{overview.consultorio.novosPacientes} novos</span>
                     <span> neste mês</span>
                   </>
                 ) : (
@@ -397,13 +397,13 @@ export default function DashboardPage() {
             />
             <KpiCard
               icon={<CircleAlert size={17} />}
-              iconBg="bg-[#fff3e5] text-[#b77b30]"
+              iconBg="bg-[var(--amber-soft)] text-[var(--amber-text)]"
               label="Faltas para acompanhar"
               value={overview ? String(pendencias.length) : '—'}
               foot={
                 overview ? (
                   <>
-                    <span className="font-semibold text-[#ad7838]">
+                    <span className="font-semibold text-[var(--amber-text)]">
                       {semRetorno7d} sem retorno
                     </span>
                     <span> há mais de 7 dias</span>
@@ -420,19 +420,19 @@ export default function DashboardPage() {
             />
             <KpiCard
               icon={<Wallet size={17} />}
-              iconBg="bg-[#f2ebf6] text-[#8b66a0]"
+              iconBg="bg-[var(--purple-soft)] text-[#8b66a0]"
               label="Receita recebida no mês"
               value={resumoMes ? formatarMoeda(resumoMes.receitas) : '—'}
               foot={
                 variacaoReceita !== null ? (
                   <>
                     {variacaoReceita >= 0 ? (
-                      <ArrowUpRight size={13} className="text-[#328258]" />
+                      <ArrowUpRight size={13} className="text-[var(--green-text)]" />
                     ) : (
-                      <ArrowDownRight size={13} className="text-[#b0552f]" />
+                      <ArrowDownRight size={13} className="text-[var(--amber-text)]" />
                     )}
                     <span
-                      className={`font-semibold ${variacaoReceita >= 0 ? 'text-[#328258]' : 'text-[#b0552f]'}`}
+                      className={`font-semibold ${variacaoReceita >= 0 ? 'text-[var(--green-text)]' : 'text-[var(--amber-text)]'}`}
                     >
                       {formatarVariacaoPercentual(variacaoReceita)}
                     </span>
@@ -474,7 +474,7 @@ export default function DashboardPage() {
                 hideWeekends={true}
               />
               <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                <div className="text-[11px] font-semibold text-[#5f7065]">{formatDayLabel(week.selectedDate)}</div>
+                <div className="text-[11px] font-semibold text-[var(--muted)]">{formatDayLabel(week.selectedDate)}</div>
                 <div className="flex gap-1">
                   {FILTERS.map((f) => (
                     <button
@@ -482,7 +482,7 @@ export default function DashboardPage() {
                       type="button"
                       onClick={() => setFilter(f)}
                       className={`rounded-md px-2 py-1.5 text-[9px] font-semibold ${
-                        filter === f ? 'bg-[#eaf5ed] text-[#2b754e]' : 'text-[#89968d] hover:bg-[#f5f8f5]'
+                        filter === f ? 'bg-[var(--green-soft)] text-[var(--green-text)]' : 'text-[var(--muted)] hover:bg-[var(--panel-soft)]'
                       }`}
                     >
                       {f}
@@ -498,16 +498,16 @@ export default function DashboardPage() {
                       <div className="flex min-w-0 items-center gap-2.5">
                         <div className="avatar alt1">{getInitials(a.pacienteNome)}</div>
                         <div className="min-w-0">
-                          <div className="truncate text-[11px] font-bold text-[#334a3b]">{a.pacienteNome}</div>
-                          <div className="mt-1 truncate text-[10px] text-[#8b978f]">{TIPOS_CONSULTA_LABELS[a.tipoConsulta]}</div>
+                          <div className="truncate text-[11px] font-bold text-[var(--ink-soft)]">{a.pacienteNome}</div>
+                          <div className="mt-1 truncate text-[10px] text-[var(--muted)]">{TIPOS_CONSULTA_LABELS[a.tipoConsulta]}</div>
                         </div>
                       </div>
                       <div className="hide-mobile">
-                        <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[#516459]">
-                          <Clock3 size={12} className="text-[#9aa69e]" />
+                        <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[var(--ink-soft)]">
+                          <Clock3 size={12} className="text-[var(--muted)]" />
                           {a.horario}
                         </div>
-                        <div className="mt-1 text-[9px] text-[#9aa69e]">{ATENDIMENTOS_LABELS[a.atendimento]}</div>
+                        <div className="mt-1 text-[9px] text-[var(--muted)]">{ATENDIMENTOS_LABELS[a.atendimento]}</div>
                       </div>
                       <div className="hide-mobile">
                         <span className={`appointment-status ${statusStyles[a.status]}`}>{STATUS_AGENDAMENTO_LABELS[a.status]}</span>
@@ -516,14 +516,14 @@ export default function DashboardPage() {
                         type="button"
                         aria-label={`Opções para ${a.pacienteNome}`}
                         onClick={() => setNotice(`Atendimento de ${a.pacienteNome}: abra o prontuário para ver detalhes.`)}
-                        className="justify-self-end rounded-md p-1.5 text-[#9ba69e] hover:bg-[#f5f8f5]"
+                        className="justify-self-end rounded-md p-1.5 text-[var(--muted)] hover:bg-[var(--panel-soft)]"
                       >
                         <MoreHorizontal size={17} />
                       </button>
                     </div>
                   ))
                 ) : (
-                  <div className="py-9 text-center text-[12px] text-[#87948b]">
+                  <div className="py-9 text-center text-[12px] text-[var(--muted)]">
                     {filter === 'Todos'
                       ? 'Nenhum atendimento neste dia.'
                       : `Nenhum atendimento ${filter.toLowerCase()} neste dia.`}
@@ -532,7 +532,7 @@ export default function DashboardPage() {
               </div>
               <button
                 onClick={() => goTo('/app/agenda')}
-                className="mt-4 flex w-full items-center justify-center gap-1.5 border-t border-[#eef2ee] pt-4 text-[11px] font-bold text-[#2d8057]"
+                className="mt-4 flex w-full items-center justify-center gap-1.5 border-t border-[var(--line)] pt-4 text-[11px] font-bold text-[var(--green-text)]"
               >
                 Visualizar na agenda <ArrowRight size={13} />
               </button>
@@ -558,14 +558,14 @@ export default function DashboardPage() {
                 </button>
               </div>
               <div className="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-3">
-                <div className="rounded-xl border border-[#edf1ed] p-3.5">
-                  <div className="text-[10px] text-[#849188]">
+                <div className="rounded-xl border border-[var(--line)] p-3.5">
+                  <div className="text-[10px] text-[var(--muted)]">
                     Recebido em {mesAtual ? rotuloMes(mesAtual) : '—'}
                   </div>
                   <div className="mt-2 text-[19px] font-bold tracking-[-.7px]">
                     {resumoMes ? formatarMoeda(resumoMes.receitas) : '—'}
                   </div>
-                  <div className="mt-1 flex items-center gap-1 text-[9px] font-semibold text-[#328258]">
+                  <div className="mt-1 flex items-center gap-1 text-[9px] font-semibold text-[var(--green-text)]">
                     {variacaoReceita !== null ? (
                       <>
                         {variacaoReceita >= 0 ? (
@@ -577,46 +577,46 @@ export default function DashboardPage() {
                         <span> vs. mês anterior</span>
                       </>
                     ) : (
-                      <span className="text-[#849188]">
+                      <span className="text-[var(--muted)]">
                         {carregandoDados ? 'carregando…' : 'sem base no mês anterior'}
                       </span>
                     )}
                   </div>
                 </div>
-                <div className="rounded-xl border border-[#edf1ed] p-3.5">
-                  <div className="text-[10px] text-[#849188]">
+                <div className="rounded-xl border border-[var(--line)] p-3.5">
+                  <div className="text-[10px] text-[var(--muted)]">
                     A receber no mês
                   </div>
                   <div className="mt-2 text-[19px] font-bold tracking-[-.7px]">
                     {resumoMes ? formatarMoeda(resumoMes.aReceber) : '—'}
                   </div>
-                  <div className="mt-1 text-[9px] text-[#849188]">
+                  <div className="mt-1 text-[9px] text-[var(--muted)]">
                     {resumoMes
                       ? `${resumoMes.aReceberQuantidade} ${resumoMes.aReceberQuantidade === 1 ? 'lançamento pendente' : 'lançamentos pendentes'}`
                       : carregandoDados ? 'carregando…' : 'sem dados'}
                   </div>
                 </div>
-                <div className="rounded-xl border border-[#edf1ed] p-3.5">
-                  <div className="text-[10px] text-[#849188]">
+                <div className="rounded-xl border border-[var(--line)] p-3.5">
+                  <div className="text-[10px] text-[var(--muted)]">
                     Recebido em {mesAnteriorRotulo}
                   </div>
                   <div className="mt-2 text-[19px] font-bold tracking-[-.7px]">
                     {resumoMesAnterior ? formatarMoeda(resumoMesAnterior.receitas) : '—'}
                   </div>
-                  <div className="mt-1 text-[9px] text-[#849188]">
+                  <div className="mt-1 text-[9px] text-[var(--muted)]">
                     Mês anterior fechado
                   </div>
                 </div>
               </div>
               {evolucaoFin === null || maxEvolucao === 0 ? (
-                <p className="border-t border-[#eef2ee] pt-4 text-[11px] text-[#87948b]">
+                <p className="border-t border-[var(--line)] pt-4 text-[11px] text-[var(--muted)]">
                   {carregandoDados
                     ? 'Carregando evolução financeira…'
                     : 'Sem dados financeiros no período.'}
                 </p>
               ) : (
-                <div className="flex items-end gap-3 border-t border-[#eef2ee] pt-4">
-                  <div className="flex w-12 flex-col justify-end gap-1 pb-1 text-[9px] text-[#a0aaa3]">
+                <div className="flex items-end gap-3 border-t border-[var(--line)] pt-4">
+                  <div className="flex w-12 flex-col justify-end gap-1 pb-1 text-[9px] text-[var(--muted)]">
                     {rotulosEixoGrafico(maxEvolucao).map((rotulo, indice) => (
                       <span key={indice}>{rotulo}</span>
                     ))}
@@ -629,7 +629,7 @@ export default function DashboardPage() {
                           style={{ height: `${maxEvolucao ? (b.receitas / maxEvolucao) * 100 : 0}%` }}
                         />
                         <span
-                          className={`text-[9px] ${indice === evolucaoFin.length - 1 ? 'font-bold text-[#2d8057]' : 'text-[#9aa69e]'}`}
+                          className={`text-[9px] ${indice === evolucaoFin.length - 1 ? 'font-bold text-[var(--green-text)]' : 'text-[var(--muted)]'}`}
                         >
                           {rotuloMesCurto(b.mes)}
                         </span>
@@ -648,14 +648,14 @@ export default function DashboardPage() {
                     Faltas e retornos pendentes
                   </p>
                 </div>
-                <span className="pill bg-[#fff3e4] text-[#a87534]">
+                <span className="pill bg-[var(--amber-soft)] text-[var(--amber-text)]">
                   {carregandoDados
                     ? '—'
                     : `${pendencias.length} ${pendencias.length === 1 ? 'pendência' : 'pendências'}`}
                 </span>
               </div>
               {topPendencias.length === 0 ? (
-                <p className="py-6 text-center text-[12px] text-[#87948b]">
+                <p className="py-6 text-center text-[12px] text-[var(--muted)]">
                   {carregandoDados
                     ? 'Carregando pendências…'
                     : 'Nenhuma pendência no momento.'}
@@ -680,11 +680,11 @@ export default function DashboardPage() {
               )}
               <button
                 onClick={() => goTo('/app/relatorios')}
-                className="mt-5 flex w-full items-center justify-center gap-1.5 rounded-lg border border-[#e8eee9] py-2.5 text-[11px] font-bold text-[#516b5b] hover:bg-[#f7faf7]"
+                className="mt-5 flex w-full items-center justify-center gap-1.5 rounded-lg border border-[var(--line)] py-2.5 text-[11px] font-bold text-[var(--ink-soft)] hover:bg-[var(--panel-soft)]"
               >
                 Ver todas as pendências <ArrowRight size={13} />
               </button>
-              <div className="mt-4 flex items-start gap-2 rounded-lg bg-[#fff9ef] p-3 text-[10px] leading-[1.5] text-[#987642]">
+              <div className="mt-4 flex items-start gap-2 rounded-lg bg-[var(--amber-soft)] p-3 text-[10px] leading-[1.5] text-[var(--amber-text)]">
                 <CircleAlert size={14} className="mt-0.5 shrink-0" />
                 Priorize um contato acolhedor; uma falta não significa
                 necessariamente abandono do tratamento.
@@ -712,7 +712,7 @@ function KpiCard({ icon, iconBg, label, value, foot, action }: TKpiCard) {
         </div>
       </div>
       <div className="kpi-value">{value}</div>
-      <div className="mt-2.5 flex flex-wrap items-center gap-1 text-[9px] text-[#8b978f]">
+      <div className="mt-2.5 flex flex-wrap items-center gap-1 text-[9px] text-[var(--muted)]">
         {foot}
       </div>
     </div>
@@ -724,16 +724,16 @@ function Followup({ initials, tone, name, detail, days, onClick }: TFallowup) {
     <div className="flex items-center gap-3">
       <div className={`avatar ${tone}`}>{initials}</div>
       <div className="min-w-0 flex-1">
-        <div className="truncate text-[11px] font-bold text-[#3a5141]">
+        <div className="truncate text-[11px] font-bold text-[var(--ink-soft)]">
           {name}
         </div>
-        <div className="mt-1 truncate text-[10px] text-[#8b978f]">{detail}</div>
+        <div className="mt-1 truncate text-[10px] text-[var(--muted)]">{detail}</div>
       </div>
       <div className="flex flex-col items-end gap-1.5">
-        <span className="text-[9px] text-[#9ba69e]">{days}</span>
+        <span className="text-[9px] text-[var(--muted)]">{days}</span>
         <button
           onClick={onClick}
-          className="text-[10px] font-bold text-[#2d8057] hover:underline"
+          className="text-[10px] font-bold text-[var(--green-text)] hover:underline"
         >
           Revisar
         </button>

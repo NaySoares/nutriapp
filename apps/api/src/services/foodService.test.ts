@@ -359,6 +359,19 @@ describe("foodService.remove", () => {
     expect(result).toEqual({ success: false, reason: "FORBIDDEN" });
   });
 
+  it("permite o admin apagar alimento criado por outro nutricionista", async () => {
+    const svc = service({
+      foods: foodsMock({
+        find: async () => foodRecord({ criadoPor: OTHER_ID }),
+      }),
+      nutritionists: nutritionistsMock("ADMINISTRADOR"),
+    });
+
+    const result = await svc.remove(SESSION_ID, "food-id");
+
+    expect(result).toEqual({ success: true });
+  });
+
   it("bloqueia a exclusão quando o alimento está em uso e mostra onde", async () => {
     const uso: FoodUsage = {
       receitas: [{ id: "meal-1", nome: "Arroz com feijão" }],

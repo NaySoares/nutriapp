@@ -248,13 +248,13 @@ export default function PlansPage() {
         <div className="content">
           <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
             <div>
-              <div className="mb-1 text-[11px] font-semibold uppercase tracking-[1.1px] text-[#7c8c81]">
+              <div className="mb-1 text-[11px] font-semibold uppercase tracking-[1.1px] text-[var(--muted)]">
                 PLANOS ALIMENTARES
               </div>
-              <h1 className="text-[26px] font-bold tracking-[-1px] text-[#20352c]">
+              <h1 className="text-[26px] font-bold tracking-[-1px] text-[var(--ink)]">
                 Modelos de plano alimentar
               </h1>
-              <p className="mt-1 max-w-[650px] text-[12px] leading-5 text-[#7d8b83]">
+              <p className="mt-1 max-w-[650px] text-[12px] leading-5 text-[var(--muted)]">
                 Modelos compartilhados entre todos os nutricionistas. Para
                 personalizar um modelo para um paciente, duplique-o ou use-o
                 direto na ficha do paciente — o plano do paciente é uma cópia
@@ -265,38 +265,38 @@ export default function PlansPage() {
 
           <div className="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-4">
             <div className="panel flex items-center gap-3 p-4">
-              <div className="grid h-10 w-10 place-items-center rounded-xl bg-[#e9f5ed] text-[#287653]">
+              <div className="grid h-10 w-10 place-items-center rounded-xl bg-[var(--green-soft)] text-[var(--green-text)]">
                 <Utensils size={18} />
               </div>
               <div>
-                <div className="text-[11px] text-[#7d8b83]">Modelos cadastrados</div>
+                <div className="text-[11px] text-[var(--muted)]">Modelos cadastrados</div>
                 <div className="mt-1 text-[24px] font-bold">{pagination.totalItems}</div>
               </div>
             </div>
             <div className="panel flex items-center gap-3 p-4">
-              <div className="grid h-10 w-10 place-items-center rounded-xl bg-[#edf2fa] text-[#5576a3]">
+              <div className="grid h-10 w-10 place-items-center rounded-xl bg-[var(--blue-soft)] text-[var(--blue-text)]">
                 <Target size={18} />
               </div>
               <div>
-                <div className="text-[11px] text-[#7d8b83]">Publicados</div>
+                <div className="text-[11px] text-[var(--muted)]">Publicados</div>
                 <div className="mt-1 text-[24px] font-bold">{publicados}</div>
               </div>
             </div>
             <div className="panel flex items-center gap-3 p-4">
-              <div className="grid h-10 w-10 place-items-center rounded-xl bg-[#fff5e6] text-[#a8752c]">
+              <div className="grid h-10 w-10 place-items-center rounded-xl bg-[var(--amber-soft)] text-[var(--amber-text)]">
                 <Users size={18} />
               </div>
               <div>
-                <div className="text-[11px] text-[#7d8b83]">Planos aplicados</div>
+                <div className="text-[11px] text-[var(--muted)]">Planos aplicados</div>
                 <div className="mt-1 text-[24px] font-bold">{totalUsos}</div>
               </div>
             </div>
             <div className="panel flex items-center gap-3 p-4">
-              <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#f6f9f6] text-[#287653]">
+              <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[var(--panel-soft)] text-[var(--green-text)]">
                 <Flame size={18} />
               </div>
               <div className="min-w-0 flex-1">
-                <div className="text-[11px] text-[#7d8b83]">Mais usado</div>
+                <div className="text-[11px] text-[var(--muted)]">Mais usado</div>
                 <div
                   className="mt-1 truncate text-[16px] font-bold"
                   title={maisUsado ? maisUsado.nome : undefined}
@@ -308,7 +308,7 @@ export default function PlansPage() {
           </div>
 
           <section className="panel overflow-hidden">
-            <div className="border-b border-[#edf1ed] p-4 sm:p-5">
+            <div className="border-b border-[var(--line)] p-4 sm:p-5">
               <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
                 <div>
                   <h2 className="section-title">Modelos cadastrados</h2>
@@ -316,26 +316,26 @@ export default function PlansPage() {
                     {pagination.totalItems} modelos · valores por dia
                   </p>
                 </div>
-                <label className="flex items-center gap-2 rounded-lg border border-[#e7ece7] bg-[#fbfcfb] px-3 py-2.5 text-[#98a39b] sm:w-[280px]">
+                <label className="flex items-center gap-2 rounded-lg border border-[var(--line)] bg-[var(--panel-soft)] px-3 py-2.5 text-[var(--muted)] sm:w-[280px]">
                   <Search size={15} />
                   <input
                     aria-label="Buscar modelo"
                     value={query}
                     onChange={(e) => setQuery(e.target.value)}
                     placeholder="Buscar modelo..."
-                    className="w-full bg-transparent text-[12px] outline-none placeholder:text-[#9ba69e]"
+                    className="w-full bg-transparent text-[12px] outline-none placeholder:text-[var(--muted)]"
                   />
                 </label>
               </div>
               <div className="mt-4 flex flex-wrap items-center gap-2">
-                <span className="mr-1 flex items-center gap-1.5 text-[11px] font-semibold text-[#78877e]">
+                <span className="mr-1 flex items-center gap-1.5 text-[11px] font-semibold text-[var(--muted)]">
                   <Filter size={13} />
                   Filtros:
                 </span>
                 <select
                   value={objetivo}
                   onChange={(e) => setObjetivo(e.target.value)}
-                  className="rounded-lg border border-[#e5ebe6] bg-white px-3 py-2 text-[11px] text-[#53665a] outline-none"
+                  className="rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2 text-[11px] text-[var(--ink-soft)] outline-none"
                 >
                   <option>Todos os objetivos</option>
                   {OBJETIVOS_PLANO_MODELO.map((item) => (
@@ -345,7 +345,7 @@ export default function PlansPage() {
                 <select
                   value={publicado}
                   onChange={(e) => setPublicado(e.target.value)}
-                  className="rounded-lg border border-[#e5ebe6] bg-white px-3 py-2 text-[11px] text-[#53665a] outline-none"
+                  className="rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2 text-[11px] text-[var(--ink-soft)] outline-none"
                 >
                   <option>Todos os status</option>
                   <option>Publicado</option>
@@ -360,7 +360,7 @@ export default function PlansPage() {
                       setObjetivo('Todos os objetivos');
                       setPublicado('Todos os status');
                     }}
-                    className="text-[11px] font-semibold text-[#287653]"
+                    className="text-[11px] font-semibold text-[var(--green-text)]"
                   >
                     Limpar filtros
                   </button>
@@ -371,7 +371,7 @@ export default function PlansPage() {
             <div className="overflow-x-auto">
               <table className="w-full min-w-[930px] border-collapse text-left">
                 <thead>
-                  <tr className="bg-[#fafcf9] text-[10px] font-semibold uppercase tracking-[.65px] text-[#87948b]">
+                  <tr className="bg-[var(--panel-soft)] text-[10px] font-semibold uppercase tracking-[.65px] text-[var(--muted)]">
                     <th className="px-5 py-3">Modelo</th>
                     <th className="px-4 py-3">Objetivo</th>
                     <th className="px-4 py-3">Energia</th>
@@ -381,50 +381,50 @@ export default function PlansPage() {
                     <th className="px-4 py-3"></th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#f0f3f0]">
+                <tbody className="divide-y divide-[var(--line)]">
                   {loading ? (
                     <tr>
-                      <td colSpan={7} className="px-5 py-8 text-center text-[12px] text-[#87948b]">
+                      <td colSpan={7} className="px-5 py-8 text-center text-[12px] text-[var(--muted)]">
                         Carregando modelos…
                       </td>
                     </tr>
                   ) : (
                     modelos.map((modelo) => (
-                      <tr key={modelo.id} className="group hover:bg-[#fbfdfb]">
+                      <tr key={modelo.id} className="group hover:bg-[var(--panel-soft)]">
                         <td className="px-5 py-3.5">
                           <button
                             className="text-left"
                             onClick={() => openDetail(modelo)}
                           >
-                            <span className="block text-[12px] font-semibold text-[#304638] group-hover:text-[#287653]">
+                            <span className="block text-[12px] font-semibold text-[var(--ink)] group-hover:text-[var(--green-text)]">
                               {modelo.nome}
                             </span>
-                            <span className="mt-1 block max-w-[280px] truncate text-[10px] text-[#8a978f]">
+                            <span className="mt-1 block max-w-[280px] truncate text-[10px] text-[var(--muted)]">
                               {modelo.descricao ?? modelo.categoria ?? '—'}
                             </span>
                           </button>
                         </td>
-                        <td className="px-4 py-3.5 text-[11px] text-[#53665a]">
+                        <td className="px-4 py-3.5 text-[11px] text-[var(--ink-soft)]">
                           {modelo.objetivo ?? '—'}
                         </td>
-                        <td className="px-4 py-3.5 text-[12px] font-semibold text-[#53665a]">
+                        <td className="px-4 py-3.5 text-[12px] font-semibold text-[var(--ink-soft)]">
                           <div className="flex items-center gap-1.5">
-                            <Flame size={14} className="text-[#c18a46]" />
+                            <Flame size={14} className="text-[var(--amber-text)]" />
                             {Math.round(modelo.totais.energiaKcal)}
-                            <span className="text-[10px] font-normal text-[#87948b]">
+                            <span className="text-[10px] font-normal text-[var(--muted)]">
                               kcal
                             </span>
                           </div>
                         </td>
-                        <td className="px-4 py-3.5 text-[11px] text-[#53665a]">
+                        <td className="px-4 py-3.5 text-[11px] text-[var(--ink-soft)]">
                           {modelo.refeicoes.length}
                         </td>
-                        <td className="px-4 py-3.5 text-[11px] text-[#53665a]">
+                        <td className="px-4 py-3.5 text-[11px] text-[var(--ink-soft)]">
                           {modelo.usos}
                         </td>
                         <td className="px-4 py-3.5">
                           <span
-                            className={`pill ${modelo.publicado ? 'bg-[#e9f5ed] text-[#287653]' : 'bg-[#f0f0f0] text-[#87948b]'}`}
+                            className={`pill ${modelo.publicado ? 'bg-[var(--green-soft)] text-[var(--green-text)]' : 'bg-[var(--panel-soft)] text-[var(--muted)]'}`}
                           >
                             {modelo.publicado ? 'Publicado' : 'Rascunho'}
                           </span>
@@ -435,7 +435,7 @@ export default function PlansPage() {
                               aria-label={`Ver ${modelo.nome}`}
                               title="Ver detalhes"
                               onClick={() => openDetail(modelo)}
-                              className="rounded-lg p-2 text-[#819087] hover:bg-white hover:text-[#287653]"
+                              className="rounded-lg p-2 text-[var(--muted)] hover:bg-[var(--panel)] hover:text-[var(--green-text)]"
                             >
                               <Eye size={14} />
                             </button>
@@ -443,7 +443,7 @@ export default function PlansPage() {
                               aria-label={`Duplicar ${modelo.nome}`}
                               title="Duplicar"
                               onClick={() => duplicateModelo(modelo)}
-                              className="rounded-lg p-2 text-[#819087] hover:bg-white hover:text-[#287653]"
+                              className="rounded-lg p-2 text-[var(--muted)] hover:bg-[var(--panel)] hover:text-[var(--green-text)]"
                             >
                               <Copy size={14} />
                             </button>
@@ -452,7 +452,7 @@ export default function PlansPage() {
                                 <button
                                   aria-label={`Editar ${modelo.nome}`}
                                   onClick={() => openEdit(modelo)}
-                                  className="rounded-lg p-2 text-[#819087] hover:bg-white hover:text-[#287653]"
+                                  className="rounded-lg p-2 text-[var(--muted)] hover:bg-[var(--panel)] hover:text-[var(--green-text)]"
                                 >
                                   <Pencil size={14} />
                                 </button>
@@ -468,7 +468,7 @@ export default function PlansPage() {
                                       />
                                     )
                                   }
-                                  className="rounded-lg p-2 text-[#a0aaa2] hover:bg-white hover:text-[#b65c50]"
+                                  className="rounded-lg p-2 text-[var(--muted)] hover:bg-[var(--panel)] hover:text-[var(--red-text)]"
                                 >
                                   <Trash2 size={14} />
                                 </button>
@@ -483,11 +483,11 @@ export default function PlansPage() {
               </table>
               {!loading && modelos.length === 0 && (
                 <div className="px-6 py-12 text-center">
-                  <Search size={22} className="mx-auto mb-3 text-[#8e9c92]" />
-                  <p className="text-[13px] font-semibold text-[#304638]">
+                  <Search size={22} className="mx-auto mb-3 text-[var(--muted)]" />
+                  <p className="text-[13px] font-semibold text-[var(--ink)]">
                     Nenhum modelo encontrado
                   </p>
-                  <p className="mt-1 text-[11px] text-[#87948b]">
+                  <p className="mt-1 text-[11px] text-[var(--muted)]">
                     Ajuste a busca ou crie um novo modelo.
                   </p>
                 </div>
@@ -524,15 +524,15 @@ function ModalModelDetail({
       <div className="flex items-start justify-between">
         <div>
           <span
-            className={`pill ${modelo.publicado ? 'bg-[#e9f5ed] text-[#287653]' : 'bg-[#f0f0f0] text-[#87948b]'}`}
+            className={`pill ${modelo.publicado ? 'bg-[var(--green-soft)] text-[var(--green-text)]' : 'bg-[var(--panel-soft)] text-[var(--muted)]'}`}
           >
             {modelo.publicado ? 'Publicado' : 'Rascunho'}
           </span>
-          <h2 className="mt-3 text-[18px] font-bold text-[#20352c]">{modelo.nome}</h2>
-          <p className="mt-1 text-[11px] text-[#87948b]">
+          <h2 className="mt-3 text-[18px] font-bold text-[var(--ink)]">{modelo.nome}</h2>
+          <p className="mt-1 text-[11px] text-[var(--muted)]">
             {modelo.descricao ?? '—'}
           </p>
-          <p className="mt-1 text-[11px] text-[#87948b]">
+          <p className="mt-1 text-[11px] text-[var(--muted)]">
             {modelo.objetivo ?? '—'}
             {modelo.categoria ? ` · ${modelo.categoria}` : ''}
             {modelo.restricoes.length > 0
@@ -550,32 +550,32 @@ function ModalModelDetail({
           { label: 'Carboidratos', value: `${modelo.totais.carboidratoG.toFixed(1)} g` },
           { label: 'Gorduras', value: `${modelo.totais.lipidiosG.toFixed(1)} g` },
         ].map((item) => (
-          <div key={item.label} className="rounded-xl bg-[#f6f9f6] p-3">
-            <div className="text-[10px] text-[#87948b]">{item.label}</div>
-            <div className="mt-1 text-[13px] font-bold text-[#304638]">{item.value}</div>
+          <div key={item.label} className="rounded-xl bg-[var(--panel-soft)] p-3">
+            <div className="text-[10px] text-[var(--muted)]">{item.label}</div>
+            <div className="mt-1 text-[13px] font-bold text-[var(--ink)]">{item.value}</div>
           </div>
         ))}
       </div>
       {modelo.metaKcal !== null && (
-        <p className="mt-2 text-[11px] text-[#53665a]">
+        <p className="mt-2 text-[11px] text-[var(--ink-soft)]">
           Meta: {modelo.metaKcal} kcal · desvio{' '}
           {Math.round(modelo.totais.energiaKcal - modelo.metaKcal)} kcal
         </p>
       )}
 
       <div className="mt-4">
-        <h3 className="mb-2 text-[11px] font-bold text-[#304638]">Refeições</h3>
+        <h3 className="mb-2 text-[11px] font-bold text-[var(--ink)]">Refeições</h3>
         {modelo.refeicoes.map((refeicao) => (
           <div
             key={refeicao.id}
-            className="border-b border-[#edf1ed] py-3 last:border-0"
+            className="border-b border-[var(--line)] py-3 last:border-0"
           >
             <div className="flex items-baseline justify-between gap-2">
-              <span className="text-[12px] font-semibold text-[#304638]">
+              <span className="text-[12px] font-semibold text-[var(--ink)]">
                 {CATEGORIA_LABELS[refeicao.categoria] ?? refeicao.categoria} ·{' '}
                 {refeicao.nome}
               </span>
-              <span className="text-[11px] text-[#53665a]">
+              <span className="text-[11px] text-[var(--ink-soft)]">
                 {refeicao.horario ?? ''}
                 {refeicao.energiaKcal !== null
                   ? ` · ${Math.round(refeicao.energiaKcal)} kcal`
@@ -586,7 +586,7 @@ function ModalModelDetail({
               {refeicao.itens.map((item) => (
                 <li
                   key={item.id}
-                  className="flex justify-between text-[11px] text-[#53665a]"
+                  className="flex justify-between text-[11px] text-[var(--ink-soft)]"
                 >
                   <span>{item.alimentoNome}</span>
                   <span>
@@ -673,29 +673,29 @@ function ModalApplyModel({
     <div className="flex w-full min-w-[400px] flex-col gap-4">
       <div>
         <h2 className="text-base font-semibold">Usar modelo</h2>
-        <p className="mt-1 text-xs leading-5 text-gray-600">
+        <p className="mt-1 text-xs leading-5 text-[var(--ink-soft)]">
           Uma cópia de <strong>“{modelo.nome}”</strong> será criada como plano
           do paciente. O plano do paciente é independente do modelo a partir
           daí.
         </p>
       </div>
       <label className="block">
-        <span className="mb-1.5 block text-[11px] font-semibold text-[#53665a]">
+        <span className="mb-1.5 block text-[11px] font-semibold text-[var(--ink-soft)]">
           Paciente
         </span>
-        <span className="flex items-center gap-2 rounded-lg border border-[#e7ece7] bg-[#fbfcfb] px-3 py-2.5 text-[#98a39b]">
+        <span className="flex items-center gap-2 rounded-lg border border-[var(--line)] bg-[var(--panel-soft)] px-3 py-2.5 text-[var(--muted)]">
           <Search size={15} />
           <input
             aria-label="Buscar paciente"
             value={busca}
             onChange={(e) => setBusca(e.target.value)}
             placeholder="Buscar paciente..."
-            className="w-full bg-transparent text-[12px] outline-none placeholder:text-[#9ba69e]"
+            className="w-full bg-transparent text-[12px] outline-none placeholder:text-[var(--muted)]"
           />
         </span>
       </label>
       {pacientes.length > 0 && (
-        <ul className="divide-y divide-[#f0f3f0] rounded-xl border border-[#e5ebe6]">
+        <ul className="divide-y divide-[var(--line)] rounded-xl border border-[var(--line)]">
           {pacientes.map((paciente) => (
             <li key={paciente.id}>
               <button
@@ -705,7 +705,7 @@ function ModalApplyModel({
                   setBusca(paciente.nome);
                   setPacientes([]);
                 }}
-                className="w-full px-3 py-2 text-left text-[12px] text-[#304638] hover:bg-[#fbfdfb]"
+                className="w-full px-3 py-2 text-left text-[12px] text-[var(--ink)] hover:bg-[var(--panel-soft)]"
               >
                 {paciente.nome}
               </button>
@@ -714,7 +714,7 @@ function ModalApplyModel({
         </ul>
       )}
       {selecionado && (
-        <p className="text-[11px] text-[#53665a]">
+        <p className="text-[11px] text-[var(--ink-soft)]">
           Paciente: <strong>{selecionado.nome}</strong>
         </p>
       )}
