@@ -12,6 +12,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
+    "@react-pdf/renderer": "^4.3.0",
     "@salgaapp/shared": "workspace:*",
     "axios": "^1.20.0",
     "framer-motion": "^14.9.0",
