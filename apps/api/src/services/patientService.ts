@@ -96,14 +96,18 @@ export function createPatientService({ sessions, patients, appointments, setting
       const nutritionistId = await sessions.findSessionOwner(sessionId);
       if (!nutritionistId) return UNAUTHORIZED;
 
-      const result = await patients.archivePatient(nutritionistId, patientId);
-      if (!result) return { success: false, reason: "NOT_FOUND" };
+      const patient = await patients.findPatient(nutritionistId, patientId);
+      if (!patient) return { success: false, reason: "NOT_FOUND" };
+
+      const archived = await patients.archivePatient(nutritionistId, patientId);
+      if (!archived) return { success: false, reason: "NOT_FOUND" };
 
       await audit?.record({
         nutricionistaId: nutritionistId,
         acao: "PACIENTE_ARQUIVADO",
         entidade: "paciente",
         entidadeId: patientId,
+        detalhes: patient.nome,
       });
       return { success: true };
     }

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type {
   PlanoPacienteCreateInput,
   PlanoPacienteRecord,
@@ -155,6 +155,7 @@ function service(
     patientPlans?: PatientPlanRepository;
     patients?: PatientRepository;
     measurements?: MeasurementRepository;
+    audit?: { record: ReturnType<typeof vi.fn> };
   } = {}
 ) {
   return createPatientPlanService({
@@ -162,7 +163,13 @@ function service(
     patientPlans: overrides.patientPlans ?? patientPlansMock(),
     patients: overrides.patients ?? patientsMock(true),
     measurements: overrides.measurements ?? measurementsMock(),
+    audit: overrides.audit,
   });
+}
+
+function auditMock() {
+  const record = vi.fn(async () => {});
+  return { audit: { record }, record };
 }
 
 /** Receita composta com 1 item: arroz 200 g (100 g = 130 kcal). */
@@ -664,6 +671,49 @@ describe("patientPlanService.summary", () => {
     expect(await svc.summary(SESSION_ID, PLAN_ID)).toEqual({
       success: false,
       reason: "NOT_FOUND",
+    });
+  });
+});
+
+describe("patientPlanService — auditoria", () => {
+  it("registra criação, atualização, exclusão, duplicação e troca de refeições com plano e paciente", async () => {
+    const { audit, record } = auditMock();
+    const svc = service({ audit });
+
+    await svc.create(SESSION_ID, PATIENT_ID, { nome: "Emagrecimento", refeicoes: [] });
+    expect(record).toHaveBeenCalledWith({
+      nutricionistaId: OWNER_ID,
+      acao: "PLANO_PACIENTE_CRIADO",
+      entidade: "plano_paciente",
+      entidadeId: PLAN_ID,
+      detalhes: "“Emagrecimento” — Paciente",
+    });
+
+    await svc.update(SESSION_ID, PLAN_ID, { nome: "Emagrecimento" });
+    expect(record).toHaveBeenCalledWith(expect.objectContaining({
+      acao: "PLANO_PACIENTE_ATUALIZADO",
+      detalhes: "“Emagrecimento” — Paciente",
+    }));
+
+    await svc.replaceMeals(SESSION_ID, PLAN_ID, { refeicoes: [] });
+    expect(record).toHaveBeenCalledWith(expect.objectContaining({
+      acao: "PLANO_PACIENTE_REFEICOES_ATUALIZADAS",
+      detalhes: "“Emagrecimento” — Paciente",
+    }));
+
+    await svc.duplicate(SESSION_ID, PLAN_ID);
+    expect(record).toHaveBeenCalledWith(expect.objectContaining({
+      acao: "PLANO_PACIENTE_DUPLICADO",
+      detalhes: "“Emagrecimento (cópia)” — Paciente",
+    }));
+
+    await svc.remove(SESSION_ID, PLAN_ID);
+    expect(record).toHaveBeenCalledWith({
+      nutricionistaId: OWNER_ID,
+      acao: "PLANO_PACIENTE_EXCLUIDO",
+      entidade: "plano_paciente",
+      entidadeId: PLAN_ID,
+      detalhes: "“Emagrecimento” — Paciente",
     });
   });
 });
