@@ -13,7 +13,7 @@ export const adminUsuarioSchema = z.object({
   crn: z.string().nullable(),
   papel: papelSchema,
   criadoEm: z.string().datetime({ offset: true }),
-  planoId: z.enum(["essencial", "profissional"]).nullable(),
+  planoId: z.enum(["unico"]).nullable(),
   planoNome: z.string().nullable(),
   statusPagamento: statusAssinaturaSchema,
 });
@@ -89,7 +89,7 @@ export const adminMetricasResponseSchema = z.object({
     }),
     porPlano: z.array(
       z.object({
-        planoId: z.enum(["essencial", "profissional"]),
+        planoId: z.enum(["unico"]),
         planoNome: z.string(),
         total: z.number().int(),
       })

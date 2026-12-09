@@ -33,8 +33,7 @@ export function readStripeConfig(
     secretKey: env.STRIPE_SECRET_KEY,
     webhookSecret: env.STRIPE_WEBHOOK_SECRET,
     priceByPlan: {
-      essencial: env.STRIPE_PRICE_ESSENCIAL,
-      profissional: env.STRIPE_PRICE_PROFISSIONAL,
+      unico: env.STRIPE_PRICE_UNICO,
     },
     appUrl: env.APP_URL,
   };

@@ -8,27 +8,21 @@ import {
 } from "./index.js";
 
 describe("subscription — catálogo de planos", () => {
-  it("tem os planos Essencial e Profissional, com o Profissional incluindo o Essencial", () => {
-    expect(PLANOS_ASSINATURA.map((plano) => plano.id)).toEqual([
-      "essencial",
-      "profissional",
-    ]);
-    const profissional = PLANOS_ASSINATURA.find(
-      (plano) => plano.id === "profissional",
-    );
-    expect(profissional?.recursos).toContain("Tudo do plano Essencial");
-    expect(profissional?.recursos).toContain("Financeiro do consultório");
-    expect(profissional?.recursos).toContain("Relatórios");
+  it("tem um único plano, com acesso a tudo no sistema, por R$ 35/mês", () => {
+    expect(PLANOS_ASSINATURA.map((plano) => plano.id)).toEqual(["unico"]);
+    const unico = PLANOS_ASSINATURA[0]!;
+    expect(unico.nome).toBe("Único");
+    expect(unico.preco).toBe("R$ 35/mês");
+    expect(unico.recursos).toContain("Pacientes e histórico");
+    expect(unico.recursos).toContain("Medições e evolução");
+    expect(unico.recursos).toContain("Planos alimentares");
+    expect(unico.recursos).toContain("Agenda");
+    expect(unico.recursos).toContain("Financeiro do consultório");
+    expect(unico.recursos).toContain("Relatórios");
   });
 
-  it("cada plano aponta para a variável de ambiente do seu preço no Stripe", () => {
-    expect(
-      PLANOS_ASSINATURA.find((plano) => plano.id === "essencial")?.precoEnv,
-    ).toBe("STRIPE_PRICE_ESSENCIAL");
-    expect(
-      PLANOS_ASSINATURA.find((plano) => plano.id === "profissional")
-        ?.precoEnv,
-    ).toBe("STRIPE_PRICE_PROFISSIONAL");
+  it("o plano único aponta para a variável de ambiente do seu preço no Stripe", () => {
+    expect(PLANOS_ASSINATURA[0]?.precoEnv).toBe("STRIPE_PRICE_UNICO");
   });
 });
 
@@ -52,19 +46,22 @@ describe("subscription — schemas", () => {
   it("valida a resposta de GET /me/subscription", () => {
     const parsed = subscriptionResponseSchema.safeParse({
       assinatura: {
-        planoId: "profissional",
-        planoNome: "Profissional",
+        planoId: "unico",
+        planoNome: "Único",
         status: "ativa",
         renovacaoEm: "2026-02-09T10:00:00.000Z",
         cancelamentoAgendado: false,
         stripeConfigurado: true,
       },
-      planos: PLANOS_ASSINATURA.map(({ id, nome, descricao, recursos }) => ({
-        id,
-        nome,
-        descricao,
-        recursos,
-      })),
+      planos: PLANOS_ASSINATURA.map(
+        ({ id, nome, descricao, recursos, preco }) => ({
+          id,
+          nome,
+          descricao,
+          recursos,
+          preco,
+        }),
+      ),
     });
     expect(parsed.success).toBe(true);
   });
@@ -87,6 +84,9 @@ describe("subscription — schemas", () => {
     ).toBe(false);
     expect(
       checkoutInputSchema.safeParse({ planoId: "essencial" }).success,
+    ).toBe(false);
+    expect(
+      checkoutInputSchema.safeParse({ planoId: "unico" }).success,
     ).toBe(true);
   });
 });

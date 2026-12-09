@@ -111,7 +111,7 @@ export function Tooltip({
                   ? "hidden"
                   : "visible",
             }}
-            className="z-[9999] w-max max-w-64 rounded-md bg-gray-900 px-2 py-2 text-center text-xs font-medium text-white shadow-lg"
+            className="z-[9999] w-max max-w-64 rounded-md border border-[var(--line)] bg-[var(--ink)] px-2 py-2 text-center text-xs font-medium text-[var(--panel)]"
           >
             {content}
           </span>,

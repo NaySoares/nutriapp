@@ -37,13 +37,39 @@ function stripComments(source: string): string {
 
 describe("dark mode — escopo restrito à área logada", () => {
   it("toda regra escura está sob .app-theme (nenhum seletor [data-theme=\"dark\"] sem escopo)", () => {
-    const css = readFileSync(CSS_PATH, "utf-8");
+    // Comentários explicativos citam o seletor no meio da frase: sem
+    // removê-los, o teste confundiria comentário com código.
+    const css = stripComments(readFileSync(CSS_PATH, "utf-8"));
     const unscoped = css
       .split("\n")
       .map((line) => line.trim())
-      .filter((line) => line.startsWith('[data-theme="dark"]'))
-      .filter((line) => !line.startsWith('[data-theme="dark"] .app-theme'));
+      .filter((line) => line.includes('[data-theme="dark"]'))
+      // Permitido: dentro de .app-theme, ou com :has(.app-theme) — a
+      // regra do fundo do body só casa quando a área logada existe no
+      // documento (o body está fora de .app-theme, mas a regra não).
+      .filter(
+        (line) =>
+          !line.startsWith('[data-theme="dark"] .app-theme') &&
+          !line.includes(":has(.app-theme)"),
+      );
     expect(unscoped).toEqual([]);
+  });
+
+  it("o fundo do body acompanha o dark dentro da área logada (e só nela)", () => {
+    const css = readFileSync(CSS_PATH, "utf-8");
+    // A regra existe e só casa com .app-theme no documento (área logada);
+    // rotas públicas não têm .app-theme e o body segue claro.
+    expect(css).toContain(
+      'html[data-theme="dark"]:has(.app-theme) body { background: #070d09; }',
+    );
+    // O valor é o mesmo --bg do bloco escuro da #37 (não var(--bg):
+    // fora de .app-theme ele resolveria para o claro). Se o token
+    // mudar, a regra muda junto.
+    const darkBlock = css.slice(css.indexOf('[data-theme="dark"] .app-theme {'));
+    const darkBg = darkBlock.match(/--bg:\s*(#[0-9a-fA-F]{6})/)?.[1];
+    expect(darkBg?.toLowerCase()).toBe("#070d09");
+    // O body continua com o fundo claro do :root por padrão.
+    expect(css).toContain("body { margin: 0; background: var(--bg);");
   });
 
   it("o layout de /app aplica a classe .app-theme no container (com Toaster e ModalHost dentro)", () => {

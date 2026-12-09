@@ -62,6 +62,7 @@ import {
 } from './recibo-pdf';
 import { carregarLogoConsultorio } from '../../../lib/pdf-cabecalho';
 import { ShortcutLabel } from '../../../components/ui/label/shortcut-label';
+import { Tooltip } from '../../../components/ui/tooltip';
 
 const money = (value: number) =>
   value.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -1122,14 +1123,15 @@ export default function FinancePage() {
                           </button>
                         )}
                         {entry.tipo === 'receita' && entry.status === 'pago' && (
-                          <button
-                            aria-label={`Recibo de ${entry.pacienteNome ?? entry.descricao}`}
-                            title="Baixar recibo em PDF"
-                            onClick={() => void downloadReceipt(entry)}
-                            className="rounded-lg p-1.5 text-[var(--muted)] hover:bg-[var(--panel-soft)]"
-                          >
-                            <Receipt size={13} />
-                          </button>
+                          <Tooltip content="Baixar recibo em PDF">
+                            <button
+                              aria-label={`Recibo de ${entry.pacienteNome ?? entry.descricao}`}
+                              onClick={() => void downloadReceipt(entry)}
+                              className="rounded-lg p-1.5 text-[var(--muted)] hover:bg-[var(--panel-soft)]"
+                            >
+                              <Receipt size={13} />
+                            </button>
+                          </Tooltip>
                         )}
                         <button
                           aria-label={`Editar lançamento de ${entry.pacienteNome ?? entry.descricao}`}
