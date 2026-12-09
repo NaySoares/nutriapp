@@ -9,6 +9,14 @@ relatórios — tudo em um só lugar.
 
 https://drive.google.com/file/d/1WVXCwoE5R0g7oiNgvIGe25mD6m6ig111/view?usp=sharing
 
+
+Integrantes:
+```bash
+Elienai Soares - 04166442
+Luisa Nunes - 04172874
+Willi Noeding  - 04225625
+```
+
 ## O que o sistema faz
 
 - **Pacientes** — cadastro com anamnese, busca, arquivamento (soft
