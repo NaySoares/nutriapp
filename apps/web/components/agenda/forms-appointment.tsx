@@ -340,7 +340,7 @@ export function FormsNewAppointment( { data, onClose, onCreated }: FormsNewAppoi
         {outOfHoursWarning && (
           <div
             role="alert"
-            className="rounded-xl border border-[#f0d6a0] bg-[var(--amber-soft)] p-3"
+            className="rounded-xl border border-[var(--line)] bg-[var(--amber-soft)] p-3"
           >
             <p className="text-[11px] font-semibold text-[var(--amber-text)]">
               Horário fora do expediente
@@ -357,7 +357,7 @@ export function FormsNewAppointment( { data, onClose, onCreated }: FormsNewAppoi
               </button>
               <button
                 type="button"
-                className="rounded-lg border border-[#e4d9b8] px-3 py-1.5 text-[11px] font-semibold text-[var(--amber-text)]"
+                className="rounded-lg border border-[var(--line)] px-3 py-1.5 text-[11px] font-semibold text-[var(--amber-text)]"
                 onClick={() => setOutOfHoursWarning(null)}
               >
                 Ajustar horário

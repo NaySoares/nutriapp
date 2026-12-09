@@ -1560,7 +1560,7 @@ export default function FinancePage() {
                 Cancelar
               </button>
               <button
-                className="rounded-lg bg-[#b65c50] px-4 py-2 text-[12px] font-semibold text-white"
+                className="rounded-lg bg-[var(--red)] px-4 py-2 text-[12px] font-semibold text-white"
                 onClick={() => void deleteEntry(deleteTarget)}
               >
                 Excluir lançamento
@@ -1772,7 +1772,7 @@ export default function FinancePage() {
                 Cancelar
               </button>
               <button
-                className="rounded-lg bg-[#b65c50] px-4 py-2 text-[12px] font-semibold text-white"
+                className="rounded-lg bg-[var(--red)] px-4 py-2 text-[12px] font-semibold text-white"
                 onClick={() => void deleteRecurring(deleteRecurringTarget)}
               >
                 Excluir recorrência

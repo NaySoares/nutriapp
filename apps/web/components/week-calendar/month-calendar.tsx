@@ -71,7 +71,7 @@ export function MonthCalendar<T extends WeekCalendarItem>({
                 <span
                   className={`grid h-7 w-7 place-items-center rounded-full text-[13px] font-bold ${
                     isToday
-                      ? 'bg-[var(--green)] text-white'
+                      ? 'bg-[var(--green)] text-[var(--on-green)]'
                       : inMonth
                         ? 'text-[var(--ink)]'
                         : 'text-[var(--muted)]'

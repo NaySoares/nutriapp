@@ -209,7 +209,7 @@ export default function AuditoriaPage() {
               <h1 className="text-[26px] font-bold tracking-[-1px] text-[var(--ink)]">
                 Auditoria
               </h1>
-              <p className="mt-1 max-w-[620px] text-[12px] leading-5 text-[#7d8b83]">
+              <p className="mt-1 max-w-[620px] text-[12px] leading-5 text-[var(--muted)]">
                 Acompanhe quem fez o quê no sistema.
               </p>
             </div>
@@ -419,7 +419,7 @@ export default function AuditoriaPage() {
                           ] ?? item.acao}
                         </span>
                       </td>
-                      <td className="px-4 py-3.5 text-[11px] text-[#718278]">
+                      <td className="px-4 py-3.5 text-[11px] text-[var(--muted)]">
                         {AUDIT_ENTIDADES[
                           item.entidade as keyof typeof AUDIT_ENTIDADES
                         ] ?? item.entidade}
@@ -440,7 +440,7 @@ export default function AuditoriaPage() {
                           {item.sucesso ? 'Sucesso' : 'Falha'}
                         </span>
                       </td>
-                      <td className="min-w-[220px] break-words px-4 py-3.5 text-[11px] leading-5 text-[#53665a]">
+                      <td className="min-w-[220px] break-words px-4 py-3.5 text-[11px] leading-5 text-[var(--ink-soft)]">
                         {item.detalhes ?? '—'}
                       </td>
                     </tr>

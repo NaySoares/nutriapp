@@ -66,11 +66,11 @@ const STATUS_ASSINATURA_LABELS: Record<
   Assinatura['status'],
   { label: string; className: string }
 > = {
-  sem_plano: { label: 'Sem plano ativo', className: 'bg-[#f2f4f2] text-[#718278]' },
-  ativa: { label: 'Ativa', className: 'bg-[#e9f5ed] text-[#287653]' },
-  inadimplente: { label: 'Inadimplente', className: 'bg-[#fff0ed] text-[#b65c50]' },
-  cancelada: { label: 'Cancelada', className: 'bg-[#f2f4f2] text-[#718278]' },
-  teste: { label: 'Em teste', className: 'bg-[#edf2fa] text-[#5576a3]' },
+  sem_plano: { label: 'Sem plano ativo', className: 'bg-[var(--panel-soft)] text-[var(--muted)]' },
+  ativa: { label: 'Ativa', className: 'bg-[var(--green-soft)] text-[var(--green-text)]' },
+  inadimplente: { label: 'Inadimplente', className: 'bg-[var(--red-soft)] text-[var(--red-text)]' },
+  cancelada: { label: 'Cancelada', className: 'bg-[var(--panel-soft)] text-[var(--muted)]' },
+  teste: { label: 'Em teste', className: 'bg-[var(--blue-soft)] text-[var(--blue-text)]' },
 };
 
 const TAB_IMPORTACAO: { name: TabName; icon: typeof Database; desc: string } = {
@@ -116,7 +116,7 @@ function Toggle({
       aria-checked={value}
       aria-label={label}
       onClick={() => onChange(!value)}
-      className={`relative h-6 w-11 shrink-0 rounded-full transition ${value ? 'bg-[#39865b]' : 'bg-[var(--line)]'}`}
+      className={`relative h-6 w-11 shrink-0 rounded-full transition ${value ? 'bg-[var(--green)]' : 'bg-[var(--line)]'}`}
     >
       <span
         className={`absolute top-1 h-4 w-4 rounded-full bg-[var(--panel)] shadow-sm transition-all ${value ? 'left-6' : 'left-1'}`}
@@ -775,7 +775,7 @@ export default function SettingsPage() {
                                   e.target.checked,
                                 )
                               }
-                              className="accent-[#39865b]"
+                              className="accent-[var(--green)]"
                             />
                             Usar o mesmo valor da consulta
                           </label>
@@ -848,7 +848,7 @@ export default function SettingsPage() {
                                         ),
                                   )
                                 }
-                                className="accent-[#39865b]"
+                                className="accent-[var(--green)]"
                               />
                               {label.slice(0, 3)}
                             </label>
@@ -939,7 +939,7 @@ export default function SettingsPage() {
                                           ),
                                     )
                                   }
-                                  className="accent-[#39865b]"
+                                  className="accent-[var(--green)]"
                                 />
                                 {label}
                               </label>
@@ -1315,23 +1315,23 @@ export default function SettingsPage() {
                 )}
                 {activeTab === 'Plano' && (
                   <>
-                    <div className="border-b border-[#edf1ed] p-5">
+                    <div className="border-b border-[var(--line)] p-5">
                       <h2 className="section-title">Plano</h2>
                       <p className="section-subtitle">
                         Seu plano ativo e a cobrança, gerenciados pelo Stripe.
                       </p>
                     </div>
-                    <div className="divide-y divide-[#edf1ed] px-5">
+                    <div className="divide-y divide-[var(--line)] px-5">
                       {planoLoading ? (
-                        <div className="py-8 text-center text-[12px] text-[#87948b]">
+                        <div className="py-8 text-center text-[12px] text-[var(--muted)]">
                           Carregando plano...
                         </div>
                       ) : planoError || !assinatura ? (
                         <div className="py-5">
-                          <div className="flex items-start gap-2 rounded-xl border border-[#f0d6d0] bg-[#fff5f2] p-3 text-[11px] text-[#7d5a52]">
+                          <div className="flex items-start gap-2 rounded-xl border border-[var(--line)] bg-[var(--red-soft)] p-3 text-[11px] text-[var(--red-text)]">
                             <CircleAlert
                               size={15}
-                              className="mt-0.5 shrink-0 text-[#b65c50]"
+                              className="mt-0.5 shrink-0 text-[var(--red-text)]"
                             />
                             <span>
                               Não foi possível carregar o plano. Tente
@@ -1343,15 +1343,15 @@ export default function SettingsPage() {
                         <>
                           <div className="flex flex-col gap-3 py-5 sm:flex-row sm:items-center sm:justify-between">
                             <div>
-                              <div className="text-[12px] font-semibold text-[#304638]">
+                              <div className="text-[12px] font-semibold text-[var(--ink)]">
                                 Plano ativo
                               </div>
-                              <div className="mt-1 text-[11px] text-[#87948b]">
+                              <div className="mt-1 text-[11px] text-[var(--muted)]">
                                 {assinatura.planoNome ??
                                   'Você ainda não tem um plano ativo.'}
                               </div>
                               {assinatura.renovacaoEm && (
-                                <div className="mt-1 text-[11px] text-[#87948b]">
+                                <div className="mt-1 text-[11px] text-[var(--muted)]">
                                   {assinatura.cancelamentoAgendado
                                     ? 'Encerra em '
                                     : 'Renova em '}
@@ -1361,7 +1361,7 @@ export default function SettingsPage() {
                                 </div>
                               )}
                               {assinatura.status === 'inadimplente' && (
-                                <div className="mt-1 text-[11px] text-[#b65c50]">
+                                <div className="mt-1 text-[11px] text-[var(--red-text)]">
                                   O pagamento está em atraso. Regularize no
                                   portal de cobrança para não perder o acesso.
                                 </div>
@@ -1375,10 +1375,10 @@ export default function SettingsPage() {
                           </div>
                           {!assinatura.stripeConfigurado && (
                             <div className="py-5">
-                              <div className="flex items-start gap-2 rounded-xl border border-[#e3ebe4] bg-[#f8fbf8] p-3 text-[11px] text-[#53665a]">
+                              <div className="flex items-start gap-2 rounded-xl border border-[var(--line)] bg-[var(--panel-soft)] p-3 text-[11px] text-[var(--ink-soft)]">
                                 <Info
                                   size={15}
-                                  className="mt-0.5 shrink-0 text-[#71927b]"
+                                  className="mt-0.5 shrink-0 text-[var(--green-text)]"
                                 />
                                 <span>
                                   A cobrança ainda não foi configurada. A
@@ -1392,10 +1392,10 @@ export default function SettingsPage() {
                             assinatura.status !== 'sem_plano' && (
                               <div className="flex flex-col gap-3 py-5 sm:flex-row sm:items-center sm:justify-between">
                                 <div>
-                                  <div className="text-[12px] font-semibold text-[#304638]">
+                                  <div className="text-[12px] font-semibold text-[var(--ink)]">
                                     Cobrança
                                   </div>
-                                  <div className="mt-1 text-[11px] text-[#87948b]">
+                                  <div className="mt-1 text-[11px] text-[var(--muted)]">
                                     Gerencie o cartão, as faturas e o
                                     cancelamento no portal do Stripe.
                                   </div>
@@ -1413,10 +1413,10 @@ export default function SettingsPage() {
                               </div>
                             )}
                           <div className="py-5">
-                            <div className="text-[12px] font-semibold text-[#304638]">
+                            <div className="text-[12px] font-semibold text-[var(--ink)]">
                               Planos disponíveis
                             </div>
-                            <p className="mt-1 text-[11px] text-[#87948b]">
+                            <p className="mt-1 text-[11px] text-[var(--muted)]">
                               O valor é exibido na página de pagamento do
                               Stripe.
                             </p>
@@ -1427,30 +1427,30 @@ export default function SettingsPage() {
                                 return (
                                   <div
                                     key={plano.id}
-                                    className="rounded-xl border border-[#e3ebe4] p-4"
+                                    className="rounded-xl border border-[var(--line)] p-4"
                                   >
                                     <div className="flex items-center justify-between gap-2">
-                                      <span className="text-[13px] font-bold text-[#304638]">
+                                      <span className="text-[13px] font-bold text-[var(--ink)]">
                                         {plano.nome}
                                       </span>
                                       {isCurrent && (
-                                        <span className="pill bg-[#e9f5ed] text-[#287653]">
+                                        <span className="pill bg-[var(--green-soft)] text-[var(--green-text)]">
                                           Plano atual
                                         </span>
                                       )}
                                     </div>
-                                    <p className="mt-1 text-[11px] leading-5 text-[#87948b]">
+                                    <p className="mt-1 text-[11px] leading-5 text-[var(--muted)]">
                                       {plano.descricao}
                                     </p>
                                     <ul className="mt-3 space-y-1.5">
                                       {plano.recursos.map((recurso) => (
                                         <li
                                           key={recurso}
-                                          className="flex items-start gap-2 text-[11px] text-[#53665a]"
+                                          className="flex items-start gap-2 text-[11px] text-[var(--ink-soft)]"
                                         >
                                           <Check
                                             size={13}
-                                            className="mt-0.5 shrink-0 text-[#287653]"
+                                            className="mt-0.5 shrink-0 text-[var(--green-text)]"
                                           />
                                           {recurso}
                                         </li>
@@ -1458,7 +1458,7 @@ export default function SettingsPage() {
                                     </ul>
                                     <button
                                       type="button"
-                                      className="mt-4 w-full rounded-lg border border-[#e3eae4] bg-white px-3 py-2.5 text-[11px] font-semibold text-[#53665a] disabled:cursor-not-allowed disabled:opacity-50"
+                                      className="mt-4 w-full rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2.5 text-[11px] font-semibold text-[var(--ink-soft)] disabled:cursor-not-allowed disabled:opacity-50"
                                       onClick={() =>
                                         void handleCheckout(plano.id)
                                       }
@@ -1764,7 +1764,7 @@ export default function SettingsPage() {
                             </div>
                           )}
                           {importResult && importResult.erros.length > 0 && (
-                            <div className="rounded-xl border border-[#f0d6d0] bg-[var(--red-soft)] p-3">
+                            <div className="rounded-xl border border-[var(--line)] bg-[var(--red-soft)] p-3">
                               <div className="text-[11px] font-semibold text-[var(--red-text)]">
                                 Linhas ignoradas
                               </div>
@@ -1802,7 +1802,7 @@ export default function SettingsPage() {
                                     onChange={(e) =>
                                       setOverwrite(e.target.checked)
                                     }
-                                    className="accent-[#39865b]"
+                                    className="accent-[var(--green)]"
                                   />
                                   Atualizar alimentos com mesmo nome
                                 </label>
@@ -1927,7 +1927,7 @@ export default function SettingsPage() {
                   setActiveTab(pendingTab);
                   setPendingTab(null);
                 }}
-                className="rounded-lg bg-[#b65c50] px-4 py-2 text-[11px] font-semibold text-white"
+                className="rounded-lg bg-[var(--red)] px-4 py-2 text-[11px] font-semibold text-white"
               >
                 Descartar alterações
               </button>

@@ -72,7 +72,7 @@ export function WeekCalendar<T extends WeekCalendarItem>({
                 </span>
                 <span
                   className={`mt-1 grid h-8 w-8 place-items-center rounded-full text-[13px] font-bold ${
-                    isSelected ? 'bg-[var(--green)] text-white' : 'text-[var(--ink)]'
+                    isSelected ? 'bg-[var(--green)] text-[var(--on-green)]' : 'text-[var(--ink)]'
                   }`}
                 >
                   {Number(date.slice(8, 10))}

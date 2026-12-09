@@ -732,14 +732,14 @@ function RefeicaoEditorCard({
             onClick={() =>
               onChange({ origem: "receita", refeicaoId: null, receita: undefined })
             }
-            className={`rounded-lg px-3 py-1.5 text-[11px] font-semibold ${refeicao.origem === "receita" ? "bg-[var(--green)] text-white" : "bg-[var(--panel-soft)] text-[var(--ink-soft)]"}`}
+            className={`rounded-lg px-3 py-1.5 text-[11px] font-semibold ${refeicao.origem === "receita" ? "bg-[var(--green)] text-[var(--on-green)]" : "bg-[var(--panel-soft)] text-[var(--ink-soft)]"}`}
           >
             Receita existente
           </button>
           <button
             type="button"
             onClick={() => onChange({ origem: "livre", refeicaoId: null })}
-            className={`rounded-lg px-3 py-1.5 text-[11px] font-semibold ${refeicao.origem === "livre" ? "bg-[var(--green)] text-white" : "bg-[var(--panel-soft)] text-[var(--ink-soft)]"}`}
+            className={`rounded-lg px-3 py-1.5 text-[11px] font-semibold ${refeicao.origem === "livre" ? "bg-[var(--green)] text-[var(--on-green)]" : "bg-[var(--panel-soft)] text-[var(--ink-soft)]"}`}
           >
             Refeição livre
           </button>
