@@ -33,7 +33,7 @@ import {
   ChevronRight,
 } from 'lucide-react';
 import Link from 'next/link';
-import { Suspense, useEffect, useMemo, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import { Button } from '../../../components/ui/button';
 import { useHeaderStore } from '../../../stores/header-store';
 import { toast } from 'sonner';
@@ -43,7 +43,17 @@ import { useAuthStore } from '../../../stores/auth-store';
 import { getInitials } from '../../../utils/name';
 import { usePatientStore } from '../../../stores/patient-store';
 import { useSearchParams } from 'next/navigation';
-import { PatientRecord } from '@salgaapp/shared';
+import {
+  AppointmentRecord,
+  CLASSIFICACAO_IMC_LABELS,
+  DISTRIBUICAO_MACROS_PADRAO,
+  MeasurementRecord,
+  metasMacros,
+  PatientRecord,
+  PlanoPacientePage,
+  PlanoPacienteRecord,
+  UPCOMING_STATUSES,
+} from '@salgaapp/shared';
 import { calculateAgeByDate } from '../../../utils/date';
 import MedicoesTab from '../../../components/paciente/medicoes';
 import { PlanosPacienteTab } from '../../../components/paciente/planos-paciente';
@@ -55,124 +65,35 @@ const tabs: Tab[] =[
   'Antropometria',
   'Plano alimentar',
 ]
-interface Food {
-  id: number;
-  name: string;
-  amount: number;
-  kcal100: number;
-  protein100: number;
-  carbs100: number;
-  fat100: number;
-  substitutes: {
-    name: string;
-    amount: number;
-    kcal100: number;
-    protein100: number;
-    carbs100: number;
-    fat100: number;
-  }[];
-}
-interface Meal {
-  id: number;
-  name: string;
-  time: string;
-  foods: Food[];
-}
-
-const makeFood = (
-  name: string,
-  amount: number,
-  kcal100: number,
-  protein100: number,
-  carbs100: number,
-  fat100: number,
-  id: number,
-): Food => ({
-  id,
-  name,
-  amount,
-  kcal100,
-  protein100,
-  carbs100,
-  fat100,
-  substitutes: [],
-});
-const initialMeals: Meal[] = [
-  {
-    id: 1,
-    name: 'Café da manhã',
-    time: '07:00',
-    foods: [
-      makeFood('Ovo mexido', 100, 166, 11, 1.2, 12, 1),
-      makeFood('Pão integral', 60, 253, 9.4, 49, 3.7, 2),
-      makeFood('Banana', 80, 89, 1.1, 22.8, 0.3, 3),
-    ],
-  },
-  {
-    id: 2,
-    name: 'Almoço',
-    time: '12:30',
-    foods: [
-      makeFood('Arroz cozido', 130, 128, 2.5, 28.1, 0.2, 4),
-      makeFood('Feijão cozido', 100, 76, 4.8, 13.6, 0.5, 5),
-      makeFood('Peito de frango grelhado', 130, 159, 32, 0, 2.5, 6),
-    ],
-  },
-  {
-    id: 3,
-    name: 'Lanche da tarde',
-    time: '16:00',
-    foods: [
-      makeFood('Iogurte vegetal', 170, 65, 2.2, 8, 2.5, 7),
-      makeFood('Aveia em flocos', 25, 394, 13.9, 66.6, 8.5, 8),
-    ],
-  },
-  {
-    id: 4,
-    name: 'Jantar',
-    time: '19:30',
-    foods: [
-      makeFood('Batata-doce cozida', 180, 77, 0.6, 18.4, 0.1, 9),
-      makeFood('Peito de frango grelhado', 120, 159, 32, 0, 2.5, 10),
-    ],
-  },
-];
 const fmt = (value: number, digits = 0) =>
   value.toLocaleString('pt-BR', {
     maximumFractionDigits: digits,
     minimumFractionDigits: digits,
   });
-const nutrition = (foods: Food[]) =>
-  foods.reduce(
-    (total, food) => ({
-      kcal: total.kcal + (food.kcal100 * food.amount) / 100,
-      protein: total.protein + (food.protein100 * food.amount) / 100,
-      carbs: total.carbs + (food.carbs100 * food.amount) / 100,
-      fat: total.fat + (food.fat100 * food.amount) / 100,
-    }),
-    { kcal: 0, protein: 0, carbs: 0, fat: 0 },
-  );
 
-const patientData = {
-  name: 'teste',
-  birthday: '14/06/1997',
-  sex: 'Feminino',
-  email: 'mariana.costa@email.com',
-  phone: '(91) 98812-3401',
-  target: 'Ganho de massa muscular',
-  routine: 'Musculação',
-  profession: 'Analista de sistemas',
-}
+/** "AAAA-MM-DD" → data local (evita o dia anterior pelo UTC da meia-noite). */
+const formatarDataCurta = (value: string) =>
+  new Date(`${value}T00:00:00`).toLocaleDateString('pt-BR');
+
+const diasAtras = (value: string): string => {
+  const hoje = new Date();
+  hoje.setHours(0, 0, 0, 0);
+  const data = new Date(`${value}T00:00:00`);
+  const dias = Math.round((hoje.getTime() - data.getTime()) / 86400000);
+  if (dias <= 0) return 'hoje';
+  if (dias === 1) return 'há 1 dia';
+  return `há ${dias} dias`;
+};
 
 function PatientDetailPageContent() {
   const [tab, setTab] = useState<Tab>('Resumo');
   const [notice, setNotice] = useState('');
   const [editing, setEditing] = useState(false);
-  const [meals] = useState<Meal[]>(initialMeals);
-  const [macroCarbs, setMacroCarbs] = useState(50);
-  const [macroProtein, setMacroProtein] = useState(30);
-  const [macroFat, setMacroFat] = useState(20);
-  const [targetCalories, setTargetCalories] = useState(2450);
+  // Dados reais da aba Resumo: medições, planos e próxima consulta.
+  const [medicoes, setMedicoes] = useState<MeasurementRecord[]>([]);
+  const [planos, setPlanos] = useState<PlanoPacienteRecord[]>([]);
+  const [proximaConsulta, setProximaConsulta] =
+    useState<AppointmentRecord | null>(null);
   const [activity, setActivity] = useState('Moderadamente ativo');
   const [sport, setSport] = useState('Musculação');
   const [frequency, setFrequency] = useState('4 vezes por semana');
@@ -184,10 +105,6 @@ function PatientDetailPageContent() {
   const [precautions, setPrecautions] = useState(
     'Investigar desconforto gastrointestinal em consultas de retorno.',
   );
-  // Valores de demonstração da aba Resumo (ainda não ligados a medições reais).
-  const [weight] = useState(68.4);
-  const [height] = useState(172);
-  const [waist] = useState(82);
   const [sleep, setSleep] = useState(7);
   const [water, setWater] = useState(2.0);
   const [patient, setPatient] = useState<PatientRecord>();
@@ -244,19 +161,59 @@ function PatientDetailPageContent() {
     }).finally(() => {
       setLoading(false);
     });
+    if (patientId) {
+      apiRequest<{ medicoes: MeasurementRecord[] }>(
+        `/patients/${patientId}/measurements`,
+      )
+        .then((response) => setMedicoes(response.medicoes))
+        .catch(() => setMedicoes([]));
+      apiRequest<{ planos: PlanoPacientePage }>(`/patients/${patientId}/plans`)
+        .then((response) => setPlanos(response.planos.items))
+        .catch(() => setPlanos([]));
+      apiRequest<{ agendamentos: AppointmentRecord[] }>("/appointments")
+        .then((response) => {
+          const hoje = new Date().toISOString().slice(0, 10);
+          const proximas = response.agendamentos
+            .filter(
+              (agendamento) =>
+                agendamento.pacienteId === patientId &&
+                (UPCOMING_STATUSES as readonly string[]).includes(
+                  agendamento.status,
+                ) &&
+                agendamento.data >= hoje,
+            )
+            .sort((a, b) =>
+              a.data === b.data
+                ? a.horario.localeCompare(b.horario)
+                : a.data.localeCompare(b.data),
+            );
+          setProximaConsulta(proximas[0] ?? null);
+        })
+        .catch(() => setProximaConsulta(null));
+    }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  const total = useMemo(
-    () => nutrition(meals.flatMap((meal) => meal.foods)),
-    [meals],
-  );
-  const bmi = weight / Math.pow(height / 100, 2);
-  const waistHeightRatio = waist / height;
-  const targetMacros = {
-    carbs: (targetCalories * macroCarbs) / 100 / 4,
-    protein: (targetCalories * macroProtein) / 100 / 4,
-    fat: (targetCalories * macroFat) / 100 / 9,
-  };
+  // A lista de medições vem ordenada por data desc; a de planos, por atualização desc.
+  const ultimaMedicao = medicoes[0] ?? null;
+  const primeiraMedicao =
+    medicoes.length > 0 ? medicoes[medicoes.length - 1] : null;
+  const medicaoAnterior = medicoes[1] ?? null;
+  const ultimoPlano = planos[0] ?? null;
+  const alvoKcal = ultimoPlano?.metaKcal ?? ultimaMedicao?.getKcal ?? null;
+  const distribuicao =
+    ultimoPlano?.distribuicaoMacros ?? { ...DISTRIBUICAO_MACROS_PADRAO };
+  const metas = alvoKcal !== null ? metasMacros(alvoKcal, distribuicao) : null;
+  const cinturaCm = ultimaMedicao?.circunferencias?.cintura;
+  const relacaoCinturaAltura =
+    ultimaMedicao && cinturaCm ? cinturaCm / ultimaMedicao.alturaCm : null;
+  const variacaoPeso =
+    ultimaMedicao && medicaoAnterior
+      ? ultimaMedicao.pesoKg - medicaoAnterior.pesoKg
+      : null;
+  const variacaoTotal =
+    ultimaMedicao && primeiraMedicao
+      ? ultimaMedicao.pesoKg - primeiraMedicao.pesoKg
+      : null;
 
   function notify(message: string) {
     setNotice(message);
@@ -272,8 +229,8 @@ function PatientDetailPageContent() {
   }
 
   function getSexExtense(sex: string) {
-    if (sex.toLowerCase() === 'masculino') return 'Masculino';
-    if (sex.toLowerCase() === 'feminino') return 'Feminino';
+    if (sex === 'M' || sex.toLowerCase() === 'masculino') return 'Masculino';
+    if (sex === 'F' || sex.toLowerCase() === 'feminino') return 'Feminino';
     return 'Sexo não informado';
   }
 
@@ -286,7 +243,7 @@ function PatientDetailPageContent() {
               Pacientes
             </Link>
             <ChevronRight size={13} />
-            <span className="text-[#3e5547]">Elienai Soares</span>
+            <span className="text-[#3e5547]">{patient?.nome ?? 'Paciente'}</span>
           </div>
 
           <section className="panel p-4 mb-5 overflow-hidden">
@@ -310,19 +267,21 @@ function PatientDetailPageContent() {
                       <span className="pill">Particular</span>
                     </div>
                     <p className="text-[12px] text-[#7c8b81]">
-                      {patient?.dataNascimento ? calculateAgeByDate(new Date(patient.dataNascimento)) : 'Idade não informada'} anos · {getSexExtense(patientData.sex)} · Desde 12 mar, 2026
+                      {patient?.dataNascimento ? calculateAgeByDate(new Date(patient.dataNascimento)) : 'Idade não informada'} anos · {patient ? getSexExtense(patient.sexo) : 'Sexo não informado'} · Desde {patient?.criadoEm ? new Date(patient.criadoEm).toLocaleDateString('pt-BR') : '—'}
                     </p>
                     <div className="mt-3 flex flex-wrap gap-x-4 gap-y-2 text-[11px] text-[#65766b]">
                       <span className="inline-flex items-center gap-1.5">
                         <Mail size={13} />
-                        {patientData?.email ? patientData.email : 'E-mail não informado'}
+                        {patient?.email ? patient.email : 'E-mail não informado'}
                       </span>
                       <span className="inline-flex items-center gap-1.5">
-                        <span className="font-semibold">☎</span>{patientData?.phone ? patientData.phone : 'Telefone não informado'}
+                        <span className="font-semibold">☎</span>{patient?.telefone ? patient.telefone : 'Telefone não informado'}
                       </span>
                       <span className="inline-flex items-center gap-1.5">
                         <CalendarDays size={13} />
-                        Próxima consulta: 23 out, 09:00
+                        {proximaConsulta
+                          ? `Próxima consulta: ${formatarDataCurta(proximaConsulta.data)}, ${proximaConsulta.horario}`
+                          : 'Nenhuma consulta agendada'}
                       </span>
                     </div>
                   </div>
@@ -346,26 +305,32 @@ function PatientDetailPageContent() {
               <div className="grid grid-cols-2 border-t border-[#edf1ed] md:grid-cols-4">
                 <div className="border-b border-r border-[#edf1ed] p-4 md:border-b-0">
                   <div className="text-[10px] text-[#87948b]">Objetivo atual</div>
-                  <div className="mt-1 text-[13px] font-bold">Ganho de massa</div>
+                  <div className="mt-1 text-[13px] font-bold">{patient?.objetivo ?? 'Não informado'}</div>
                   <div className="mt-1 text-[10px] text-[#7c8b81]">
-                    Revisado em 16 out
+                    {patient?.objetivo ? 'Definido no cadastro' : 'Informe no cadastro'}
                   </div>
                 </div>
                 <div className="border-b border-[#edf1ed] p-4 md:border-b-0 md:border-r">
                   <div className="text-[10px] text-[#87948b]">Plano vigente</div>
                   <div className="mt-1 text-[13px] font-bold">
-                    Hipertrofia · v2
+                    {ultimoPlano?.nome ?? 'Sem plano vigente'}
                   </div>
                   <div className="mt-1 text-[10px] text-[#287653]">
-                    Em acompanhamento
+                    {ultimoPlano
+                      ? `${fmt(ultimoPlano.metaKcal ?? ultimoPlano.totais.energiaKcal)} kcal/dia`
+                      : 'Crie um plano na aba Plano alimentar'}
                   </div>
                 </div>
                 <div className="border-r border-[#edf1ed] p-4">
                   <div className="text-[10px] text-[#87948b]">
                     Última avaliação
                   </div>
-                  <div className="mt-1 text-[13px] font-bold">16 out, 2026</div>
-                  <div className="mt-1 text-[10px] text-[#7c8b81]">Há 3 dias</div>
+                  <div className="mt-1 text-[13px] font-bold">
+                    {ultimaMedicao ? formatarDataCurta(ultimaMedicao.data) : 'Sem avaliação'}
+                  </div>
+                  <div className="mt-1 text-[10px] text-[#7c8b81]">
+                    {ultimaMedicao ? diasAtras(ultimaMedicao.data) : 'Registre na aba Antropometria'}
+                  </div>
                 </div>
                 <div className="p-4">
                   <div className="text-[10px] text-[#87948b]">
@@ -408,34 +373,56 @@ function PatientDetailPageContent() {
                 <Metric
                   icon={Weight}
                   label="Peso atual"
-                  value={`${fmt(weight, 1)} kg`}
-                  detail="−0,8 kg desde a última avaliação"
-                  trend="down"
+                  value={ultimaMedicao ? `${fmt(ultimaMedicao.pesoKg, 1)} kg` : '—'}
+                  detail={
+                    ultimaMedicao
+                      ? variacaoPeso !== null
+                        ? `${variacaoPeso >= 0 ? '+' : ''}${fmt(variacaoPeso, 1)} kg desde a última avaliação`
+                        : 'Primeira medição registrada'
+                      : 'Sem medições registradas'
+                  }
+                  trend={variacaoPeso !== null && variacaoPeso < 0 ? 'down' : 'neutral'}
                 />
                 <Metric
                   icon={Activity}
                   label="IMC"
-                  value={fmt(bmi, 1)}
-                  detail="Faixa de referência: 18,5–24,9"
+                  value={ultimaMedicao ? fmt(ultimaMedicao.imc, 1) : '—'}
+                  detail={
+                    ultimaMedicao
+                      ? CLASSIFICACAO_IMC_LABELS[ultimaMedicao.classificacaoImc]
+                      : 'Sem medições registradas'
+                  }
                   trend="neutral"
                 />
                 <Metric
                   icon={Flame}
                   label="Gasto energético estimado"
-                  value={`${fmt(targetCalories)} kcal`}
-                  detail="Meta diária atual do plano"
+                  value={ultimaMedicao ? `${fmt(ultimaMedicao.getKcal)} kcal` : '—'}
+                  detail={
+                    ultimaMedicao
+                      ? `GET da última medição, ${formatarDataCurta(ultimaMedicao.data)}`
+                      : 'Registre uma medição na aba Antropometria'
+                  }
                   trend="neutral"
                 />
                 <Metric
                   icon={HeartPulse}
                   label="Relação cintura/altura"
-                  value={fmt(waistHeightRatio, 2)}
+                  value={relacaoCinturaAltura !== null ? fmt(relacaoCinturaAltura, 2) : '—'}
                   detail={
-                    waistHeightRatio < 0.5
-                      ? 'Abaixo do ponto de atenção de 0,50'
-                      : 'Requer avaliação contextual'
+                    relacaoCinturaAltura !== null
+                      ? relacaoCinturaAltura < 0.5
+                        ? 'Abaixo do ponto de atenção de 0,50'
+                        : 'Requer avaliação contextual'
+                      : 'Sem medida de cintura registrada'
                   }
-                  trend={waistHeightRatio < 0.5 ? 'good' : 'warning'}
+                  trend={
+                    relacaoCinturaAltura !== null
+                      ? relacaoCinturaAltura < 0.5
+                        ? 'good'
+                        : 'warning'
+                      : 'neutral'
+                  }
                 />
               </div>
               <div className="grid grid-cols-1 gap-5 xl:grid-cols-[1.15fr_.85fr]">
@@ -452,7 +439,7 @@ function PatientDetailPageContent() {
                         Peso inicial
                       </div>
                       <div className="mt-1 text-[18px] font-bold">
-                        71,2{' '}
+                        {primeiraMedicao ? fmt(primeiraMedicao.pesoKg, 1) : '—'}{' '}
                         <span className="text-[10px] font-medium text-[#819087]">
                           kg
                         </span>
@@ -463,47 +450,62 @@ function PatientDetailPageContent() {
                         Peso atual
                       </div>
                       <div className="mt-1 text-[18px] font-bold">
-                        {fmt(weight, 1)}{' '}
+                        {ultimaMedicao ? fmt(ultimaMedicao.pesoKg, 1) : '—'}{' '}
                         <span className="text-[10px] font-medium text-[#819087]">
                           kg
                         </span>
                       </div>
                     </div>
-                    <div className="rounded-xl bg-[#eef7ef] p-3">
+                    <div className="rounded-xl bg-[#f6f9f6] p-3">
                       <div className="text-[10px] text-[#598166]">
                         Variação total
                       </div>
                       <div className="mt-1 text-[18px] font-bold text-[#287653]">
-                        −{fmt(71.2 - weight, 1)}{' '}
+                        {variacaoTotal !== null
+                          ? `${variacaoTotal >= 0 ? '+' : ''}${fmt(variacaoTotal, 1)} `
+                          : '— '}
                         <span className="text-[10px] font-medium">kg</span>
                       </div>
                     </div>
                   </div>
-                  <div className="mt-5 space-y-4">
-                    <Progress
-                      label="Meta de proteína diária"
-                      value={total.protein}
-                      target={targetMacros.protein}
-                      unit="g"
-                    />
-                    <Progress
-                      label="Meta de carboidratos"
-                      value={total.carbs}
-                      target={targetMacros.carbs}
-                      unit="g"
-                    />
-                    <Progress
-                      label="Meta de lipídios"
-                      value={total.fat}
-                      target={targetMacros.fat}
-                      unit="g"
-                    />
-                  </div>
+                  {medicoes.length === 0 && (
+                    <p className="mt-4 text-[11px] leading-5 text-[#849188]">
+                      Nenhuma medição registrada. Registre a primeira medição
+                      na aba Antropometria para acompanhar a evolução.
+                    </p>
+                  )}
+                  {ultimoPlano && metas ? (
+                    <div className="mt-5 space-y-4">
+                      <Progress
+                        label="Meta de proteína diária"
+                        value={ultimoPlano.totais.proteinaG}
+                        target={metas.proteinaG}
+                        unit="g"
+                      />
+                      <Progress
+                        label="Meta de carboidratos"
+                        value={ultimoPlano.totais.carboidratoG}
+                        target={metas.carboidratoG}
+                        unit="g"
+                      />
+                      <Progress
+                        label="Meta de lipídios"
+                        value={ultimoPlano.totais.lipidiosG}
+                        target={metas.lipidiosG}
+                        unit="g"
+                      />
+                    </div>
+                  ) : (
+                    <p className="mt-5 text-[11px] leading-5 text-[#849188]">
+                      Nenhum plano vigente para comparar as metas de macros.
+                      Crie um plano na aba Plano alimentar.
+                    </p>
+                  )}
                   <p className="mt-4 flex items-start gap-2 rounded-lg border border-[#e6eee7] bg-[#fbfdfb] p-3 text-[10px] leading-5 text-[#7b8a80]">
                     <Info size={14} className="mt-0.5 shrink-0" />
-                    Valores do plano são estimativas demonstrativas. A adequação
-                    nutricional deve ser revisada pelo profissional antes de
-                    prescrever.
+                    {ultimoPlano
+                      ? `Totais do plano vigente “${ultimoPlano.nome}” comparados às metas — alvo de ${alvoKcal !== null ? `${fmt(alvoKcal)} kcal` : '—'} com distribuição ${distribuicao.carboidratoPct}/${distribuicao.proteinaPct}/${distribuicao.gorduraPct}%.`
+                      : 'Nenhum plano vigente. Os valores aparecem aqui quando o paciente tiver um plano alimentar.'}
                   </p>
                 </section>
                 <div className="space-y-5">
@@ -560,11 +562,19 @@ function PatientDetailPageContent() {
                     <div className="space-y-3">
                       <Task
                         title="Revisar tolerância ao plano"
-                        detail="Próxima consulta · 23 out"
+                        detail={
+                          proximaConsulta
+                            ? `Próxima consulta · ${formatarDataCurta(proximaConsulta.data)}`
+                            : 'Sem consulta agendada'
+                        }
                       />
                       <Task
                         title="Atualizar medidas corporais"
-                        detail="Última avaliação · 16 out"
+                        detail={
+                          ultimaMedicao
+                            ? `Última avaliação · ${formatarDataCurta(ultimaMedicao.data)}`
+                            : 'Nenhuma avaliação registrada'
+                        }
                       />
                       <Task
                         title="Confirmar evolução do treino"
@@ -843,7 +853,10 @@ function PatientDetailPageContent() {
 
           <div className="mt-5 flex flex-wrap items-center justify-between gap-3 print:hidden">
             <div className="text-[10px] text-[#91a096]">
-              Última atualização da ficha: 16 out, 2026
+              Última atualização da ficha:{' '}
+              {patient?.atualizadoEm
+                ? new Date(patient.atualizadoEm).toLocaleDateString('pt-BR')
+                : '—'}
             </div>
             <div className="flex gap-2">
               <Button

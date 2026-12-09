@@ -2,7 +2,12 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
-import type { PlanoModeloRecord, PlanoPacienteRecord } from "@salgaapp/shared";
+import type {
+  MeasurementRecord,
+  PlanoModeloRecord,
+  PlanoPacienteRecord,
+} from "@salgaapp/shared";
+import { toast } from "sonner";
 import { PlanosPacienteTab } from "./planos-paciente";
 
 const { apiMock } = vi.hoisted(() => ({
@@ -37,6 +42,7 @@ function planoExemplo(
     objetivo: "Emagrecimento",
     categoria: "Clínico",
     metaKcal: 1800,
+    distribuicaoMacros: null,
     versaoDe: null,
     criadoPor: "nutri-1",
     criadoEm: new Date("2026-12-01T10:00:00.000Z"),
@@ -332,5 +338,194 @@ describe("PlanosPacienteTab", () => {
     await waitFor(() => {
       expect(screen.getByText("Aplicado de modelo")).toBeInTheDocument();
     });
+  });
+});
+
+describe("FormsPlanoPaciente — construtor", () => {
+  function medicaoConstrutor(): MeasurementRecord {
+    return {
+      id: "77777777-7777-4777-8777-000000000001",
+      pacienteId: PACIENTE_ID,
+      data: "2026-12-08",
+      pesoKg: 70,
+      alturaCm: 165,
+      circunferencias: { cintura: 78, quadril: 102 },
+      dobrasCutaneas: null,
+      nivelAtividade: "moderado",
+      tmbKcal: 1600,
+      getKcal: 2200,
+      imc: 25.7,
+      classificacaoImc: "sobrepeso",
+      rcq: 0.76,
+      percentualGordura: null,
+      massaMagraKg: null,
+      massaGordaKg: null,
+      formulaUsada: "mifflin",
+      fatorUsado: 1.55,
+      formulaGordura: "jackson_pollock_4",
+      aguaCorporalPct: null,
+      gorduraVisceral: null,
+      massaMuscularKg: null,
+      observacao: null,
+      consultaId: null,
+      registradoPorId: null,
+      criadoEm: "2026-12-08T10:00:00.000Z",
+      atualizadoEm: "2026-12-08T10:00:00.000Z",
+    };
+  }
+
+  /** Modelo com uma refeição livre válida (1 item), para montar e salvar. */
+  function modeloComItem(): PlanoModeloRecord {
+    return modeloExemplo({
+      refeicoes: [
+        {
+          id: "ref-m1",
+          refeicaoId: null,
+          nome: "Café da manhã",
+          descricao: null,
+          tipo: "composta",
+          categoria: "cafe_da_manha",
+          horario: "07:00",
+          ordem: 0,
+          porcaoGramas: 200,
+          energiaKcal: 350,
+          proteinaG: 15,
+          lipidiosG: 8,
+          carboidratoG: 45,
+          fibraG: 4,
+          sodioMg: 200,
+          itens: [
+            {
+              id: "item-m1",
+              alimentoId: "food-1",
+              alimentoNome: "Arroz branco",
+              gramas: 200,
+              medidaId: null,
+              medidaDescricao: null,
+              quantidadeMedida: null,
+              ordem: 0,
+              energiaKcal: 260,
+              proteinaG: 5.4,
+              lipidiosG: 0.6,
+              carboidratoG: 56,
+              fibraG: null,
+              sodioMg: 2,
+            },
+          ],
+        },
+      ],
+    });
+  }
+
+  const posts: { url: string; data: unknown }[] = [];
+
+  beforeEach(() => {
+    posts.length = 0;
+    apiMock.apiRequest.mockImplementation(
+      async (url: string, config?: { method?: string; data?: unknown }) => {
+        if (url === `/patients/${PACIENTE_ID}/measurements`) {
+          return { medicoes: [medicaoConstrutor()] };
+        }
+        if (url.startsWith("/plan-templates?")) {
+          return {
+            modelos: { items: [modeloComItem()], total: 1, page: 1, pageSize: 50 },
+          };
+        }
+        if (url === "/plan-templates/modelo-1") {
+          return { modelo: modeloComItem() };
+        }
+        if (url.startsWith("/foods?ids=")) {
+          return [];
+        }
+        if (url.startsWith("/patients/") && url.endsWith("/plans")) {
+          if (config?.method === "POST") {
+            posts.push({ url, data: config.data });
+            return { plano: planoExemplo({ nome: "Plano do modelo" }) };
+          }
+          return { planos: { items: [], total: 0, page: 1, pageSize: 50 } };
+        }
+        throw new Error(`URL não mockada: ${url}`);
+      },
+    );
+  });
+
+  async function abrirFormulario() {
+    render(<PlanosPacienteTab pacienteId={PACIENTE_ID} />);
+    await screen.findByText(/Nenhum plano alimentar ainda/);
+    fireEvent.click(screen.getByRole("button", { name: "Novo plano" }));
+    await screen.findByText("Novo plano alimentar");
+  }
+
+  async function carregarModelo() {
+    fireEvent.change(screen.getByLabelText(/Começar de um modelo/), {
+      target: { value: "modelo-1" },
+    });
+    await waitFor(() =>
+      expect(screen.getByLabelText("Nome da refeição")).toHaveValue(
+        "Café da manhã",
+      ),
+    );
+  }
+
+  it("mostra o alvo da última medição e o planejado contra o alvo ao montar", async () => {
+    await abrirFormulario();
+
+    expect(await screen.findByText(/Alvo: 2\.200 kcal/)).toBeInTheDocument();
+    expect(screen.getByText(/GET da última medição, 08\/12\/2026/)).toBeInTheDocument();
+    expect(screen.getByText(/TMB 1\.600 kcal/)).toBeInTheDocument();
+    expect(screen.getByText(/Planejado: 0 kcal/)).toBeInTheDocument();
+    expect(screen.getByText(/Diferença: -2\.200 kcal \(0% do alvo\)/)).toBeInTheDocument();
+  });
+
+  it("usa o GET como meta do plano", async () => {
+    await abrirFormulario();
+    await screen.findByText(/Alvo: 2\.200 kcal/);
+
+    fireEvent.click(
+      screen.getByRole("button", { name: /Usar GET \(2\.200 kcal\) como meta/ }),
+    );
+
+    expect(
+      screen.getByLabelText(/Meta de calorias/) as HTMLInputElement,
+    ).toHaveValue(2200);
+    expect(screen.getByText(/meta do plano/)).toBeInTheDocument();
+  });
+
+  it("carrega as refeições do modelo para personalizar e salva com a distribuição", async () => {
+    await abrirFormulario();
+    await carregarModelo();
+
+    expect(
+      screen.getByLabelText(/Nome do plano/) as HTMLInputElement,
+    ).toHaveValue("Emagrecimento — rotina prática");
+
+    fireEvent.click(screen.getByRole("button", { name: "Criar plano" }));
+
+    await waitFor(() => expect(posts).toHaveLength(1));
+    const corpo = posts[0]?.data as Record<string, unknown>;
+    expect(corpo.distribuicaoMacros).toEqual({
+      carboidratoPct: 50,
+      proteinaPct: 30,
+      gorduraPct: 20,
+    });
+    const refeicoes = corpo.refeicoes as { nome: string }[];
+    expect(refeicoes[0]?.nome).toBe("Café da manhã");
+  });
+
+  it("bloqueia o salvamento quando a distribuição não soma 100%", async () => {
+    await abrirFormulario();
+    await carregarModelo();
+
+    fireEvent.change(screen.getByLabelText(/Carboidrato/), {
+      target: { value: "40" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Criar plano" }));
+
+    await waitFor(() => {
+      expect(vi.mocked(toast.error)).toHaveBeenCalledWith(
+        "A distribuição de macros deve somar 100%.",
+      );
+    });
+    expect(posts).toHaveLength(0);
   });
 });

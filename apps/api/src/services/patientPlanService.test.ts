@@ -31,6 +31,7 @@ function planoPacienteRecord(
     objetivo: "Emagrecimento",
     categoria: "Clínico",
     metaKcal: 1800,
+    distribuicaoMacros: null,
     versaoDe: null,
     criadoPor: OWNER_ID,
     criadoEm: new Date(),
@@ -328,7 +329,7 @@ describe("patientPlanService.create", () => {
     const created: PlanoPacienteCreateData[] = [];
     const svc = service({
       patientPlans: patientPlansMock({
-        findFoodsForSnapshot: async () => [alimentoSnapshot() as never],
+        findFoodsForSnapshot: async () => [alimentoSnapshot()] as never,
         createPatientPlan: async (_pacienteId, data) => {
           created.push(data);
           return planoPacienteRecord();
@@ -342,11 +343,40 @@ describe("patientPlanService.create", () => {
     });
 
     expect(result.success).toBe(true);
+    expect(created).toHaveLength(1);
+    expect(created[0]?.distribuicaoMacros).toBeNull();
     const refeicao = created[0]?.refeicoes[0];
     // 100 g de arroz: 130 kcal.
     expect(refeicao?.energiaKcal).toBe(130);
     expect(refeicao?.itens[0]?.energiaKcal).toBe(130);
     expect(refeicao?.itens[0]?.alimentoNome).toBe("Arroz branco");
+  });
+
+  it("grava a distribuição de macros informada na criação", async () => {
+    const created: PlanoPacienteCreateData[] = [];
+    const svc = service({
+      patientPlans: patientPlansMock({
+        findFoodsForSnapshot: async () => [alimentoSnapshot()] as never,
+        createPatientPlan: async (_pacienteId, data) => {
+          created.push(data);
+          return planoPacienteRecord();
+        },
+      }),
+    });
+
+    const input: PlanoPacienteCreateInput = {
+      nome: "Emagrecimento",
+      distribuicaoMacros: { carboidratoPct: 30, proteinaPct: 40, gorduraPct: 30 },
+      refeicoes: [refeicaoLivreInput()],
+    };
+    const result = await svc.create(SESSION_ID, PATIENT_ID, input);
+
+    expect(result.success).toBe(true);
+    expect(created[0]?.distribuicaoMacros).toEqual({
+      carboidratoPct: 30,
+      proteinaPct: 40,
+      gorduraPct: 30,
+    });
   });
 
   it("recusa receita arquivada", async () => {
@@ -464,6 +494,31 @@ describe("patientPlanService.update / remove / duplicate", () => {
 
     expect(result.success).toBe(true);
     expect(updated[0]?.refeicoes[0]?.nome).toBe("Arroz com feijão");
+  });
+
+  it("atualiza a distribuição de macros do plano", async () => {
+    const updated: { distribuicaoMacros?: unknown }[] = [];
+    const svc = service({
+      patientPlans: patientPlansMock({
+        updatePatientPlan: async (_id, _owner, data) => {
+          updated.push(data);
+          return planoPacienteRecord({
+            distribuicaoMacros: { carboidratoPct: 40, proteinaPct: 30, gorduraPct: 30 },
+          });
+        },
+      }),
+    });
+
+    const result = await svc.update(SESSION_ID, PLAN_ID, {
+      distribuicaoMacros: { carboidratoPct: 40, proteinaPct: 30, gorduraPct: 30 },
+    });
+
+    expect(result.success).toBe(true);
+    expect(updated[0]?.distribuicaoMacros).toEqual({
+      carboidratoPct: 40,
+      proteinaPct: 30,
+      gorduraPct: 30,
+    });
   });
 
   it("responde NOT_FOUND ao remover plano de outro nutricionista", async () => {

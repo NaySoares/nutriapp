@@ -73,3 +73,14 @@ export type NutritionalMetrics = {
 
 /** Classificação do IMC (OMS): < 18,5 baixo peso; < 25 eutrófico; < 30 sobrepeso; >= 30 obesidade. */
 export type ClassificacaoImc = "baixo_peso" | "eutrofico" | "sobrepeso" | "obesidade";
+
+/**
+ * Distribuição de macros de um plano, em % das calorias-alvo.
+ * Carboidrato e proteína valem 4 kcal/g; gordura, 9 kcal/g. A soma dos
+ * três percentuais é sempre 100 (validado pelo schema do plano).
+ */
+export type DistribuicaoMacros = {
+  carboidratoPct: number;
+  proteinaPct: number;
+  gorduraPct: number;
+};

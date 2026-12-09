@@ -192,6 +192,7 @@ export type {
   GetPlanoPacienteResumoResult,
 } from "./domain/patient-plan/index.js";
 export {
+  distribuicaoMacrosSchema,
   planoPacienteCreateSchema,
   planoPacienteUpdateSchema,
   planoPacienteMealsSchema,
@@ -221,8 +222,10 @@ export {
   calcularProgressoMeta,
   classificarImc,
   CLASSIFICACAO_IMC_LABELS,
+  DISTRIBUICAO_MACROS_PADRAO,
   FORMULA_GORDURA_LABELS,
   listarDadosAusentes,
+  metasMacros,
   nutrientesParaGramas,
   somarNutrientes,
 } from "./nutri-calc/index.js";
@@ -230,6 +233,7 @@ export type {
   Circunferencias,
   ClassificacaoImc,
   DadoAusente,
+  DistribuicaoMacros,
   DobrasCutaneas,
   FormulaGordura,
   GetInput,
