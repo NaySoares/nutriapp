@@ -83,5 +83,17 @@ export function createReportController(service: ReportService) {
 
       return reply.send({ relatorio: result.data });
     },
+
+    clinicalProfile: async (
+      request: FastifyRequest,
+      reply: FastifyReply,
+    ) => {
+      const sessionId = requireSession(request);
+
+      const result = await service.clinicalProfile(sessionId);
+      if (!result.success) return sendErrorReply(result, reply);
+
+      return reply.send({ perfil: result.data });
+    },
   };
 }

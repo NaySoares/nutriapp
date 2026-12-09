@@ -2,6 +2,7 @@
 
 import {
   Activity,
+  ArrowDownRight,
   ArrowRight,
   ArrowUpRight,
   CalendarDays,
@@ -23,10 +24,24 @@ import { useModalStore } from '../../../stores/modal-store';
 import { getCurrentDay } from '../../../utils/date';
 import { apiRequest } from '../../../lib/api';
 import { useAuthStore } from '../../../stores/auth-store';
-import { ATENDIMENTOS, ATENDIMENTOS_LABELS, STATUS_AGENDAMENTO_LABELS, TIPOS_CONSULTA_LABELS, User } from '@salgaapp/shared';
+import {
+  ATENDIMENTOS,
+  ATENDIMENTOS_LABELS,
+  STATUS_AGENDAMENTO_LABELS,
+  TIPOS_CONSULTA_LABELS,
+  mesAnterior,
+  perfilClinicoResponseSchema,
+  relatorioOverviewResponseSchema,
+  type AppointmentRecord,
+  type EvolucaoMes,
+  type PatientPage,
+  type PerfilClinico,
+  type ResumoFinanceiro,
+  type User,
+  type VisaoGeralRelatorio,
+} from '@salgaapp/shared';
 import { getInitials } from '../../../utils/name';
 import { FormsNewAppointment } from '../../../components/agenda/forms-appointment';
-import { AppointmentRecord, } from "@salgaapp/shared";
 import {
   DayStrip,
   WeekNavigatorMinimal,
@@ -35,6 +50,18 @@ import {
   statusStyles,
   useWeekNavigation,
 } from '../../../components/week-calendar';
+import {
+  contarSemRetornoMaisDe7Dias,
+  detalheRisco,
+  formatarMoeda,
+  formatarVariacaoPercentual,
+  hojeLocal,
+  intervaloDoMes,
+  rotuloMes,
+  rotuloMesCurto,
+  rotulosEixoGrafico,
+  variacaoPercentual,
+} from './dashboard-utils';
 
 const FILTERS = ['Todos', ...Object.values(ATENDIMENTOS)] as const;
 type Filter = (typeof FILTERS)[number];
@@ -56,13 +83,7 @@ interface TFallowup {
   onClick: () => void;
 }
 
-const clinical = [
-  { label: 'Eutrofia', count: 34, color: '#2d8057', percent: 28 },
-  { label: 'Sobrepeso', count: 27, color: '#78b78c', percent: 22 },
-  { label: 'Obesidade', count: 22, color: '#d8b76c', percent: 18 },
-  { label: 'Baixo peso', count: 19, color: '#e59b79', percent: 16 },
-  { label: 'Outros', count: 19, color: '#c4d4c8', percent: 16 },
-];
+const TONS_FOLLOWUP = ['alt1', 'alt2', 'alt3'] as const;
 
 export default function DashboardPage() {
 
@@ -71,6 +92,17 @@ export default function DashboardPage() {
 
   const [notice, setNotice] = useState('');
   const [loading, setLoading] = useState(true);
+
+  // Dados reais do painel (cada fonte falha sozinha: sem dado, mostra
+  // estado vazio em vez de número inventado).
+  const [overview, setOverview] = useState<VisaoGeralRelatorio | null>(null);
+  const [resumoMes, setResumoMes] = useState<ResumoFinanceiro | null>(null);
+  const [resumoMesAnterior, setResumoMesAnterior] =
+    useState<ResumoFinanceiro | null>(null);
+  const [evolucaoFin, setEvolucaoFin] = useState<EvolucaoMes[] | null>(null);
+  const [totalPacientes, setTotalPacientes] = useState<number | null>(null);
+  const [perfil, setPerfil] = useState<PerfilClinico | null>(null);
+  const [carregandoDados, setCarregandoDados] = useState(true);
 
   const router = useRouter();
   const setConfig = useHeaderStore((state) => state.setConfig);
@@ -111,6 +143,49 @@ export default function DashboardPage() {
 // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Período e dados do painel só no cliente (a página é exportada
+  // estática: avaliar `new Date()` no render gravaria a data do build).
+  useEffect(() => {
+    let ignore = false;
+    const hoje = hojeLocal();
+    const { inicio, fim } = intervaloDoMes(hoje);
+
+    apiRequest(`/reports/overview?inicio=${inicio}&fim=${fim}`, {
+      schema: relatorioOverviewResponseSchema,
+    })
+      .then((response) => { if (!ignore) setOverview(response.relatorio); })
+      .catch(() => { /* sem dados: o painel mostra estado vazio */ });
+
+    apiRequest<{ resumo: ResumoFinanceiro }>('/finance/summary')
+      .then((response) => {
+        if (ignore) return undefined;
+        setResumoMes(response.resumo);
+        return apiRequest<{ resumo: ResumoFinanceiro }>(
+          `/finance/summary?mes=${mesAnterior(response.resumo.mes)}`,
+        );
+      })
+      .then((response) => {
+        if (!ignore && response) setResumoMesAnterior(response.resumo);
+      })
+      .catch(() => { /* sem dados: o painel mostra estado vazio */ });
+
+    apiRequest<{ evolucao: EvolucaoMes[] }>('/finance/evolution?meses=6')
+      .then((response) => { if (!ignore) setEvolucaoFin(response.evolucao); })
+      .catch(() => { /* sem dados: o painel mostra estado vazio */ });
+
+    apiRequest<{ pacientes: PatientPage }>('/patients?page=1&pageSize=1')
+      .then((response) => { if (!ignore) setTotalPacientes(response.pacientes.total); })
+      .catch(() => { /* sem dados: o painel mostra estado vazio */ });
+
+    apiRequest('/reports/clinical-profile', {
+      schema: perfilClinicoResponseSchema,
+    })
+      .then((response) => { if (!ignore) setPerfil(response.perfil); })
+      .catch(() => { /* sem dados: o painel mostra estado vazio */ })
+      .finally(() => { if (!ignore) setCarregandoDados(false); });
+
+    return () => { ignore = true; };
+  }, []);
 
   useEffect(() => {
     setConfig({
@@ -135,7 +210,46 @@ export default function DashboardPage() {
     router.push(href);
   };
 
+  const pendencias = overview?.pacientesEmRisco ?? [];
+  const topPendencias = pendencias.slice(0, 3);
+  const semRetorno7d = overview
+    ? contarSemRetornoMaisDe7Dias(overview.pacientesEmRisco)
+    : 0;
+  const variacaoReceita =
+    resumoMes && resumoMesAnterior
+      ? variacaoPercentual(resumoMes.receitas, resumoMesAnterior.receitas)
+      : null;
+  const mesAtual = resumoMes?.mes ?? null;
+  const mesAnteriorRotulo = mesAtual ? rotuloMes(mesAnterior(mesAtual)) : '—';
+  const maxEvolucao = evolucaoFin
+    ? Math.max(0, ...evolucaoFin.map((item) => item.receitas))
+    : 0;
+
   function GraphClinical() {
+    const linhas = perfil
+      ? [
+          { label: 'Eutrofia', count: perfil.eutrofico, color: '#2d8057' },
+          { label: 'Sobrepeso', count: perfil.sobrepeso, color: '#78b78c' },
+          { label: 'Obesidade', count: perfil.obesidade, color: '#d8b76c' },
+          { label: 'Baixo peso', count: perfil.baixoPeso, color: '#e59b79' },
+          { label: 'Sem medição', count: perfil.semMedicao, color: '#c4d4c8' },
+        ]
+      : [];
+    const textoVisao = (() => {
+      if (perfil === null) {
+        return carregandoDados
+          ? 'Carregando perfil clínico…'
+          : 'Sem dados para acompanhamento.';
+      }
+      if (perfil.comMedicao === 0) {
+        return perfil.totalPacientes === 0
+          ? 'Nenhum paciente ativo.'
+          : 'Nenhum paciente com medição registrada. Registre a primeira avaliação na ficha do paciente.';
+      }
+      return perfil.eutrofico === 1
+        ? '1 paciente está classificado como eutrófico. Consulte a evolução individual antes de definir condutas.'
+        : `${perfil.eutrofico} pacientes estão classificados como eutróficos. Consulte a evolução individual antes de definir condutas.`;
+    })();
     return (
       <div className="panel p-5 sm:p-6">
       <div className="mb-5 flex items-start justify-between">
@@ -155,37 +269,47 @@ export default function DashboardPage() {
           <MoreHorizontal size={18} />
         </button>
       </div>
-      <div className="flex flex-wrap items-center justify-center gap-6 py-1 sm:gap-7">
-        <div className="chart-donut">
-          <div className="donut-center">
-            <span className="text-[26px] font-bold tracking-[-1px]">
-              121
-            </span>
-            <span className="mt-0.5 text-[9px] text-[#8b978f]">
-              pacientes
-            </span>
-          </div>
-        </div>
-        <div className="min-w-[145px] flex-1 space-y-3">
-          {clinical.map((c) => (
-            <div key={c.label} className="flex items-center gap-2">
-              <span
-                className="h-2 w-2 rounded-full"
-                style={{ background: c.color }}
-              />
-              <span className="flex-1 text-[10px] text-[#6e7e73]">
-                {c.label}
+      {perfil === null ? (
+        <p className="py-9 text-center text-[12px] text-[#87948b]">
+          {carregandoDados
+            ? 'Carregando perfil clínico…'
+            : 'Não foi possível carregar o perfil clínico.'}
+        </p>
+      ) : (
+        <div className="flex flex-wrap items-center justify-center gap-6 py-1 sm:gap-7">
+          <div className="chart-donut">
+            <div className="donut-center">
+              <span className="text-[26px] font-bold tracking-[-1px]">
+                {perfil.totalPacientes}
               </span>
-              <span className="text-[11px] font-bold text-[#344b3c]">
-                {c.count}
-              </span>
-              <span className="w-7 text-right text-[9px] text-[#9ba69e]">
-                {c.percent}%
+              <span className="mt-0.5 text-[9px] text-[#8b978f]">
+                pacientes
               </span>
             </div>
-          ))}
+          </div>
+          <div className="min-w-[145px] flex-1 space-y-3">
+            {linhas.map((c) => (
+              <div key={c.label} className="flex items-center gap-2">
+                <span
+                  className="h-2 w-2 rounded-full"
+                  style={{ background: c.color }}
+                />
+                <span className="flex-1 text-[10px] text-[#6e7e73]">
+                  {c.label}
+                </span>
+                <span className="text-[11px] font-bold text-[#344b3c]">
+                  {c.count}
+                </span>
+                <span className="w-7 text-right text-[9px] text-[#9ba69e]">
+                  {perfil.totalPacientes > 0
+                    ? `${Math.round((c.count / perfil.totalPacientes) * 100)}%`
+                    : '—'}
+                </span>
+              </div>
+            ))}
+          </div>
         </div>
-      </div>
+      )}
       <div className="mt-6 rounded-xl bg-[#f6f9f6] p-3.5">
         <div className="flex items-start gap-2.5">
           <div className="mt-0.5 rounded-lg bg-white p-2 text-[#3c8058]">
@@ -196,8 +320,7 @@ export default function DashboardPage() {
               Visão para acompanhamento
             </div>
             <p className="mt-1 text-[10px] leading-[1.6] text-[#829087]">
-              34 pacientes estão classificados como eutróficos. Consulte
-              a evolução individual antes de definir condutas.
+              {textoVisao}
             </p>
           </div>
         </div>
@@ -260,26 +383,34 @@ export default function DashboardPage() {
               icon={<Users size={17} />}
               iconBg="bg-[#edf1fa] text-[#5e79a9]"
               label="Pacientes ativos"
-              value="121"
+              value={totalPacientes === null ? '—' : String(totalPacientes)}
               foot={
-                <>
-                  <span className="font-semibold text-[#328258]">8 novos</span>
-                  <span> neste mês</span>
-                </>
+                overview ? (
+                  <>
+                    <span className="font-semibold text-[#328258]">{overview.consultorio.novosPacientes} novos</span>
+                    <span> neste mês</span>
+                  </>
+                ) : (
+                  <span>{carregandoDados ? 'carregando…' : 'sem dados'}</span>
+                )
               }
             />
             <KpiCard
               icon={<CircleAlert size={17} />}
               iconBg="bg-[#fff3e5] text-[#b77b30]"
               label="Faltas para acompanhar"
-              value="3"
+              value={overview ? String(pendencias.length) : '—'}
               foot={
-                <>
-                  <span className="font-semibold text-[#ad7838]">
-                    2 sem retorno
-                  </span>
-                  <span> há mais de 7 dias</span>
-                </>
+                overview ? (
+                  <>
+                    <span className="font-semibold text-[#ad7838]">
+                      {semRetorno7d} sem retorno
+                    </span>
+                    <span> há mais de 7 dias</span>
+                  </>
+                ) : (
+                  <span>{carregandoDados ? 'carregando…' : 'sem dados'}</span>
+                )
               }
               action={() =>
                 document
@@ -291,13 +422,27 @@ export default function DashboardPage() {
               icon={<Wallet size={17} />}
               iconBg="bg-[#f2ebf6] text-[#8b66a0]"
               label="Receita recebida no mês"
-              value="R$ 8.450"
+              value={resumoMes ? formatarMoeda(resumoMes.receitas) : '—'}
               foot={
-                <>
-                  <ArrowUpRight size={13} className="text-[#328258]" />
-                  <span className="font-semibold text-[#328258]">12,4%</span>
-                  <span> vs. mês anterior</span>
-                </>
+                variacaoReceita !== null ? (
+                  <>
+                    {variacaoReceita >= 0 ? (
+                      <ArrowUpRight size={13} className="text-[#328258]" />
+                    ) : (
+                      <ArrowDownRight size={13} className="text-[#b0552f]" />
+                    )}
+                    <span
+                      className={`font-semibold ${variacaoReceita >= 0 ? 'text-[#328258]' : 'text-[#b0552f]'}`}
+                    >
+                      {formatarVariacaoPercentual(variacaoReceita)}
+                    </span>
+                    <span> vs. mês anterior</span>
+                  </>
+                ) : (
+                  <span>
+                    {carregandoDados ? 'carregando…' : 'sem base no mês anterior'}
+                  </span>
+                )
               }
             />
           </section>
@@ -415,74 +560,84 @@ export default function DashboardPage() {
               <div className="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-3">
                 <div className="rounded-xl border border-[#edf1ed] p-3.5">
                   <div className="text-[10px] text-[#849188]">
-                    Recebido em outubro
+                    Recebido em {mesAtual ? rotuloMes(mesAtual) : '—'}
                   </div>
                   <div className="mt-2 text-[19px] font-bold tracking-[-.7px]">
-                    R$ 8.450
+                    {resumoMes ? formatarMoeda(resumoMes.receitas) : '—'}
                   </div>
                   <div className="mt-1 flex items-center gap-1 text-[9px] font-semibold text-[#328258]">
-                    <ArrowUpRight size={12} />
-                    12,4% vs. setembro
+                    {variacaoReceita !== null ? (
+                      <>
+                        {variacaoReceita >= 0 ? (
+                          <ArrowUpRight size={12} />
+                        ) : (
+                          <ArrowDownRight size={12} />
+                        )}
+                        <span>{formatarVariacaoPercentual(variacaoReceita)}</span>
+                        <span> vs. mês anterior</span>
+                      </>
+                    ) : (
+                      <span className="text-[#849188]">
+                        {carregandoDados ? 'carregando…' : 'sem base no mês anterior'}
+                      </span>
+                    )}
                   </div>
                 </div>
                 <div className="rounded-xl border border-[#edf1ed] p-3.5">
                   <div className="text-[10px] text-[#849188]">
-                    Previsão do mês
+                    A receber no mês
                   </div>
                   <div className="mt-2 text-[19px] font-bold tracking-[-.7px]">
-                    R$ 11.200
+                    {resumoMes ? formatarMoeda(resumoMes.aReceber) : '—'}
                   </div>
                   <div className="mt-1 text-[9px] text-[#849188]">
-                    75% da meta mensal
+                    {resumoMes
+                      ? `${resumoMes.aReceberQuantidade} ${resumoMes.aReceberQuantidade === 1 ? 'lançamento pendente' : 'lançamentos pendentes'}`
+                      : carregandoDados ? 'carregando…' : 'sem dados'}
                   </div>
                 </div>
                 <div className="rounded-xl border border-[#edf1ed] p-3.5">
                   <div className="text-[10px] text-[#849188]">
-                    Recebido em setembro
+                    Recebido em {mesAnteriorRotulo}
                   </div>
                   <div className="mt-2 text-[19px] font-bold tracking-[-.7px]">
-                    R$ 7.520
+                    {resumoMesAnterior ? formatarMoeda(resumoMesAnterior.receitas) : '—'}
                   </div>
                   <div className="mt-1 text-[9px] text-[#849188]">
                     Mês anterior fechado
                   </div>
                 </div>
               </div>
-              <div className="flex items-end gap-3 border-t border-[#eef2ee] pt-4">
-                <div className="flex w-12 flex-col justify-end gap-1 pb-1 text-[9px] text-[#a0aaa3]">
-                  <span>12k</span>
-                  <span>8k</span>
-                  <span>4k</span>
-                  <span>0</span>
+              {evolucaoFin === null || maxEvolucao === 0 ? (
+                <p className="border-t border-[#eef2ee] pt-4 text-[11px] text-[#87948b]">
+                  {carregandoDados
+                    ? 'Carregando evolução financeira…'
+                    : 'Sem dados financeiros no período.'}
+                </p>
+              ) : (
+                <div className="flex items-end gap-3 border-t border-[#eef2ee] pt-4">
+                  <div className="flex w-12 flex-col justify-end gap-1 pb-1 text-[9px] text-[#a0aaa3]">
+                    {rotulosEixoGrafico(maxEvolucao).map((rotulo, indice) => (
+                      <span key={indice}>{rotulo}</span>
+                    ))}
+                  </div>
+                  <div className="flex flex-1 items-end justify-between gap-2">
+                    {evolucaoFin.map((b, indice) => (
+                      <div key={b.mes} className="fin-bar">
+                        <div
+                          className={`fin-bar-inner ${indice === evolucaoFin.length - 1 ? 'current' : ''}`}
+                          style={{ height: `${maxEvolucao ? (b.receitas / maxEvolucao) * 100 : 0}%` }}
+                        />
+                        <span
+                          className={`text-[9px] ${indice === evolucaoFin.length - 1 ? 'font-bold text-[#2d8057]' : 'text-[#9aa69e]'}`}
+                        >
+                          {rotuloMesCurto(b.mes)}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
                 </div>
-                <div className="flex flex-1 items-end justify-between gap-2">
-                  {[
-                    { m: 'Mai', h: 55 },
-                    { m: 'Jun', h: 63 },
-                    { m: 'Jul', h: 49 },
-                    { m: 'Ago', h: 72 },
-                    { m: 'Set', h: 61 },
-                    { m: 'Out', h: 89 },
-                  ].map((b) => (
-                    <div key={b.m} className="fin-bar">
-                      <div
-                        className={`fin-bar-inner ${b.m === 'Out' ? 'current' : ''}`}
-                        style={{ height: `${b.h}%` }}
-                      />
-                      <span
-                        className={`text-[9px] ${b.m === 'Out' ? 'font-bold text-[#2d8057]' : 'text-[#9aa69e]'}`}
-                      >
-                        {b.m}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-              <p className="mt-3 text-[9px] leading-[1.5] text-[#9aa69e]">
-                Valores ilustrativos. A previsão considera atendimentos
-                particulares agendados; não inclui pacientes hospitalares sem
-                cobrança direta.
-              </p>
+              )}
             </div>
 
             <div id="followups" className="panel p-5 sm:p-6">
@@ -494,53 +649,37 @@ export default function DashboardPage() {
                   </p>
                 </div>
                 <span className="pill bg-[#fff3e4] text-[#a87534]">
-                  3 pendências
+                  {carregandoDados
+                    ? '—'
+                    : `${pendencias.length} ${pendencias.length === 1 ? 'pendência' : 'pendências'}`}
                 </span>
               </div>
-              <div className="space-y-4">
-                <Followup
-                  initials="LC"
-                  tone="alt1"
-                  name="Lucas Carvalho"
-                  detail="Faltou em 15 out. · Retorno"
-                  days="4 dias"
-                  onClick={() =>
-                    setNotice(
-                      'Lucas Carvalho: revisar histórico e entrar em contato antes de reagendar.',
-                    )
-                  }
-                />
-                <Followup
-                  initials="BF"
-                  tone="alt2"
-                  name="Beatriz Freitas"
-                  detail="Faltou em 12 out. · Consulta"
-                  days="7 dias"
-                  onClick={() =>
-                    setNotice(
-                      'Beatriz Freitas: revisar histórico e entrar em contato antes de reagendar.',
-                    )
-                  }
-                />
-                <Followup
-                  initials="MS"
-                  tone="alt3"
-                  name="Mateus Silva"
-                  detail="Sem retorno agendado"
-                  days="9 dias"
-                  onClick={() =>
-                    setNotice(
-                      'Mateus Silva: verificar plano de acompanhamento e necessidade de retorno.',
-                    )
-                  }
-                />
-              </div>
+              {topPendencias.length === 0 ? (
+                <p className="py-6 text-center text-[12px] text-[#87948b]">
+                  {carregandoDados
+                    ? 'Carregando pendências…'
+                    : 'Nenhuma pendência no momento.'}
+                </p>
+              ) : (
+                <div className="space-y-4">
+                  {topPendencias.map((paciente, indice) => {
+                    const { detalhe, dias } = detalheRisco(paciente);
+                    return (
+                      <Followup
+                        key={paciente.id}
+                        initials={getInitials(paciente.nome)}
+                        tone={TONS_FOLLOWUP[indice % TONS_FOLLOWUP.length]!}
+                        name={paciente.nome}
+                        detail={detalhe}
+                        days={dias}
+                        onClick={() => goTo(`/app/paciente?id=${paciente.id}`)}
+                      />
+                    );
+                  })}
+                </div>
+              )}
               <button
-                onClick={() =>
-                  setNotice(
-                    'Lista de faltas filtrada. Os dados são fictícios neste protótipo.',
-                  )
-                }
+                onClick={() => goTo('/app/relatorios')}
                 className="mt-5 flex w-full items-center justify-center gap-1.5 rounded-lg border border-[#e8eee9] py-2.5 text-[11px] font-bold text-[#516b5b] hover:bg-[#f7faf7]"
               >
                 Ver todas as pendências <ArrowRight size={13} />
