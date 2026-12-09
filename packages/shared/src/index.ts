@@ -1,3 +1,4 @@
+export * from "./domain/admin/index.js";
 export * from "./domain/api/index.js";
 export * from "./domain/audit/index.js";
 export * from "./domain/auth/index.js";

@@ -37,6 +37,8 @@ import { createPatientPlanController } from "./controllers/patientPlanController
 import { createSubscriptionService } from "./services/subscriptionService.js";
 import { createSubscriptionController } from "./controllers/subscriptionController.js";
 import { createStripeHttpGateway } from "./services/stripeGateway.js";
+import { createAdminService } from "./services/adminService.js";
+import { createAdminController } from "./controllers/adminController.js";
 
 export async function buildApp(
   prisma = new PrismaClient(),
@@ -170,6 +172,12 @@ export async function buildApp(
     sessions: repositories.sessions,
     subscriptions: repositories.subscriptions,
     gateway: createStripeHttpGateway(),
+  }));
+
+  const admin = createAdminController(createAdminService({
+    sessions: repositories.sessions,
+    nutritionists: repositories.nutritionists,
+    audit: auditService,
   }));
 
   // O webhook do Stripe precisa do corpo bruto para verificar a assinatura
@@ -313,6 +321,9 @@ export async function buildApp(
     adminApp.get("/admin/auditoria", audit.list);
     adminApp.post("/admin/foods/import", foods.importFoods);
     adminApp.post("/admin/foods/:id/merge", foods.merge);
+    adminApp.get("/admin/usuarios", admin.listUsers);
+    adminApp.patch("/admin/usuarios/:id/papel", admin.updateRole);
+    adminApp.get("/admin/metricas", admin.metrics);
   });
 
 
