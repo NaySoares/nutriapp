@@ -40,8 +40,6 @@ export const formaPagamentoSchema = z.enum([
   "dinheiro",
   "cartao_credito",
   "cartao_debito",
-  "boleto",
-  "transferencia",
 ]);
 
 export const primeiroDiaSemanaSchema = z.enum(["domingo", "segunda"]);
@@ -49,7 +47,7 @@ export type PrimeiroDiaSemana = z.infer<typeof primeiroDiaSemanaSchema>;
 
 // ---------- Lembretes ----------
 
-export const lembreteCanalSchema = z.enum(["email", "sistema"]);
+export const lembreteCanalSchema = z.enum(["sistema", "email", "ambos"]);
 export type LembreteCanal = z.infer<typeof lembreteCanalSchema>;
 
 const lembreteComAntecedenciaSchema = z.object({

@@ -31,6 +31,7 @@ import {
   DIAS_SEMANA_LABELS,
   FORMAS_PAGAMENTO_LABELS,
   FUSOS_HORARIOS_BRASIL,
+  LEMBRETE_CANAL_LABELS,
   formatarExpediente,
   parseFoodCsv,
   settingsResponseSchema,
@@ -1538,10 +1539,13 @@ export default function SettingsPage() {
                                     }
                                     className="mt-1.5 block rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2.5 text-[11px] font-normal text-[var(--ink-soft)]"
                                   >
-                                    <option value="sistema">
-                                      Só no sistema
-                                    </option>
-                                    <option value="email">E-mail</option>
+                                    {Object.entries(LEMBRETE_CANAL_LABELS).map(
+                                      ([value, label]) => (
+                                        <option key={value} value={value}>
+                                          {label}
+                                        </option>
+                                      ),
+                                    )}
                                   </select>
                                 </label>
                                 {comAntecedencia &&
@@ -1573,7 +1577,7 @@ export default function SettingsPage() {
                                     </span>
                                   </label>
                                 )}
-                                {lembrete.canal === 'email' && (
+                                {lembrete.canal !== 'sistema' && (
                                   <p className="w-full text-[10px] leading-4 text-[var(--amber-text)]">
                                     O envio por e-mail está em breve: por
                                     enquanto, este lembrete aparece só no

@@ -368,7 +368,7 @@ const entriesFixture = [
     valor: 120,
     data: "2026-12-05",
     categoria: "Aluguel",
-    formaPagamento: "transferencia",
+    formaPagamento: "pix",
     status: "pago",
     pacienteId: null,
     pacienteNome: null,

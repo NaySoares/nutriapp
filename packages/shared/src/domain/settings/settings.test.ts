@@ -161,3 +161,40 @@ describe("settingsSchema / DEFAULT_SETTINGS", () => {
     expect(settingsSchema.safeParse(DEFAULT_SETTINGS).success).toBe(true);
   });
 });
+
+describe("formas de pagamento", () => {
+  it("rejeita boleto e transferência como forma aceita", () => {
+    expect(
+      settingsUpdateSchema.safeParse({ formasPagamento: ["pix", "boleto"] })
+        .success,
+    ).toBe(false);
+    expect(
+      settingsUpdateSchema.safeParse({ formasPagamento: ["transferencia"] })
+        .success,
+    ).toBe(false);
+  });
+
+  it("aceita as quatro formas restantes", () => {
+    expect(
+      settingsUpdateSchema.safeParse({
+        formasPagamento: ["pix", "dinheiro", "cartao_credito", "cartao_debito"],
+      }).success,
+    ).toBe(true);
+  });
+});
+
+describe("canal dos lembretes", () => {
+  it("aceita apenas no sistema, apenas no e-mail e no e-mail e sistema", () => {
+    for (const canal of ["sistema", "email", "ambos"]) {
+      expect(
+        settingsUpdateSchema.safeParse({
+          lembretes: {
+            consulta: { ativo: true, canal, antecedenciaHoras: 24 },
+            retorno: { ativo: true, canal, antecedenciaHoras: 24 },
+            fechamentoMes: { ativo: true, canal },
+          },
+        }).success,
+      ).toBe(true);
+    }
+  });
+});
