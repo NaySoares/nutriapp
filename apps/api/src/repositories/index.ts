@@ -15,6 +15,7 @@ import { createPatientPlanRepository } from "./patientPlanRepository";
 import { createAuditRepository } from "./auditRepository";
 import { createFinanceRepository } from "./financeRepository";
 import { createReportRepository } from "./reportRepository";
+import { createSubscriptionRepository } from "./subscriptionRepository";
 
 export function createRepositories(prisma: PrismaClient) {
   return {
@@ -32,5 +33,6 @@ export function createRepositories(prisma: PrismaClient) {
     auditoria: createAuditRepository(prisma),
     lancamentos: createFinanceRepository(prisma),
     reports: createReportRepository(prisma),
+    subscriptions: createSubscriptionRepository(prisma),
   };
 }

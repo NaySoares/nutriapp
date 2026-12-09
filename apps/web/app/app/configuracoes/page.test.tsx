@@ -1,9 +1,11 @@
 // @vitest-environment jsdom
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
 import {
   DEFAULT_SETTINGS,
+  PLANOS_ASSINATURA,
+  type Assinatura,
   type Settings,
   type User,
 } from "@salgaapp/shared";
@@ -386,5 +388,159 @@ describe("SettingsPage — logo do consultório", () => {
     expect(
       screen.queryByRole("button", { name: "Enviar logo" }),
     ).not.toBeInTheDocument();
+  });
+});
+
+describe("SettingsPage — plano e cobrança (Stripe)", () => {
+  const assignMock = vi.fn();
+  const originalLocation = window.location;
+
+  const planos = PLANOS_ASSINATURA.map(
+    ({ id, nome, descricao, recursos }) => ({ id, nome, descricao, recursos }),
+  );
+
+  function subscriptionResponse(assinatura: Assinatura) {
+    return { assinatura, planos };
+  }
+
+  const semPlano: Assinatura = {
+    planoId: null,
+    planoNome: null,
+    status: "sem_plano",
+    renovacaoEm: null,
+    cancelamentoAgendado: false,
+    stripeConfigurado: false,
+  };
+
+  const profissionalAtivo: Assinatura = {
+    planoId: "profissional",
+    planoNome: "Profissional",
+    status: "ativa",
+    renovacaoEm: "2026-02-09T10:00:00.000Z",
+    cancelamentoAgendado: false,
+    stripeConfigurado: true,
+  };
+
+  function mockApi(assinatura: Assinatura | null) {
+    apiMock.apiRequest.mockImplementation(
+      async (path: string, options?: { method?: string }) => {
+        if (path === "/me/settings") return { configuracoes: settings };
+        if (path === "/me/subscription")
+          return subscriptionResponse(assinatura ?? semPlano);
+        if (path === "/me/subscription/checkout" && options?.method === "POST")
+          return { url: "https://checkout.stripe.com/pay/cs_test" };
+        if (path === "/me/subscription/portal" && options?.method === "POST")
+          return { url: "https://billing.stripe.com/session/abc" };
+        throw new Error(`rota não mockada: ${path}`);
+      },
+    );
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    useAuthStore.setState({ user, isAuthenticated: true });
+    mockApi(semPlano);
+    Object.defineProperty(window, "location", {
+      configurable: true,
+      value: { ...originalLocation, assign: assignMock },
+    });
+  });
+
+  afterEach(() => {
+    Object.defineProperty(window, "location", {
+      configurable: true,
+      value: originalLocation,
+    });
+  });
+
+  async function openPlanoTab() {
+    renderPage();
+    await waitForLoaded();
+    fireEvent.click(screen.getByRole("button", { name: /Plano/ }));
+    await waitFor(() =>
+      expect(screen.getByText("Plano ativo")).toBeInTheDocument(),
+    );
+  }
+
+  it("mostra 'Sem plano ativo' e desabilita a assinatura sem Stripe configurado", async () => {
+    await openPlanoTab();
+
+    expect(screen.getByText("Sem plano ativo")).toBeInTheDocument();
+    expect(
+      screen.getByText("Você ainda não tem um plano ativo."),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Essencial")).toBeInTheDocument();
+    expect(screen.getByText("Profissional")).toBeInTheDocument();
+    expect(
+      screen.getByText(/A cobrança ainda não foi configurada/),
+    ).toBeInTheDocument();
+    for (const button of screen.getAllByText("Assinar plano")) {
+      expect(button).toBeDisabled();
+    }
+    expect(
+      screen.queryByRole("button", { name: "Gerenciar cobrança" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("mostra o plano ativo com renovação e abre o portal de cobrança", async () => {
+    mockApi(profissionalAtivo);
+    await openPlanoTab();
+
+    // "Profissional" aparece no plano ativo e no card do plano.
+    expect(screen.getAllByText("Profissional")).toHaveLength(2);
+    expect(screen.getByText("Ativa")).toBeInTheDocument();
+    expect(screen.getByText("Renova em 09/02/2026")).toBeInTheDocument();
+    // "Plano atual" aparece no selo do card e no botão desabilitado dele.
+    expect(screen.getAllByText("Plano atual")).toHaveLength(2);
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Gerenciar cobrança" }),
+    );
+    await waitFor(() =>
+      expect(apiMock.apiRequest).toHaveBeenCalledWith(
+        "/me/subscription/portal",
+        { method: "POST", data: {} },
+      ),
+    );
+    expect(assignMock).toHaveBeenCalledWith(
+      "https://billing.stripe.com/session/abc",
+    );
+  });
+
+  it("troca de plano abre o checkout do Stripe", async () => {
+    mockApi({
+      ...profissionalAtivo,
+      planoId: "essencial",
+      planoNome: "Essencial",
+    });
+    await openPlanoTab();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Trocar de plano" }),
+    );
+    await waitFor(() =>
+      expect(apiMock.apiRequest).toHaveBeenCalledWith(
+        "/me/subscription/checkout",
+        { method: "POST", data: { planoId: "profissional" } },
+      ),
+    );
+    expect(assignMock).toHaveBeenCalledWith(
+      "https://checkout.stripe.com/pay/cs_test",
+    );
+  });
+
+  it("mostra erro quando a assinatura não carrega", async () => {
+    apiMock.apiRequest.mockImplementation(async (path: string) => {
+      if (path === "/me/settings") return { configuracoes: settings };
+      throw new Error("falha de rede");
+    });
+    renderPage();
+    await waitForLoaded();
+    fireEvent.click(screen.getByRole("button", { name: /Plano/ }));
+    await waitFor(() =>
+      expect(
+        screen.getByText(/Não foi possível carregar o plano/),
+      ).toBeInTheDocument(),
+    );
   });
 });

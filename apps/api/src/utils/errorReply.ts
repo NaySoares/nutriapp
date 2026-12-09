@@ -80,6 +80,28 @@ function inUse(result: ServiceError, reply: FastifyReply) {
   });
 }
 
+function stripeNotConfigured(reply: FastifyReply) {
+  return reply.status(400).send({
+    codigo: "STRIPE_NAO_CONFIGURADO",
+    mensagem:
+      "A cobrança ainda não foi configurada. Configure as chaves do Stripe para gerenciar o plano.",
+  });
+}
+
+function noSubscription(reply: FastifyReply) {
+  return reply.status(404).send({
+    codigo: "SEM_ASSINATURA",
+    mensagem: "Você ainda não tem uma assinatura para gerenciar.",
+  });
+}
+
+function invalidWebhookSignature(reply: FastifyReply) {
+  return reply.status(400).send({
+    codigo: "WEBHOOK_INVALIDO",
+    mensagem: "A assinatura do webhook é inválida.",
+  });
+}
+
 export function sendErrorReply(
   result: ServiceError,
   reply: FastifyReply,
@@ -117,6 +139,15 @@ export function sendErrorReply(
 
     case "EM_USO":
       return inUse(result, reply);
+
+    case "STRIPE_NAO_CONFIGURADO":
+      return stripeNotConfigured(reply);
+
+    case "SEM_ASSINATURA":
+      return noSubscription(reply);
+
+    case "INVALID_WEBHOOK_SIGNATURE":
+      return invalidWebhookSignature(reply);
 
     default:
       return unknownError(reply);

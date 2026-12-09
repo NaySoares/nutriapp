@@ -12,6 +12,13 @@ enum PapelNutricionista {
   ADMINISTRADOR
 }
 
+enum StatusAssinatura {
+  ativa
+  inadimplente
+  cancelada
+  teste
+}
+
 enum FormulaPadrao {
   mifflin
   harris_benedict
@@ -117,6 +124,8 @@ model Nutricionista {
   refeicoes      Refeicao[]
 
   configuracaoNutricionista ConfiguracaoNutricionista?
+
+  assinatura Assinatura?
 
   lancamentosFinanceiros LancamentoFinanceiro[]
   despesasRecorrentes    DespesaRecorrente[]
@@ -490,8 +499,32 @@ model Agendamento {
   @@map("agendamentos")
 }
 
-model ConfiguracaoNutricionista {
-  id String @id @default(uuid()) @db.Uuid
+/**
+ * Assinatura do plano do nutricionista no Stripe (1:1 com Nutricionista).
+ * Sem linha aqui, o nutricionista está "sem plano" — o status não é
+ * gravado como tal. O Stripe é a fonte da verdade do status; a API
+ * sincroniza na leitura (GET /me/subscription) e via webhook.
+ * Sem bloqueio de acesso nesta versão: o status só fica disponível (a
+ * lógica de inadimplência é da área de admin).
+ */
+model Assinatura {
+  id                   String           @id @default(uuid()) @db.Uuid
+  nutricionistaId      String           @unique @map("nutricionista_id") @db.Uuid
+  stripeCustomerId     String?          @map("stripe_customer_id")
+  stripeSubscriptionId String?          @map("stripe_subscription_id")
+  planoId              String           @map("plano_id")
+  status               StatusAssinatura
+  currentPeriodEnd     DateTime?        @map("current_period_end")
+  cancelAtPeriodEnd    Boolean          @default(false) @map("cancel_at_period_end")
+  criadoEm             DateTime         @default(now()) @map("criado_em")
+  atualizadoEm         DateTime         @updatedAt @map("atualizado_em")
+
+  nutricionista Nutricionista @relation(fields: [nutricionistaId], references: [id], onDelete: Cascade)
+
+  @@map("assinaturas")
+}
+
+model ConfiguracaoNutricionista {  id String @id @default(uuid()) @db.Uuid
 
   nutricionistaId String @unique @map("nutricionista_id") @db.Uuid
 
