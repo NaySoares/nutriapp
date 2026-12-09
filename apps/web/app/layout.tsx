@@ -12,7 +12,10 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
     // data-theme no <html> antes da primeira pintura (e antes da
     // hidratação), por desenho — o atributo do servidor (ausente) e o
     // do cliente (light/dark) divergem, e sem isso o React avisa de
-    // hydration mismatch a cada carregamento. O <title> e as metas
+    // hydration mismatch a cada carregamento. O <body> também suprime:
+    // extensões do navegador injetam atributos nele (ex.:
+    // cz-shortcut-listen="true"), que o HTML do servidor não tem — o
+    // mesmo mismatch, fora do nosso controle. O <title> e as metas
     // (charset, viewport, description) vêm do `metadata` acima — as
     // tags manuais aqui duplicavam o HTML gerado (2 <title> no login,
     // 3 no dashboard, viewport e description duplicados).
@@ -25,7 +28,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
           }}
         />
       </head>
-      <body>
+      <body suppressHydrationWarning>
         {/* <Header /> */}
         {children}
       </body>

@@ -72,22 +72,6 @@ function lightness(hex: string): number {
   return (Math.max(r, g, b) + Math.min(r, g, b)) / 2;
 }
 
-/** Mistura preto com `alpha` sobre uma cor hex (o chip translúcido do kbd
- * sobre o botão verde): devolve a cor efetiva vista na tela. */
-function blendBlackOver(hex: string, alpha: number): string {
-  const [r = 0, g = 0, b = 0] = hexToRgb(hex).map((v) => Math.round(v * (1 - alpha)));
-  const toHex = (v: number) => v.toString(16).padStart(2, "0");
-  return `#${toHex(r)}${toHex(g)}${toHex(b)}`;
-}
-
-/** Alfa do chip do kbd (`--kbd-bg: rgb(0 0 0 / <alfa>)`) lido do CSS. */
-function kbdBgAlpha(): number {
-  const match = css.match(/--kbd-bg:\s*rgb\(\s*0\s+0\s+0\s*\/\s*([\d.]+)\s*\)/);
-  if (!match?.[1])
-    throw new Error("--kbd-bg não encontrado ou fora do formato rgb(0 0 0 / <alfa>)");
-  return Number(match[1]);
-}
-
 const css = readFileSync(CSS_PATH, "utf-8");
 const light = parseBlock(css, /:root\s*\{/);
 const dark = parseBlock(css, /\[data-theme="dark"\]\s+\.app-theme\s*\{/);
@@ -168,28 +152,24 @@ describe("dark mode Hallmark — tokens e contraste", () => {
     expect(contrastRatio(dark["ink-soft"]!, dark["panel"]!)).toBeGreaterThanOrEqual(4.5);
   });
 
-  it("atalho de teclado (kbd): mesma cor de texto nos dois temas, legível sobre o botão verde (normal e hover)", () => {
+  it("atalho de teclado (kbd): mesma cor de texto nos dois temas; contraste direto sobre o botão verde (sem chip, a pedido do usuário)", () => {
     // Cor pedida pelo usuário: a do dark (#acb7b1) nos dois temas.
     expect(light["kbd-text"]).toBe("#acb7b1");
     expect(dark["kbd-text"]).toBe("#acb7b1");
-    // O chip do kbd é preto translúcido (--kbd-bg) sobre o verde do botão:
-    // a cor efetiva é a mistura; o contraste precisa de ≥ 4.5:1 no normal
-    // e no hover, nos dois modos. Valores conferidos à mão: claro 6.51 /
-    // 7.53, escuro 5.72 / 5.21.
-    const alpha = kbdBgAlpha();
-    for (const [green, greenDark, label] of [
-      [light["green"]!, light["green-dark"]!, "claro"],
-      [dark["green"]!, dark["green-dark"]!, "escuro"],
-    ] as const) {
-      expect(
-        contrastRatio(light["kbd-text"]!, blendBlackOver(green, alpha)),
-        `kbd ${label} (botão)`,
-      ).toBeGreaterThanOrEqual(4.5);
-      expect(
-        contrastRatio(light["kbd-text"]!, blendBlackOver(greenDark, alpha)),
-        `kbd ${label} (botão hover)`,
-      ).toBeGreaterThanOrEqual(4.5);
-    }
+    // Sem o chip, o contraste direto sobre o verde do botão fica abaixo
+    // de 4.5:1 nos dois modos — consequência documentada da cor pedida
+    // (ver docs/decisoes.md). Os valores são conferidos, não um piso:
+    // não reintroduzir fundo nem mudar a cor para "corrigir" o contraste.
+    const ratios = {
+      claro: contrastRatio(light["kbd-text"]!, light["green"]!),
+      claroHover: contrastRatio(light["kbd-text"]!, light["green-dark"]!),
+      escuro: contrastRatio(dark["kbd-text"]!, dark["green"]!),
+      escuroHover: contrastRatio(dark["kbd-text"]!, dark["green-dark"]!),
+    };
+    expect(ratios.claro).toBeCloseTo(2.67, 1);
+    expect(ratios.claroHover).toBeCloseTo(3.84, 1);
+    expect(ratios.escuro).toBeCloseTo(2.02, 1);
+    expect(ratios.escuroHover).toBeCloseTo(1.71, 1);
   });
 
   it("hairlines sobrevivem no fundo escuro (linha vs. painel)", () => {

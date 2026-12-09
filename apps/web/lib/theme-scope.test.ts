@@ -73,15 +73,20 @@ describe("dark mode — escopo restrito à área logada", () => {
     expect(rootBlock).toContain("color-scheme: light;");
   });
 
-  it("o AuthShell (login/cadastro) não tem fundo escuro literal: fundo claro do tema e textos claros", () => {
+  it("o AuthShell (login/cadastro) mantém o desenho original: backdrop escuro (bg-slate-950), card claro", () => {
     const shell = stripComments(readFileSync(AUTH_SHELL_PATH, "utf-8"));
-    expect(shell).not.toContain("bg-slate-950");
-    expect(shell).toContain("bg-[var(--bg)]");
-    // A coluna da esquerda era desenhada para fundo escuro (texto branco
-    // e link verde-claro); no fundo claro esses tons não lêem.
-    expect(shell).not.toContain("text-white");
-    expect(shell).not.toContain("text-emerald-300");
-    expect(shell).toContain("text-[var(--green-text)]");
+    // O fundo escuro é o desenho original da tela, não um bug do dark
+    // mode: backdrop escuro + card claro, nos dois temas (revertido a
+    // pedido do usuário — a correção anterior tinha clareado o fundo).
+    expect(shell).toContain("bg-slate-950");
+    expect(shell).not.toContain("bg-[var(--bg)]");
+    // A coluna da esquerda foi desenhada para o fundo escuro (texto
+    // branco e link verde-claro).
+    expect(shell).toContain("text-white");
+    expect(shell).toContain("text-emerald-300");
+    // O card continua claro: fora de .app-theme, --panel é #ffffff nos
+    // dois temas.
+    expect(shell).toContain("bg-[var(--panel)]");
   });
 
   it("os inputs dos formulários de auth têm fundo e texto explícitos (não dependem do padrão do navegador)", () => {
@@ -90,11 +95,13 @@ describe("dark mode — escopo restrito à área logada", () => {
     expect(forms).toContain("text-[var(--ink)]");
   });
 
-  it("o ShortcutLabel usa a cor fixa do kbd nos dois temas (não ink-soft nem muted)", () => {
+  it("o ShortcutLabel usa a cor fixa do kbd nos dois temas, sem fundo (chip removido a pedido do usuário)", () => {
     const label = readFileSync(SHORTCUT_LABEL_PATH, "utf-8");
     expect(label).toContain("text-[var(--kbd-text)]");
-    expect(label).toContain("bg-[var(--kbd-bg)]");
-    expect(label).toContain("border-[var(--kbd-border)]");
+    expect(label).toContain("bg-transparent");
+    expect(label).toContain("border-[var(--line)]");
+    expect(label).not.toContain("bg-[var(--kbd-bg)]");
+    expect(label).not.toContain("border-[var(--kbd-border)]");
     expect(label).not.toContain("text-[var(--ink-soft)]");
     expect(label).not.toContain("text-[var(--muted)]");
   });
@@ -102,6 +109,11 @@ describe("dark mode — escopo restrito à área logada", () => {
   it("o RootLayout suprime o aviso de hidratação no <html> (data-theme é escrito pelo script anti-flash antes da hidratação)", () => {
     const layout = stripComments(readFileSync(ROOT_LAYOUT_PATH, "utf-8"));
     expect(layout).toContain("<html lang=\"pt-BR\" suppressHydrationWarning>");
+  });
+
+  it("o RootLayout suprime o aviso de hidratação também no <body> (extensões do navegador injetam atributos nele, ex.: cz-shortcut-listen)", () => {
+    const layout = stripComments(readFileSync(ROOT_LAYOUT_PATH, "utf-8"));
+    expect(layout).toContain("<body suppressHydrationWarning>");
   });
 
   it("o RootLayout não renderiza <title> nem metas manuais (o metadata gera; duplicava title/viewport/description)", () => {
