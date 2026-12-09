@@ -206,6 +206,7 @@ export async function buildApp(
 
     privateApp.get("/reports/overview", reports.overview);
     privateApp.get("/reports/clinical-evolution", reports.clinicalEvolution);
+    privateApp.get("/reports/clinical-profile", reports.clinicalProfile);
     privateApp.get("/reports/patients/:id", reports.patientReport);
 
     privateApp.get("/foods", foods.list);

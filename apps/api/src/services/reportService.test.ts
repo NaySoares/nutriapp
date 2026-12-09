@@ -171,6 +171,7 @@ function reportsMock(
     listActivePatients: async () => [],
     findPatientActivity: async () => new Map<string, PatientActivity>(),
     findMeasurementsInPeriod: async () => [],
+    findLatestImcByPatient: async () => [],
     ...overrides,
   };
 }
@@ -755,5 +756,113 @@ describe("reportService.patientReport", () => {
         massaMuscularKg: null,
       },
     ]);
+  });
+});
+
+describe("reportService.clinicalProfile", () => {
+  const serviceCom = (reports: ReportRepository) =>
+    createReportService({
+      sessions: sessionsMock(OWNER_ID),
+      appointments: appointmentsMock([]),
+      lancamentos: lancamentosMock([]),
+      settings: settingsMock(),
+      reports,
+      patients: patientsMock(),
+    });
+
+  it("retorna UNAUTHORIZED sem sessão", async () => {
+    const service = createReportService({
+      sessions: sessionsMock(null),
+      appointments: appointmentsMock([]),
+      lancamentos: lancamentosMock([]),
+      settings: settingsMock(),
+      reports: reportsMock(),
+      patients: patientsMock(),
+    });
+
+    const result = await service.clinicalProfile(SESSION_ID);
+    expect(result).toEqual({ success: false, reason: "UNAUTHORIZED" });
+  });
+
+  it("distribui o último IMC por faixa e conta quem não tem medição", async () => {
+    const service = serviceCom(
+      reportsMock({
+        listActivePatients: async () => [
+          { id: "patient-1", nome: "Maria Silva", contato: "maria@example.com" },
+          { id: "patient-2", nome: "João Santos", contato: "joao@example.com" },
+          { id: "patient-3", nome: "Ana Lima", contato: "ana@example.com" },
+          { id: "patient-4", nome: "Pedro Rocha", contato: "pedro@example.com" },
+          { id: "patient-5", nome: "Lia Prado", contato: "lia@example.com" },
+        ],
+        findLatestImcByPatient: async () => [
+          { pacienteId: "patient-1", imc: 17.5 },
+          { pacienteId: "patient-2", imc: 22.0 },
+          { pacienteId: "patient-3", imc: 27.5 },
+          { pacienteId: "patient-4", imc: 31.0 },
+        ],
+      }),
+    );
+
+    const result = await service.clinicalProfile(SESSION_ID);
+    expect(result).toEqual({
+      success: true,
+      data: {
+        totalPacientes: 5,
+        comMedicao: 4,
+        semMedicao: 1,
+        baixoPeso: 1,
+        eutrofico: 1,
+        sobrepeso: 1,
+        obesidade: 1,
+      },
+    });
+  });
+
+  it("classifica nas bordas da OMS (18,5 / 25 / 30)", async () => {
+    const service = serviceCom(
+      reportsMock({
+        listActivePatients: async () => [
+          { id: "patient-1", nome: "A", contato: "a@example.com" },
+          { id: "patient-2", nome: "B", contato: "b@example.com" },
+          { id: "patient-3", nome: "C", contato: "c@example.com" },
+        ],
+        findLatestImcByPatient: async () => [
+          { pacienteId: "patient-1", imc: 18.5 },
+          { pacienteId: "patient-2", imc: 25 },
+          { pacienteId: "patient-3", imc: 30 },
+        ],
+      }),
+    );
+
+    const result = await service.clinicalProfile(SESSION_ID);
+    expect(result.success).toBe(true);
+    if (!result.success) return;
+    expect(result.data).toEqual({
+      totalPacientes: 3,
+      comMedicao: 3,
+      semMedicao: 0,
+      baixoPeso: 0,
+      eutrofico: 1,
+      sobrepeso: 1,
+      obesidade: 1,
+    });
+  });
+
+  it("sem pacientes ativos, tudo zero", async () => {
+    const service = serviceCom(reportsMock());
+
+    const result = await service.clinicalProfile(SESSION_ID);
+    expect(result).toEqual({
+      success: true,
+      data: {
+        totalPacientes: 0,
+        comMedicao: 0,
+        semMedicao: 0,
+        baixoPeso: 0,
+        eutrofico: 0,
+        sobrepeso: 0,
+        obesidade: 0,
+      },
+    });
   });
 });

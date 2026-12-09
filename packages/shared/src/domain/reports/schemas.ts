@@ -93,6 +93,28 @@ export const relatorioOverviewResponseSchema = z.object({
 });
 
 /**
+ * Perfil clínico dos pacientes ativos: distribuição do último IMC
+ * registrado de cada paciente (classificação OMS) + quantos ainda não
+ * têm nenhuma medição. O último IMC é o da medição mais recente.
+ */
+export const perfilClinicoSchema = z.object({
+  /** Pacientes ativos (não arquivados). */
+  totalPacientes: z.number().int(),
+  /** Pacientes ativos com ao menos uma medição. */
+  comMedicao: z.number().int(),
+  /** Pacientes ativos sem nenhuma medição. */
+  semMedicao: z.number().int(),
+  baixoPeso: z.number().int(),
+  eutrofico: z.number().int(),
+  sobrepeso: z.number().int(),
+  obesidade: z.number().int(),
+});
+
+export const perfilClinicoResponseSchema = z.object({
+  perfil: perfilClinicoSchema,
+});
+
+/**
  * Uma medição do paciente, como registrada na tabela `medicoes` (lida
  * direto de lá — o CRUD de medições está desativado, ver docs/decisoes.md).
  */

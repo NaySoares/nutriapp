@@ -2,6 +2,7 @@ import {
   calcularEvolucaoClinica,
   calcularTaxa,
   calcularTaxaOcupacao,
+  classificarImc,
   diasDeAtendimentoNoPeriodo,
   diasEntre,
   hojeNoFuso,
@@ -12,6 +13,7 @@ import type {
   EvolucaoClinicaResult,
   FormaPagamento,
   PacienteEmRisco,
+  PerfilClinicoResult,
   RelatorioOverviewResult,
   RelatorioPacienteResult,
   VisaoGeralRelatorio,
@@ -265,6 +267,48 @@ export function createReportService({
       );
 
       return { success: true, data: { inicio, fim, ...agregado } };
+    },
+
+    /**
+     * Perfil clínico dos pacientes ativos: distribuição do último IMC
+     * registrado de cada paciente (classificação OMS) + quantos ainda
+     * não têm nenhuma medição. Sem medição, o paciente entra em
+     * `semMedicao` — nenhum número é inventado.
+     */
+    async clinicalProfile(
+      sessionId: string,
+    ): Promise<PerfilClinicoResult> {
+      const ownerId = await sessions.findSessionOwner(sessionId);
+      if (!ownerId) return UNAUTHORIZED;
+
+      const [pacientesAtivos, ultimosImc] = await Promise.all([
+        reports.listActivePatients(ownerId),
+        reports.findLatestImcByPatient(ownerId),
+      ]);
+
+      const distribuicao = {
+        baixoPeso: 0,
+        eutrofico: 0,
+        sobrepeso: 0,
+        obesidade: 0,
+      };
+      for (const row of ultimosImc) {
+        const classe = classificarImc(row.imc);
+        if (classe === "baixo_peso") distribuicao.baixoPeso += 1;
+        else if (classe === "eutrofico") distribuicao.eutrofico += 1;
+        else if (classe === "sobrepeso") distribuicao.sobrepeso += 1;
+        else distribuicao.obesidade += 1;
+      }
+
+      return {
+        success: true,
+        data: {
+          totalPacientes: pacientesAtivos.length,
+          comMedicao: ultimosImc.length,
+          semMedicao: pacientesAtivos.length - ultimosImc.length,
+          ...distribuicao,
+        },
+      };
     },
 
     /**
