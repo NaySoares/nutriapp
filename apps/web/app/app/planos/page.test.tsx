@@ -174,6 +174,32 @@ describe("PlansPage", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("não deixa o nome longo do modelo mais usado sair do card (trunca com reticências)", async () => {
+    const nomeLongo = "Reeducação alimentar — primeiros passos";
+    const maisUsado = modeloExemplo({
+      id: "plan-9",
+      nome: nomeLongo,
+      usos: 9,
+    });
+    apiMock.apiRequest.mockImplementation(async (url: string) => {
+      if (url.startsWith("/plan-templates")) {
+        return {
+          modelos: { items: [maisUsado, ...modelos], total: 3, page: 1, pageSize: 10 },
+        };
+      }
+      throw new Error(`URL não mockada: ${url}`);
+    });
+
+    render(<PlansPage />);
+    const kpiNome = await screen.findByTitle(nomeLongo);
+
+    // O nome trunca com reticências em vez de estourar o card...
+    expect(kpiNome).toHaveClass("truncate");
+    // ...e o contêiner flex pode encolher (sem `min-w-0` o `truncate`
+    // não funciona dentro de um flex e o texto sai do card).
+    expect(kpiNome.parentElement).toHaveClass("min-w-0");
+  });
+
   it("duplica o modelo pela API e adiciona a cópia na lista", async () => {
     const copia = modeloExemplo({
       id: "plan-3",

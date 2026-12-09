@@ -10,8 +10,11 @@ import type {
 } from "@salgaapp/shared";
 import PatientDetailPage from "./page";
 
-const { apiMock } = vi.hoisted(() => ({
+const { apiMock, searchParamsState } = vi.hoisted(() => ({
   apiMock: { apiRequest: vi.fn() },
+  // URL sem `id=` simula a navegação sem paciente (caso da Agenda antes
+  // da correção): a ficha não pode pedir GET /patients/null.
+  searchParamsState: { value: "" },
 }));
 
 vi.mock("../../../lib/api", () => ({
@@ -25,7 +28,7 @@ vi.mock("sonner", () => ({
 const PACIENTE_ID = "33333333-3333-4333-8333-333333333333";
 
 vi.mock("next/navigation", () => ({
-  useSearchParams: () => new URLSearchParams(`id=${PACIENTE_ID}`),
+  useSearchParams: () => new URLSearchParams(searchParamsState.value),
   useRouter: () => ({ push: vi.fn() }),
 }));
 
@@ -131,6 +134,7 @@ function agendamentoExemplo(): AppointmentRecord {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  searchParamsState.value = `id=${PACIENTE_ID}`;
   apiMock.apiRequest.mockImplementation(async (url: string) => {
     if (url === `/patients/${PACIENTE_ID}`) {
       return { patient: pacienteExemplo() };
@@ -227,5 +231,19 @@ describe("PatientDetailPage — aba Resumo", () => {
       screen.getByText(/Nenhum plano vigente para comparar as metas de macros/),
     ).toBeInTheDocument();
     expect(screen.getByText("Sem avaliação")).toBeInTheDocument();
+  });
+
+  it("não pede GET /patients/null quando a URL vem sem id (ex.: Agenda)", async () => {
+    searchParamsState.value = "";
+
+    render(<PatientDetailPage />);
+
+    expect(
+      await screen.findByText(/Nenhum paciente selecionado/),
+    ).toBeInTheDocument();
+    expect(apiMock.apiRequest).not.toHaveBeenCalledWith(
+      expect.stringContaining("/patients/null"),
+    );
+    expect(apiMock.apiRequest).not.toHaveBeenCalled();
   });
 });

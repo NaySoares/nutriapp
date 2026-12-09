@@ -14,6 +14,16 @@ const WEEK = [
   "2026-12-12",
 ];
 
+const WEEK_SEGUNDA = [
+  "2026-12-07",
+  "2026-12-08",
+  "2026-12-09",
+  "2026-12-10",
+  "2026-12-11",
+  "2026-12-12",
+  "2026-12-13",
+];
+
 const appointments: WeekCalendarItem[] = [
   {
     id: "apt-1",
@@ -65,6 +75,17 @@ describe("WeekCalendar", () => {
     expect(screen.getByText("2 consultas")).toBeInTheDocument();
     expect(screen.getByText("1 consulta")).toBeInTheDocument();
     expect(screen.getAllByText("0 consultas")).toHaveLength(5);
+  });
+
+  it("rotula cada coluna com o dia da semana da própria data (semana de segunda)", () => {
+    // Semana de 07/12 (seg) a 13/12/2026 (dom): a primeira coluna é uma
+    // segunda e tem que ser rotulada "Seg" — antes o rótulo vinha do
+    // índice da coluna e a grade parecia começar no domingo.
+    renderCalendar({ weekDates: WEEK_SEGUNDA });
+    const rotulos = screen
+      .getAllByText(/^(Dom|Seg|Ter|Qua|Qui|Sex|Sáb)$/)
+      .map((elemento) => elemento.textContent);
+    expect(rotulos).toEqual(["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"]);
   });
 
   it("renderiza o cartão da consulta com horário, paciente, tipo e status", () => {

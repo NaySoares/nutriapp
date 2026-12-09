@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { renderHook, act } from "@testing-library/react";
+import { DEFAULT_SETTINGS } from "@salgaapp/shared";
 import { useWeekNavigation } from "./use-week-navigation";
 import { useSettingsStore } from "../../stores/settings-store";
 
@@ -77,5 +78,24 @@ describe("useWeekNavigation.goToDate", () => {
 
     expect(result.current.selectedDate).toBe("2026-12-09");
     expect(result.current.weekDates[0]).toBe("2026-12-06");
+  });
+
+  it("começa a semana na segunda quando as configurações pedem segunda", () => {
+    // Hoje é domingo (06/12/2026): com o primeiro dia na segunda, a semana
+    // exibida começa na segunda anterior (30/11/2026), não no domingo.
+    useSettingsStore.setState({
+      settings: { ...DEFAULT_SETTINGS, primeiroDiaSemana: "segunda" },
+    });
+    const { result } = renderHook(() => useWeekNavigation());
+
+    expect(result.current.weekDates).toEqual([
+      "2026-11-30",
+      "2026-12-01",
+      "2026-12-02",
+      "2026-12-03",
+      "2026-12-04",
+      "2026-12-05",
+      "2026-12-06",
+    ]);
   });
 });
