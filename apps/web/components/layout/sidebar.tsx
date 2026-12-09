@@ -1,6 +1,6 @@
 'use client';
 
-import { Apple, ArrowRight, HeartPulse, LogOut, MoreHorizontal, Settings, X, LayoutDashboard, Users, CalendarDays, Wallet, Utensils, FileUser, FileText, ShieldCheck } from "lucide-react";
+import { Apple, ArrowRight, HeartPulse, LogOut, Settings, X, LayoutDashboard, Users, CalendarDays, Wallet, Utensils, FileUser, FileText, ShieldCheck } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { usePathname, useRouter } from 'next/navigation';
 import { toast } from "sonner";
@@ -180,7 +180,6 @@ export function SideBar({ open, onClose }: { open: boolean; onClose: () => void 
             >
               <MoreHorizontal size={18} />
             </button>
-            </div>
           }
       </div>
       <style jsx>{`

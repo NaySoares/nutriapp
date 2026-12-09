@@ -163,8 +163,8 @@ function PatientDetailPageContent() {
     }
     // privateApp.get("/patients/:id", patients.get);
     setLoading(true);
-    apiRequest<{patient: PatientRecord}>(`/patients/${patientId}`).then((response) => {
-      setPatient(response.patient);
+    apiRequest<{paciente: PatientRecord}>(`/patients/${patientId}`).then((response) => {
+      setPatient(response.paciente);
     }).catch((reason) => {
       toast.error(reason instanceof Error ? reason.message : "Erro ao buscar dados.");
     }).finally(() => {
