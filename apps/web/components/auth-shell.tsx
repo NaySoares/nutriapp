@@ -5,11 +5,15 @@ export function AuthShell({ children, title, description }: {
   title: string;
   description: string;
 }) {
+  // Fundo claro sempre: esta é uma rota pública, fora do escopo do dark
+  // mode (.app-theme). O bg-slate-950 anterior deixava login/cadastro
+  // escuros nos dois temas. A coluna da esquerda usa as cores claras
+  // do tema (ink / green-text) pelo mesmo motivo.
   return (
-    <main className="min-h-screen bg-slate-950 px-6 py-12 text-[var(--ink)]">
+    <main className="min-h-screen bg-[var(--bg)] px-6 py-12 text-[var(--ink)]">
       <div className="mx-auto grid min-h-[calc(100vh-6rem)] max-w-5xl items-center gap-10 lg:grid-cols-[1fr_420px]">
-        <section className="hidden text-white lg:block">
-          <Link href="/" className="text-sm font-bold uppercase tracking-[0.3em] text-emerald-300">Salga App</Link>
+        <section className="hidden lg:block">
+          <Link href="/" className="text-sm font-bold uppercase tracking-[0.3em] text-[var(--green-text)]">Salga App</Link>
           <h1 className="mt-8 max-w-lg text-5xl font-bold leading-tight">Cuidado nutricional organizado, humano e inteligente.</h1>
           <p className="mt-6 max-w-md text-lg leading-8 text-[var(--muted)]">Tenha seus pacientes, medições e planos alimentares em um só lugar.</p>
         </section>

@@ -1,6 +1,5 @@
 'use client';
 
-import "./../globals.css";
 import { SideBar } from "../../components/layout/sidebar";
 import { useState } from "react";
 import { HeaderApp } from "../../components/layout/header";
@@ -13,32 +12,27 @@ export default function AppLayout({ children }: Readonly<{ children: React.React
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const theme = useThemeStore((state) => state.theme);
 
+  // Layout aninhado do App Router: NÃO renderiza <html>/<head>/<body> —
+  // só o RootLayout os tem. A versão anterior os renderizava e o HTML
+  // estático saía com <html> e <body> duplicados (2x no dashboard),
+  // o que quebrava a hidratação do React (a árvore do cliente não
+  // batia com o DOM que o navegador monta) e triplicava o <title>.
   return (
-    <html lang="pt-BR">
-      <head>
-        <meta charSet="UTF-8" />
-        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-        <title>Salga App</title>
-        <meta name="description" content="Gestão nutricional para profissionais" />
-      </head>
-      <body>
-        <AuthBoundary>
-          {/* .app-theme é o escopo do dark mode (ver app/globals.css): só a
-              área logada recebe os tokens escuros; Toaster e ModalHost ficam
-              dentro para herdarem o tema. Rotas públicas não têm .app-theme
-              e permanecem sempre claras. */}
-          <div className="app-theme min-h-screen">
-            <Toaster position="top-right" richColors theme={theme} />
-            <ModalHost />
+    <AuthBoundary>
+      {/* .app-theme é o escopo do dark mode (ver app/globals.css): só a
+          área logada recebe os tokens escuros; Toaster e ModalHost ficam
+          dentro para herdarem o tema. Rotas públicas não têm .app-theme
+          e permanecem sempre claras. */}
+      <div className="app-theme min-h-screen">
+        <Toaster position="top-right" richColors theme={theme} />
+        <ModalHost />
 
-            <SideBar open={sidebarOpen} onClose={() => setSidebarOpen(!sidebarOpen)} />
-            <div>
-              <HeaderApp onMenuClick={() => setSidebarOpen(!sidebarOpen)} />
-              {children}
-            </div>
-          </div>
-        </AuthBoundary>
-      </body>
-    </html>
+        <SideBar open={sidebarOpen} onClose={() => setSidebarOpen(!sidebarOpen)} />
+        <div>
+          <HeaderApp onMenuClick={() => setSidebarOpen(!sidebarOpen)} />
+          {children}
+        </div>
+      </div>
+    </AuthBoundary>
   );
 }

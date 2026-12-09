@@ -30,7 +30,16 @@
   --purple-text: #8664a7;
   --pink-soft: #f4eaf2;
   --pink-text: #925a80;
-  color-scheme: light dark;
+  /* Atalho de teclado (kbd): cor fixa nos dois temas, a pedido do usuário
+     (a cor do dark, #acb7b1). O chip escuro translúcido garante a leitura
+     sobre o botão verde nos dois modos (ver docs/decisoes.md). */
+  --kbd-text: #acb7b1;
+  --kbd-bg: rgb(0 0 0 / 0.55);
+  --kbd-border: rgb(255 255 255 / 0.25);
+  /* Só claro na raiz: com "light dark" o navegador pintava os inputs
+     nativos de escuro nas rotas públicas quando o SO estava em dark. O
+     esquema escuro de controles vive só dentro de .app-theme (abaixo). */
+  color-scheme: light;
 }
 * { box-sizing: border-box; }
 html, body { min-height: 100%; }
@@ -341,6 +350,10 @@ button { cursor: pointer; }
   --purple-text: #b0a3cb;
   --pink-soft: #1c111e;
   --pink-text: #bc9fc2;
+  /* Fixos nos dois temas (ver :root): mesmos valores do claro. */
+  --kbd-text: #acb7b1;
+  --kbd-bg: rgb(0 0 0 / 0.55);
+  --kbd-border: rgb(255 255 255 / 0.25);
   color-scheme: dark;
   /* Hallmark: corpo 50 unidades mais leve no escuro (400 → 350). */
   font-weight: 350;

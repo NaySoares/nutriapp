@@ -72,6 +72,22 @@ function lightness(hex: string): number {
   return (Math.max(r, g, b) + Math.min(r, g, b)) / 2;
 }
 
+/** Mistura preto com `alpha` sobre uma cor hex (o chip translúcido do kbd
+ * sobre o botão verde): devolve a cor efetiva vista na tela. */
+function blendBlackOver(hex: string, alpha: number): string {
+  const [r = 0, g = 0, b = 0] = hexToRgb(hex).map((v) => Math.round(v * (1 - alpha)));
+  const toHex = (v: number) => v.toString(16).padStart(2, "0");
+  return `#${toHex(r)}${toHex(g)}${toHex(b)}`;
+}
+
+/** Alfa do chip do kbd (`--kbd-bg: rgb(0 0 0 / <alfa>)`) lido do CSS. */
+function kbdBgAlpha(): number {
+  const match = css.match(/--kbd-bg:\s*rgb\(\s*0\s+0\s+0\s*\/\s*([\d.]+)\s*\)/);
+  if (!match?.[1])
+    throw new Error("--kbd-bg não encontrado ou fora do formato rgb(0 0 0 / <alfa>)");
+  return Number(match[1]);
+}
+
 const css = readFileSync(CSS_PATH, "utf-8");
 const light = parseBlock(css, /:root\s*\{/);
 const dark = parseBlock(css, /\[data-theme="dark"\]\s+\.app-theme\s*\{/);
@@ -84,7 +100,7 @@ const PAIRS: Array<[string, string, string]> = [
   ["muted", "bg", "texto discreto/fundo"],
   ["ink", "panel", "texto/painel"],
   ["muted", "panel", "texto discreto/painel"],
-  ["ink-soft", "panel", "atalho (kbd)/painel"],
+  ["ink-soft", "panel", "texto secundário/painel"],
   ["green-text", "green-soft", "texto verde/fundo verde"],
   ["green-text", "panel", "texto verde/painel"],
   ["red-text", "red-soft", "texto vermelho/fundo vermelho"],
@@ -147,9 +163,33 @@ describe("dark mode Hallmark — tokens e contraste", () => {
     // Botões no claro mantêm o piso.
     expect(contrastRatio(light["on-green"]!, light["green"]!)).toBeGreaterThanOrEqual(4.5);
     expect(contrastRatio(light["on-red"]!, light["red"]!)).toBeGreaterThanOrEqual(4.5);
-    // Atalho de teclado (kbd) e página ativa da paginação, nos dois modos.
+    // Texto secundário sobre o painel, nos dois modos.
     expect(contrastRatio(light["ink-soft"]!, light["panel"]!)).toBeGreaterThanOrEqual(4.5);
     expect(contrastRatio(dark["ink-soft"]!, dark["panel"]!)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it("atalho de teclado (kbd): mesma cor de texto nos dois temas, legível sobre o botão verde (normal e hover)", () => {
+    // Cor pedida pelo usuário: a do dark (#acb7b1) nos dois temas.
+    expect(light["kbd-text"]).toBe("#acb7b1");
+    expect(dark["kbd-text"]).toBe("#acb7b1");
+    // O chip do kbd é preto translúcido (--kbd-bg) sobre o verde do botão:
+    // a cor efetiva é a mistura; o contraste precisa de ≥ 4.5:1 no normal
+    // e no hover, nos dois modos. Valores conferidos à mão: claro 6.51 /
+    // 7.53, escuro 5.72 / 5.21.
+    const alpha = kbdBgAlpha();
+    for (const [green, greenDark, label] of [
+      [light["green"]!, light["green-dark"]!, "claro"],
+      [dark["green"]!, dark["green-dark"]!, "escuro"],
+    ] as const) {
+      expect(
+        contrastRatio(light["kbd-text"]!, blendBlackOver(green, alpha)),
+        `kbd ${label} (botão)`,
+      ).toBeGreaterThanOrEqual(4.5);
+      expect(
+        contrastRatio(light["kbd-text"]!, blendBlackOver(greenDark, alpha)),
+        `kbd ${label} (botão hover)`,
+      ).toBeGreaterThanOrEqual(4.5);
+    }
   });
 
   it("hairlines sobrevivem no fundo escuro (linha vs. painel)", () => {
