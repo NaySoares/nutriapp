@@ -41,11 +41,36 @@ function medicaoExemplo(
     massaGordaKg: 12.89,
     formulaUsada: "mifflin",
     fatorUsado: 1.55,
+    formulaGordura: "jackson_pollock_4",
+    aguaCorporalPct: null,
+    gorduraVisceral: null,
+    massaMuscularKg: null,
     observacao: null,
     consultaId: null,
     registradoPorId: "11111111-1111-4111-8111-111111111111",
     criadoEm: "2026-12-08T10:00:00.000Z",
     atualizadoEm: "2026-12-08T10:00:00.000Z",
+    ...overrides,
+  };
+}
+
+function pacienteExemplo(overrides: Record<string, unknown> = {}) {
+  return {
+    id: PACIENTE_ID,
+    cpf: null,
+    nutricionistaId: "11111111-1111-4111-8111-111111111111",
+    nome: "Maria Silva",
+    dataNascimento: "15/03/1990",
+    sexo: "F",
+    contato: "maria@example.com",
+    email: "maria@example.com",
+    telefone: null,
+    metaPesoKg: null,
+    metaPesoData: null,
+    arquivadoEm: null,
+    status: "ativo",
+    criadoEm: new Date("2026-12-01T10:00:00.000Z"),
+    atualizadoEm: new Date("2026-12-01T10:00:00.000Z"),
     ...overrides,
   };
 }
@@ -74,10 +99,20 @@ describe("MedicoesTab", () => {
     vi.clearAllMocks();
   });
 
-  function mockApi(medicoes: MeasurementRecord[]) {
+  function mockApi(
+    medicoes: MeasurementRecord[],
+    pacienteOverrides: Record<string, unknown> = {},
+  ) {
     const lista = [...medicoes];
+    let paciente = pacienteExemplo(pacienteOverrides);
     apiMock.apiRequest.mockImplementation(
       async (url: string, config?: { method?: string; data?: unknown }) => {
+        if (url === `/patients/${PACIENTE_ID}`) {
+          if (config?.method === "PATCH") {
+            paciente = { ...paciente, ...(config.data as Record<string, unknown>) };
+          }
+          return { paciente };
+        }
         if (url === "/appointments") {
           return { agendamentos: [agendamentoExemplo()] };
         }
@@ -211,6 +246,113 @@ describe("MedicoesTab", () => {
         (chamada?.[1]?.data as Record<string, unknown>).pesoKg,
       ).toBe(69);
     });
+  });
+
+  it("mostra a meta de peso com o progresso", async () => {
+    const medicoes = [
+      medicaoExemplo(),
+      medicaoExemplo({
+        id: "77777777-7777-4777-8777-000000000002",
+        data: "2026-11-08",
+        pesoKg: 80,
+        imc: 29.39,
+        percentualGordura: null,
+        rcq: null,
+      }),
+    ];
+    mockApi(medicoes, { metaPesoKg: 65, metaPesoData: "2027-03-08" });
+    render(<MedicoesTab pacienteId={PACIENTE_ID} />);
+
+    await screen.findByText("Meta de peso");
+    expect(screen.getByText("Meta:", { exact: false })).toBeInTheDocument();
+    // De 80 kg para a meta de 65 kg; com 70 kg, 67% do caminho, faltam 5 kg.
+    expect(screen.getByText(/67% da meta/)).toBeInTheDocument();
+    expect(screen.getByText(/Faltam:/)).toBeInTheDocument();
+  });
+
+  it("mostra os campos de 7 dobras ao escolher a fórmula", async () => {
+    mockApi([medicaoExemplo()]);
+    render(<MedicoesTab pacienteId={PACIENTE_ID} />);
+    await screen.findAllByText("70,0 kg");
+
+    fireEvent.click(screen.getByRole("button", { name: "Nova medição" }));
+    expect(screen.queryByLabelText(/Peitoral/)).not.toBeInTheDocument();
+    // O rótulo inclui a unidade ("Coxacm"); por isso a busca é por regex.
+    expect(screen.getAllByLabelText(/Coxa/)).toHaveLength(1);
+    fireEvent.change(screen.getByLabelText(/Fórmula de gordura/), {
+      target: { value: "jackson_pollock_7" },
+    });
+    expect(screen.getByLabelText(/Peitoral/)).toBeInTheDocument();
+    expect(screen.getByLabelText(/Axilar média/)).toBeInTheDocument();
+    // A dobra da coxa soma-se à circunferência da coxa.
+    expect(screen.getAllByLabelText(/Coxa/)).toHaveLength(2);
+  });
+
+  it("registra a bioimpedância junto com a medição", async () => {
+    mockApi([medicaoExemplo()]);
+    render(<MedicoesTab pacienteId={PACIENTE_ID} />);
+    await screen.findAllByText("70,0 kg");
+
+    fireEvent.click(screen.getByRole("button", { name: "Nova medição" }));
+    fireEvent.change(screen.getByLabelText(/Peso/), {
+      target: { value: "71" },
+    });
+    fireEvent.change(screen.getByLabelText(/Água corporal/), {
+      target: { value: "52.5" },
+    });
+    fireEvent.change(screen.getByLabelText(/Gordura visceral/), {
+      target: { value: "8" },
+    });
+    fireEvent.change(screen.getByLabelText(/Massa muscular/), {
+      target: { value: "48.2" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Salvar medição" }));
+
+    await waitFor(() => {
+      const chamada = apiMock.apiRequest.mock.calls.find(
+        ([url, config]: [string, { method?: string } | undefined]) =>
+          url === `/patients/${PACIENTE_ID}/measurements` &&
+          config?.method === "POST",
+      );
+      expect(chamada).toBeDefined();
+      const corpo = chamada?.[1]?.data as Record<string, unknown>;
+      expect(corpo.aguaCorporalPct).toBe(52.5);
+      expect(corpo.gorduraVisceral).toBe(8);
+      expect(corpo.massaMuscularKg).toBe(48.2);
+      expect(corpo.formulaGordura).toBe("jackson_pollock_4");
+    });
+  });
+
+  it("compara duas medições lado a lado", async () => {
+    const medicoes = [
+      medicaoExemplo(),
+      medicaoExemplo({
+        id: "77777777-7777-4777-8777-000000000002",
+        data: "2026-11-08",
+        pesoKg: 72,
+        imc: 26.45,
+        classificacaoImc: "sobrepeso",
+        percentualGordura: null,
+        rcq: null,
+      }),
+    ];
+    mockApi(medicoes);
+    render(<MedicoesTab pacienteId={PACIENTE_ID} />);
+    await screen.findAllByText("70,0 kg");
+
+    fireEvent.click(
+      screen.getByLabelText("Comparar medição de 08/12/2026"),
+    );
+    expect(
+      screen.getByText("Selecione mais uma medição no histórico para comparar lado a lado."),
+    ).toBeInTheDocument();
+    fireEvent.click(
+      screen.getByLabelText("Comparar medição de 08/11/2026"),
+    );
+
+    expect(await screen.findByText("Comparação de medições")).toBeInTheDocument();
+    expect(screen.getByText("Variação")).toBeInTheDocument();
+    expect(screen.getAllByText("-2,0 kg").length).toBeGreaterThan(0);
   });
 
   it("exclui só no segundo clique de confirmação", async () => {

@@ -161,6 +161,10 @@ model Paciente {
   contato         String
   email           String?
   telefone        String?
+  /** Meta de peso em kg. null sem meta definida. */
+  metaPesoKg      Decimal?      @map("meta_peso_kg") @db.Decimal(8, 2)
+  /** Data-alvo da meta, em AAAA-MM-DD, guardada como texto (mesma convenção de dataNascimento). */
+  metaPesoData    String?       @map("meta_peso_data")
   arquivadoEm     DateTime?      @map("arquivado_em")
   status          StatusPaciente @default(ativo)
   criadoEm        DateTime       @default(now()) @map("criado_em")
@@ -193,6 +197,12 @@ model Medicao {
   massaGordaKg    Decimal?      @map("massa_gorda_kg") @db.Decimal(8, 2)
   formulaUsada    FormulaPadrao @map("formula_usada")
   fatorUsado      Decimal       @map("fator_usado") @db.Decimal(5, 3)
+  /** Fórmula de % de gordura usada nesta medição (snapshot). */
+  formulaGordura  String        @default("jackson_pollock_4") @map("formula_gordura")
+  /** Bioimpedância: valores do aparelho, digitados, não calculados. */
+  aguaCorporalPct Decimal?      @map("agua_corporal_pct") @db.Decimal(5, 2)
+  gorduraVisceral Decimal?      @map("gordura_visceral") @db.Decimal(5, 2)
+  massaMuscularKg Decimal?      @map("massa_muscular_kg") @db.Decimal(8, 2)
   observacao      String?
   consultaId      String?       @map("consulta_id") @db.Uuid
   registradoPorId String?       @map("registrado_por_id") @db.Uuid

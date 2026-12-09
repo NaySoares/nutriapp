@@ -15,6 +15,8 @@ const patientSelect: PatientSelect = {
   contato: true,
   email: true,
   telefone: true,
+  metaPesoKg: true,
+  metaPesoData: true,
   arquivadoEm: true,
   status: true,
   criadoEm: true,
@@ -36,6 +38,8 @@ const toRecord = (row: Row): PatientRecord => ({
   ...row,
   email: row.email ?? null,
   telefone: row.telefone ?? null,
+  metaPesoKg: row.metaPesoKg?.toNumber() ?? null,
+  metaPesoData: row.metaPesoData ?? null,
   arquivadoEm: row.arquivadoEm ?? null,
 });
 
@@ -57,11 +61,13 @@ export function createPatientRepository(db: Db) {
   return {
     findPatientOwner,
 
-    createPatient: async (nutritionistId: string, data: PatientCreateInput): Promise<PatientRecord> =>
-      db.paciente.create({
+    createPatient: async (nutritionistId: string, data: PatientCreateInput): Promise<PatientRecord> => {
+      const row = await db.paciente.create({
         data: { nutricionistaId: nutritionistId, ...data },
         select: patientSelect,
-    }),
+      });
+      return toRecord(row);
+    },
 
     async listPatients(nutritionistId: string, includeArchived = false, filters: PatientFilters): Promise<PatientRepositoryPage> {
       const pageSize = Math.min(Math.max(filters.pageSize ?? DEFAULT_PAGE_SIZE, 1), MAX_PAGE_SIZE);
@@ -87,11 +93,13 @@ export function createPatientRepository(db: Db) {
       return { items: rows.map(toRecord), total, page, pageSize };
     },
 
-    findPatient: (nutritionistId: string, patientId: string): Promise<PatientRecord | null> =>
-      db.paciente.findFirst({
+    findPatient: async (nutritionistId: string, patientId: string): Promise<PatientRecord | null> => {
+      const row = await db.paciente.findFirst({
         where: { id: patientId, nutricionistaId: nutritionistId },
         select: patientSelect,
-      }),
+      });
+      return row ? toRecord(row) : null;
+    },
 
     updatePatient: async (nutritionistId: string, patientId: string, data: Partial<PatientUpdateInput>) => {
       const patient = await db.paciente.update({
@@ -99,7 +107,7 @@ export function createPatientRepository(db: Db) {
         data,
       });
 
-      return patient;
+      return toRecord(patient);
     },
 
     archivePatient: async (nutritionistId: string, patientId: string): Promise<boolean> =>

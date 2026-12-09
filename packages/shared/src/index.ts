@@ -143,13 +143,16 @@ export {
   calculatePercentualGordura,
   calculateRcq,
   calculateTmb,
+  calcularProgressoMeta,
   classificarImc,
   CLASSIFICACAO_IMC_LABELS,
+  FORMULA_GORDURA_LABELS,
 } from "./nutri-calc/index.js";
 export type {
   Circunferencias,
   ClassificacaoImc,
   DobrasCutaneas,
+  FormulaGordura,
   GetInput,
   NutriCalcInput,
   NutritionalMetrics,

@@ -25,6 +25,15 @@ const measurementSelect = {
   imc: true,
   tmbKcal: true,
   getKcal: true,
+  circunferencias: true,
+  rcq: true,
+  percentualGordura: true,
+  massaMagraKg: true,
+  massaGordaKg: true,
+  formulaGordura: true,
+  aguaCorporalPct: true,
+  gorduraVisceral: true,
+  massaMuscularKg: true,
 } satisfies Prisma.MedicaoSelect;
 
 type MeasurementRow = Prisma.MedicaoGetPayload<{

@@ -325,6 +325,23 @@ export function createReportService({
             imc: row.imc.toNumber(),
             tmbKcal: row.tmbKcal.toNumber(),
             getKcal: row.getKcal.toNumber(),
+            circunferencias: (row.circunferencias as {
+              cintura?: number;
+              quadril?: number;
+              braco?: number;
+              coxa?: number;
+            } | null) ?? null,
+            rcq: row.rcq?.toNumber() ?? null,
+            percentualGordura: row.percentualGordura?.toNumber() ?? null,
+            massaMagraKg: row.massaMagraKg?.toNumber() ?? null,
+            massaGordaKg: row.massaGordaKg?.toNumber() ?? null,
+            formulaGordura: row.formulaGordura as
+              | "jackson_pollock_4"
+              | "jackson_pollock_7"
+              | "faulkner",
+            aguaCorporalPct: row.aguaCorporalPct?.toNumber() ?? null,
+            gorduraVisceral: row.gorduraVisceral?.toNumber() ?? null,
+            massaMuscularKg: row.massaMuscularKg?.toNumber() ?? null,
           })),
         },
       };

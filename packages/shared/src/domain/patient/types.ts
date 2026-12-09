@@ -21,6 +21,8 @@ export type PatientSelect = {
   contato: true;
   email: true;
   telefone: true;
+  metaPesoKg: true;
+  metaPesoData: true;
   arquivadoEm: true;
   status: true;
   criadoEm: true;
@@ -56,6 +58,10 @@ export type PatientRecord = {
   contato: string;
   email: string | null;
   telefone: string | null;
+  /** Meta de peso em kg. null sem meta definida. */
+  metaPesoKg: number | null;
+  /** Data-alvo da meta, em AAAA-MM-DD. null sem data definida. */
+  metaPesoData: string | null;
   // Campos exibidos na página do paciente, mas ainda sem origem na API.
   // `anamnese` está prevista na especificação (AGENTS.md §4, S2), mas o
   // modelo Paciente do Prisma ainda não a tem. `profissao`, `objetivo` e

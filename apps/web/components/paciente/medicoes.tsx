@@ -3,26 +3,34 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   Activity,
+  ArrowLeftRight,
   Flame,
   HeartPulse,
   Pencil,
   Plus,
   Ruler,
   Save,
+  Target,
   Trash2,
   Weight,
   X,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import {
+  calcularProgressoMeta,
   TIPOS_CONSULTA_LABELS,
   type AppointmentRecord,
+  type FormulaGordura,
   type MeasurementCreateInput,
   type MeasurementRecord,
   type MeasurementUpdateInput,
+  type PatientRecord,
 } from '@salgaapp/shared';
 import { apiRequest } from '../../lib/api';
 import {
+  atualizarMetaPeso,
+  buscarPaciente,
+  FORMULAS_GORDURA,
   NIVEIS_ATIVIDADE,
   NIVEL_ATIVIDADE_LABELS,
   atualizarMedicao,
@@ -41,6 +49,21 @@ const fmt = (value: number, digits = 0) =>
     minimumFractionDigits: digits,
   });
 
+/** Texto compacto da bioimpedância da medição, ou null sem nenhum valor. */
+function bioimpedanciaTexto(medicao: MeasurementRecord): string | null {
+  const partes: string[] = [];
+  if (medicao.aguaCorporalPct != null) {
+    partes.push(`água corporal ${fmt(medicao.aguaCorporalPct, 1)}%`);
+  }
+  if (medicao.gorduraVisceral != null) {
+    partes.push(`gordura visceral ${fmt(medicao.gorduraVisceral)}`);
+  }
+  if (medicao.massaMuscularKg != null) {
+    partes.push(`massa muscular ${fmt(medicao.massaMuscularKg, 1)} kg`);
+  }
+  return partes.length > 0 ? partes.join(' · ') : null;
+}
+
 type FormState = {
   data: string;
   pesoKg: string;
@@ -53,6 +76,14 @@ type FormState = {
   subescapular: string;
   supraIliaca: string;
   abdominal: string;
+  /** Só para Jackson & Pollock 7 dobras. */
+  peitoral: string;
+  axilarMedia: string;
+  coxaDobra: string;
+  formulaGordura: FormulaGordura;
+  aguaCorporalPct: string;
+  gorduraVisceral: string;
+  massaMuscularKg: string;
   nivelAtividade: NivelAtividade;
   observacao: string;
   consultaId: string;
@@ -71,6 +102,13 @@ function formVazio(alturaPadrao?: number): FormState {
     subescapular: '',
     supraIliaca: '',
     abdominal: '',
+    peitoral: '',
+    axilarMedia: '',
+    coxaDobra: '',
+    formulaGordura: 'jackson_pollock_4',
+    aguaCorporalPct: '',
+    gorduraVisceral: '',
+    massaMuscularKg: '',
     nivelAtividade: 'moderado',
     observacao: '',
     consultaId: '',
@@ -94,6 +132,17 @@ function formDaMedicao(medicao: MeasurementRecord): FormState {
     supraIliaca:
       dobras.supraIliaca === undefined ? '' : String(dobras.supraIliaca),
     abdominal: dobras.abdominal === undefined ? '' : String(dobras.abdominal),
+    peitoral: dobras.peitoral === undefined ? '' : String(dobras.peitoral),
+    axilarMedia:
+      dobras.axilarMedia === undefined ? '' : String(dobras.axilarMedia),
+    coxaDobra: dobras.coxa === undefined ? '' : String(dobras.coxa),
+    formulaGordura: medicao.formulaGordura,
+    aguaCorporalPct:
+      medicao.aguaCorporalPct === null ? '' : String(medicao.aguaCorporalPct),
+    gorduraVisceral:
+      medicao.gorduraVisceral === null ? '' : String(medicao.gorduraVisceral),
+    massaMuscularKg:
+      medicao.massaMuscularKg === null ? '' : String(medicao.massaMuscularKg),
     nivelAtividade: medicao.nivelAtividade,
     observacao: medicao.observacao ?? '',
     consultaId: medicao.consultaId ?? '',
@@ -117,6 +166,12 @@ export default function MedicoesTab({ pacienteId }: { pacienteId: string }) {
   const [salvando, setSalvando] = useState(false);
   const [confirmandoExclusao, setConfirmandoExclusao] = useState<string | null>(null);
   const [form, setForm] = useState<FormState>(() => formVazio());
+  const [paciente, setPaciente] = useState<PatientRecord | null>(null);
+  const [mostrarMetaForm, setMostrarMetaForm] = useState(false);
+  const [metaForm, setMetaForm] = useState({ metaPesoKg: '', metaPesoData: '' });
+  const [salvandoMeta, setSalvandoMeta] = useState(false);
+  /** Ids das medições selecionadas para comparar lado a lado (no máximo 2). */
+  const [comparacao, setComparacao] = useState<string[]>([]);
 
   const carregar = async () => {
     try {
@@ -131,8 +186,24 @@ export default function MedicoesTab({ pacienteId }: { pacienteId: string }) {
     }
   };
 
+  const carregarPaciente = async () => {
+    try {
+      const registro = await buscarPaciente(pacienteId);
+      setPaciente(registro);
+      setMetaForm({
+        metaPesoKg:
+          registro.metaPesoKg === null ? '' : String(registro.metaPesoKg),
+        metaPesoData: registro.metaPesoData ?? '',
+      });
+    } catch {
+      // Sem os dados do paciente, a meta fica indisponível; o resto funciona.
+      setPaciente(null);
+    }
+  };
+
   useEffect(() => {
     void carregar();
+    void carregarPaciente();
     apiRequest<{ agendamentos: AppointmentRecord[] }>('/appointments')
       .then((response) => {
         setAgendamentos(
@@ -191,6 +262,9 @@ export default function MedicoesTab({ pacienteId }: { pacienteId: string }) {
       subescapular: parseNumero(form.subescapular),
       supraIliaca: parseNumero(form.supraIliaca),
       abdominal: parseNumero(form.abdominal),
+      peitoral: parseNumero(form.peitoral),
+      axilarMedia: parseNumero(form.axilarMedia),
+      coxa: parseNumero(form.coxaDobra),
     };
     const entrada: MeasurementCreateInput = {
       data: form.data,
@@ -199,6 +273,10 @@ export default function MedicoesTab({ pacienteId }: { pacienteId: string }) {
       circunferencias,
       dobrasCutaneas,
       nivelAtividade: form.nivelAtividade,
+      formulaGordura: form.formulaGordura,
+      aguaCorporalPct: parseNumero(form.aguaCorporalPct),
+      gorduraVisceral: parseNumero(form.gorduraVisceral),
+      massaMuscularKg: parseNumero(form.massaMuscularKg),
       observacao: form.observacao.trim() || undefined,
       consultaId: form.consultaId || undefined,
     };
@@ -234,12 +312,49 @@ export default function MedicoesTab({ pacienteId }: { pacienteId: string }) {
     try {
       await excluirMedicao(medicaoId);
       toast.success('Medição excluída.');
+      setComparacao((selecionadas) =>
+        selecionadas.filter((id) => id !== medicaoId),
+      );
       await carregar();
     } catch (reason) {
       toast.error(
         reason instanceof Error ? reason.message : 'Erro ao excluir medição.',
       );
     }
+  };
+
+  const salvarMeta = async () => {
+    const metaPesoKg = parseNumero(metaForm.metaPesoKg);
+    if (metaPesoKg === undefined) {
+      toast.error('Informe o peso da meta.');
+      return;
+    }
+    setSalvandoMeta(true);
+    try {
+      const registro = await atualizarMetaPeso(pacienteId, {
+        metaPesoKg,
+        metaPesoData: metaForm.metaPesoData || undefined,
+      });
+      setPaciente(registro);
+      setMostrarMetaForm(false);
+      toast.success('Meta de peso salva.');
+    } catch (reason) {
+      toast.error(
+        reason instanceof Error ? reason.message : 'Erro ao salvar a meta.',
+      );
+    } finally {
+      setSalvandoMeta(false);
+    }
+  };
+
+  const alternarComparacao = (medicaoId: string) => {
+    setComparacao((selecionadas) => {
+      if (selecionadas.includes(medicaoId)) {
+        return selecionadas.filter((id) => id !== medicaoId);
+      }
+      if (selecionadas.length >= 2) return selecionadas;
+      return [...selecionadas, medicaoId];
+    });
   };
 
   const variacaoPeso = useMemo(() => {
@@ -249,6 +364,36 @@ export default function MedicoesTab({ pacienteId }: { pacienteId: string }) {
     if (!primeira || !ultimaMedicao) return null;
     return ultimaMedicao.pesoKg - primeira.pesoKg;
   }, [medicoes]);
+
+  /** Progresso da meta: da primeira medição até a meta, com o peso atual no meio. */
+  const progressoMeta = useMemo(() => {
+    const primeira = medicoes[medicoes.length - 1];
+    const ultimaMedicao = medicoes[0];
+    return calcularProgressoMeta(
+      primeira?.pesoKg ?? null,
+      ultimaMedicao?.pesoKg ?? null,
+      paciente?.metaPesoKg ?? null,
+    );
+  }, [medicoes, paciente]);
+
+  /** Dias que faltam para a data-alvo da meta (null sem data definida). */
+  const diasParaMeta = useMemo(() => {
+    if (!paciente?.metaPesoData) return null;
+    const hoje = new Date(hojeLocal().replaceAll('-', '/'));
+    const alvo = new Date(paciente.metaPesoData.replaceAll('-', '/'));
+    if (Number.isNaN(alvo.getTime())) return null;
+    return Math.round((alvo.getTime() - hoje.getTime()) / 86_400_000);
+  }, [paciente]);
+
+  /** As duas medições selecionadas, da mais antiga para a mais recente. */
+  const comparadas = useMemo(() => {
+    if (comparacao.length !== 2) return null;
+    const selecionadas = medicoes.filter((medicao) =>
+      comparacao.includes(medicao.id),
+    );
+    if (selecionadas.length !== 2) return null;
+    return [...selecionadas].sort((a, b) => a.data.localeCompare(b.data));
+  }, [medicoes, comparacao]);
 
   return (
     <div className="space-y-5">
@@ -303,6 +448,131 @@ export default function MedicoesTab({ pacienteId }: { pacienteId: string }) {
           </p>
         </div>
       )}
+
+      {ultima && bioimpedanciaTexto(ultima) && (
+        <p className="-mt-2 text-[11px] text-[#6d8e76]">
+          Bioimpedância da última medição: {bioimpedanciaTexto(ultima)}
+        </p>
+      )}
+
+      <section className="panel p-4">
+        <div className="mb-3 flex items-start justify-between gap-3">
+          <div>
+            <div className="flex items-center gap-2 text-[12px] font-bold">
+              <Target size={14} className="text-[#4d8b61]" />
+              Meta de peso
+            </div>
+            <p className="mt-1 text-[11px] text-[#87948b]">
+              O progresso é medido da primeira medição até a meta.
+            </p>
+          </div>
+          {!mostrarMetaForm && (
+            <button
+              onClick={() => setMostrarMetaForm(true)}
+              className="btn-secondary shrink-0"
+            >
+              {paciente?.metaPesoKg === null || paciente?.metaPesoKg === undefined
+                ? 'Definir meta'
+                : 'Editar meta'}
+            </button>
+          )}
+        </div>
+
+        {mostrarMetaForm ? (
+          <div className="space-y-4">
+            <div className="grid grid-cols-2 gap-4">
+              <Campo
+                label="Peso da meta"
+                unit="kg"
+                value={metaForm.metaPesoKg}
+                onChange={(value) =>
+                  setMetaForm({ ...metaForm, metaPesoKg: value })
+                }
+                step="0.1"
+              />
+              <Campo
+                label="Data-alvo (opcional)"
+                type="date"
+                value={metaForm.metaPesoData}
+                onChange={(value) =>
+                  setMetaForm({ ...metaForm, metaPesoData: value })
+                }
+              />
+            </div>
+            <div className="flex justify-end gap-2">
+              <button
+                onClick={() => setMostrarMetaForm(false)}
+                className="btn-secondary"
+                disabled={salvandoMeta}
+              >
+                <X size={14} /> Cancelar
+              </button>
+              <button
+                onClick={() => void salvarMeta()}
+                className="btn-primary"
+                disabled={salvandoMeta}
+              >
+                <Save size={14} />
+                {salvandoMeta ? 'Salvando…' : 'Salvar meta'}
+              </button>
+            </div>
+          </div>
+        ) : paciente?.metaPesoKg === null ||
+          paciente?.metaPesoKg === undefined ? (
+          <p className="text-[11px] leading-5 text-[#849188]">
+            Nenhuma meta de peso definida para este paciente.
+          </p>
+        ) : progressoMeta === null ? (
+          <p className="text-[11px] leading-5 text-[#849188]">
+            Meta: {fmt(paciente.metaPesoKg, 1)} kg
+            {paciente.metaPesoData
+              ? ` até ${formatarDataBr(paciente.metaPesoData)}`
+              : ''}
+            . Registre ao menos duas medições para acompanhar o progresso.
+          </p>
+        ) : (
+          <div>
+            <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 text-[11px]">
+              <span>
+                Meta: <strong>{fmt(paciente.metaPesoKg, 1)} kg</strong>
+              </span>
+              <span>
+                Atual: <strong>{fmt(medicoes[0]?.pesoKg ?? 0, 1)} kg</strong>
+              </span>
+              <span>
+                Faltam:{' '}
+                <strong>{fmt(progressoMeta.restanteKg, 1)} kg</strong>
+              </span>
+              {paciente.metaPesoData && diasParaMeta !== null && (
+                <span>
+                  {diasParaMeta < 0
+                    ? `Data-alvo passou há ${fmt(-diasParaMeta)} dia${-diasParaMeta === 1 ? '' : 's'}`
+                    : diasParaMeta === 0
+                      ? 'Data-alvo é hoje'
+                      : `Faltam ${fmt(diasParaMeta)} dia${diasParaMeta === 1 ? '' : 's'} para a data-alvo`}
+                </span>
+              )}
+            </div>
+            <div
+              className="mt-3 h-2.5 w-full overflow-hidden rounded-full bg-[#e8eee8]"
+              role="progressbar"
+              aria-valuenow={Math.round(progressoMeta.progressoPct)}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-label="Progresso da meta de peso"
+            >
+              <div
+                className="h-full rounded-full bg-[#287653]"
+                style={{ width: `${progressoMeta.progressoPct}%` }}
+              />
+            </div>
+            <p className="mt-2 text-[11px] text-[#6d8e76]">
+              {fmt(progressoMeta.progressoPct, 0)}% da meta
+              {progressoMeta.progressoPct >= 100 ? ' — meta atingida!' : ''}
+            </p>
+          </div>
+        )}
+      </section>
 
       <div className="grid grid-cols-1 gap-5 xl:grid-cols-[1fr_1fr]">
         <section className="panel p-4">
@@ -392,11 +662,31 @@ export default function MedicoesTab({ pacienteId }: { pacienteId: string }) {
                 />
               </div>
 
+              <Campo
+                label="Fórmula de gordura corporal"
+                type="select"
+                value={form.formulaGordura}
+                onChange={(value) =>
+                  setForm({
+                    ...form,
+                    formulaGordura: value as FormulaGordura,
+                  })
+                }
+                opcoes={FORMULAS_GORDURA.map(({ valor, rotulo }) => ({
+                  valor,
+                  rotulo,
+                }))}
+              />
+
               <div>
                 <div className="mb-2 text-[11px] font-bold">
                   Dobras cutâneas
                   <span className="ml-1 font-medium text-[#87948b]">
-                    (mm — as 4 são necessárias para o % de gordura)
+                    (mm — as 4 são necessárias para o % de gordura
+                    {form.formulaGordura === 'jackson_pollock_7'
+                      ? '; a de 7 dobras exige também peitoral, axilar média e coxa'
+                      : ''}
+                    )
                   </span>
                 </div>
                 <div className="grid grid-cols-2 gap-4">
@@ -431,6 +721,71 @@ export default function MedicoesTab({ pacienteId }: { pacienteId: string }) {
                     onChange={(value) =>
                       setForm({ ...form, abdominal: value })
                     }
+                  />
+                  {form.formulaGordura === 'jackson_pollock_7' && (
+                    <>
+                      <Campo
+                        label="Peitoral"
+                        unit="mm"
+                        value={form.peitoral}
+                        onChange={(value) =>
+                          setForm({ ...form, peitoral: value })
+                        }
+                      />
+                      <Campo
+                        label="Axilar média"
+                        unit="mm"
+                        value={form.axilarMedia}
+                        onChange={(value) =>
+                          setForm({ ...form, axilarMedia: value })
+                        }
+                      />
+                      <Campo
+                        label="Coxa"
+                        unit="mm"
+                        value={form.coxaDobra}
+                        onChange={(value) =>
+                          setForm({ ...form, coxaDobra: value })
+                        }
+                      />
+                    </>
+                  )}
+                </div>
+              </div>
+
+              <div>
+                <div className="mb-2 text-[11px] font-bold">
+                  Bioimpedância
+                  <span className="ml-1 font-medium text-[#87948b]">
+                    (opcional — valores do aparelho)
+                  </span>
+                </div>
+                <div className="grid grid-cols-2 gap-4">
+                  <Campo
+                    label="Água corporal"
+                    unit="%"
+                    value={form.aguaCorporalPct}
+                    onChange={(value) =>
+                      setForm({ ...form, aguaCorporalPct: value })
+                    }
+                    step="0.1"
+                  />
+                  <Campo
+                    label="Gordura visceral"
+                    value={form.gorduraVisceral}
+                    onChange={(value) =>
+                      setForm({ ...form, gorduraVisceral: value })
+                    }
+                    step="0.1"
+                  />
+                  <Campo
+                    label="Massa muscular"
+                    unit="kg"
+                    value={form.massaMuscularKg}
+                    onChange={(value) =>
+                      setForm({ ...form, massaMuscularKg: value })
+                    }
+                    step="0.1"
                   />
                 </div>
               </div>
@@ -485,8 +840,10 @@ export default function MedicoesTab({ pacienteId }: { pacienteId: string }) {
           ) : (
             <p className="text-[11px] leading-5 text-[#849188]">
               A altura é preenchida com a última registrada e pode ser
-              corrigida. A data não pode ser futura. O % de gordura usa as 4
-              dobras (Jackson &amp; Pollock); sem elas, o campo fica vazio.
+              corrigida. A data não pode ser futura. O % de gordura usa a
+              fórmula escolhida no formulário; sem as dobras exigidas, o
+              campo fica vazio. A bioimpedância é informada pelo aparelho e
+              não altera os cálculos.
             </p>
           )}
         </section>
@@ -518,6 +875,9 @@ export default function MedicoesTab({ pacienteId }: { pacienteId: string }) {
             <table className="w-full min-w-[640px] text-left text-[11px]">
               <thead>
                 <tr className="border-b border-[#e8eee8] text-[#849188]">
+                  <th className="py-2 pr-2 font-medium">
+                    <span className="sr-only">Comparar</span>
+                  </th>
                   <th className="py-2 pr-2 font-medium">Data</th>
                   <th className="py-2 pr-2 font-medium">Peso</th>
                   <th className="py-2 pr-2 font-medium">IMC</th>
@@ -533,6 +893,20 @@ export default function MedicoesTab({ pacienteId }: { pacienteId: string }) {
                     key={medicao.id}
                     className="border-b border-[#f0f5f0] last:border-0"
                   >
+                    <td className="py-2 pr-2">
+                      <input
+                        type="checkbox"
+                        checked={comparacao.includes(medicao.id)}
+                        disabled={
+                          !comparacao.includes(medicao.id) &&
+                          comparacao.length >= 2
+                        }
+                        onChange={() => alternarComparacao(medicao.id)}
+                        aria-label={`Comparar medição de ${formatarDataBr(medicao.data)}`}
+                        title="Comparar com outra medição"
+                        className="h-3.5 w-3.5 accent-[#287653]"
+                      />
+                    </td>
                     <td className="py-2 pr-2 font-semibold">
                       {formatarDataBr(medicao.data)}
                     </td>
@@ -587,6 +961,20 @@ export default function MedicoesTab({ pacienteId }: { pacienteId: string }) {
           </div>
         )}
       </section>
+
+      {comparacao.length === 1 && (
+        <p className="text-[11px] text-[#849188]">
+          Selecione mais uma medição no histórico para comparar lado a lado.
+        </p>
+      )}
+
+      {comparadas && (
+        <ComparacaoLadoALado
+          anterior={comparadas[0] as MeasurementRecord}
+          recente={comparadas[1] as MeasurementRecord}
+          onFechar={() => setComparacao([])}
+        />
+      )}
     </div>
   );
 }
@@ -805,5 +1193,94 @@ function GraficoEvolucao({ medicoes }: { medicoes: MeasurementRecord[] }) {
         </span>
       </div>
     </div>
+  );
+}
+
+/** Comparação lado a lado de duas medições, com a variação entre elas. */
+function ComparacaoLadoALado({
+  anterior,
+  recente,
+  onFechar,
+}: {
+  anterior: MeasurementRecord;
+  recente: MeasurementRecord;
+  onFechar: () => void;
+}) {
+  const linhas: {
+    rotulo: string;
+    anterior: number | null;
+    recente: number | null;
+    digitos: number;
+    unidade: string;
+  }[] = [
+    { rotulo: 'Peso', anterior: anterior.pesoKg, recente: recente.pesoKg, digitos: 1, unidade: 'kg' },
+    { rotulo: 'IMC', anterior: anterior.imc, recente: recente.imc, digitos: 1, unidade: '' },
+    { rotulo: '% de gordura', anterior: anterior.percentualGordura, recente: recente.percentualGordura, digitos: 1, unidade: '%' },
+    { rotulo: 'Relação cintura/quadril', anterior: anterior.rcq, recente: recente.rcq, digitos: 2, unidade: '' },
+    { rotulo: 'Cintura', anterior: anterior.circunferencias?.cintura ?? null, recente: recente.circunferencias?.cintura ?? null, digitos: 1, unidade: 'cm' },
+    { rotulo: 'Quadril', anterior: anterior.circunferencias?.quadril ?? null, recente: recente.circunferencias?.quadril ?? null, digitos: 1, unidade: 'cm' },
+    { rotulo: 'Massa magra', anterior: anterior.massaMagraKg, recente: recente.massaMagraKg, digitos: 1, unidade: 'kg' },
+    { rotulo: 'Massa gorda', anterior: anterior.massaGordaKg, recente: recente.massaGordaKg, digitos: 1, unidade: 'kg' },
+    { rotulo: 'TMB', anterior: anterior.tmbKcal, recente: recente.tmbKcal, digitos: 0, unidade: 'kcal' },
+    { rotulo: 'GET', anterior: anterior.getKcal, recente: recente.getKcal, digitos: 0, unidade: 'kcal' },
+    { rotulo: 'Água corporal', anterior: anterior.aguaCorporalPct, recente: recente.aguaCorporalPct, digitos: 1, unidade: '%' },
+    { rotulo: 'Gordura visceral', anterior: anterior.gorduraVisceral, recente: recente.gorduraVisceral, digitos: 0, unidade: '' },
+    { rotulo: 'Massa muscular', anterior: anterior.massaMuscularKg, recente: recente.massaMuscularKg, digitos: 1, unidade: 'kg' },
+  ];
+
+  const formatar = (valor: number | null, digitos: number, unidade: string) =>
+    valor === null ? '—' : `${fmt(valor, digitos)}${unidade ? ` ${unidade}` : ''}`;
+
+  const variacao = (linha: (typeof linhas)[number]) => {
+    if (linha.anterior === null || linha.recente === null) return '—';
+    const delta = linha.recente - linha.anterior;
+    return `${delta.toLocaleString('pt-BR', { minimumFractionDigits: linha.digitos, maximumFractionDigits: linha.digitos, signDisplay: 'always' })}${linha.unidade ? ` ${linha.unidade}` : ''}`;
+  };
+
+  return (
+    <section className="panel p-4">
+      <div className="mb-3 flex items-start justify-between gap-3">
+        <div className="flex items-center gap-2 text-[12px] font-bold">
+          <ArrowLeftRight size={14} className="text-[#4d8b61]" />
+          Comparação de medições
+        </div>
+        <button onClick={onFechar} className="btn-secondary shrink-0">
+          <X size={14} /> Limpar comparação
+        </button>
+      </div>
+      <div className="overflow-x-auto">
+        <table className="w-full min-w-[480px] text-left text-[11px]">
+          <thead>
+            <tr className="border-b border-[#e8eee8] text-[#849188]">
+              <th className="py-2 pr-2 font-medium">Indicador</th>
+              <th className="py-2 pr-2 font-medium">
+                {formatarDataBr(anterior.data)}
+              </th>
+              <th className="py-2 pr-2 font-medium">
+                {formatarDataBr(recente.data)}
+              </th>
+              <th className="py-2 pr-2 font-medium">Variação</th>
+            </tr>
+          </thead>
+          <tbody>
+            {linhas.map((linha) => (
+              <tr
+                key={linha.rotulo}
+                className="border-b border-[#f0f5f0] last:border-0"
+              >
+                <td className="py-2 pr-2 font-semibold">{linha.rotulo}</td>
+                <td className="py-2 pr-2">
+                  {formatar(linha.anterior, linha.digitos, linha.unidade)}
+                </td>
+                <td className="py-2 pr-2">
+                  {formatar(linha.recente, linha.digitos, linha.unidade)}
+                </td>
+                <td className="py-2 pr-2">{variacao(linha)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
   );
 }

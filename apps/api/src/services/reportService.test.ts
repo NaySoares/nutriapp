@@ -188,6 +188,8 @@ function patientRecord(
     contato: "maria@example.com",
     email: "maria@example.com",
     telefone: null,
+    metaPesoKg: null,
+    metaPesoData: null,
     arquivadoEm: null,
     status: "ativo",
     criadoEm: new Date("2026-12-01T10:00:00.000Z"),
@@ -223,6 +225,15 @@ type MeasurementRowOverrides = Partial<{
   imc: Prisma.Decimal;
   tmbKcal: Prisma.Decimal;
   getKcal: Prisma.Decimal;
+  circunferencias: Prisma.JsonValue | null;
+  rcq: Prisma.Decimal | null;
+  percentualGordura: Prisma.Decimal | null;
+  massaMagraKg: Prisma.Decimal | null;
+  massaGordaKg: Prisma.Decimal | null;
+  formulaGordura: string;
+  aguaCorporalPct: Prisma.Decimal | null;
+  gorduraVisceral: Prisma.Decimal | null;
+  massaMuscularKg: Prisma.Decimal | null;
 }>;
 
 function measurementRow(
@@ -235,6 +246,15 @@ function measurementRow(
   imc: Prisma.Decimal;
   tmbKcal: Prisma.Decimal;
   getKcal: Prisma.Decimal;
+  circunferencias: Prisma.JsonValue | null;
+  rcq: Prisma.Decimal | null;
+  percentualGordura: Prisma.Decimal | null;
+  massaMagraKg: Prisma.Decimal | null;
+  massaGordaKg: Prisma.Decimal | null;
+  formulaGordura: string;
+  aguaCorporalPct: Prisma.Decimal | null;
+  gorduraVisceral: Prisma.Decimal | null;
+  massaMuscularKg: Prisma.Decimal | null;
 } {
   const decimal = (value: number) =>
     ({ toNumber: () => value }) as unknown as Prisma.Decimal;
@@ -246,6 +266,15 @@ function measurementRow(
     imc: decimal(27.7),
     tmbKcal: decimal(1500),
     getKcal: decimal(1800),
+    circunferencias: { cintura: 78, quadril: 102 },
+    rcq: decimal(0.765),
+    percentualGordura: decimal(18.4),
+    massaMagraKg: decimal(65.3),
+    massaGordaKg: decimal(14.7),
+    formulaGordura: "jackson_pollock_4",
+    aguaCorporalPct: null,
+    gorduraVisceral: null,
+    massaMuscularKg: null,
     ...overrides,
   };
 }
@@ -715,6 +744,15 @@ describe("reportService.patientReport", () => {
         imc: 27.7,
         tmbKcal: 1500,
         getKcal: 1800,
+        circunferencias: { cintura: 78, quadril: 102 },
+        rcq: 0.765,
+        percentualGordura: 18.4,
+        massaMagraKg: 65.3,
+        massaGordaKg: 14.7,
+        formulaGordura: "jackson_pollock_4",
+        aguaCorporalPct: null,
+        gorduraVisceral: null,
+        massaMuscularKg: null,
       },
     ]);
   });

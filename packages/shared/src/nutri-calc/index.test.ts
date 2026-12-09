@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  calcularProgressoMeta,
   calculateAge,
   calculateGet,
   calculateImc,
@@ -43,6 +44,7 @@ describe("nutri-calc", () => {
       imc: 22.03856749311295,
       formulaUsada: "harris_benedict",
       fatorUsado: 1.375,
+      formulaGordura: "jackson_pollock_4",
       rcq: null,
       percentualGordura: null,
       massaMagraKg: null,
@@ -78,6 +80,81 @@ describe("nutri-calc", () => {
       idade: 40,
       sexo: "M",
     })).toBeCloseTo(9.887, 3);
+  });
+
+  it("calcula % de gordura por Jackson & Pollock 7 dobras + Siri", () => {
+    // Mulher, 30 anos: 4 dobras 20/18/22/25 + peitoral 15, axilar média 14, coxa 24 (soma 138).
+    expect(calculatePercentualGordura({
+      dobrasCutaneas: { tricipital: 20, subescapular: 18, supraIliaca: 22, abdominal: 25, peitoral: 15, axilarMedia: 14, coxa: 24 },
+      idade: 30,
+      sexo: "F",
+      formulaGordura: "jackson_pollock_7",
+    })).toBeCloseTo(26.421, 3);
+    // Homem, 40 anos: 4 dobras 12/14/16/18 + peitoral 10, axilar média 11, coxa 15 (soma 96).
+    expect(calculatePercentualGordura({
+      dobrasCutaneas: { tricipital: 12, subescapular: 14, supraIliaca: 16, abdominal: 18, peitoral: 10, axilarMedia: 11, coxa: 15 },
+      idade: 40,
+      sexo: "M",
+      formulaGordura: "jackson_pollock_7",
+    })).toBeCloseTo(15.322, 3);
+    // Sem uma das 3 dobras extras, devolve null.
+    expect(calculatePercentualGordura({
+      dobrasCutaneas: { tricipital: 20, subescapular: 18, supraIliaca: 22, abdominal: 25, peitoral: 15, axilarMedia: 14 },
+      idade: 30,
+      sexo: "F",
+      formulaGordura: "jackson_pollock_7",
+    })).toBeNull();
+  });
+
+  it("calcula % de gordura por Faulkner (1968), direto da soma das 4 dobras", () => {
+    // Dobras 20/18/22/25 mm (soma 85): 0,153 × 85 + 5,783 = 18,788.
+    // A fórmula não usa idade nem sexo: mesmo resultado para homem e mulher.
+    const dobrasCutaneas = { tricipital: 20, subescapular: 18, supraIliaca: 22, abdominal: 25 };
+    expect(calculatePercentualGordura({
+      dobrasCutaneas,
+      idade: 30,
+      sexo: "F",
+      formulaGordura: "faulkner",
+    })).toBeCloseTo(18.788, 3);
+    expect(calculatePercentualGordura({
+      dobrasCutaneas,
+      idade: 40,
+      sexo: "M",
+      formulaGordura: "faulkner",
+    })).toBeCloseTo(18.788, 3);
+    // O snapshot registra qual fórmula foi usada.
+    expect(calculateNutritionalMetrics({
+      pesoKg: 70,
+      alturaCm: 165,
+      idade: 30,
+      sexo: "F",
+      formula: "mifflin",
+      fatorAtividade: 1.55,
+      dobrasCutaneas,
+      formulaGordura: "faulkner",
+    }).percentualGordura).toBeCloseTo(18.788, 3);
+  });
+
+  it("calcula o progresso da meta de peso (perder e ganhar)", () => {
+    // Perder: de 80 kg para a meta de 70 kg; com 75 kg, metade do caminho.
+    expect(calcularProgressoMeta(80, 75, 70)).toEqual({
+      progressoPct: 50,
+      restanteKg: 5,
+    });
+    // Ganhar: de 60 kg para a meta de 65 kg; com 62 kg, 40% do caminho.
+    expect(calcularProgressoMeta(60, 62, 65)).toEqual({
+      progressoPct: 40,
+      restanteKg: 3,
+    });
+    // Meta atingida ou ultrapassada: 100% e nada a faltar.
+    expect(calcularProgressoMeta(80, 69, 70)).toEqual({
+      progressoPct: 100,
+      restanteKg: 1,
+    });
+    // Sem peso inicial, sem peso atual ou sem meta: sem progresso.
+    expect(calcularProgressoMeta(null, 75, 70)).toBeNull();
+    expect(calcularProgressoMeta(80, 75, null)).toBeNull();
+    expect(calcularProgressoMeta(80, null, 70)).toBeNull();
   });
 
   it("devolve null para RCQ e % de gordura sem os dados completos", () => {

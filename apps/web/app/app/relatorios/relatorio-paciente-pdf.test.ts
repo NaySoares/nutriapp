@@ -57,6 +57,15 @@ function relatorioExemplo(): RelatorioPaciente {
         imc: 27.7,
         tmbKcal: 1500,
         getKcal: 1800,
+        circunferencias: null,
+        rcq: null,
+        percentualGordura: null,
+        massaMagraKg: null,
+        massaGordaKg: null,
+        formulaGordura: "jackson_pollock_4",
+        aguaCorporalPct: null,
+        gorduraVisceral: null,
+        massaMuscularKg: null,
       },
     ],
   };
@@ -103,5 +112,68 @@ describe("gerarRelatorioPacientePdf", () => {
     await gerarRelatorioPacientePdf(relatorio, perfil);
     expect(textos).not.toContain("E-mail: maria@example.com");
     expect(textos).not.toContain("Telefone:");
+  });
+
+  it("inclui a evolução detalhada com duas medições", async () => {
+    textos.length = 0;
+    const relatorio = relatorioExemplo();
+    relatorio.medicoes = [
+      {
+        data: "2026-12-05",
+        pesoKg: 80,
+        alturaCm: 170,
+        imc: 27.7,
+        tmbKcal: 1500,
+        getKcal: 1800,
+        circunferencias: { cintura: 78, quadril: 102 },
+        rcq: 0.76,
+        percentualGordura: 18.4,
+        massaMagraKg: 65.3,
+        massaGordaKg: 14.7,
+        formulaGordura: "jackson_pollock_4",
+        aguaCorporalPct: 52.5,
+        gorduraVisceral: 8,
+        massaMuscularKg: 48.2,
+      },
+      {
+        data: "2026-12-20",
+        pesoKg: 78.5,
+        alturaCm: 170,
+        imc: 27.2,
+        tmbKcal: 1480,
+        getKcal: 1770,
+        circunferencias: { cintura: 76, quadril: 101 },
+        rcq: 0.75,
+        percentualGordura: 17.9,
+        massaMagraKg: 64.9,
+        massaGordaKg: 13.6,
+        formulaGordura: "jackson_pollock_4",
+        aguaCorporalPct: 53.1,
+        gorduraVisceral: 7,
+        massaMuscularKg: 48.4,
+      },
+    ];
+    await gerarRelatorioPacientePdf(relatorio, perfil);
+
+    expect(textos).toContain("Evolução no período");
+    expect(textos).toContain(
+      "05/12/2026 — 80 kg — 170 cm — IMC 27,7 — % gordura 18,4 (Jackson & Pollock 4 dobras) — RCQ 0,76 — massa magra 65,3 kg — bioimpedância: água 52,5%, gordura visceral 8, massa muscular 48,2 kg — TMB 1.500 kcal — GET 1.800 kcal",
+    );
+    expect(textos).toContain("Peso: 80 → 78,5 kg (-1,5 kg)");
+    expect(textos).toContain("IMC: 27,7 → 27,2 (-0,5)");
+    expect(textos).toContain("% de gordura: 18,4 → 17,9 % (-0,5 %)");
+    expect(textos).toContain("Massa magra: 65,3 → 64,9 kg (-0,4 kg)");
+    expect(textos).toContain(
+      "Primeira medição em 05/12/2026; última em 20/12/2026.",
+    );
+  });
+
+  it("avisa que faltam medições para a evolução com só uma medição", async () => {
+    textos.length = 0;
+    await gerarRelatorioPacientePdf(relatorioExemplo(), perfil);
+    expect(textos).toContain("Evolução no período");
+    expect(textos).toContain(
+      "Ao menos duas medições no período para calcular a evolução.",
+    );
   });
 });
