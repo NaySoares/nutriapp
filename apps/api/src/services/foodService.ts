@@ -1,12 +1,14 @@
-import type { FoodCreateInput, FoodUpdateInput, ListFoodResult, ListFoodByIdsResult, CreateFoodResult, UpdateFoodResult, DeleteFoodResult, ImportFoodsResult, FoodImportError } from "@salgaapp/shared";
-import { normalizeSearchName, parseFoodCsv } from "@salgaapp/shared";
+import type { FoodCreateInput, FoodUpdateInput, ListFoodResult, ListFoodByIdsResult, CreateFoodResult, UpdateFoodResult, DeleteFoodResult, ArchiveFoodResult, MergeFoodsResult, ImportFoodsResult, FoodImportError, FoodRecord, FoodUsage } from "@salgaapp/shared";
+import { normalizeSearchName, parseFoodCsv, palavraChave, buscarSimilares } from "@salgaapp/shared";
 import type { SessionRepository } from "../repositories/sessionRepository.js";
 import type { FoodFilters, FoodRepository } from "../repositories/foodRepository.js";
+import type { NutritionistRepository } from "../repositories/nutritionistRepository.js";
 import { FonteAlimento } from "@prisma/client";
 
 type FoodServiceDependencies = {
   sessions: SessionRepository;
   foods: FoodRepository;
+  nutritionists: NutritionistRepository;
 };
 
 // não é case sensitive
@@ -21,10 +23,46 @@ function porcaoEmGramas(portion: string): number {
   return Number.isFinite(value) && value > 0 ? value : 100;
 }
 
+function listarNomes(itens: { nome: string }[], total: number): string {
+  if (itens.length === 0) return "";
+  const nomes = itens.map((item) => `“${item.nome}”`).join(", ");
+  return total > itens.length ? `${nomes} e mais ${total - itens.length}` : nomes;
+}
+
+function mensagemEmUso(uso: FoodUsage): string {
+  const partes: string[] = [];
+  if (uso.totalReceitas > 0) {
+    partes.push(
+      `${uso.totalReceitas} ${uso.totalReceitas === 1 ? "receita" : "receitas"} (${listarNomes(uso.receitas, uso.totalReceitas)})`,
+    );
+  }
+  if (uso.totalPlanos > 0) {
+    partes.push(
+      `${uso.totalPlanos} ${uso.totalPlanos === 1 ? "plano modelo" : "planos modelo"} (${listarNomes(uso.planos, uso.totalPlanos)})`,
+    );
+  }
+  return `Este alimento está em uso em ${partes.join(" e ")}. Arquive-o em vez de excluir.`;
+}
+
 export function createFoodService({
   sessions,
   foods,
+  nutritionists,
 }: FoodServiceDependencies) {
+  const isAdmin = async (ownerId: string): Promise<boolean> => {
+    const profile = await nutritionists.findProfile(ownerId);
+    return profile?.papel === "ADMINISTRADOR";
+  };
+
+  /**
+   * Quem pode editar/apagar/arquivar: quem criou ou o admin. Alimento sem
+   * criador (TACO, base) só o admin gerencia — ninguém "é dono" dele.
+   */
+  const podeGerenciar = async (record: FoodRecord, ownerId: string): Promise<boolean> => {
+    if (record.criadoPor && record.criadoPor === ownerId) return true;
+    return isAdmin(ownerId);
+  };
+
   return {
     async list(sessionId: string, filters: FoodFilters): Promise<ListFoodResult> {
       const ownerId = await sessions.findSessionOwner(sessionId);
@@ -58,7 +96,14 @@ export function createFoodService({
         ...foodData,
         fonte: foodData.fonte,
       }, ownerId);
-      return { success: true, data: result };
+
+      // Aviso de duplicado (não bloqueia): alimentos parecidos já no catálogo.
+      const palavra = palavraChave(input.nome);
+      const avisos = palavra
+        ? buscarSimilares(normalizeSearchName(input.nome), await foods.findSimilarCandidates(palavra))
+        : [];
+
+      return { success: true, data: result, ...(avisos.length > 0 ? { avisos } : {}) };
     },
 
     async update(
@@ -71,6 +116,7 @@ export function createFoodService({
 
       const existing = await foods.find(foodId);
       if (!existing) return { success: false, reason: "NOT_FOUND" };
+      if (!(await podeGerenciar(existing, ownerId))) return { success: false, reason: "FORBIDDEN" };
 
       // eslint-disable-next-line @typescript-eslint/no-unused-vars
       const { medidaId: _medidaId, planoId: _planoId, ...foodData } = input;
@@ -86,8 +132,78 @@ export function createFoodService({
       const ownerId = await sessions.findSessionOwner(sessionId);
       if (!ownerId) return { success: false, reason: "UNAUTHORIZED" };
 
+      const existing = await foods.find(foodId);
+      if (!existing) return { success: false, reason: "NOT_FOUND" };
+      if (!(await podeGerenciar(existing, ownerId))) return { success: false, reason: "FORBIDDEN" };
+
+      const uso = await foods.findUso(foodId);
+      if (uso.totalReceitas > 0 || uso.totalPlanos > 0) {
+        return { success: false, reason: "EM_USO", uso, mensagem: mensagemEmUso(uso) };
+      }
+
       await foods.remove(foodId);
       return { success: true };
+    },
+
+    /** Arquiva em vez de excluir: some da busca/criação, segue nas receitas e planos. */
+    async archive(sessionId: string, foodId: string): Promise<ArchiveFoodResult> {
+      const ownerId = await sessions.findSessionOwner(sessionId);
+      if (!ownerId) return { success: false, reason: "UNAUTHORIZED" };
+
+      const existing = await foods.find(foodId);
+      if (!existing) return { success: false, reason: "NOT_FOUND" };
+      if (!(await podeGerenciar(existing, ownerId))) return { success: false, reason: "FORBIDDEN" };
+
+      const result = await foods.archive(foodId);
+      return { success: true, data: result };
+    },
+
+    async restore(sessionId: string, foodId: string): Promise<ArchiveFoodResult> {
+      const ownerId = await sessions.findSessionOwner(sessionId);
+      if (!ownerId) return { success: false, reason: "UNAUTHORIZED" };
+
+      const existing = await foods.find(foodId);
+      if (!existing) return { success: false, reason: "NOT_FOUND" };
+      if (!(await podeGerenciar(existing, ownerId))) return { success: false, reason: "FORBIDDEN" };
+
+      const result = await foods.restore(foodId);
+      return { success: true, data: result };
+    },
+
+    /**
+     * Mescla um duplicado no canônico (só admin — curadoria do catálogo):
+     * reatribui receitas, itens de plano e medidas caseiras e arquiva o
+     * duplicado. O canônico precisa existir e não estar arquivado.
+     */
+    async merge(sessionId: string, duplicadoId: string, canonicoId: string): Promise<MergeFoodsResult> {
+      const ownerId = await sessions.findSessionOwner(sessionId);
+      if (!ownerId) return { success: false, reason: "UNAUTHORIZED" };
+      if (!(await isAdmin(ownerId))) return { success: false, reason: "FORBIDDEN" };
+
+      if (duplicadoId === canonicoId) {
+        return { success: false, reason: "INVALID_INPUT", mensagem: "Escolha dois alimentos diferentes para mesclar." };
+      }
+
+      const [duplicado, canonico] = await Promise.all([
+        foods.find(duplicadoId),
+        foods.find(canonicoId),
+      ]);
+      if (!duplicado || !canonico) return { success: false, reason: "NOT_FOUND" };
+      if (canonico.arquivadoEm) {
+        return { success: false, reason: "INVALID_INPUT", mensagem: "Não é possível mesclar em um alimento arquivado. Restaure-o primeiro." };
+      }
+
+      const resumo = await foods.mergeInto(duplicadoId, canonicoId);
+      return {
+        success: true,
+        data: {
+          canonico,
+          duplicadoId,
+          receitasAtualizadas: resumo.receitasAtualizadas,
+          itensPlanoAtualizados: resumo.itensPlanoAtualizados,
+          medidasAtualizadas: resumo.medidasAtualizadas,
+        },
+      };
     },
 
     /**

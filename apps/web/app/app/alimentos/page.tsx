@@ -1,18 +1,131 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Filter, Pencil, Plus, Search, Trash2, X, Database } from "lucide-react";
+import { Archive, ArchiveRestore, Database, Filter, GitMerge, Pencil, Plus, Search, Trash2, X } from "lucide-react";
 import { useHeaderStore } from "../../../stores/header-store";
+import { useAuthStore } from "../../../stores/auth-store";
 import { useModalStore } from "../../../stores/modal-store";
 import { toast } from "sonner";
 import { FormsNewFood } from "../../../components/alimentos/forms-foods";
-import { apiRequest } from "../../../lib/api";
+import { ApiError, apiRequest } from "../../../lib/api";
 import { FoodRecord, FOOD_CATEGORIES, type FoodPage } from "@salgaapp/shared";
 import { convertDateFromApi } from "../../../utils/date";
 import { TablePagination } from "../../../components/ui/table/table-pagination";
 import { useKeyboardShortcut } from "../../../hooks/use-keyboard-shortcut";
 import { ShortcutLabel } from "../../../components/ui/label";
-import { ModalDelete } from "../../../components/ui/modal";
+import { ModalDelete, ModalEmUso } from "../../../components/ui/modal";
+
+/** Mesclagem de duplicados (só admin): escolhe o alimento canônico. */
+function ModalMergeFood({
+  duplicado,
+  onMerged,
+  onCancel,
+}: {
+  duplicado: FoodRecord;
+  onMerged: () => void;
+  onCancel: () => void;
+}) {
+  const [busca, setBusca] = useState("");
+  const [candidatos, setCandidatos] = useState<FoodRecord[]>([]);
+  const [canonico, setCanonico] = useState<FoodRecord | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  async function buscar(nome: string) {
+    setBusca(nome);
+    if (nome.trim().length < 2) {
+      setCandidatos([]);
+      return;
+    }
+    try {
+      const page = await apiRequest<FoodPage>(
+        `/foods?q=${encodeURIComponent(nome)}&pageSize=5`
+      );
+      setCandidatos(page.items.filter((item) => item.id !== duplicado.id));
+    } catch {
+      setCandidatos([]);
+    }
+  }
+
+  async function merge() {
+    if (!canonico) return;
+    setSaving(true);
+    try {
+      const response = await apiRequest<{ mesclagem: { receitasAtualizadas: number; itensPlanoAtualizados: number; medidasAtualizadas: number } }>(
+        `/admin/foods/${duplicado.id}/merge`,
+        { method: "POST", data: { paraId: canonico.id } }
+      );
+      toast.success(
+        `"${duplicado.nome}" mesclado em "${canonico.nome}": ${response.mesclagem.receitasAtualizadas} receitas, ${response.mesclagem.itensPlanoAtualizados} itens de plano e ${response.mesclagem.medidasAtualizadas} medidas atualizadas.`
+      );
+      onMerged();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Erro ao mesclar alimentos.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <div className="flex w-full min-w-[400px] flex-col gap-4">
+      <div>
+        <h2 className="text-base font-semibold">Mesclar duplicado</h2>
+        <p className="mt-1 text-xs leading-5 text-gray-600">
+          As referências de <strong>“{duplicado.nome}”</strong> passam para o
+          alimento canônico e o duplicado é arquivado. O canônico continua
+          igual.
+        </p>
+      </div>
+      <label className="block">
+        <span className="mb-1.5 block text-[11px] font-semibold text-[#53665a]">
+          Alimento canônico
+        </span>
+        <input
+          aria-label="Buscar alimento canônico"
+          value={busca}
+          onChange={(e) => buscar(e.target.value)}
+          placeholder="Buscar alimento..."
+          className="w-full rounded-lg border border-[#e4eae4] px-3 py-2.5 text-xs outline-none focus:border-[#8ab69a]"
+        />
+      </label>
+      {candidatos.length > 0 && (
+        <ul className="divide-y divide-[#f0f3f0] rounded-xl border border-[#e5ebe6]">
+          {candidatos.map((item) => (
+            <li key={item.id}>
+              <button
+                type="button"
+                onClick={() => {
+                  setCanonico(item);
+                  setBusca(item.nome);
+                  setCandidatos([]);
+                }}
+                className="w-full px-3 py-2 text-left text-[12px] text-[#304638] hover:bg-[#fbfdfb]"
+              >
+                {item.nome}
+                <span className="ml-2 text-[10px] text-[#87948b]">
+                  {item.grupo ?? "—"} · {item.energiaKcal} kcal
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {canonico && (
+        <p className="text-[11px] text-[#53665a]">
+          Canônico: <strong>{canonico.nome}</strong>
+        </p>
+      )}
+      <div className="flex justify-end gap-2">
+        <button className="btn-secondary" onClick={onCancel}>
+          Cancelar
+        </button>
+        <button className="btn-primary" onClick={merge} disabled={!canonico || saving}>
+          <GitMerge size={14} />
+          Mesclar
+        </button>
+      </div>
+    </div>
+  );
+}
 
 export default function FoodsPage() {
   const [foods, setFoods] = useState<FoodRecord[]>([]);
@@ -20,6 +133,13 @@ export default function FoodsPage() {
   const [pagination, setPagination] = useState({ page: 1, pageSize: 50, totalItems: 0 });
   const [category, setCategory] = useState("Todas as categorias");
   const [loading, setLoading] = useState(false);
+  const [incluirArquivados, setIncluirArquivados] = useState(false);
+
+  const user = useAuthStore((state) => state.user);
+  const isAdmin = user?.role === "ADMINISTRADOR";
+  /** Editar/apagar/arquivar: quem criou ou o admin. Sem criador (TACO/base), só o admin. */
+  const podeGerenciar = (food: FoodRecord) =>
+    isAdmin || (food.criadoPor != null && food.criadoPor === user?.id);
 
   const setConfig = useHeaderStore((state) => state.setConfig);
   const reset = useHeaderStore((state) => state.reset);
@@ -53,29 +173,13 @@ export default function FoodsPage() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [setConfig, reset]);
 
-  useEffect(() => {
-    setLoading(true);
-    apiRequest<FoodPage>("/foods").then((response) => {
-      setPagination({ page: response.page, pageSize: response.pageSize, totalItems: response.total });
-      setFoods(response.items);
-    }).catch((reason) => {
-      toast.error(reason instanceof Error ? reason.message : "Erro ao buscar dados.");
-    }).finally(() => {
-      setLoading(false);
+  async function loadFoods(page: number, arquivados = incluirArquivados) {
+    const params = new URLSearchParams({
+      page: String(page),
+      pageSize: String(pagination.pageSize),
     });
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  const handleOpenShortcuts = useCallback(() => {
-    openModal(<FormsNewFood onClose={() => { closeModal(); }} />);
-  }, [openModal, closeModal]);
-
-  useKeyboardShortcut("n", handleOpenShortcuts);
-
-  async function loadFoods(page: number) {
-    const response = await apiRequest<FoodPage>(
-      `/foods?page=${page}&pageSize=${pagination.pageSize}`
-    );
+    if (arquivados) params.set("incluirArquivados", "true");
+    const response = await apiRequest<FoodPage>(`/foods?${params.toString()}`);
 
     setFoods(response.items);
 
@@ -85,6 +189,22 @@ export default function FoodsPage() {
       totalItems: response.total,
     });
   }
+
+  useEffect(() => {
+    setLoading(true);
+    loadFoods(1).catch((reason) => {
+      toast.error(reason instanceof Error ? reason.message : "Erro ao buscar dados.");
+    }).finally(() => {
+      setLoading(false);
+    });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [incluirArquivados]);
+
+  const handleOpenShortcuts = useCallback(() => {
+    openModal(<FormsNewFood onClose={() => { closeModal(); }} />);
+  }, [openModal, closeModal]);
+
+  useKeyboardShortcut("n", handleOpenShortcuts);
 
   const filtered = useMemo(() => {
     return (
@@ -96,16 +216,50 @@ export default function FoodsPage() {
   }, [foods, query, category]);
 
   async function removeFood(food: FoodRecord) {
-    const response = await apiRequest<{ status: string }>(`/foods/${food.id}`, { method: "DELETE" });
-
-    if (!response.status || response.status !== "ok") {
-      toast.error("Erro ao remover alimento.");
+    try {
+      await apiRequest<{ status: string }>(`/foods/${food.id}`, { method: "DELETE" });
+    } catch (error) {
+      // Exclusão bloqueada: o alimento está em uso — oferece arquivar.
+      if (error instanceof ApiError && error.status === 409) {
+        closeModal();
+        openModal(
+          <ModalEmUso
+            titulo="Alimento em uso"
+            mensagem={error.message}
+            onArchive={() => archiveFood(food)}
+            onCancel={() => closeModal()}
+          />
+        );
+        return;
+      }
+      toast.error(error instanceof Error ? error.message : "Erro ao remover alimento.");
       return;
     }
 
     setFoods(current => current.filter(f => f.id !== food.id));
     closeModal();
     toast.success(`Alimento ${food.nome} removido com sucesso.`);
+  }
+
+  async function archiveFood(food: FoodRecord) {
+    try {
+      const response = await apiRequest<{ alimento: FoodRecord }>(`/foods/${food.id}/archive`, { method: "POST" });
+      setFoods(current => current.map(f => f.id === food.id ? response.alimento : f));
+      closeModal();
+      toast.success(`Alimento ${food.nome} arquivado. Ele some da busca, mas continua nas receitas e planos que já usam.`);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Erro ao arquivar alimento.");
+    }
+  }
+
+  async function restoreFood(food: FoodRecord) {
+    try {
+      const response = await apiRequest<{ alimento: FoodRecord }>(`/foods/${food.id}/restore`, { method: "POST" });
+      setFoods(current => current.map(f => f.id === food.id ? response.alimento : f));
+      toast.success(`Alimento ${food.nome} restaurado.`);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Erro ao restaurar alimento.");
+    }
   }
 
   // todo: mover para um componente separado e adicionar animação de loading
@@ -205,6 +359,14 @@ export default function FoodsPage() {
             <option>Todas as categorias</option>
             {FOOD_CATEGORIES.map(c=><option key={c}>{c}</option>)}
           </select>
+          <label className="flex items-center gap-1.5 text-[11px] text-[#53665a]">
+            <input
+              type="checkbox"
+              checked={incluirArquivados}
+              onChange={e=>setIncluirArquivados(e.target.checked)}
+            />
+            Mostrar arquivados
+          </label>
 
           {(query||category!=="Todas as categorias") &&
           <button
@@ -254,8 +416,11 @@ export default function FoodsPage() {
             {filtered.map(f=>
               <tr key={f.id} className="group hover:bg-[#fbfdfb]">
                 <td className="px-5 py-3.5">
-                  <div className="text-[12px] font-semibold text-[#304638]">
+                  <div className="flex items-center gap-2 text-[12px] font-semibold text-[#304638]">
                     {f.nome}
+                    {f.arquivadoEm && (
+                      <span className="pill bg-[#f0f0f0] text-[#87948b]">Arquivado</span>
+                    )}
                   </div>
                   <div className="mt-1 text-[10px] text-[#8a978f]">
                     Atualizado: {convertDateFromApi(f.atualizadoEm)}
@@ -286,35 +451,74 @@ export default function FoodsPage() {
                 </td>
                 <td className="px-4 py-3.5">
                   <div className="flex gap-1">
-                    <button
-                      aria-label={`Editar ${f.nome}`}
-                      onClick={() => openModal(
-                        <FormsNewFood
-                          data={f}
-                          onClose={() => { closeModal(); }}
-                          onCreated={(updatedFood) => {
-                            setFoods(current => current.map(f => f.id === updatedFood.id ? updatedFood : f));
-                          }}
-                        />
-                      )}
-                      className="rounded-lg p-2 text-[#819087] hover:bg-white hover:text-[#287653]"
-                    >
-                      <Pencil size={14}/>
-                    </button>
-                    <button
-                      aria-label={`Remover ${f.nome}`}
-                      onClick={() => openModal(
-                        <ModalDelete
-                          title="Remover Alimento"
-                          description={`Tem certeza que deseja remover "${f.nome}"?`}
-                          onConfirm={() => removeFood(f)}
-                          onCancel={() => closeModal()}
-                        />
-                      )}
-                      className="rounded-lg p-2 text-[#a0aaa2] hover:bg-white hover:text-[#b65c50]"
-                    >
-                      <Trash2 size={14}/>
-                    </button>
+                    {podeGerenciar(f) && (
+                      <>
+                        <button
+                          aria-label={`Editar ${f.nome}`}
+                          onClick={() => openModal(
+                            <FormsNewFood
+                              data={f}
+                              onClose={() => { closeModal(); }}
+                              onCreated={(updatedFood) => {
+                                setFoods(current => current.map(f => f.id === updatedFood.id ? updatedFood : f));
+                              }}
+                            />
+                          )}
+                          className="rounded-lg p-2 text-[#819087] hover:bg-white hover:text-[#287653]"
+                        >
+                          <Pencil size={14}/>
+                        </button>
+                        {f.arquivadoEm ? (
+                          <button
+                            aria-label={`Restaurar ${f.nome}`}
+                            title="Restaurar"
+                            onClick={() => restoreFood(f)}
+                            className="rounded-lg p-2 text-[#819087] hover:bg-white hover:text-[#287653]"
+                          >
+                            <ArchiveRestore size={14}/>
+                          </button>
+                        ) : (
+                          <button
+                            aria-label={`Arquivar ${f.nome}`}
+                            title="Arquivar"
+                            onClick={() => archiveFood(f)}
+                            className="rounded-lg p-2 text-[#819087] hover:bg-white hover:text-[#287653]"
+                          >
+                            <Archive size={14}/>
+                          </button>
+                        )}
+                        <button
+                          aria-label={`Remover ${f.nome}`}
+                          onClick={() => openModal(
+                            <ModalDelete
+                              title="Remover Alimento"
+                              description={`Tem certeza que deseja remover "${f.nome}"?`}
+                              onConfirm={() => removeFood(f)}
+                              onCancel={() => closeModal()}
+                            />
+                          )}
+                          className="rounded-lg p-2 text-[#a0aaa2] hover:bg-white hover:text-[#b65c50]"
+                        >
+                          <Trash2 size={14}/>
+                        </button>
+                      </>
+                    )}
+                    {isAdmin && !f.arquivadoEm && (
+                      <button
+                        aria-label={`Mesclar ${f.nome} em outro alimento`}
+                        title="Mesclar duplicado"
+                        onClick={() => openModal(
+                          <ModalMergeFood
+                            duplicado={f}
+                            onMerged={() => { closeModal(); loadFoods(pagination.page); }}
+                            onCancel={() => closeModal()}
+                          />
+                        )}
+                        className="rounded-lg p-2 text-[#819087] hover:bg-white hover:text-[#287653]"
+                      >
+                        <GitMerge size={14}/>
+                      </button>
+                    )}
                   </div>
                 </td>
               </tr>

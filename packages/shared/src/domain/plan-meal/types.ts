@@ -16,3 +16,51 @@ export type ItemRefeicaoPlanoCreate = z.infer<
 export type ItemRefeicaoPlanoUpdate = z.infer<
   typeof ItemRefeicaoPlanoUpdateSchema
 >;
+
+/**
+ * Item de uma refeição de plano, como devolvido pela API. Os valores
+ * nutricionais são um SNAPSHOT no momento em que o item entrou no plano:
+ * editar o alimento depois não muda o plano que já existe.
+ */
+export type ItemRefeicaoPlanoRecord = {
+  id: string;
+  alimentoId: string | null;
+  alimentoNome: string;
+  gramas: number;
+  medidaId: string | null;
+  medidaDescricao: string | null;
+  quantidadeMedida: number | null;
+  ordem: number;
+  energiaKcal: number | null;
+  proteinaG: number | null;
+  lipidiosG: number | null;
+  carboidratoG: number | null;
+  fibraG: number | null;
+  sodioMg: number | null;
+};
+
+/**
+ * Refeição de um plano, como devolvida pela API. Nome, descrição, tipo e
+ * valores nutricionais são um SNAPSHOT do conteúdo da receita no momento
+ * em que ela entrou no plano: editar ou apagar a receita depois não muda
+ * o plano que já existe. `refeicaoId` guarda só a origem (para "ver a
+ * receita"); quando a receita é apagada, vira null e o snapshot permanece.
+ */
+export type RefeicaoPlanoRecord = {
+  id: string;
+  refeicaoId: string | null;
+  nome: string;
+  descricao: string | null;
+  tipo: string;
+  categoria: string;
+  horario: string | null;
+  ordem: number;
+  porcaoGramas: number | null;
+  energiaKcal: number | null;
+  proteinaG: number | null;
+  lipidiosG: number | null;
+  carboidratoG: number | null;
+  fibraG: number | null;
+  sodioMg: number | null;
+  itens: ItemRefeicaoPlanoRecord[];
+};

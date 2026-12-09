@@ -35,6 +35,10 @@ export type MealRecord = {
   itens: Array<ItemsMealRecord>;
   criadoEm: Date;
   atualizadoEm: Date;
+  /** Nutricionista que criou (null = base: só o admin gerencia). */
+  criadoPor?: string | null;
+  /** Arquivada (soft delete): some da busca/criação, os planos mantêm a cópia. */
+  arquivadoEm?: Date | null;
 };
 
 export type ItemsMealListData = {
@@ -71,6 +75,10 @@ export type MealListData = {
   criadoEm: Date;
   atualizadoEm: Date;
   itens: Array<ItemsMealListData>;
+  /** Em quantos planos modelo a receita está em uso. */
+  usos: number;
+  criadoPor?: string | null;
+  arquivadoEm?: Date | null;
 };
 
 export type MealPage = {
@@ -104,9 +112,29 @@ export type CreateMealResult =
 export type UpdateMealResult =
   | { success: true; data: MealRecord }
   | { success: false; reason: "UNAUTHORIZED" }
-  | { success: false; reason: "NOT_FOUND" };
+  | { success: false; reason: "NOT_FOUND" }
+  | { success: false; reason: "FORBIDDEN" };
+
+/** Onde uma receita está em uso (para bloquear a exclusão e mostrar onde). */
+export type MealUsage = {
+  planos: { id: string; nome: string }[];
+  totalPlanos: number;
+};
 
 export type DeleteMealResult =
   | { success: true }
+  | { success: false; reason: "UNAUTHORIZED" }
+  | { success: false; reason: "NOT_FOUND" }
+  | { success: false; reason: "FORBIDDEN" }
+  | { success: false; reason: "EM_USO"; uso: MealUsage; mensagem: string };
+
+export type ArchiveMealResult =
+  | { success: true; data: MealRecord }
+  | { success: false; reason: "UNAUTHORIZED" }
+  | { success: false; reason: "NOT_FOUND" }
+  | { success: false; reason: "FORBIDDEN" };
+
+export type DuplicateMealResult =
+  | { success: true; data: MealRecord }
   | { success: false; reason: "UNAUTHORIZED" }
   | { success: false; reason: "NOT_FOUND" };

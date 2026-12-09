@@ -119,6 +119,7 @@ model Nutricionista {
   lancamentosFinanceiros LancamentoFinanceiro[]
   despesasRecorrentes    DespesaRecorrente[]
   medicoesRegistradas    Medicao[]
+  planosModelo           Plano[]
 
   @@map("nutricionistas")
 }
@@ -232,6 +233,9 @@ model Alimento {
   fibraG             Decimal?            @map("fibra_g") @db.Decimal(10, 2)
   sodioMg            Decimal?            @map("sodio_mg") @db.Decimal(10, 2)
   outros             Json?
+  // Arquivamento (soft delete) da governança do catálogo: o alimento
+  // some da busca/criação, mas continua nas receitas e planos que já usam.
+  arquivadoEm        DateTime?           @map("arquivado_em")
   criadoEm           DateTime            @default(now()) @map("criado_em")
   atualizadoEm       DateTime            @updatedAt @map("atualizado_em")
   medidas            MedidaCaseira[]
@@ -243,6 +247,7 @@ model Alimento {
 
   @@unique([fonte, idExterno])
   @@index([nomeBusca])
+  @@index([arquivadoEm])
   @@map("alimentos")
 }
 
@@ -263,18 +268,33 @@ model MedidaCaseira {
 
 model Plano {
   id             String          @id @default(uuid()) @db.Uuid
-  pacienteId     String          @map("paciente_id") @db.Uuid
+  // Nulo nos planos modelo (compartilhados, sem paciente).
+  pacienteId     String?         @map("paciente_id") @db.Uuid
   nome           String
+  descricao      String?
+  // Objetivo e categoria do modelo (ex.: "Ganho de massa", "Hipertrofia").
+  objetivo       String?         @db.VarChar(120)
+  categoria      String?         @db.VarChar(120)
+  // true = plano modelo compartilhado; false = plano de um paciente.
+  modelo         Boolean         @default(false)
+  // "Publicado" (visível para uso) ou "Rascunho" — só faz sentido no modelo.
+  publicado      Boolean         @default(false)
+  // Marcadores/restrições do modelo (ex.: ["sem leite", "vegetariano"]).
+  restricoes     Json            @default("[]")
   metaKcal       Decimal?        @map("meta_kcal") @db.Decimal(10, 2)
   versaoDe       String?         @map("versao_de") @db.Uuid
+  criadoPor      String?         @map("criado_por") @db.Uuid
   criadoEm       DateTime        @default(now()) @map("criado_em")
   atualizadoEm   DateTime        @updatedAt @map("atualizado_em")
-  paciente       Paciente        @relation(fields: [pacienteId], references: [id], onDelete: Cascade)
-  origem         Plano?          @relation("Versoes", fields: [versaoDe], references: [id])
+  paciente       Paciente?       @relation(fields: [pacienteId], references: [id], onDelete: Cascade)
+  origem         Plano?          @relation("Versoes", fields: [versaoDe], references: [id], onDelete: SetNull)
   versoes        Plano[]         @relation("Versoes")
+  nutricionista  Nutricionista?  @relation(fields: [criadoPor], references: [id], onDelete: SetNull)
   refeicaoPlanos RefeicaoPlano[]
 
   @@index([pacienteId])
+  @@index([modelo])
+  @@index([criadoPor])
   @@map("planos")
 }
 
@@ -296,6 +316,10 @@ model Refeicao {
   criadoEm     DateTime @default(now()) @map("criado_em")
   atualizadoEm DateTime @updatedAt @map("atualizado_em")
 
+  // Arquivamento (soft delete) da governança do catálogo: a receita some
+  // da busca/criação, mas os planos que já a usam mantêm a cópia (snapshot).
+  arquivadoEm  DateTime? @map("arquivado_em")
+
   itens  ItemRefeicao[]
   planos RefeicaoPlano[]
 
@@ -303,6 +327,7 @@ model Refeicao {
   nutricionista Nutricionista? @relation(fields: [criadoPor], references: [id], onDelete: SetNull)
 
   @@index([criadoPor])
+  @@index([arquivadoEm])
   @@map("refeicoes")
 }
 

@@ -30,6 +30,8 @@ import { authenticate } from "./middleware/authenticate.js";
 import { createRepositories } from "./repositories/index.js";
 import { createMealService } from "./services/mealService.js";
 import { createMealController } from "./controllers/mealController.js";
+import { createPlanService } from "./services/planService.js";
+import { createPlanController } from "./controllers/planController.js";
 
 export async function buildApp(
   prisma = new PrismaClient(),
@@ -128,11 +130,20 @@ export async function buildApp(
   const foods = createFoodController(createFoodService({
     sessions: repositories.sessions,
     foods: repositories.foods,
+    nutritionists: repositories.nutritionists,
   }));
 
   const meals = createMealController(createMealService({
     sessions: repositories.sessions,
     meals: repositories.meals,
+    nutritionists: repositories.nutritionists,
+  }));
+
+  const plans = createPlanController(createPlanService({
+    sessions: repositories.sessions,
+    plans: repositories.plans,
+    nutritionists: repositories.nutritionists,
+    patients: repositories.patients,
   }));
 
   // Rotas Públicas
@@ -189,11 +200,26 @@ export async function buildApp(
     privateApp.post("/foods", foods.create);
     privateApp.patch("/foods/:id", foods.update);
     privateApp.delete("/foods/:id", foods.remove);
+    privateApp.post("/foods/:id/archive", foods.archive);
+    privateApp.post("/foods/:id/restore", foods.restore);
 
     privateApp.get("/meals", meals.list);
     privateApp.post("/meals", meals.create);
     privateApp.patch("/meals/:id", meals.update);
     privateApp.delete("/meals/:id", meals.remove);
+    privateApp.post("/meals/:id/archive", meals.archive);
+    privateApp.post("/meals/:id/restore", meals.restore);
+    privateApp.post("/meals/:id/duplicate", meals.duplicate);
+
+    // Planos modelo (biblioteca compartilhada). Os planos de paciente
+    // (criados a partir de um modelo) são o item 3 do roadmap.
+    privateApp.get("/plan-templates", plans.list);
+    privateApp.post("/plan-templates", plans.create);
+    privateApp.get("/plan-templates/:id", plans.get);
+    privateApp.patch("/plan-templates/:id", plans.update);
+    privateApp.delete("/plan-templates/:id", plans.remove);
+    privateApp.post("/plan-templates/:id/duplicate", plans.duplicate);
+    privateApp.post("/plan-templates/:id/aplicar", plans.aplicar);
   });
 
   // Rotas de administração: autenticadas E com papel ADMINISTRADOR.
@@ -203,6 +229,7 @@ export async function buildApp(
 
     adminApp.get("/admin/auditoria", audit.list);
     adminApp.post("/admin/foods/import", foods.importFoods);
+    adminApp.post("/admin/foods/:id/merge", foods.merge);
   });
 
 

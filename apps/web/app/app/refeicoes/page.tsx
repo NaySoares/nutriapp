@@ -1,7 +1,8 @@
 'use client';
 
 import {
-  Check,
+  Archive,
+  ArchiveRestore,
   CircleAlert,
   Flame,
   Pencil,
@@ -9,7 +10,6 @@ import {
   Search,
   SlidersHorizontal,
   Trash2,
-  X,
   Utensils,
   Layers3,
   Calculator,
@@ -18,25 +18,32 @@ import {
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useModalStore } from '../../../stores/modal-store';
 import { useHeaderStore } from '../../../stores/header-store';
+import { useAuthStore } from '../../../stores/auth-store';
 import { ShortcutLabel } from '../../../components/ui/label';
 import { toast } from 'sonner';
-import { apiRequest } from '../../../lib/api';
+import { ApiError, apiRequest } from '../../../lib/api';
 import { useKeyboardShortcut } from '../../../hooks/use-keyboard-shortcut';
 import { FormsNewMeal } from '../../../components/refeicoes/forms-meals';
 import { MealListData, MealListPage, MealRecord, TYPE_MEAL, TYPE_MEAL_LABELS } from '@salgaapp/shared';
 import { convertDateFromApi } from '../../../utils/date';
 import { TablePagination } from '../../../components/ui/table/table-pagination';
-import { ModalDelete } from '../../../components/ui/modal';
+import { ModalDelete, ModalEmUso } from '../../../components/ui/modal';
 
 
 export default function MealsPage() {
   const [meals, setMeals] = useState<MealListData[]>([]);
   const [query, setQuery] = useState('');
   const [typeFilter, setTypeFilter] = useState('Todos os tipos');
-  const [notice, setNotice] = useState('');
+  const [incluirArquivados, setIncluirArquivados] = useState(false);
 
   const [loading, setLoading] = useState(false);
   const [pagination, setPagination] = useState({ page: 1, pageSize: 10, totalItems: 0 });
+
+  const user = useAuthStore((state) => state.user);
+  const isAdmin = user?.role === "ADMINISTRADOR";
+  /** Editar/apagar/arquivar: quem criou ou o admin. Sem criador (base), só o admin. */
+  const podeGerenciar = (meal: MealListData) =>
+    isAdmin || (meal.criadoPor != null && meal.criadoPor === user?.id);
 
   const setConfig = useHeaderStore((state) => state.setConfig);
   const reset = useHeaderStore((state) => state.reset);
@@ -77,18 +84,34 @@ export default function MealsPage() {
 
   useKeyboardShortcut("n", handleOpenShortcuts);
 
+  async function loadMeals(page: number, arquivados = incluirArquivados) {
+    const params = new URLSearchParams({
+      page: String(page),
+      pageSize: String(pagination.pageSize),
+    });
+    if (arquivados) params.set("incluirArquivados", "true");
+    const response = await apiRequest<{ refeicoes: MealListPage }>(
+      `/meals?${params.toString()}`
+    );
+
+    setMeals(response.refeicoes.items);
+
+    setPagination({
+      page: response.refeicoes.page,
+      pageSize: response.refeicoes.pageSize,
+      totalItems: response.refeicoes.total,
+    });
+  }
+
   useEffect(() => {
     setLoading(true);
-    apiRequest<{ refeicoes: MealListPage }>("/meals").then((response) => {
-      setPagination({ page: response.refeicoes.page, pageSize: response.refeicoes.pageSize, totalItems: response.refeicoes.total });
-      setMeals(response.refeicoes.items);
-    }).catch((reason) => {
+    loadMeals(1).catch((reason) => {
       toast.error(reason instanceof Error ? reason.message : "Erro ao buscar dados.");
     }).finally(() => {
       setLoading(false);
     });
 // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [incluirArquivados]);
 
   const filtered = useMemo(
     () =>
@@ -114,10 +137,24 @@ export default function MealsPage() {
     }
 
   async function removeMeal(meal: MealRecord) {
-    const response = await apiRequest<{ status: string }>(`/meals/${meal.id}`, { method: "DELETE" });
-
-    if (!response.status || response.status !== "ok") {
-      return toast.error("Erro ao remover refeição.");
+    try {
+      await apiRequest<{ status: string }>(`/meals/${meal.id}`, { method: "DELETE" });
+    } catch (error) {
+      // Exclusão bloqueada: a receita está em uso em plano modelo — oferece arquivar.
+      if (error instanceof ApiError && error.status === 409) {
+        closeModal();
+        openModal(
+          <ModalEmUso
+            titulo="Receita em uso"
+            mensagem={error.message}
+            onArchive={() => archiveMeal(meal)}
+            onCancel={() => closeModal()}
+          />
+        );
+        return;
+      }
+      toast.error(error instanceof Error ? error.message : "Erro ao remover refeição.");
+      return;
     }
 
     setMeals((current) => current.filter((m) => m.id !== meal.id));
@@ -125,18 +162,41 @@ export default function MealsPage() {
     toast.success(`Refeição ${meal.nome} removida com sucesso.`);
   }
 
-  async function loadMeals(page: number) {
-    const response = await apiRequest<{ refeicoes: MealListPage }>(
-      `/meals?page=${page}&pageSize=${pagination.pageSize}`
-    );
+  async function archiveMeal(meal: MealRecord) {
+    try {
+      const response = await apiRequest<{ refeicoes: MealRecord }>(`/meals/${meal.id}/archive`, { method: "POST" });
+      setMeals((current) => current.map((m) => m.id === meal.id ? { ...m, ...response.refeicoes, itens: m.itens, usos: m.usos } : m));
+      closeModal();
+      toast.success(`Refeição ${meal.nome} arquivada. Ela some da busca, mas os planos modelo mantêm a cópia.`);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Erro ao arquivar refeição.");
+    }
+  }
 
-    setMeals(response.refeicoes.items);
+  async function restoreMeal(meal: MealRecord) {
+    try {
+      const response = await apiRequest<{ refeicoes: MealRecord }>(`/meals/${meal.id}/restore`, { method: "POST" });
+      setMeals((current) => current.map((m) => m.id === meal.id ? { ...m, ...response.refeicoes, itens: m.itens, usos: m.usos } : m));
+      toast.success(`Refeição ${meal.nome} restaurada.`);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Erro ao restaurar refeição.");
+    }
+  }
 
-    setPagination({
-      page: response.refeicoes.page,
-      pageSize: response.refeicoes.pageSize,
-      totalItems: response.refeicoes.total,
-    });
+  async function duplicateMeal(meal: MealListData) {
+    try {
+      const response = await apiRequest<{ refeicoes: MealRecord }>(`/meals/${meal.id}/duplicate`, { method: "POST" });
+      const copy: MealListData = {
+        ...meal,
+        ...response.refeicoes,
+        itens: meal.itens,
+        usos: 0,
+      };
+      setMeals((current) => [copy, ...current]);
+      toast.success(`Cópia de "${meal.nome}" criada.`);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Erro ao duplicar refeição.");
+    }
   }
 
   function ModalMealDetail({ meal, onClosed }: {meal: MealListData, onClosed: () => void}) {
@@ -326,6 +386,14 @@ export default function MealsPage() {
                   <option value={TYPE_MEAL.PREPARED}>{TYPE_MEAL_LABELS[TYPE_MEAL.PREPARED]}</option>
                   <option value={TYPE_MEAL.COMPOSED}>{TYPE_MEAL_LABELS[TYPE_MEAL.COMPOSED]}</option>
                 </select>
+                <label className="flex items-center gap-1.5 text-[11px] text-[#53665a]">
+                  <input
+                    type="checkbox"
+                    checked={incluirArquivados}
+                    onChange={(e) => setIncluirArquivados(e.target.checked)}
+                  />
+                  Mostrar arquivadas
+                </label>
                 {(query ||
                   typeFilter !== 'Todos os tipos') && (
                   <button
@@ -373,6 +441,16 @@ export default function MealsPage() {
                             {m.descricao ||
                               `${m.itens.length} ingredientes`}
                           </span>
+                          <span className="mt-1 flex flex-wrap gap-1">
+                            {m.arquivadoEm && (
+                              <span className="pill bg-[#f0f0f0] text-[#87948b]">Arquivada</span>
+                            )}
+                            {m.usos > 0 && (
+                              <span className="pill bg-[#edf2fa] text-[#5576a3]">
+                                Em uso em {m.usos} {m.usos === 1 ? "modelo" : "modelos"}
+                              </span>
+                            )}
+                          </span>
                         </button>
                       </td>
                       <td className="px-4 py-3.5">
@@ -409,43 +487,57 @@ export default function MealsPage() {
                       <td className="px-4 py-3.5">
                         <div className="flex gap-1">
                           <button
-                            aria-label={`Editar ${m.nome}`}
-                            onClick={() => openEdit(m)}
-                            className="rounded-lg p-2 text-[#819087] hover:bg-white hover:text-[#287653]"
-                          >
-                            <Pencil size={14} />
-                          </button>
-                          <button
                             aria-label={`Duplicar ${m.nome}`}
-                            onClick={() => {
-                              setMeals((current) => [
-                                {
-                                  ...m,
-                                  nome: `${m.nome} (cópia)`,
-                                  updated: new Date(),
-                                },
-                                ...current,
-                              ]);
-                              setNotice('Cópia criada nesta demonstração.');
-                            }}
+                            title="Duplicar"
+                            onClick={() => duplicateMeal(m)}
                             className="rounded-lg p-2 text-[#819087] hover:bg-white hover:text-[#287653]"
                           >
                             <Copy size={14} />
                           </button>
-                          <button
-                            aria-label={`Remover ${m.nome}`}
-                            onClick={() => openModal(
-                              <ModalDelete
-                                title="Remover Refeição"
-                                description={`Tem certeza que deseja remover "${m.nome}"?`}
-                                onConfirm={() => removeMeal(m)}
-                                onCancel={() => closeModal()}
-                              />
-                            )}
-                            className="rounded-lg p-2 text-[#a0aaa2] hover:bg-white hover:text-[#b65c50]"
-                          >
-                            <Trash2 size={14} />
-                          </button>
+                          {podeGerenciar(m) && (
+                            <>
+                              <button
+                                aria-label={`Editar ${m.nome}`}
+                                onClick={() => openEdit(m)}
+                                className="rounded-lg p-2 text-[#819087] hover:bg-white hover:text-[#287653]"
+                              >
+                                <Pencil size={14} />
+                              </button>
+                              {m.arquivadoEm ? (
+                                <button
+                                  aria-label={`Restaurar ${m.nome}`}
+                                  title="Restaurar"
+                                  onClick={() => restoreMeal(m)}
+                                  className="rounded-lg p-2 text-[#819087] hover:bg-white hover:text-[#287653]"
+                                >
+                                  <ArchiveRestore size={14} />
+                                </button>
+                              ) : (
+                                <button
+                                  aria-label={`Arquivar ${m.nome}`}
+                                  title="Arquivar"
+                                  onClick={() => archiveMeal(m)}
+                                  className="rounded-lg p-2 text-[#819087] hover:bg-white hover:text-[#287653]"
+                                >
+                                  <Archive size={14} />
+                                </button>
+                              )}
+                              <button
+                                aria-label={`Remover ${m.nome}`}
+                                onClick={() => openModal(
+                                  <ModalDelete
+                                    title="Remover Refeição"
+                                    description={`Tem certeza que deseja remover "${m.nome}"?`}
+                                    onConfirm={() => removeMeal(m)}
+                                    onCancel={() => closeModal()}
+                                  />
+                                )}
+                                className="rounded-lg p-2 text-[#a0aaa2] hover:bg-white hover:text-[#b65c50]"
+                              >
+                                <Trash2 size={14} />
+                              </button>
+                            </>
+                          )}
                         </div>
                       </td>
                     </tr>
@@ -495,18 +587,6 @@ export default function MealsPage() {
 
         </div>
       </main>
-      {notice && (
-        <div
-          role="status"
-          className="fixed bottom-5 right-5 z-50 flex items-center gap-2 rounded-xl border border-[#dce9df] bg-white px-4 py-3 text-[12px] text-[#355743] shadow-lg"
-        >
-          <Check size={15} />
-          {notice}
-          <button onClick={() => setNotice('')}>
-            <X size={13} />
-          </button>
-        </div>
-      )}
     </div>
   );
 }

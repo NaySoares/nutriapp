@@ -139,6 +139,84 @@ const foods = [
     fibraG: 0,
     sodioMg: 52,
   },
+  {
+    id: "30000000-0000-4000-8000-000000000007",
+    idExterno: "salgaapp-demo-ovo-cozido",
+    nome: "Ovo de galinha cozido",
+    nomeBusca: "ovo de galinha cozido",
+    grupo: "Ovos e derivados",
+    energiaKcal: 146,
+    proteinaG: 13.3,
+    lipidiosG: 9.5,
+    carboidratoG: 0.6,
+    fibraG: 0,
+    sodioMg: 126,
+  },
+  {
+    id: "30000000-0000-4000-8000-000000000008",
+    idExterno: "salgaapp-demo-batata-doce",
+    nome: "Batata-doce cozida",
+    nomeBusca: "batata-doce cozida",
+    grupo: "Tubérculos e derivados",
+    energiaKcal: 77,
+    proteinaG: 1.3,
+    lipidiosG: 0.1,
+    carboidratoG: 18.4,
+    fibraG: 2.2,
+    sodioMg: 15,
+  },
+  {
+    id: "30000000-0000-4000-8000-000000000009",
+    idExterno: "salgaapp-demo-pao-frances",
+    nome: "Pão francês",
+    nomeBusca: "pao frances",
+    grupo: "Cereais e derivados",
+    energiaKcal: 300,
+    proteinaG: 8,
+    lipidiosG: 3.1,
+    carboidratoG: 58.6,
+    fibraG: 2.3,
+    sodioMg: 559,
+  },
+  {
+    id: "30000000-0000-4000-8000-000000000010",
+    idExterno: "salgaapp-demo-feijao-carioca",
+    nome: "Feijão carioca cozido",
+    nomeBusca: "feijao carioca cozido",
+    grupo: "Leguminosas e derivados",
+    energiaKcal: 76,
+    proteinaG: 4.8,
+    lipidiosG: 0.5,
+    carboidratoG: 13.6,
+    fibraG: 8.5,
+    sodioMg: 2,
+  },
+  {
+    id: "30000000-0000-4000-8000-000000000011",
+    idExterno: "salgaapp-demo-mamao",
+    nome: "Mamão papaia",
+    nomeBusca: "mamao papaia",
+    grupo: "Frutas e derivados",
+    energiaKcal: 43,
+    proteinaG: 0.5,
+    lipidiosG: 0.1,
+    carboidratoG: 11.2,
+    fibraG: 1.8,
+    sodioMg: 3,
+  },
+  {
+    id: "30000000-0000-4000-8000-000000000012",
+    idExterno: "salgaapp-demo-queijo-minas",
+    nome: "Queijo minas frescal",
+    nomeBusca: "queijo minas frescal",
+    grupo: "Leites e derivados",
+    energiaKcal: 264,
+    proteinaG: 17.4,
+    lipidiosG: 20.2,
+    carboidratoG: 3.2,
+    fibraG: 0,
+    sodioMg: 400,
+  },
 ];
 
 const foodMeasures = [
@@ -178,7 +256,171 @@ const mealTemplates = [
     nome: "Iogurte natural",
     descricao: "Lanche rápido",
     tipo: "preparada" as const,
-    items: [],
+    // Preparada usa os valores gravados: a porção é o próprio iogurte.
+    items: [{ foodId: foods[5]!.id, gramas: 170 }],
+  },
+  {
+    id: "40000000-0000-4000-8000-000000000004",
+    nome: "Mingau de aveia com banana",
+    descricao: "Café da manhã quente e prático",
+    tipo: "composta" as const,
+    items: [
+      { foodId: foods[3]!.id, gramas: 40 },
+      { foodId: foods[2]!.id, gramas: 80 },
+    ],
+  },
+  {
+    id: "40000000-0000-4000-8000-000000000005",
+    nome: "Ovos mexidos com pão francês",
+    descricao: "Café da manhã proteico",
+    tipo: "composta" as const,
+    items: [
+      { foodId: foods[6]!.id, gramas: 100 },
+      { foodId: foods[8]!.id, gramas: 50 },
+    ],
+  },
+  {
+    id: "40000000-0000-4000-8000-000000000006",
+    nome: "Arroz integral, feijão e frango",
+    descricao: "Prato brasileiro básico",
+    tipo: "composta" as const,
+    items: [
+      { foodId: foods[0]!.id, gramas: 100 },
+      { foodId: foods[9]!.id, gramas: 80 },
+      { foodId: foods[1]!.id, gramas: 100 },
+    ],
+  },
+  {
+    id: "40000000-0000-4000-8000-000000000007",
+    nome: "Batata-doce com frango grelhado",
+    descricao: "Jantar leve e proteico",
+    tipo: "composta" as const,
+    items: [
+      { foodId: foods[7]!.id, gramas: 150 },
+      { foodId: foods[1]!.id, gramas: 120 },
+    ],
+  },
+  {
+    id: "40000000-0000-4000-8000-000000000008",
+    nome: "Salada de brócolis com queijo minas",
+    descricao: "Acompanhamento leve",
+    tipo: "composta" as const,
+    items: [
+      { foodId: foods[4]!.id, gramas: 100 },
+      { foodId: foods[11]!.id, gramas: 40 },
+    ],
+  },
+  {
+    id: "40000000-0000-4000-8000-000000000009",
+    nome: "Vitamina de mamão com aveia",
+    descricao: "Lanche cremoso",
+    tipo: "composta" as const,
+    items: [
+      { foodId: foods[10]!.id, gramas: 150 },
+      { foodId: foods[5]!.id, gramas: 170 },
+      { foodId: foods[3]!.id, gramas: 20 },
+    ],
+  },
+  {
+    id: "40000000-0000-4000-8000-000000000010",
+    nome: "Lanche de iogurte, banana e aveia",
+    descricao: "Lanche da tarde prático",
+    tipo: "composta" as const,
+    items: [
+      { foodId: foods[5]!.id, gramas: 170 },
+      { foodId: foods[2]!.id, gramas: 80 },
+      { foodId: foods[3]!.id, gramas: 20 },
+    ],
+  },
+  {
+    id: "40000000-0000-4000-8000-000000000011",
+    nome: "Sopa leve de brócolis com frango",
+    descricao: "Jantar leve",
+    tipo: "composta" as const,
+    items: [
+      { foodId: foods[4]!.id, gramas: 150 },
+      { foodId: foods[1]!.id, gramas: 80 },
+    ],
+  },
+  {
+    id: "40000000-0000-4000-8000-000000000012",
+    nome: "Pão francês com queijo minas e mamão",
+    descricao: "Café da manhã completo",
+    tipo: "composta" as const,
+    items: [
+      { foodId: foods[8]!.id, gramas: 50 },
+      { foodId: foods[11]!.id, gramas: 30 },
+      { foodId: foods[10]!.id, gramas: 100 },
+    ],
+  },
+];
+
+/**
+ * Modelos base de plano alimentar (compartilhados, publicados): o conjunto
+ * inicial para ninguém começar do zero. Cada refeição referencia uma
+ * receita do seed e guarda o snapshot do conteúdo dela.
+ */
+const planTemplates = [
+  {
+    id: "62000000-0000-4000-8000-000000000001",
+    nome: "Emagrecimento — rotina prática",
+    descricao: "Refeições simples e práticas para perda de peso.",
+    objetivo: "Emagrecimento",
+    categoria: "Rotina prática",
+    metaKcal: 1800,
+    publicado: true,
+    refeicoes: [
+      { id: "63000000-0000-4000-8000-000000000001", refeicaoIndex: 0, nome: "Café da manhã", categoria: "cafe_da_manha" as const, horario: "07:00", ordem: 0 },
+      { id: "63000000-0000-4000-8000-000000000002", refeicaoIndex: 5, nome: "Almoço", categoria: "almoco" as const, horario: "12:30", ordem: 1 },
+      { id: "63000000-0000-4000-8000-000000000003", refeicaoIndex: 9, nome: "Lanche da tarde", categoria: "lanche" as const, horario: "16:00", ordem: 2 },
+      { id: "63000000-0000-4000-8000-000000000004", refeicaoIndex: 6, nome: "Jantar", categoria: "jantar" as const, horario: "19:30", ordem: 3 },
+    ],
+  },
+  {
+    id: "62000000-0000-4000-8000-000000000002",
+    nome: "Hipertrofia — ganho de massa",
+    descricao: "Mais calorias e proteína distribuídas ao longo do dia.",
+    objetivo: "Ganho de massa",
+    categoria: "Hipertrofia",
+    metaKcal: 2600,
+    publicado: true,
+    refeicoes: [
+      { id: "63000000-0000-4000-8000-000000000005", refeicaoIndex: 4, nome: "Café da manhã", categoria: "cafe_da_manha" as const, horario: "07:00", ordem: 0 },
+      { id: "63000000-0000-4000-8000-000000000006", refeicaoIndex: 5, nome: "Almoço", categoria: "almoco" as const, horario: "12:30", ordem: 1 },
+      { id: "63000000-0000-4000-8000-000000000007", refeicaoIndex: 8, nome: "Lanche da tarde", categoria: "lanche" as const, horario: "16:00", ordem: 2 },
+      { id: "63000000-0000-4000-8000-000000000008", refeicaoIndex: 6, nome: "Jantar", categoria: "jantar" as const, horario: "19:30", ordem: 3 },
+      { id: "63000000-0000-4000-8000-000000000009", refeicaoIndex: 2, nome: "Ceia", categoria: "ceia" as const, horario: "21:30", ordem: 4 },
+    ],
+  },
+  {
+    id: "62000000-0000-4000-8000-000000000003",
+    nome: "Manutenção — alimentação equilibrada",
+    descricao: "Rotina equilibrada para manter o peso.",
+    objetivo: "Manutenção",
+    categoria: "Rotina prática",
+    metaKcal: 2000,
+    publicado: true,
+    refeicoes: [
+      { id: "63000000-0000-4000-8000-000000000010", refeicaoIndex: 11, nome: "Café da manhã", categoria: "cafe_da_manha" as const, horario: "07:00", ordem: 0 },
+      { id: "63000000-0000-4000-8000-000000000011", refeicaoIndex: 1, nome: "Almoço", categoria: "almoco" as const, horario: "12:30", ordem: 1 },
+      { id: "63000000-0000-4000-8000-000000000012", refeicaoIndex: 9, nome: "Lanche da tarde", categoria: "lanche" as const, horario: "16:00", ordem: 2 },
+      { id: "63000000-0000-4000-8000-000000000013", refeicaoIndex: 10, nome: "Jantar", categoria: "jantar" as const, horario: "19:30", ordem: 3 },
+    ],
+  },
+  {
+    id: "62000000-0000-4000-8000-000000000004",
+    nome: "Reeducação alimentar — primeiros passos",
+    descricao: "Poucas mudanças por vez, com alimentos do dia a dia.",
+    objetivo: "Reeducação alimentar",
+    categoria: "Hábitos",
+    metaKcal: 1900,
+    publicado: true,
+    refeicoes: [
+      { id: "63000000-0000-4000-8000-000000000014", refeicaoIndex: 3, nome: "Café da manhã", categoria: "cafe_da_manha" as const, horario: "07:00", ordem: 0 },
+      { id: "63000000-0000-4000-8000-000000000015", refeicaoIndex: 5, nome: "Almoço", categoria: "almoco" as const, horario: "12:30", ordem: 1 },
+      { id: "63000000-0000-4000-8000-000000000016", refeicaoIndex: 2, nome: "Lanche da tarde", categoria: "lanche" as const, horario: "16:00", ordem: 2 },
+      { id: "63000000-0000-4000-8000-000000000017", refeicaoIndex: 7, nome: "Jantar", categoria: "jantar" as const, horario: "19:30", ordem: 3 },
+    ],
   },
 ];
 
@@ -496,6 +738,92 @@ async function seed() {
           };
         }),
       });
+    }
+
+    // Modelos base de plano alimentar (compartilhados): cada refeição é um
+    // snapshot da receita referenciada, como na API (resolverRefeicoes).
+    for (const template of planTemplates) {
+      await tx.plano.upsert({
+        where: { id: template.id },
+        create: {
+          id: template.id,
+          pacienteId: null,
+          modelo: true,
+          nome: template.nome,
+          descricao: template.descricao,
+          objetivo: template.objetivo,
+          categoria: template.categoria,
+          metaKcal: template.metaKcal,
+          publicado: template.publicado,
+          criadoPor: nutritionist.id,
+        },
+        update: {
+          pacienteId: null,
+          modelo: true,
+          nome: template.nome,
+          descricao: template.descricao,
+          objetivo: template.objetivo,
+          categoria: template.categoria,
+          metaKcal: template.metaKcal,
+          publicado: template.publicado,
+          criadoPor: nutritionist.id,
+        },
+      });
+
+      for (const refeicao of template.refeicoes) {
+        const receita = mealTemplates[refeicao.refeicaoIndex]!;
+        const totals = nutrientTotals(receita.items);
+        await tx.refeicaoPlano.upsert({
+          where: { id: refeicao.id },
+          create: {
+            id: refeicao.id,
+            planoId: template.id,
+            refeicaoId: receita.id,
+            nome: receita.nome,
+            descricao: receita.descricao,
+            tipo: receita.tipo,
+            categoria: refeicao.categoria,
+            horario: refeicao.horario,
+            ordem: refeicao.ordem,
+            porcaoGramas: receita.items.reduce((sum, item) => sum + item.gramas, 0),
+            ...totals,
+          },
+          update: {
+            planoId: template.id,
+            refeicaoId: receita.id,
+            nome: receita.nome,
+            descricao: receita.descricao,
+            tipo: receita.tipo,
+            categoria: refeicao.categoria,
+            horario: refeicao.horario,
+            ordem: refeicao.ordem,
+            porcaoGramas: receita.items.reduce((sum, item) => sum + item.gramas, 0),
+            ...totals,
+          },
+        });
+        await tx.itemRefeicaoPlano.deleteMany({ where: { refeicaoPlanoId: refeicao.id } });
+        if (receita.items.length > 0) {
+          await tx.itemRefeicaoPlano.createMany({
+            data: receita.items.map((item, ordem) => {
+              const food = foodById(item.foodId);
+              const scale = item.gramas / 100;
+              return {
+                refeicaoPlanoId: refeicao.id,
+                alimentoId: food.id,
+                alimentoNome: food.nome,
+                gramas: item.gramas,
+                ordem,
+                energiaKcal: round(food.energiaKcal * scale),
+                proteinaG: round(food.proteinaG * scale),
+                lipidiosG: round(food.lipidiosG * scale),
+                carboidratoG: round(food.carboidratoG * scale),
+                fibraG: round(food.fibraG * scale),
+                sodioMg: round(food.sodioMg * scale),
+              };
+            }),
+          });
+        }
+      }
     }
 
     const appointments = [
