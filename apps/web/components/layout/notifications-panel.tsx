@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import {
   Bell,
   CalendarDays,
@@ -7,8 +8,11 @@ import {
   Clock,
   Wallet,
 } from "lucide-react";
+import { notificationListResponseSchema } from "@salgaapp/shared";
+import type { NotificationKind } from "@salgaapp/shared";
+import { apiRequest } from "../../lib/api";
 
-export type NotificationKind = "falta" | "retorno" | "consulta" | "pagamento";
+export type { NotificationKind };
 
 export type NotificationItem = {
   id: string;
@@ -17,49 +21,8 @@ export type NotificationItem = {
   description: string;
   time: string;
   read: boolean;
+  link: string | null;
 };
-
-/**
- * Notificações DE EXEMPLO, só para revisão visual do card.
- *
- * Ainda não existe backend de notificações (sem endpoint, sem tabela, sem
- * push) — estes itens são dados fixos no front e devem ser substituídos pela
- * lista real quando o backend existir. Não inventar persistência aqui.
- */
-export const EXAMPLE_NOTIFICATIONS: NotificationItem[] = [
-  {
-    id: "exemplo-falta",
-    kind: "falta",
-    title: "Rafael Almeida faltou à consulta",
-    description: "Consulta das 14h de hoje não foi realizada.",
-    time: "há 2 horas",
-    read: false,
-  },
-  {
-    id: "exemplo-retorno",
-    kind: "retorno",
-    title: "Retorno de Fernanda Lima vencendo",
-    description: "Retorno marcado para amanhã, às 10h.",
-    time: "há 5 horas",
-    read: false,
-  },
-  {
-    id: "exemplo-consulta",
-    kind: "consulta",
-    title: "Consulta amanhã com Júlia Santos",
-    description: "Amanhã, às 09h30 — primeira consulta.",
-    time: "ontem",
-    read: false,
-  },
-  {
-    id: "exemplo-pagamento",
-    kind: "pagamento",
-    title: "Pagamento pendente de Marcos Pereira",
-    description: "Consulta de 05/12 ainda não foi paga.",
-    time: "ontem",
-    read: true,
-  },
-];
 
 const KIND_ICON: Record<NotificationKind, typeof CalendarX> = {
   falta: CalendarX,
@@ -76,12 +39,66 @@ const KIND_CHIP_CLASS: Record<NotificationKind, string> = {
   pagamento: "bg-[var(--green-soft)] text-[var(--green-text)]",
 };
 
-export function NotificationsBell() {
-  const [open, setOpen] = useState(false);
-  const [items, setItems] = useState<NotificationItem[]>(EXAMPLE_NOTIFICATIONS);
-  const wrapperRef = useRef<HTMLDivElement>(null);
+/** "há 2 horas", "ontem" — a partir do `criadoEm` (ISO) da notificação. */
+function tempoRelativo(iso: string): string {
+  const diffMs = Date.now() - new Date(iso).getTime();
+  if (diffMs < 60_000) return "agora mesmo";
+  const minutos = Math.floor(diffMs / 60_000);
+  if (minutos < 60) return minutos === 1 ? "há 1 min" : `há ${minutos} min`;
+  const horas = Math.floor(minutos / 60);
+  if (horas < 24) return horas === 1 ? "há 1 hora" : `há ${horas} horas`;
+  const dias = Math.floor(horas / 24);
+  if (dias === 1) return "ontem";
+  return `há ${dias} dias`;
+}
 
-  const unreadCount = items.filter((item) => !item.read).length;
+export function NotificationsBell() {
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+  const [items, setItems] = useState<NotificationItem[] | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [erro, setErro] = useState(false);
+  const wrapperRef = useRef<HTMLDivElement>(null);
+  const loadingRef = useRef(false);
+
+  const unreadCount = (items ?? []).filter((item) => !item.read).length;
+
+  const carregar = useCallback(async () => {
+    if (loadingRef.current) return;
+    loadingRef.current = true;
+    setLoading(true);
+    setErro(false);
+    try {
+      const data = await apiRequest("/notifications", {
+        schema: notificationListResponseSchema,
+      });
+      setItems(
+        data.notificacoes.items.map((record) => ({
+          id: record.id,
+          kind: record.tipo,
+          title: record.titulo,
+          description: record.mensagem,
+          time: tempoRelativo(record.criadoEm),
+          read: record.lida,
+          link: record.link,
+        }))
+      );
+    } catch {
+      setErro(true);
+    } finally {
+      setLoading(false);
+      loadingRef.current = false;
+    }
+  }, []);
+
+  // Carrega ao montar (para o contador do sino) e ao abrir o card.
+  useEffect(() => {
+    void carregar();
+  }, [carregar]);
+
+  useEffect(() => {
+    if (open) void carregar();
+  }, [open, carregar]);
 
   useEffect(() => {
     if (!open) return;
@@ -107,8 +124,33 @@ export function NotificationsBell() {
     };
   }, [open ]);
 
-  function markAllAsRead() {
-    setItems((current) => current.map((item) => ({ ...item, read: true })));
+  async function markAsRead(item: NotificationItem) {
+    setItems((current) =>
+      (current ?? []).map((entry) =>
+        entry.id === item.id ? { ...entry, read: true } : entry
+      )
+    );
+    try {
+      await apiRequest(`/notifications/${item.id}/read`, { method: "PATCH" });
+    } catch {
+      // Sem conexão, o estado volta na próxima abertura do card.
+      void carregar();
+    }
+    if (item.link) {
+      setOpen(false);
+      router.push(item.link);
+    }
+  }
+
+  async function markAllAsRead() {
+    setItems((current) =>
+      (current ?? []).map((item) => ({ ...item, read: true }))
+    );
+    try {
+      await apiRequest("/notifications/read-all", { method: "POST" });
+    } catch {
+      void carregar();
+    }
   }
 
   return (
@@ -145,7 +187,7 @@ export function NotificationsBell() {
             {unreadCount > 0 && (
               <button
                 type="button"
-                onClick={markAllAsRead}
+                onClick={() => void markAllAsRead()}
                 className="flex items-center gap-1 text-xs font-semibold text-[var(--green-text)] hover:underline"
               >
                 <CheckCheck size={14} />
@@ -154,48 +196,79 @@ export function NotificationsBell() {
             )}
           </div>
 
-          <ul className="max-h-[320px] overflow-y-auto">
-            {items.map((item) => {
-              const Icon = KIND_ICON[item.kind];
-              return (
-                <li
-                  key={item.id}
-                  className={`flex gap-3 border-b border-[var(--line)] px-4 py-3 last:border-b-0 ${
-                    item.read ? "" : "bg-[var(--panel-soft)]"
-                  }`}
-                >
-                  <span
-                    className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full ${KIND_CHIP_CLASS[item.kind]}`}
-                  >
-                    <Icon size={16} />
-                  </span>
-                  <span className="min-w-0">
-                    <span className="flex items-start justify-between gap-2">
-                      <span className="text-[13px] font-semibold leading-snug text-[var(--ink)]">
-                        {item.title}
-                      </span>
-                      {!item.read && (
-                        <span
-                          aria-label="Não lida"
-                          className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-[var(--green)]"
-                        />
-                      )}
-                    </span>
-                    <span className="mt-0.5 block text-xs leading-snug text-[var(--ink-soft)]">
-                      {item.description}
-                    </span>
-                    <span className="mt-1 block text-[11px] text-[var(--muted)]">
-                      {item.time}
-                    </span>
-                  </span>
-                </li>
-              );
-            })}
-          </ul>
+          {loading && items === null && (
+            <p className="px-4 py-6 text-center text-sm text-[var(--muted)]">
+              Carregando notificações…
+            </p>
+          )}
 
-          <p className="border-t border-[var(--line)] bg-[var(--panel-soft)] px-4 py-2 text-[11px] text-[var(--muted)]">
-            Notificações de exemplo — ainda não há backend de notificações.
-          </p>
+          {erro && items === null && (
+            <div className="px-4 py-6 text-center">
+              <p className="text-sm text-[var(--muted)]">
+                Não foi possível carregar as notificações.
+              </p>
+              <button
+                type="button"
+                onClick={() => void carregar()}
+                className="mt-2 text-xs font-semibold text-[var(--green-text)] hover:underline"
+              >
+                Tentar novamente
+              </button>
+            </div>
+          )}
+
+          {items !== null && items.length === 0 && (
+            <p className="px-4 py-6 text-center text-sm text-[var(--muted)]">
+              Nenhuma notificação por aqui.
+            </p>
+          )}
+
+          {items !== null && items.length > 0 && (
+            <ul className="max-h-[320px] overflow-y-auto">
+              {items.map((item) => {
+                const Icon = KIND_ICON[item.kind];
+                return (
+                  <li
+                    key={item.id}
+                    className={`border-b border-[var(--line)] last:border-b-0 ${
+                      item.read ? "" : "bg-[var(--panel-soft)]"
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => void markAsRead(item)}
+                      className="flex w-full gap-3 px-4 py-3 text-left"
+                    >
+                      <span
+                        className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full ${KIND_CHIP_CLASS[item.kind]}`}
+                      >
+                        <Icon size={16} />
+                      </span>
+                      <span className="min-w-0">
+                        <span className="flex items-start justify-between gap-2">
+                          <span className="text-[13px] font-semibold leading-snug text-[var(--ink)]">
+                            {item.title}
+                          </span>
+                          {!item.read && (
+                            <span
+                              aria-label="Não lida"
+                              className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-[var(--green)]"
+                            />
+                          )}
+                        </span>
+                        <span className="mt-0.5 block text-xs leading-snug text-[var(--ink-soft)]">
+                          {item.description}
+                        </span>
+                        <span className="mt-1 block text-[11px] text-[var(--muted)]">
+                          {item.time}
+                        </span>
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
         </div>
       )}
     </div>

@@ -5,6 +5,7 @@ export * from "./domain/auth/index.js";
 export * from "./domain/finance/index.js";
 export * from "./domain/reports/index.js";
 export * from "./domain/measurement/index.js";
+export * from "./domain/notification/index.js";
 export * from "./domain/pagination/index.js";
 export * from "./domain/settings/index.js";
 export * from "./domain/subscription/index.js";

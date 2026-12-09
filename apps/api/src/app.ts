@@ -20,6 +20,8 @@ import { createMeasurementController } from "./controllers/measurementController
 import { createMeasurementService } from "./services/measurementService.js";
 import { createAppointmentService } from "./services/appointmentService.js";
 import { createAppointmentController } from "./controllers/appointmentController.js";
+import { createNotificationService } from "./services/notificationService.js";
+import { createNotificationController } from "./controllers/notificationController.js";
 import { createFinanceService } from "./services/financeService.js";
 import { createFinanceController } from "./controllers/financeController.js";
 import { createReportService } from "./services/reportService.js";
@@ -112,6 +114,14 @@ export async function buildApp(
     audit: auditService,
   }));
 
+  const notificationService = createNotificationService({
+    sessions: repositories.sessions,
+    notificacoes: repositories.notificacoes,
+    appointments: repositories.appointments,
+    settings: repositories.settings,
+  });
+  const notifications = createNotificationController(notificationService);
+
   const appointments = createAppointmentController(createAppointmentService({
     sessions: repositories.sessions,
     appointments: repositories.appointments,
@@ -119,6 +129,7 @@ export async function buildApp(
     lancamentos: repositories.lancamentos,
     settings: repositories.settings,
     audit: auditService,
+    notificacoes: notificationService,
   }));
 
   const finance = createFinanceController(createFinanceService({
@@ -258,6 +269,11 @@ export async function buildApp(
     privateApp.get("/appointments", appointments.list);
     privateApp.post("/appointments", appointments.create);
     privateApp.patch("/appointments/:id", appointments.update);
+
+    privateApp.get("/notifications", notifications.list);
+    privateApp.patch("/notifications/:id/read", notifications.markAsRead);
+    privateApp.post("/notifications/read-all", notifications.markAllAsRead);
+    privateApp.delete("/notifications/:id", notifications.remove);
 
     privateApp.get("/finance/entries", finance.list);
     privateApp.post("/finance/entries", finance.create);

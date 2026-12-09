@@ -821,3 +821,110 @@ describe("appointmentService — auditoria", () => {
     });
   });
 });
+
+describe("appointmentService.update — notificações", () => {
+  function serviceWithNotificacoes(overrides: {
+    appointments?: Partial<AppointmentRepository>;
+    lancamentos?: Partial<FinanceRepository>;
+  } = {}) {
+    const criar = vi.fn(async () => undefined);
+    const service = createAppointmentService({
+      sessions: sessionsMock(OWNER_ID),
+      appointments: appointmentsMock(overrides.appointments),
+      patients: patientsMock({
+        findPatientOwner: async () => ({
+          id: "patient-id",
+          nome: "Maria Silva",
+          contato: "maria@example.com",
+          dataNascimento: "1990-05-20",
+          sexo: "F",
+          status: "ativo",
+        }),
+      }),
+      lancamentos: lancamentosMock(overrides.lancamentos),
+      settings: settingsMock(),
+      notificacoes: { criar },
+    });
+    return { service, criar };
+  }
+
+  it("cria notificação de falta ao marcar a consulta como falta", async () => {
+    const { service, criar } = serviceWithNotificacoes({
+      appointments: {
+        updateAppointment: async () => appointmentRecord({ status: "falta" }),
+      },
+    });
+
+    const result = await service.update(SESSION_ID, "appointment-id", {
+      status: "falta",
+    });
+    expect(result.success).toBe(true);
+    expect(criar).toHaveBeenCalledTimes(1);
+    expect(criar).toHaveBeenCalledWith(
+      expect.objectContaining({
+        tipo: "falta",
+        titulo: "Maria Silva faltou à consulta",
+        mensagem: "Consulta de 10/12/2026 às 09:00 não foi realizada.",
+        chave: "falta:appointment-id",
+      })
+    );
+  });
+
+  it("não cria notificação de falta quando a consulta já estava como falta", async () => {
+    const { service, criar } = serviceWithNotificacoes({
+      appointments: {
+        findAppointment: async () => appointmentRecord({ status: "falta" }),
+        updateAppointment: async () => appointmentRecord({ status: "falta" }),
+      },
+    });
+
+    const result = await service.update(SESSION_ID, "appointment-id", {
+      status: "falta",
+    });
+    expect(result.success).toBe(true);
+    expect(criar).not.toHaveBeenCalled();
+  });
+
+  it("cria notificação de pagamento pendente ao concluir com lançamento pendente", async () => {
+    const { service, criar } = serviceWithNotificacoes({
+      appointments: {
+        updateAppointment: async () =>
+          appointmentRecord({ status: "concluida" }),
+      },
+      lancamentos: {
+        createLancamento: async () => lancamentoRecord({ status: "pendente" }),
+      },
+    });
+
+    const result = await service.update(SESSION_ID, "appointment-id", {
+      status: "concluida",
+      financeiro: { valor: 220, formaPagamento: "pix", status: "pendente" },
+    } as AppointmentUpdateInput);
+    expect(result.success).toBe(true);
+    expect(criar).toHaveBeenCalledTimes(1);
+    expect(criar).toHaveBeenCalledWith(
+      expect.objectContaining({
+        tipo: "pagamento",
+        titulo: "Pagamento pendente de Maria Silva",
+        mensagem: "Consulta de 10/12/2026 — R$ 220,00 ainda não foi paga.",
+        chave: "pagamento:appointment-id",
+      })
+    );
+  });
+
+  it("não cria notificação quando o pagamento da conclusão já foi pago", async () => {
+    const { service, criar } = serviceWithNotificacoes({
+      appointments: {
+        updateAppointment: async () =>
+          appointmentRecord({ status: "concluida" }),
+      },
+    });
+
+    const result = await service.update(SESSION_ID, "appointment-id", {
+      status: "concluida",
+      financeiro: { valor: 220, formaPagamento: "pix", status: "pago" },
+    } as AppointmentUpdateInput);
+    expect(result.success).toBe(true);
+    expect(criar).not.toHaveBeenCalled();
+  });
+});

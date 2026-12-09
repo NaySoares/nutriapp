@@ -570,6 +570,12 @@ function dateStringOffset(days: number): string {
   return dateOffset(days).toISOString().slice(0, 10);
 }
 
+/** dd/mm/aaaa a partir de AAAA-MM-DD (texto das notificações do seed). */
+function formatarDataBR(data: string): string {
+  const [ano, mes, dia] = data.split("-");
+  return `${dia}/${mes}/${ano}`;
+}
+
 function round(value: number): number {
   return Math.round(value * 100) / 100;
 }
@@ -1435,6 +1441,58 @@ async function seed() {
         where: { id },
         create: { id, nutricionistaId: nutritionist.id, ...data },
         update: { nutricionistaId: nutritionist.id, ...data },
+      });
+    }
+
+    // Notificações de exemplo para o sino do header não abrir vazio.
+    // Derivadas dos dados já semeados (a falta da Beatriz e o pagamento
+    // pendente dela); as chaves são as mesmas dos eventos reais, então
+    // não duplicam se o evento acontecer de novo. "Consulta amanhã" e
+    // "retorno vencendo" não entram aqui: são geradas na leitura a partir
+    // dos agendamentos do dia seguinte (ver docs/decisoes.md).
+    const seedNotifications = [
+      {
+        id: "60000000-0000-4000-8000-000000000001",
+        tipo: "falta" as const,
+        titulo: "Beatriz Oliveira faltou à consulta",
+        mensagem: `Consulta de ${formatarDataBR(dateStringOffset(-1))} às 11:00 não foi realizada.`,
+        lida: false,
+        link: "/app/agenda",
+        agendamentoId: "70000000-0000-4000-8000-000000000007",
+        pacienteId: patients[2]!.id,
+        chave: "falta:70000000-0000-4000-8000-000000000007",
+        criadoEm: new Date(dateOffset(-1).getTime() + 11 * 60 * 60 * 1000),
+      },
+      {
+        id: "60000000-0000-4000-8000-000000000002",
+        tipo: "pagamento" as const,
+        titulo: "Pagamento pendente de Beatriz Oliveira",
+        mensagem: `Consulta de ${formatarDataBR(dateStringOffset(-20))} — R$ 150,00 ainda não foi paga.`,
+        lida: false,
+        link: "/app/financeiro",
+        agendamentoId: null,
+        pacienteId: patients[2]!.id,
+        chave: "seed-pagamento-beatriz",
+        criadoEm: new Date(dateOffset(-20).getTime() + 10 * 60 * 60 * 1000),
+      },
+    ];
+
+    for (const notification of seedNotifications) {
+      const { id, ...data } = notification;
+      await tx.notificacao.upsert({
+        where: { id },
+        create: { id, nutricionistaId: nutritionist.id, ...data },
+        update: {
+          nutricionistaId: nutritionist.id,
+          tipo: data.tipo,
+          titulo: data.titulo,
+          mensagem: data.mensagem,
+          lida: data.lida,
+          link: data.link,
+          agendamentoId: data.agendamentoId,
+          pacienteId: data.pacienteId,
+          chave: data.chave,
+        },
       });
     }
   });
