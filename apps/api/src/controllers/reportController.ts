@@ -5,6 +5,7 @@ import {
 } from "@salgaapp/shared";
 import type { ReportService } from "../services/reportService.js";
 import { requireSession } from "../middleware/authenticate.js";
+import { personaAlvoId } from "../utils/personaHeader.js";
 import { sendErrorReply } from "../utils/errorReply.js";
 
 export function createReportController(service: ReportService) {
@@ -23,6 +24,7 @@ export function createReportController(service: ReportService) {
         sessionId,
         query.data.inicio,
         query.data.fim,
+        personaAlvoId(request)
       );
       if (!result.success) return sendErrorReply(result, reply);
 
@@ -46,6 +48,7 @@ export function createReportController(service: ReportService) {
         sessionId,
         query.data.inicio,
         query.data.fim,
+        personaAlvoId(request)
       );
       if (!result.success) return sendErrorReply(result, reply);
 
@@ -78,6 +81,7 @@ export function createReportController(service: ReportService) {
         patientId.data,
         query.data.inicio,
         query.data.fim,
+        personaAlvoId(request)
       );
       if (!result.success) return sendErrorReply(result, reply);
 
@@ -90,7 +94,7 @@ export function createReportController(service: ReportService) {
     ) => {
       const sessionId = requireSession(request);
 
-      const result = await service.clinicalProfile(sessionId);
+      const result = await service.clinicalProfile(sessionId, personaAlvoId(request));
       if (!result.success) return sendErrorReply(result, reply);
 
       return reply.send({ perfil: result.data });

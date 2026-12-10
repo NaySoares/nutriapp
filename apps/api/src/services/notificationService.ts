@@ -30,6 +30,7 @@ import type { ReportRepository } from "../repositories/reportRepository.js";
 import type { SessionRepository } from "../repositories/sessionRepository.js";
 import type { SettingsRepository } from "../repositories/settingsRepository.js";
 import type { AuditRecorder } from "./auditService.js";
+import { resolvePersonaOwner } from "./personaService.js";
 
 export type NotificationServiceDependencies = {
   sessions: SessionRepository;
@@ -341,10 +342,12 @@ export function createNotificationService({
   return {
     async list(
       sessionId: string,
-      query: NotificationListQuery
+      query: NotificationListQuery,
+      personaAlvoId?: string | null
     ): Promise<ListNotificationsResult> {
-      const ownerId = await sessions.findSessionOwner(sessionId);
-      if (!ownerId) return { success: false, reason: "UNAUTHORIZED" };
+      const dono = await resolvePersonaOwner({ sessions, nutritionists }, sessionId, personaAlvoId);
+      if (!dono.success) return dono;
+      const ownerId = dono.ownerId;
       try {
         // Rede de segurança: gera os avisos de janelas perdidas enquanto
         // o sistema estava desligado. Se falhar, a listagem segue com as
@@ -363,30 +366,36 @@ export function createNotificationService({
 
     async markAsRead(
       sessionId: string,
-      id: string
+      id: string,
+      personaAlvoId?: string | null
     ): Promise<MarkNotificationReadResult> {
-      const ownerId = await sessions.findSessionOwner(sessionId);
-      if (!ownerId) return { success: false, reason: "UNAUTHORIZED" };
+      const dono = await resolvePersonaOwner({ sessions, nutritionists }, sessionId, personaAlvoId);
+      if (!dono.success) return dono;
+      const ownerId = dono.ownerId;
       const record = await notificacoes.markAsRead(ownerId, id);
       if (!record) return { success: false, reason: "NOT_FOUND" };
       return { success: true, data: record };
     },
 
     async markAllAsRead(
-      sessionId: string
+      sessionId: string,
+      personaAlvoId?: string | null
     ): Promise<MarkAllNotificationsReadResult> {
-      const ownerId = await sessions.findSessionOwner(sessionId);
-      if (!ownerId) return { success: false, reason: "UNAUTHORIZED" };
+      const dono = await resolvePersonaOwner({ sessions, nutritionists }, sessionId, personaAlvoId);
+      if (!dono.success) return dono;
+      const ownerId = dono.ownerId;
       const atualizadas = await notificacoes.markAllAsRead(ownerId);
       return { success: true, data: { atualizadas } };
     },
 
     async remove(
       sessionId: string,
-      id: string
+      id: string,
+      personaAlvoId?: string | null
     ): Promise<DeleteNotificationResult> {
-      const ownerId = await sessions.findSessionOwner(sessionId);
-      if (!ownerId) return { success: false, reason: "UNAUTHORIZED" };
+      const dono = await resolvePersonaOwner({ sessions, nutritionists }, sessionId, personaAlvoId);
+      if (!dono.success) return dono;
+      const ownerId = dono.ownerId;
       const removida = await notificacoes.remove(ownerId, id);
       if (!removida) return { success: false, reason: "NOT_FOUND" };
       return { success: true };
@@ -399,10 +408,12 @@ export function createNotificationService({
     // cuja condição persiste (ex.: dados faltando) são recriadas na
     // próxima leitura pelo motor de regras — ver docs/decisoes.md.
     async limparLidas(
-      sessionId: string
+      sessionId: string,
+      personaAlvoId?: string | null
     ): Promise<ClearReadNotificationsResult> {
-      const ownerId = await sessions.findSessionOwner(sessionId);
-      if (!ownerId) return { success: false, reason: "UNAUTHORIZED" };
+      const dono = await resolvePersonaOwner({ sessions, nutritionists }, sessionId, personaAlvoId);
+      if (!dono.success) return dono;
+      const ownerId = dono.ownerId;
       const removidas = await notificacoes.removerLidas(ownerId);
       return { success: true, data: { removidas } };
     },

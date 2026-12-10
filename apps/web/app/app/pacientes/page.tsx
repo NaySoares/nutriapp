@@ -42,6 +42,8 @@ import {
 import { ShortcutLabel } from '../../../components/ui/label';
 import { useKeyboardShortcut } from '../../../hooks/use-keyboard-shortcut';
 import { toExtensiveDate } from '../../../utils/date';
+import { usePersonaStore } from '../../../stores/persona-store';
+import { confirmarAcaoEmPersona } from '../../../lib/persona';
 
 type PatientsResponse = { pacientes: PatientPage };
 
@@ -70,6 +72,10 @@ export default function PatientsPage() {
   const closeModal = useModalStore((state) => state.closeModal);
 
   const setAppointmentPatient = useAppointmentContext((state) => state.setPatient);
+
+  // Modo persona: a lista é a do nutricionista-alvo (a API resolve o
+  // dono pelos dados do header de persona).
+  const persona = usePersonaStore((state) => state.persona);
 
   useEffect(() => {
     setConfig({
@@ -101,7 +107,7 @@ export default function PatientsPage() {
       setLoading(false);
     });
 // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [persona?.nutricionistaId]);
 
   async function loadPatients(page: number) {
     const response = await apiRequest<{ pacientes: PatientPage }>(
@@ -186,6 +192,13 @@ export default function PatientsPage() {
 
   async function confirmArchive() {
     if (!archiveTarget || archiving) return;
+    if (
+      !(await confirmarAcaoEmPersona(
+        "Este arquivamento altera os dados desse nutricionista",
+      ))
+    ) {
+      return;
+    }
     setArchiving(true);
     try {
       const response = await archivePatient(archiveTarget.id);

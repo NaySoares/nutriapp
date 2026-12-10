@@ -49,7 +49,7 @@ export function AuthBoundary({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (useAuthStore.getState().user) return;
     let ignore = false;
-    apiRequest<MeResponse>("/me", { schema: meResponseSchema })
+    apiRequest<MeResponse>("/me", { schema: meResponseSchema, skipPersona: true })
       .then(({ nutricionista, acesso }) => {
         if (ignore) return;
         useAuthStore.getState().setUser(nutricionista);

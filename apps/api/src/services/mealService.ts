@@ -3,6 +3,7 @@ import type { SessionRepository } from "../repositories/sessionRepository.js";
 import type { MealRepository } from "../repositories/mealRepository.js";
 import type { NutritionistRepository } from "../repositories/nutritionistRepository.js";
 import type { AuditRecorder } from "./auditService.js";
+import { resolvePersonaOwner, comDetalhesPersona } from "./personaService.js";
 
 type MealServiceDependencies = {
   sessions: SessionRepository;
@@ -55,9 +56,9 @@ export function createMealService({
   };
 
   return {
-    async list(sessionId: string, filters: MealFilters): Promise<ListMealResult> {
-      const ownerId = await sessions.findSessionOwner(sessionId);
-      if (!ownerId) return { success: false, reason: "UNAUTHORIZED" };
+    async list(sessionId: string, filters: MealFilters, personaAlvoId?: string | null): Promise<ListMealResult> {
+      const dono = await resolvePersonaOwner({ sessions, nutritionists }, sessionId, personaAlvoId);
+      if (!dono.success) return dono;
 
       const result = await meals.list(filters);
 
@@ -82,17 +83,18 @@ export function createMealService({
       };
     },
 
-    async create(sessionId: string, input: MealCreate): Promise<CreateMealResult> {
-      const ownerId = await sessions.findSessionOwner(sessionId);
-      if (!ownerId) return { success: false, reason: "UNAUTHORIZED" };
+    async create(sessionId: string, input: MealCreate, personaAlvoId?: string | null): Promise<CreateMealResult> {
+      const dono = await resolvePersonaOwner({ sessions, nutritionists }, sessionId, personaAlvoId);
+      if (!dono.success) return dono;
+      const ownerId = dono.ownerId;
 
       const result = await meals.create(input, ownerId);
       await audit?.record({
-        nutricionistaId: ownerId,
+        nutricionistaId: dono.auditId,
         acao: "RECEITA_CRIADA",
         entidade: "receita",
         entidadeId: result.id,
-        detalhes: result.nome,
+        detalhes: comDetalhesPersona(dono, result.nome),
       });
       return { success: true, data: result };
     },
@@ -100,10 +102,12 @@ export function createMealService({
     async update(
       sessionId: string,
       mealId: string,
-      input: MealUpdate
+      input: MealUpdate,
+      personaAlvoId?: string | null
     ): Promise<UpdateMealResult> {
-      const ownerId = await sessions.findSessionOwner(sessionId);
-      if (!ownerId) return { success: false, reason: "UNAUTHORIZED" };
+      const dono = await resolvePersonaOwner({ sessions, nutritionists }, sessionId, personaAlvoId);
+      if (!dono.success) return dono;
+      const ownerId = dono.ownerId;
 
       const existing = await meals.find(mealId);
       if (!existing) return { success: false, reason: "NOT_FOUND" };
@@ -111,18 +115,19 @@ export function createMealService({
 
       const result = await meals.update(mealId, input);
       await audit?.record({
-        nutricionistaId: ownerId,
+        nutricionistaId: dono.auditId,
         acao: "RECEITA_ATUALIZADA",
         entidade: "receita",
         entidadeId: result.id,
-        detalhes: result.nome,
+        detalhes: comDetalhesPersona(dono, result.nome),
       });
       return { success: true, data: result };
     },
 
-    async remove(sessionId: string, mealId: string): Promise<DeleteMealResult> {
-      const ownerId = await sessions.findSessionOwner(sessionId);
-      if (!ownerId) return { success: false, reason: "UNAUTHORIZED" };
+    async remove(sessionId: string, mealId: string, personaAlvoId?: string | null): Promise<DeleteMealResult> {
+      const dono = await resolvePersonaOwner({ sessions, nutritionists }, sessionId, personaAlvoId);
+      if (!dono.success) return dono;
+      const ownerId = dono.ownerId;
 
       const existing = await meals.find(mealId);
       if (!existing) return { success: false, reason: "NOT_FOUND" };
@@ -137,19 +142,20 @@ export function createMealService({
 
       await meals.remove(mealId);
       await audit?.record({
-        nutricionistaId: ownerId,
+        nutricionistaId: dono.auditId,
         acao: "RECEITA_EXCLUIDA",
         entidade: "receita",
         entidadeId: mealId,
-        detalhes: existing.nome,
+        detalhes: comDetalhesPersona(dono, existing.nome),
       });
       return { success: true };
     },
 
     /** Arquiva em vez de excluir: some da busca/criação, os planos mantêm a cópia. */
-    async archive(sessionId: string, mealId: string): Promise<ArchiveMealResult> {
-      const ownerId = await sessions.findSessionOwner(sessionId);
-      if (!ownerId) return { success: false, reason: "UNAUTHORIZED" };
+    async archive(sessionId: string, mealId: string, personaAlvoId?: string | null): Promise<ArchiveMealResult> {
+      const dono = await resolvePersonaOwner({ sessions, nutritionists }, sessionId, personaAlvoId);
+      if (!dono.success) return dono;
+      const ownerId = dono.ownerId;
 
       const existing = await meals.find(mealId);
       if (!existing) return { success: false, reason: "NOT_FOUND" };
@@ -157,18 +163,19 @@ export function createMealService({
 
       const result = await meals.archive(mealId);
       await audit?.record({
-        nutricionistaId: ownerId,
+        nutricionistaId: dono.auditId,
         acao: "RECEITA_ARQUIVADA",
         entidade: "receita",
         entidadeId: result.id,
-        detalhes: result.nome,
+        detalhes: comDetalhesPersona(dono, result.nome),
       });
       return { success: true, data: result };
     },
 
-    async restore(sessionId: string, mealId: string): Promise<ArchiveMealResult> {
-      const ownerId = await sessions.findSessionOwner(sessionId);
-      if (!ownerId) return { success: false, reason: "UNAUTHORIZED" };
+    async restore(sessionId: string, mealId: string, personaAlvoId?: string | null): Promise<ArchiveMealResult> {
+      const dono = await resolvePersonaOwner({ sessions, nutritionists }, sessionId, personaAlvoId);
+      if (!dono.success) return dono;
+      const ownerId = dono.ownerId;
 
       const existing = await meals.find(mealId);
       if (!existing) return { success: false, reason: "NOT_FOUND" };
@@ -176,28 +183,29 @@ export function createMealService({
 
       const result = await meals.restore(mealId);
       await audit?.record({
-        nutricionistaId: ownerId,
+        nutricionistaId: dono.auditId,
         acao: "RECEITA_RESTAURADA",
         entidade: "receita",
         entidadeId: result.id,
-        detalhes: result.nome,
+        detalhes: comDetalhesPersona(dono, result.nome),
       });
       return { success: true, data: result };
     },
 
     /** Cópia da receita (com os itens), com o nutricionista atual como criador. */
-    async duplicate(sessionId: string, mealId: string): Promise<DuplicateMealResult> {
-      const ownerId = await sessions.findSessionOwner(sessionId);
-      if (!ownerId) return { success: false, reason: "UNAUTHORIZED" };
+    async duplicate(sessionId: string, mealId: string, personaAlvoId?: string | null): Promise<DuplicateMealResult> {
+      const dono = await resolvePersonaOwner({ sessions, nutritionists }, sessionId, personaAlvoId);
+      if (!dono.success) return dono;
+      const ownerId = dono.ownerId;
 
       const result = await meals.duplicate(mealId, ownerId);
       if (!result) return { success: false, reason: "NOT_FOUND" };
       await audit?.record({
-        nutricionistaId: ownerId,
+        nutricionistaId: dono.auditId,
         acao: "RECEITA_DUPLICADA",
         entidade: "receita",
         entidadeId: result.id,
-        detalhes: result.nome,
+        detalhes: comDetalhesPersona(dono, result.nome),
       });
       return { success: true, data: result };
     },

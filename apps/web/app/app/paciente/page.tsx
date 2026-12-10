@@ -42,6 +42,8 @@ import { toast } from 'sonner';
 import { useModalStore } from '../../../stores/modal-store';
 import { apiRequest } from '../../../lib/api';
 import { useAuthStore } from '../../../stores/auth-store';
+import { usePersonaStore } from '../../../stores/persona-store';
+import { confirmarAcaoEmPersona } from '../../../lib/persona';
 import { getInitials } from '../../../utils/name';
 import { usePatientStore } from '../../../stores/patient-store';
 import { useSearchParams, useRouter } from 'next/navigation';
@@ -249,11 +251,22 @@ function PatientDetailPageContent() {
   const setUser = useAuthStore((state) => state.setUser);
   const user = useAuthStore((state) => state.user);
 
+  // Modo persona: a ficha é a do paciente do nutricionista-alvo
+  // (a API resolve o dono pelos dados do header de persona).
+  const persona = usePersonaStore((state) => state.persona);
+
   const patientId = useSearchParams()?.get('id');
   const router = useRouter();
 
   async function confirmArchive() {
     if (!patient || archiving) return;
+    if (
+      !(await confirmarAcaoEmPersona(
+        "Este arquivamento altera os dados desse nutricionista",
+      ))
+    ) {
+      return;
+    }
     setArchiving(true);
     try {
       const response = await archivePatient(patient.id);
@@ -370,7 +383,7 @@ function PatientDetailPageContent() {
         });
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [patientId, persona?.nutricionistaId]);
   // A lista de medições vem ordenada por data desc; a de planos, por atualização desc.
   const ultimaMedicao = medicoes[0] ?? null;
   // A data de nascimento chega em DD/MM/AAAA (API) ou AAAA-MM-DD (seed):
@@ -466,6 +479,15 @@ function PatientDetailPageContent() {
       toast.error('Data de nascimento inválida. Use o formato DD/MM/AAAA.');
       return;
     }
+    // Confirmação dupla em persona: vale para o cadastro e para o
+    // prontuário juntos (é um só botão "Salvar alterações").
+    if (
+      !(await confirmarAcaoEmPersona(
+        "Estas alterações mudam os dados desse nutricionista",
+      ))
+    ) {
+      return;
+    }
     setSalvando(true);
     try {
       const patch: PatientUpdateInput = {};
@@ -517,6 +539,13 @@ function PatientDetailPageContent() {
       toast.error('Informe o título do lembrete.');
       return;
     }
+    if (
+      !(await confirmarAcaoEmPersona(
+        "Este lembrete altera os dados desse nutricionista",
+      ))
+    ) {
+      return;
+    }
     try {
       const response = await apiRequest<{ lembrete: LembreteRecord }>(
         `/patients/${patientId}/lembretes`,
@@ -540,6 +569,13 @@ function PatientDetailPageContent() {
   }
 
   async function alternarLembrete(lembrete: LembreteRecord) {
+    if (
+      !(await confirmarAcaoEmPersona(
+        "Esta alteração muda os dados desse nutricionista",
+      ))
+    ) {
+      return;
+    }
     try {
       const response = await apiRequest<{ lembrete: LembreteRecord }>(
         `/lembretes/${lembrete.id}`,
@@ -562,6 +598,13 @@ function PatientDetailPageContent() {
   }
 
   async function excluirLembrete(lembreteId: string) {
+    if (
+      !(await confirmarAcaoEmPersona(
+        "Esta exclusão altera os dados desse nutricionista",
+      ))
+    ) {
+      return;
+    }
     try {
       await apiRequest(`/lembretes/${lembreteId}`, { method: 'DELETE' });
       setLembretes((current) =>

@@ -14,6 +14,8 @@ import type {
   StripeGateway,
   StripeSubscriptionData,
 } from "./stripeGateway.js";
+import type { NutritionistRepository } from "../repositories/nutritionistRepository.js";
+import { resolvePersonaOwner } from "./personaService.js";
 
 export type SubscriptionResult<T> =
   | { success: true; data: T }
@@ -23,6 +25,9 @@ type SubscriptionServiceDependencies = {
   sessions: SessionRepository;
   subscriptions: SubscriptionRepository;
   gateway: StripeGateway;
+  // Opcional: sem ele não dá para validar a persona — um header de
+  // persona é rejeitado com PERSONA_INVALIDA (ver personaService.ts).
+  nutritionists?: NutritionistRepository;
 };
 
 function planosPublicos(): PlanoAssinatura[] {
@@ -115,22 +120,25 @@ export function createSubscriptionService({
   sessions,
   subscriptions,
   gateway,
+  nutritionists,
 }: SubscriptionServiceDependencies) {
   return {
     /**
      * Plano ativo do nutricionista da sessão. Quando o Stripe está
      * configurado e há uma assinatura, o status é atualizado a partir
      * do Stripe (best-effort: falha de rede mantém o dado gravado).
+     * Em modo persona, a assinatura do alvo (só leitura — checkout e
+     * portal são bloqueados no controller, ver personaHeader.ts).
      */
     async getSubscription(
       sessionId: string,
+      personaAlvoId?: string | null,
     ): Promise<
       SubscriptionResult<{ assinatura: Assinatura; planos: PlanoAssinatura[] }>
     > {
-      const nutritionistId = await sessions.findSessionOwner(sessionId);
-      if (!nutritionistId) {
-        return { success: false, reason: "UNAUTHORIZED" };
-      }
+      const dono = await resolvePersonaOwner({ sessions, nutritionists }, sessionId, personaAlvoId);
+      if (!dono.success) return dono;
+      const nutritionistId = dono.ownerId;
       let row = await subscriptions.findByNutritionistId(nutritionistId);
       if (row?.stripeSubscriptionId && gateway.configured) {
         try {

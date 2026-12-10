@@ -7,6 +7,7 @@ import { SettingsRepository } from "../repositories/settingsRepository.js";
 import { ChangePasswordInput, DEFAULT_SETTINGS, NutritionistUpdate, SettingsUpdate, type User } from "@salgaapp/shared";
 import type { AuditRecorder } from "./auditService.js";
 import { descreverAlteracoesConfiguracoes } from "./auditDetails.js";
+import { resolvePersonaOwner, comDetalhesPersona } from "./personaService.js";
 
 const MAX_LOGO_BYTES = 5 * 1024 * 1024;
 const allowedTypes = new Map([
@@ -107,9 +108,14 @@ export function createProfileService({
   audit,
 }: ProfileServiceDependencies) {
   return {
-    async getProfile(sessionId: string): Promise<User | null> {
-      const nutritionistId = await sessions.findSessionOwner(sessionId);
-      if (!nutritionistId) return null;
+    // Espelho do modo persona (ver docs/decisoes.md): com o header, o
+    // perfil e o acesso são os do nutricionista-alvo. Sem sessão ou com
+    // persona inválida, null — o controller responde 404/401 e nunca cai
+    // de volta para os dados do dono da sessão.
+    async getProfile(sessionId: string, personaAlvoId?: string | null): Promise<User | null> {
+      const dono = await resolvePersonaOwner({ sessions, nutritionists }, sessionId, personaAlvoId);
+      if (!dono.success) return null;
+      const nutritionistId = dono.ownerId;
       const profile = await nutritionists.findProfile(nutritionistId);
       return profile ? toUser(profile) : null;
     },
@@ -118,13 +124,14 @@ export function createProfileService({
     // GET /me a cada carregamento do app logado. O bloqueio vale mesmo
     // com sessão válida — a sessão de um usuário bloqueado é revogada
     // no bloqueio, e este é o segundo portão (corrida ou sessão antiga).
-    async getAcesso(sessionId: string): Promise<{
+    async getAcesso(sessionId: string, personaAlvoId?: string | null): Promise<{
       bloqueado: boolean;
       bloqueioMotivo: string | null;
       assinaturaCancelada: boolean;
     } | null> {
-      const nutritionistId = await sessions.findSessionOwner(sessionId);
-      if (!nutritionistId) return null;
+      const dono = await resolvePersonaOwner({ sessions, nutritionists }, sessionId, personaAlvoId);
+      if (!dono.success) return null;
+      const nutritionistId = dono.ownerId;
       const row = await nutritionists.findWithSubscription(nutritionistId);
       if (!row) return null;
       return {
@@ -134,19 +141,19 @@ export function createProfileService({
       };
     },
 
-    async updateProfile(sessionId: string, data: NutritionistUpdate) {
-      const nutritionistId = await sessions.findSessionOwner(sessionId);
-
-      if (!nutritionistId) return null;
+    async updateProfile(sessionId: string, data: NutritionistUpdate, personaAlvoId?: string | null) {
+      const dono = await resolvePersonaOwner({ sessions, nutritionists }, sessionId, personaAlvoId);
+      if (!dono.success) return null;
+      const nutritionistId = dono.ownerId;
 
       const result = await nutritionists.updateProfile(nutritionistId, data);
 
       await audit?.record({
-        nutricionistaId: nutritionistId,
+        nutricionistaId: dono.auditId,
         acao: "PERFIL_ATUALIZADO",
         entidade: "perfil",
         entidadeId: nutritionistId,
-        detalhes: result.nome,
+        detalhes: comDetalhesPersona(dono, result.nome),
       });
       return toUser(result);
     },
@@ -155,6 +162,8 @@ export function createProfileService({
      * Troca de senha: verifica a senha atual e grava o hash Argon2 da nova.
      * Revoga as outras sessões (a atual continua válida). Retorna null sem
      * sessão, false com a senha atual incorreta e true quando troca.
+     * Bloqueada em modo persona no controller (ver personaHeader.ts): o
+     * admin nunca troca a senha do nutricionista-alvo.
      */
     async changePassword(
       sessionId: string,
@@ -190,6 +199,7 @@ export function createProfileService({
      * Envia a logo para o S3 e grava a chave no perfil. Retorna a chave
      * gravada, ou null sem sessão. A chave antiga, se houver, é removida
      * do bucket (best-effort) para não acumular arquivos órfãos.
+     * Bloqueado em modo persona no controller (ver personaHeader.ts).
      */
     async uploadLogo(sessionId: string, input: LogoUpload) {
       const nutritionistId = await sessions.findSessionOwner(sessionId);
@@ -208,10 +218,11 @@ export function createProfileService({
       return key;
     },
 
-    /** Bytes da logo com o content-type, ou null sem sessão, sem logo ou sem o objeto. */
-    async getLogo(sessionId: string): Promise<LogoDownload | null> {
-      const nutritionistId = await sessions.findSessionOwner(sessionId);
-      if (!nutritionistId) return null;
+    /** Bytes da logo com o content-type, ou null sem sessão, sem logo ou sem o objeto. Em persona, a logo do alvo. */
+    async getLogo(sessionId: string, personaAlvoId?: string | null): Promise<LogoDownload | null> {
+      const dono = await resolvePersonaOwner({ sessions, nutritionists }, sessionId, personaAlvoId);
+      if (!dono.success) return null;
+      const nutritionistId = dono.ownerId;
       const profile = await nutritionists.findProfile(nutritionistId);
       if (!profile?.logoPath) return null;
       return storage.download(profile.logoPath);
@@ -233,14 +244,17 @@ export function createProfileService({
       return true;
     },
 
-    async getSettings(sessionId: string) {
-      const nutritionistId = await sessions.findSessionOwner(sessionId);
+    async getSettings(sessionId: string, personaAlvoId?: string | null) {
+      const dono = await resolvePersonaOwner({ sessions, nutritionists }, sessionId, personaAlvoId);
+      if (!dono.success) return null;
+      const nutritionistId = dono.ownerId;
       return nutritionistId ? settings.findSettings(nutritionistId) : null;
     },
 
-    async updateSettings(sessionId: string, data: SettingsUpdate) {
-      const nutritionistId = await sessions.findSessionOwner(sessionId);
-      if (!nutritionistId) return null;
+    async updateSettings(sessionId: string, data: SettingsUpdate, personaAlvoId?: string | null) {
+      const dono = await resolvePersonaOwner({ sessions, nutritionists }, sessionId, personaAlvoId);
+      if (!dono.success) return null;
+      const nutritionistId = dono.ownerId;
       // A tela envia o formulário inteiro no PATCH: o detalhe da auditoria
       // é o diff contra o que estava gravado, não a lista de campos enviados
       // (que mostraria todas as opções mesmo sem nenhuma mudança real).
@@ -249,11 +263,11 @@ export function createProfileService({
       const detalhes = descreverAlteracoesConfiguracoes(antes, data);
       if (detalhes) {
         await audit?.record({
-          nutricionistaId: nutritionistId,
+          nutricionistaId: dono.auditId,
           acao: "CONFIGURACOES_ATUALIZADAS",
           entidade: "configuracoes",
           entidadeId: nutritionistId,
-          detalhes,
+          detalhes: comDetalhesPersona(dono, detalhes),
         });
       }
       return result;

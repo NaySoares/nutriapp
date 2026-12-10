@@ -29,6 +29,12 @@ vi.mock("../../../lib/api", () => ({
   apiRequest: apiMock.apiRequest,
 }));
 
+// A confirmação dupla em persona é testada em lib/persona.test.ts; aqui
+// ela resolve sempre (fora de persona, a função real já resolve).
+vi.mock("../../../lib/persona", () => ({
+  confirmarAcaoEmPersona: vi.fn(async () => true),
+}));
+
 vi.mock("sonner", () => ({
   toast: { error: vi.fn(), info: vi.fn(), success: vi.fn() },
 }));
@@ -738,17 +744,23 @@ describe("PatientDetailPage — lembretes (B1)", () => {
     fireEvent.click(
       screen.getByLabelText('Marcar "Ligar para a paciente" como concluído'),
     );
-    expect(apiMock.apiRequest).toHaveBeenCalledWith(
-      `/lembretes/${criado.id}`,
-      { method: "PATCH", data: { concluido: true } },
+    // A conclusão pede a confirmação dupla (assíncrona, mockada aqui)
+    // antes do PATCH.
+    await waitFor(() =>
+      expect(apiMock.apiRequest).toHaveBeenCalledWith(
+        `/lembretes/${criado.id}`,
+        { method: "PATCH", data: { concluido: true } },
+      ),
     );
 
     fireEvent.click(
       screen.getByLabelText("Excluir lembrete Ligar para a paciente"),
     );
-    expect(apiMock.apiRequest).toHaveBeenCalledWith(
-      `/lembretes/${criado.id}`,
-      { method: "DELETE" },
+    await waitFor(() =>
+      expect(apiMock.apiRequest).toHaveBeenCalledWith(
+        `/lembretes/${criado.id}`,
+        { method: "DELETE" },
+      ),
     );
     await waitFor(() =>
       expect(

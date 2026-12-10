@@ -46,6 +46,15 @@ describe("PersonaBanner", () => {
     ).toBeInTheDocument();
   });
 
+  it("usa a classe persona-banner, que desloca o banner para fora da sidebar", () => {
+    // Regressão do item 1 da rodada 2: sem a classe, o banner começava
+    // em x=0 e deslizava para trás da sidebar fixa (ver globals.css).
+    usePersonaStore.setState({ persona: ALVO });
+    render(<PersonaBanner />);
+
+    expect(screen.getByRole("status")).toHaveClass("persona-banner");
+  });
+
   it("sair chama o encerramento da persona", () => {
     usePersonaStore.setState({ persona: ALVO });
     render(<PersonaBanner />);

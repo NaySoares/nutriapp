@@ -2,6 +2,7 @@ import type { FastifyReply, FastifyRequest } from "fastify";
 import { changePasswordSchema, nutritionistUpdateSchema, settingsUpdateSchema } from "@salgaapp/shared";
 import type { ProfileService } from "../services/profileService.js";
 import { requireSession } from "../middleware/authenticate.js";
+import { personaAlvoId, bloquearEmPersona } from "../utils/personaHeader.js";
 
 const allowedLogoExtensions = new Set([".jpg", ".jpeg", ".png", ".webp"]);
 
@@ -9,10 +10,10 @@ export function createProfileController(service: ProfileService) {
   return {
     get: async (request: FastifyRequest, reply: FastifyReply) => {
       const sessionId = requireSession(request);
-      const profile = await service.getProfile(sessionId);
+      const profile = await service.getProfile(sessionId, personaAlvoId(request));
       if (!profile) return reply.status(404).send({ codigo: "NAO_ENCONTRADO", mensagem: "Perfil não encontrado." });
 
-      const acesso = await service.getAcesso(sessionId);
+      const acesso = await service.getAcesso(sessionId, personaAlvoId(request));
       // Bloqueio com sessão ainda válida (corrida ou sessão antiga):
       // o /me é o segundo portão — recusa com o motivo para o web
       // mostrar o modal e voltar para a página pública.
@@ -43,7 +44,7 @@ export function createProfileController(service: ProfileService) {
         detalhes: input.error.flatten()
       });
 
-      const profile = await service.updateProfile(sessionId, input.data);
+      const profile = await service.updateProfile(sessionId, input.data, personaAlvoId(request));
       if (!profile) return unauthorized(reply);
 
       return reply.send({ nutricionista: profile });
@@ -51,7 +52,7 @@ export function createProfileController(service: ProfileService) {
 
     getSettings: async (request: FastifyRequest, reply: FastifyReply) => {
       const sessionId = requireSession(request);
-      const settings = await service.getSettings(sessionId);
+      const settings = await service.getSettings(sessionId, personaAlvoId(request));
       if (!settings) return unauthorized(reply);
       return reply.send({ configuracoes: settings });
     },
@@ -66,13 +67,16 @@ export function createProfileController(service: ProfileService) {
         mensagem: "Os dados enviados são inválidos.",
         detalhes: input.error.flatten()
       });
-      const settings = await service.updateSettings(sessionId, input.data);
+      const settings = await service.updateSettings(sessionId, input.data, personaAlvoId(request));
       if (!settings) return unauthorized(reply);
       return reply.send({ configuracoes: settings });
     },
 
     changePassword: async (request: FastifyRequest, reply: FastifyReply) => {
       const sessionId = requireSession(request);
+      // Bloqueado em modo persona (ver docs/decisoes.md): o admin nunca
+      // troca a senha do nutricionista-alvo.
+      if (bloquearEmPersona(request, reply)) return;
       const input = changePasswordSchema.safeParse(request.body);
       if (!input.success) return reply.status(400).send({
         codigo: "VALIDACAO_INVALIDA",
@@ -95,6 +99,9 @@ export function createProfileController(service: ProfileService) {
      */
     uploadLogo: async (request: FastifyRequest, reply: FastifyReply) => {
       const sessionId = requireSession(request);
+      // Bloqueado em modo persona (ver docs/decisoes.md): a logo é parte
+      // da identidade do nutricionista-alvo.
+      if (bloquearEmPersona(request, reply)) return;
 
       let file: { filename: string; mimetype: string; file: NodeJS.ReadableStream } | null = null;
       for await (const part of request.parts()) {
@@ -130,7 +137,7 @@ export function createProfileController(service: ProfileService) {
     /** Bytes da logo do nutricionista da sessão (404 sem logo). */
     getLogo: async (request: FastifyRequest, reply: FastifyReply) => {
       const sessionId = requireSession(request);
-      const logo = await service.getLogo(sessionId);
+      const logo = await service.getLogo(sessionId, personaAlvoId(request));
       if (!logo) return reply.status(404).send({ codigo: "NAO_ENCONTRADO", mensagem: "Logo não encontrada." });
       return reply.header("Content-Type", logo.contentType).send(logo.body);
     },
@@ -138,6 +145,7 @@ export function createProfileController(service: ProfileService) {
     /** Remove a logo do perfil (a coluna volta a null). */
     removeLogo: async (request: FastifyRequest, reply: FastifyReply) => {
       const sessionId = requireSession(request);
+      if (bloquearEmPersona(request, reply)) return;
       const removed = await service.removeLogo(sessionId);
       if (!removed) return unauthorized(reply);
       return reply.send({ status: "ok" });

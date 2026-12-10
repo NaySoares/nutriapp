@@ -94,23 +94,28 @@ export type PatientUpdateInput = z.infer<typeof patientUpdateSchema>;
 export type ListPatientResult =
   | { success: true; data: PatientPage }
   | { success: false; reason: "UNAUTHORIZED" }
-  | { success: false; reason: "NOT_FOUND" };
+  | { success: false; reason: "NOT_FOUND" }
+  | { success: false; reason: "PERSONA_INVALIDA" };
 
 export type CreatePatientResult =
   | { success: true; data: PatientRecord }
-  | { success: false; reason: "UNAUTHORIZED" };
+  | { success: false; reason: "UNAUTHORIZED" }
+  | { success: false; reason: "PERSONA_INVALIDA" };
 
 export type GetPatientResult =
   | { success: true; data: PatientRecord }
   | { success: false; reason: "UNAUTHORIZED" }
-  | { success: false; reason: "NOT_FOUND" };
+  | { success: false; reason: "NOT_FOUND" }
+  | { success: false; reason: "PERSONA_INVALIDA" };
 
 export type UpdatePatientResult =
   | { success: true; data: PatientRecord }
   | { success: false; reason: "UNAUTHORIZED" }
-  | { success: false; reason: "NOT_FOUND" };
+  | { success: false; reason: "NOT_FOUND" }
+  | { success: false; reason: "PERSONA_INVALIDA" };
 
 export type ArchivePatientResult =
   | { success: true; consultasCanceladas: number }
   | { success: false; reason: "UNAUTHORIZED" }
-  | { success: false; reason: "NOT_FOUND" };
+  | { success: false; reason: "NOT_FOUND" }
+  | { success: false; reason: "PERSONA_INVALIDA" };

@@ -8,6 +8,8 @@ import { useModalStore } from "../../../stores/modal-store";
 import { toast } from "sonner";
 import { FormsNewFood } from "../../../components/alimentos/forms-foods";
 import { ApiError, apiRequest } from "../../../lib/api";
+import { usePersonaStore } from "../../../stores/persona-store";
+import { confirmarAcaoEmPersona } from "../../../lib/persona";
 import { FoodRecord, FOOD_CATEGORIES, type FoodPage } from "@salgaapp/shared";
 import { convertDateFromApi } from "../../../utils/date";
 import { TablePagination } from "../../../components/ui/table/table-pagination";
@@ -128,6 +130,11 @@ function ModalMergeFood({
 }
 
 export default function FoodsPage() {
+  // Modo persona: os alimentos são o catálogo compartilhado, mas a
+  // criação e a edição atribuem ao nutricionista-alvo (a API resolve o
+  // dono pelos dados do header de persona). A mesclagem de duplicados
+  // continua sendo curadoria do admin e não usa persona.
+  const persona = usePersonaStore((state) => state.persona);
   const [foods, setFoods] = useState<FoodRecord[]>([]);
   const [query, setQuery] = useState("");
   const [debouncedQuery, setDebouncedQuery] = useState("");
@@ -240,7 +247,7 @@ export default function FoodsPage() {
       setLoading(false);
     });
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [debouncedQuery, category, incluirArquivados]);
+  }, [debouncedQuery, category, incluirArquivados, persona?.nutricionistaId]);
 
   const handleOpenShortcuts = useCallback(() => {
     openModal(<FormsNewFood onClose={() => { closeModal(); }} />);
@@ -249,6 +256,13 @@ export default function FoodsPage() {
   useKeyboardShortcut("n", handleOpenShortcuts);
 
   async function removeFood(food: FoodRecord) {
+    if (
+      !(await confirmarAcaoEmPersona(
+        "Esta exclusão altera os dados desse nutricionista",
+      ))
+    ) {
+      return;
+    }
     try {
       await apiRequest<{ status: string }>(`/foods/${food.id}`, { method: "DELETE" });
     } catch (error) {
@@ -275,6 +289,13 @@ export default function FoodsPage() {
   }
 
   async function archiveFood(food: FoodRecord) {
+    if (
+      !(await confirmarAcaoEmPersona(
+        "Este arquivamento altera os dados desse nutricionista",
+      ))
+    ) {
+      return;
+    }
     try {
       const response = await apiRequest<{ alimento: FoodRecord }>(`/foods/${food.id}/archive`, { method: "POST" });
       setFoods(current => current.map(f => f.id === food.id ? response.alimento : f));
@@ -286,6 +307,13 @@ export default function FoodsPage() {
   }
 
   async function restoreFood(food: FoodRecord) {
+    if (
+      !(await confirmarAcaoEmPersona(
+        "Esta restauração altera os dados desse nutricionista",
+      ))
+    ) {
+      return;
+    }
     try {
       const response = await apiRequest<{ alimento: FoodRecord }>(`/foods/${food.id}/restore`, { method: "POST" });
       setFoods(current => current.map(f => f.id === food.id ? response.alimento : f));

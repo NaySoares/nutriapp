@@ -21,6 +21,7 @@ import { useRouter } from 'next/navigation';
 
 import { useHeaderStore } from '../../../stores/header-store';
 import { apiRequest } from '../../../lib/api';
+import { usePersonaStore } from '../../../stores/persona-store';
 import {
   evolucaoClinicaResponseSchema,
   relatorioOverviewResponseSchema,
@@ -69,6 +70,9 @@ function baixarArquivo(blob: Blob, nome: string) {
 }
 
 export default function ReportsPage() {
+  // Modo persona: os relatórios são os do nutricionista-alvo (a API
+  // resolve o dono pelos dados do header de persona). Só leitura.
+  const persona = usePersonaStore((state) => state.persona);
   const [preset, setPreset] = useState<PeriodoPreset>('Este mês');
   const [inicio, setInicio] = useState('');
   const [fim, setFim] = useState('');
@@ -156,14 +160,14 @@ export default function ReportsPage() {
         setErroEvolucao('Não foi possível carregar a evolução clínica.');
         setEvolucao(null);
       });
-  }, [inicio, fim, recarregar]);
+  }, [inicio, fim, recarregar, persona?.nutricionistaId]);
 
   // Lista de pacientes para o seletor do relatório por paciente.
   useEffect(() => {
     apiRequest<{ pacientes: PatientPage }>('/patients?pageSize=100')
       .then((response) => setPacientes(response.pacientes.items))
       .catch(() => setPacientes([]));
-  }, []);
+  }, [persona?.nutricionistaId]);
 
   async function loadProfile(): Promise<PerfilConsultorio> {
     if (profileRef.current) return profileRef.current;

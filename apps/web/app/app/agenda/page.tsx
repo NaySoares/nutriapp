@@ -14,7 +14,6 @@ import {
   Video,
   Hospital,
   UserRound,
-  UserCog,
   SlidersHorizontal,
   RotateCcw,
   FileText,
@@ -23,6 +22,7 @@ import {
 import { useCallback, useEffect, useMemo, useState, Suspense } from 'react';
 import { useHeaderStore } from '../../../stores/header-store';
 import { usePersonaStore } from '../../../stores/persona-store';
+import { confirmarAcaoEmPersona } from '../../../lib/persona';
 import { useModalStore } from '../../../stores/modal-store';
 import { FormsNewAppointment } from '../../../components/agenda/forms-appointment';
 import { CompleteAppointmentForm } from '../../../components/agenda/complete-appointment-form';
@@ -87,16 +87,13 @@ function AgendaPageContent() {
     useState<AppointmentRecord | null>(null);
   const [pendingComplete, setPendingComplete] =
     useState<AppointmentRecord | null>(null);
-  // Confirmação dupla da exclusão em modo persona: o primeiro modal
-  // avisa que se está alterando dados de outro nutricionista; só
-  // depois vem o diálogo normal de exclusão (ver docs/decisoes.md).
-  const [pendingPersonaDelete, setPendingPersonaDelete] =
-    useState<AppointmentRecord | null>(null);
 
   // Modo persona (admin agindo em nome de um nutricionista): a agenda
   // mostra os dados dele (o header vai na requisição, ver lib/api.ts)
-  // e a exclusão vale para qualquer status. Outras alterações não
-  // existem nesse modo — a agenda é só leitura e exclusão.
+  // e TODAS as ações existem — criar, mudar status, concluir,
+  // remarcar e excluir — com confirmação dupla antes de cada uma (ver
+  // lib/persona.ts) e auditoria na API. A exclusão continua valendo
+  // para qualquer status em persona (exceção da PR #60).
   const persona = usePersonaStore((state) => state.persona);
 
   const settings = useSettingsStore((state) => state.settings);
@@ -134,21 +131,13 @@ function AgendaPageContent() {
   }, [persona?.nutricionistaId]);
 
   useEffect(() => {
-    // Em modo persona não há "Novo atendimento": a agenda é só leitura
-    // e exclusão (ver docs/decisoes.md).
     setConfig({
       title: "Agenda",
       subtitle: "Organize seus atendimentos",
-      actions: persona ? undefined : (
+      actions: (
         <button
           className="btn-primary"
-          onClick={() => openModal(
-            <FormsNewAppointment
-              onClose={() => { closeModal(); }}
-              onCreated={(newAppointment) => {
-                setAppointments(current => [newAppointment, ...current]);
-              }}
-            />)}
+          onClick={() => void abrirNovoAtendimento()}
         >
           <Plus size={15} />
           Novo atendimento
@@ -160,6 +149,28 @@ function AgendaPageContent() {
     return reset;
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [setConfig, reset, persona?.nutricionistaId]);
+
+  // Abrir o formulário de criação. A confirmação dupla em persona
+  // acontece no submit do formulário (forms-appointment.tsx): é lá
+  // que a criação realmente acontece — confirmar antes abriria o
+  // modal mesmo para quem desiste sem salvar, e o formulário também
+  // é aberto pelo dashboard e pela lista de pacientes.
+  const abrirNovoAtendimento = useCallback(
+    (data?: AppointmentCreateInput) => {
+      openModal(
+        <FormsNewAppointment
+          data={data}
+          onClose={() => {
+            closeModal();
+          }}
+          onCreated={(newAppointment) => {
+            setAppointments((current) => [newAppointment, ...current]);
+          }}
+        />,
+      );
+    },
+    [openModal, closeModal],
+  );
 
 
   // Busca, modalidade e status valem para as três visões; só o recorte de
@@ -225,10 +236,16 @@ function AgendaPageContent() {
   }
 
   async function updateStatus(appointment: AppointmentRecord, status: AppointmentStatus) {
-    // Em modo persona, mudar o status não existe: a agenda é só
-    // leitura e exclusão (ver docs/decisoes.md). Os botões já vêm
-    // desabilitados; este guarda cobre chamadas por outros caminhos.
-    if (persona) return;
+    // Em modo persona, a confirmação dupla vem antes da mudança de
+    // status; os modais de cancelar-perto e de concluir (com o
+    // lançamento) continuam sendo o segundo passo.
+    if (
+      !(await confirmarAcaoEmPersona(
+        "Esta alteração muda os dados desse nutricionista",
+      ))
+    ) {
+      return;
+    }
     // Cancelar perto da consulta não bloqueia: pede confirmação usando o
     // limite configurado ("avisar ao cancelar com menos de X horas").
     if (status === "cancelada") {
@@ -282,6 +299,19 @@ function AgendaPageContent() {
   // Excluir só existe para consultas canceladas (trava da API, ver
   // docs/decisoes.md): o cancelamento em si continua sendo o PATCH de
   // status acima — aqui só some o registro cancelado do histórico.
+  // Em modo persona, a confirmação dupla vem antes do diálogo de
+  // exclusão (o diálogo é o segundo passo).
+  async function solicitarExclusao(appointment: AppointmentRecord) {
+    if (
+      !(await confirmarAcaoEmPersona(
+        "Esta exclusão altera os dados desse nutricionista",
+      ))
+    ) {
+      return;
+    }
+    setPendingDelete(appointment);
+  }
+
   async function doDeleteAppointment(appointment: AppointmentRecord) {
     setPendingDelete(null);
     setLoading(true);
@@ -303,9 +333,8 @@ function AgendaPageContent() {
   }
 
   const handleOpenShortcuts = useCallback(() => {
-      if (persona) return;
-      openModal(<FormsNewAppointment onClose={() => { closeModal(); }} />);
-    }, [openModal, closeModal, persona]);
+      abrirNovoAtendimento();
+    }, [abrirNovoAtendimento]);
 
   useKeyboardShortcut("n", handleOpenShortcuts);
 
@@ -329,7 +358,7 @@ function AgendaPageContent() {
               </h1>
               <p className="mt-1 max-w-[620px] text-[12px] leading-5 text-[var(--muted)]">
                 {persona
-                  ? `Você está vendo a agenda de ${persona.nome} em modo persona. A agenda é só leitura e exclusão — e a exclusão vale para consultas em qualquer status.`
+                  ? `Você está vendo a agenda de ${persona.nome} em modo persona. Criar, editar, concluir, remarcar e excluir funcionam como na agenda dele — cada alteração pede confirmação e é registrada em auditoria.`
                   : 'Visualize os atendimentos, confirme horários e identifique espaços livres para organizar a rotina.'}
               </p>
             </div>
@@ -538,16 +567,8 @@ function AgendaPageContent() {
                 onSelectDate={setSelectedDate}
                 onSelectAppointment={setSelectedAppointment}
                 onAddAppointment={(date) => {
-                  openModal(
-                    <FormsNewAppointment
-                      data={{data: date} as AppointmentCreateInput}
-                      onClose={() => { closeModal();}}
-                      onCreated={(newAppointment) => {
-                        setAppointments(current => [newAppointment, ...current]);
-                      }}
-                    />)
-                  }
-                }
+                  void abrirNovoAtendimento({ data: date } as AppointmentCreateInput);
+                }}
               />
             ) : view === 'Mês' ? (
               <MonthCalendar
@@ -578,19 +599,7 @@ function AgendaPageContent() {
                     </p>
                   </div>
                   <button
-                    onClick={() => {
-                      openModal(
-                        <FormsNewAppointment
-                          data={{ data: selectedDate } as AppointmentCreateInput}
-                          onClose={() => {
-                            closeModal();
-                          }}
-                          onCreated={(newAppointment) => {
-                            setAppointments((current) => [newAppointment, ...current]);
-                          }}
-                        />,
-                      );
-                    }}
+                    onClick={() => void abrirNovoAtendimento({ data: selectedDate } as AppointmentCreateInput)}
                     className="agenda-primary ml-auto"
                   >
                     <Plus size={14} />
@@ -645,19 +654,7 @@ function AgendaPageContent() {
                       Você pode reservar um horário para um paciente.
                     </p>
                     <button
-                      onClick={() => {
-                        openModal(
-                          <FormsNewAppointment
-                            data={{ data: selectedDate } as AppointmentCreateInput}
-                            onClose={() => {
-                              closeModal();
-                            }}
-                            onCreated={(newAppointment) => {
-                              setAppointments((current) => [newAppointment, ...current]);
-                            }}
-                          />,
-                        );
-                      }}
+                      onClick={() => void abrirNovoAtendimento({ data: selectedDate } as AppointmentCreateInput)}
                       className="agenda-primary mt-4"
                     >
                       <Plus size={14} />
@@ -795,12 +792,7 @@ function AgendaPageContent() {
                   <button
                     key={status}
                     onClick={() => updateStatus(selectedAppointment, status)}
-                    disabled={persona !== null || selectedAppointment.status === status}
-                    title={
-                      persona
-                        ? 'Em modo persona, só é possível excluir consultas.'
-                        : undefined
-                    }
+                    disabled={selectedAppointment.status === status}
                     className={`rounded-lg border px-3 py-2 text-[10px] font-semibold transition disabled:cursor-default disabled:opacity-45 ${status === 'falta' ? 'border-[var(--line)] text-[var(--red-text)] hover:bg-[var(--red-soft)]' : 'border-[var(--line)] text-[var(--ink-soft)] hover:bg-[var(--panel-soft)]'}`}
                   >
                     {STATUS_AGENDAMENTO_LABELS[status]}
@@ -808,9 +800,7 @@ function AgendaPageContent() {
                 ))}
               </div>
               <p className="mt-3 text-[10px] leading-4 text-[var(--muted)]">
-                {persona
-                  ? 'Em modo persona, a agenda é só leitura e exclusão: mudar o status de uma consulta não está disponível.'
-                  : 'Registre faltas com cuidado e revise o contexto antes de decidir sobre o próximo contato.'}
+                Registre faltas com cuidado e revise o contexto antes de decidir sobre o próximo contato.
               </p>
               {selectedAppointment.atendimento === 'hospitalar' && (
                 <p className="mt-2 text-[10px] leading-4 text-[var(--muted)]">
@@ -821,16 +811,13 @@ function AgendaPageContent() {
             </div>
             <div className="mt-5 flex justify-end border-t border-[var(--line)] pt-4 gap-2">
               {/* Excluir vale para a consulta cancelada — e, em modo
-                  persona, para qualquer status (exceção da PR B, ver
-                  docs/decisoes.md). Em persona, o clique abre primeiro
-                  o modal de confirmação dupla. */}
+                  persona, para qualquer status (exceção da PR #60, ver
+                  docs/decisoes.md). A confirmação dupla em persona é o
+                  modal genérico (lib/persona.ts); o diálogo abaixo é o
+                  segundo passo. */}
               {(selectedAppointment.status === 'cancelada' || persona) && (
                 <button
-                  onClick={() =>
-                    persona
-                      ? setPendingPersonaDelete(selectedAppointment)
-                      : setPendingDelete(selectedAppointment)
-                  }
+                  onClick={() => void solicitarExclusao(selectedAppointment)}
                   className="mr-auto flex items-center gap-1.5 rounded-lg border border-[var(--line)] px-3 py-2 text-[11px] font-semibold text-[var(--red-text)] hover:bg-[var(--red-soft)]"
                 >
                   <Trash2 size={13} />
@@ -889,43 +876,6 @@ function AgendaPageContent() {
                 onClick={() => void doUpdateStatus(pendingCancel, "cancelada")}
               >
                 Cancelar consulta
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-      {pendingPersonaDelete && persona && (
-        <div className="fixed inset-0 z-40 flex items-center justify-center bg-[#17251d]/35 p-4">
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="persona-delete-title"
-            className="w-full max-w-[420px] rounded-2xl bg-[var(--panel)] p-5 shadow-xl"
-          >
-            <div className="mb-3 grid h-10 w-10 place-items-center rounded-xl bg-[var(--amber-soft)] text-[var(--amber-text)]">
-              <UserCog size={19} />
-            </div>
-            <h2 id="persona-delete-title" className="text-[16px] font-bold text-[var(--ink)]">
-              Alterar dados de {persona.nome}?
-            </h2>
-            <p className="mt-2 text-[11px] leading-5 text-[var(--muted)]">
-              Você está em modo persona, agindo como {persona.nome} (
-              {persona.email}). Esta exclusão altera os dados desse
-              nutricionista e será registrada em auditoria em seu nome.
-              Deseja continuar?
-            </p>
-            <div className="mt-5 flex justify-end gap-2">
-              <Button variant="secondary" onClick={() => setPendingPersonaDelete(null)}>
-                Voltar
-              </Button>
-              <button
-                className="btn-primary"
-                onClick={() => {
-                  setPendingDelete(pendingPersonaDelete);
-                  setPendingPersonaDelete(null);
-                }}
-              >
-                Continuar
               </button>
             </div>
           </div>

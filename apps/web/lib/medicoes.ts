@@ -9,6 +9,22 @@ import {
   type PatientRecord,
 } from "@salgaapp/shared";
 import { apiRequest } from "./api";
+import { confirmarAcaoEmPersona } from "./persona";
+
+/** Erro de confirmação recusada: a mutação não foi nem tentada. */
+export class PersonaConfirmacaoRecusada extends Error {
+  constructor() {
+    super("Alteração cancelada.");
+    this.name = "PersonaConfirmacaoRecusada";
+  }
+}
+
+/** Confirmação dupla em modo persona; fora dele, não faz nada. */
+async function confirmar(acao: string): Promise<void> {
+  if (!(await confirmarAcaoEmPersona(acao))) {
+    throw new PersonaConfirmacaoRecusada();
+  }
+}
 
 export type {
   FormulaGordura,
@@ -66,6 +82,7 @@ export async function criarMedicao(
   pacienteId: string,
   input: MeasurementCreateInput,
 ): Promise<MeasurementRecord> {
+  await confirmar("Esta medição altera os dados desse nutricionista");
   const response = await apiRequest<{ medicao: MeasurementRecord }>(
     `/patients/${pacienteId}/measurements`,
     { method: "POST", data: input },
@@ -77,6 +94,7 @@ export async function atualizarMedicao(
   medicaoId: string,
   input: MeasurementUpdateInput,
 ): Promise<MeasurementRecord> {
+  await confirmar("Esta alteração muda os dados desse nutricionista");
   const response = await apiRequest<{ medicao: MeasurementRecord }>(
     `/measurements/${medicaoId}`,
     { method: "PATCH", data: input },
@@ -85,6 +103,7 @@ export async function atualizarMedicao(
 }
 
 export async function excluirMedicao(medicaoId: string): Promise<void> {
+  await confirmar("Esta exclusão altera os dados desse nutricionista");
   await apiRequest(`/measurements/${medicaoId}`, { method: "DELETE" });
 }
 
@@ -102,6 +121,7 @@ export async function atualizarMetaPeso(
   pacienteId: string,
   meta: { metaPesoKg: number; metaPesoData?: string },
 ): Promise<PatientRecord> {
+  await confirmar("Esta alteração muda os dados desse nutricionista");
   const response = await apiRequest<{ paciente: PatientRecord }>(
     `/patients/${pacienteId}`,
     { method: "PATCH", data: meta },

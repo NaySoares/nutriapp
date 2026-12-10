@@ -15,6 +15,7 @@ import {
   type PlanoModeloRecord,
 } from "@salgaapp/shared";
 import { apiRequest } from "../../lib/api";
+import { confirmarAcaoEmPersona } from "../../lib/persona";
 import { InputNumber, InputSelect, InputText } from "../ui/input";
 
 type CategoriaRefeicao = (typeof CATEGORIA_REFEICAO)[number];
@@ -368,6 +369,15 @@ export function FormsNewPlan({ data, onClose, onCreated }: FormsNewPlanProps) {
 
     setSaving(true);
     try {
+      if (
+        !(await confirmarAcaoEmPersona(
+          isEditing
+            ? "Esta alteração muda os dados desse nutricionista"
+            : "Este modelo altera os dados desse nutricionista",
+        ))
+      ) {
+        return;
+      }
       const response = isEditing
         ? await apiRequest<{ modelo: PlanoModeloRecord }>(
             `/plan-templates/${data!.id}`,

@@ -7,6 +7,7 @@ import {
   planoPacienteUpdateSchema,
 } from "@salgaapp/shared";
 import { requireSession } from "../middleware/authenticate.js";
+import { personaAlvoId } from "../utils/personaHeader.js";
 import type { PatientPlanService } from "../services/patientPlanService.js";
 import type { PlanoPacienteFilters } from "../repositories/patientPlanRepository.js";
 import { sendErrorReply } from "../utils/errorReply.js";
@@ -21,7 +22,7 @@ export function createPatientPlanController(service: PatientPlanService) {
       if (!pacienteId.success) return sendErrorReply({ success: false, reason: "PATIENT_NOT_FOUND" }, reply);
 
       const filters = toFilter(request.query);
-      const result = await service.list(sessionId, pacienteId.data, filters);
+      const result = await service.list(sessionId, pacienteId.data, filters, personaAlvoId(request));
 
       if (!result.success) return sendErrorReply(result, reply);
       return reply.send({ planos: result.data });
@@ -33,7 +34,7 @@ export function createPatientPlanController(service: PatientPlanService) {
 
       if (!id.success) return sendErrorReply({ success: false, reason: "NOT_FOUND" }, reply);
 
-      const result = await service.get(sessionId, id.data);
+      const result = await service.get(sessionId, id.data, personaAlvoId(request));
       if (!result.success) return sendErrorReply(result, reply);
 
       return reply.send({ plano: result.data });
@@ -49,7 +50,7 @@ export function createPatientPlanController(service: PatientPlanService) {
       if (!pacienteId.success) return sendErrorReply({ success: false, reason: "PATIENT_NOT_FOUND" }, reply);
       if (!input.success) return sendErrorReply({ success: false, reason: "INVALID_INPUT" }, reply, input.error.flatten());
 
-      const result = await service.create(sessionId, pacienteId.data, input.data);
+      const result = await service.create(sessionId, pacienteId.data, input.data, personaAlvoId(request));
       if (!result.success) return sendErrorReply(result, reply);
 
       return reply.status(201).send({ plano: result.data });
@@ -63,7 +64,7 @@ export function createPatientPlanController(service: PatientPlanService) {
       if (!id.success) return sendErrorReply({ success: false, reason: "NOT_FOUND" }, reply);
       if (!input.success) return sendErrorReply({ success: false, reason: "INVALID_INPUT" }, reply, input.error.flatten());
 
-      const result = await service.update(sessionId, id.data, input.data);
+      const result = await service.update(sessionId, id.data, input.data, personaAlvoId(request));
       if (!result.success) return sendErrorReply(result, reply);
 
       return reply.send({ plano: result.data });
@@ -75,7 +76,7 @@ export function createPatientPlanController(service: PatientPlanService) {
 
       if (!id.success) return sendErrorReply({ success: false, reason: "NOT_FOUND" }, reply);
 
-      const result = await service.remove(sessionId, id.data);
+      const result = await service.remove(sessionId, id.data, personaAlvoId(request));
       if (!result.success) return sendErrorReply(result, reply);
 
       return reply.send({ status: "ok" });
@@ -87,7 +88,7 @@ export function createPatientPlanController(service: PatientPlanService) {
 
       if (!id.success) return sendErrorReply({ success: false, reason: "NOT_FOUND" }, reply);
 
-      const result = await service.duplicate(sessionId, id.data);
+      const result = await service.duplicate(sessionId, id.data, personaAlvoId(request));
       if (!result.success) return sendErrorReply(result, reply);
 
       return reply.status(201).send({ plano: result.data });
@@ -101,7 +102,7 @@ export function createPatientPlanController(service: PatientPlanService) {
       if (!id.success) return sendErrorReply({ success: false, reason: "NOT_FOUND" }, reply);
       if (!input.success) return sendErrorReply({ success: false, reason: "INVALID_INPUT" }, reply, input.error.flatten());
 
-      const result = await service.replaceMeals(sessionId, id.data, input.data);
+      const result = await service.replaceMeals(sessionId, id.data, input.data, personaAlvoId(request));
       if (!result.success) return sendErrorReply(result, reply);
 
       return reply.send({ plano: result.data });
@@ -113,7 +114,7 @@ export function createPatientPlanController(service: PatientPlanService) {
 
       if (!id.success) return sendErrorReply({ success: false, reason: "NOT_FOUND" }, reply);
 
-      const result = await service.summary(sessionId, id.data);
+      const result = await service.summary(sessionId, id.data, personaAlvoId(request));
       if (!result.success) return sendErrorReply(result, reply);
 
       return reply.send({ resumo: result.data });

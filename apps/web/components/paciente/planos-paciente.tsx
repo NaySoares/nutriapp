@@ -37,6 +37,8 @@ import {
   type PlanoPacienteResumo,
 } from "@salgaapp/shared";
 import { apiRequest } from "../../lib/api";
+import { confirmarAcaoEmPersona } from "../../lib/persona";
+import { usePersonaStore } from "../../stores/persona-store";
 import { parseDataPaciente } from "../../utils/date";
 
 // ---------------------------------------------------------------------------
@@ -298,6 +300,17 @@ export function PlanosPacienteTab({ pacienteId }: { pacienteId: string }) {
   const mealsDirty = useRef(false);
   const planDirty = useRef(false);
   const notifyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Confirmação dupla em persona: o editor salva sozinho (autosave com
+  // debounce), então pedir o modal a cada salvamento travaria a edição.
+  // Em persona, a confirmação é pedida uma vez por sessão de edição
+  // (antes do primeiro salvamento) e vale para os autosaves seguintes;
+  // trocar de persona (ou sair dela) zera o aceite. A auditoria na API
+  // continua registrando cada alteração individualmente.
+  const persona = usePersonaStore((state) => state.persona);
+  const personaAceiteRef = useRef(false);
+  useEffect(() => {
+    personaAceiteRef.current = false;
+  }, [persona?.nutricionistaId]);
   // Último plano cujo registro foi copiado para o estado editável. O save
   // atualiza `planos`/`plano` com o eco do servidor, mas não pode reconstruir
   // o estado editável (fecharia modais e perderia o foco durante a edição).
@@ -477,6 +490,19 @@ export function PlanosPacienteTab({ pacienteId }: { pacienteId: string }) {
   const salvar = useCallback(async () => {
     const validas = refeicoesSalvaveis(meals);
     const temVazias = validas.length < meals.length;
+    // Em persona, o aceite da confirmação dupla vale para a sessão de
+    // edição (ver comentário em personaAceiteRef); fora dela, nada muda.
+    if (persona && !personaAceiteRef.current) {
+      if (
+        !(await confirmarAcaoEmPersona(
+          "Estas alterações mudam os dados desse nutricionista",
+        ))
+      ) {
+        setSaving("idle");
+        return;
+      }
+      personaAceiteRef.current = true;
+    }
     setSaving("saving");
     try {
       if (draft || !plano) {
@@ -576,6 +602,7 @@ export function PlanosPacienteTab({ pacienteId }: { pacienteId: string }) {
     macroSum,
     distribuicao,
     carregarResumo,
+    persona,
   ]);
 
   // Autosave com debounce: edições locais viram dados reais sem botão de salvar.
@@ -748,6 +775,13 @@ export function PlanosPacienteTab({ pacienteId }: { pacienteId: string }) {
   }
 
   async function duplicar(planoAlvo: PlanoPacienteRecord) {
+    if (
+      !(await confirmarAcaoEmPersona(
+        "Esta cópia altera os dados desse nutricionista",
+      ))
+    ) {
+      return;
+    }
     try {
       const response = await apiRequest<{ plano: PlanoPacienteRecord }>(
         `/plans/${planoAlvo.id}/duplicate`,
@@ -766,6 +800,14 @@ export function PlanosPacienteTab({ pacienteId }: { pacienteId: string }) {
   async function excluir(planoAlvo: PlanoPacienteRecord) {
     if (excluirArmado !== planoAlvo.id) {
       setExcluirArmado(planoAlvo.id);
+      return;
+    }
+    if (
+      !(await confirmarAcaoEmPersona(
+        "Esta exclusão altera os dados desse nutricionista",
+      ))
+    ) {
+      setExcluirArmado(null);
       return;
     }
     try {
@@ -1800,6 +1842,13 @@ function AplicarModeloPanel({
   }, []);
 
   async function aplicar(modeloId: string, nome: string) {
+    if (
+      !(await confirmarAcaoEmPersona(
+        "Esta aplicação altera os dados desse nutricionista",
+      ))
+    ) {
+      return;
+    }
     setAplicandoId(modeloId);
     try {
       const response = await apiRequest<{

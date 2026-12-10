@@ -25,6 +25,9 @@ import type { SettingsRepository } from "../repositories/settingsRepository.js";
 import type { ReportRepository } from "../repositories/reportRepository.js";
 import type { PatientRepository } from "../repositories/patientRepository.js";
 
+import { resolvePersonaOwner } from "./personaService.js";
+
+import type { NutritionistRepository } from "../repositories/nutritionistRepository.js";
 type ReportServiceDependencies = {
   sessions: SessionRepository;
   appointments: AppointmentRepository;
@@ -32,6 +35,9 @@ type ReportServiceDependencies = {
   settings: SettingsRepository;
   reports: ReportRepository;
   patients: PatientRepository;
+  // Opcional: sem ele não dá para validar a persona — um header de
+  // persona é rejeitado com PERSONA_INVALIDA (ver personaService.ts).
+  nutritionists?: NutritionistRepository;
 };
 
 const arredondar = (valor: number) => Math.round(valor * 100) / 100;
@@ -40,6 +46,7 @@ const paraData = (data: Date): string => data.toISOString().slice(0, 10);
 
 export function createReportService({
   sessions,
+  nutritionists,
   appointments,
   lancamentos,
   settings,
@@ -51,9 +58,11 @@ export function createReportService({
       sessionId: string,
       inicio: string,
       fim: string,
+      personaAlvoId?: string | null
     ): Promise<RelatorioOverviewResult> {
-      const ownerId = await sessions.findSessionOwner(sessionId);
-      if (!ownerId) return UNAUTHORIZED;
+      const dono = await resolvePersonaOwner({ sessions, nutritionists }, sessionId, personaAlvoId);
+      if (!dono.success) return dono;
+      const ownerId = dono.ownerId;
 
       const config = await settings
         .findSettings(ownerId)
@@ -225,9 +234,11 @@ export function createReportService({
       sessionId: string,
       inicio: string,
       fim: string,
+      personaAlvoId?: string | null
     ): Promise<EvolucaoClinicaResult> {
-      const ownerId = await sessions.findSessionOwner(sessionId);
-      if (!ownerId) return UNAUTHORIZED;
+      const dono = await resolvePersonaOwner({ sessions, nutritionists }, sessionId, personaAlvoId);
+      if (!dono.success) return dono;
+      const ownerId = dono.ownerId;
 
       const medicoes = await reports.findMeasurementsInPeriod(ownerId, {
         inicio,
@@ -253,9 +264,11 @@ export function createReportService({
      */
     async clinicalProfile(
       sessionId: string,
+      personaAlvoId?: string | null
     ): Promise<PerfilClinicoResult> {
-      const ownerId = await sessions.findSessionOwner(sessionId);
-      if (!ownerId) return UNAUTHORIZED;
+      const dono = await resolvePersonaOwner({ sessions, nutritionists }, sessionId, personaAlvoId);
+      if (!dono.success) return dono;
+      const ownerId = dono.ownerId;
 
       const [pacientesAtivos, ultimosImc] = await Promise.all([
         reports.listActivePatients(ownerId),
@@ -297,9 +310,11 @@ export function createReportService({
       patientId: string,
       inicio: string,
       fim: string,
+      personaAlvoId?: string | null
     ): Promise<RelatorioPacienteResult> {
-      const ownerId = await sessions.findSessionOwner(sessionId);
-      if (!ownerId) return UNAUTHORIZED;
+      const dono = await resolvePersonaOwner({ sessions, nutritionists }, sessionId, personaAlvoId);
+      if (!dono.success) return dono;
+      const ownerId = dono.ownerId;
 
       const paciente = await patients.findPatient(ownerId, patientId);
       if (!paciente) return { success: false, reason: "PATIENT_NOT_FOUND" };
@@ -371,4 +386,3 @@ export function createReportService({
 
 export type ReportService = ReturnType<typeof createReportService>;
 
-const UNAUTHORIZED = { success: false, reason: "UNAUTHORIZED" } as const;

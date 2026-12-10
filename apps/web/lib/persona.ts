@@ -1,6 +1,9 @@
+import { createElement } from "react";
 import { personaResponseSchema, type PersonaAlvo } from "@salgaapp/shared";
 import { apiRequest } from "./api";
 import { usePersonaStore } from "../stores/persona-store";
+import { useModalStore } from "../stores/modal-store";
+import { PersonaConfirmModal } from "../components/layout/persona-confirm-modal";
 
 /**
  * Entra no modo persona: a API valida o alvo (admin + nutricionista
@@ -37,4 +40,35 @@ export async function encerrarPersona(): Promise<void> {
   } finally {
     usePersonaStore.getState().encerrar();
   }
+}
+
+/**
+ * Confirmação dupla de uma alteração em modo persona (ver
+ * docs/decisoes.md): o primeiro passo é este modal, avisando que a ação
+ * altera os dados de outro nutricionista e será auditada; o segundo é
+ * o diálogo normal da ação. Fora do modo persona resolve true sem
+ * abrir nada — os chamadores usam-na incondicionalmente antes de
+ * qualquer mutação. Fechar o modal pelo X ou pelo fundo não executa
+ * nada (a promessa fica pendente e a ação simplesmente não acontece).
+ */
+export function confirmarAcaoEmPersona(acao: string): Promise<boolean> {
+  const persona = usePersonaStore.getState().persona;
+  if (!persona) return Promise.resolve(true);
+  return new Promise((resolve) => {
+    const fechar = (valor: boolean) => {
+      useModalStore.getState().closeModal();
+      resolve(valor);
+    };
+    useModalStore.getState().openModal(
+      createElement(PersonaConfirmModal, {
+        nome: persona.nome,
+        email: persona.email,
+        acao,
+        onConfirm: () => fechar(true),
+        onCancel: () => fechar(false),
+      }),
+      "default",
+      { title: `Alterar dados de ${persona.nome}?` },
+    );
+  });
 }

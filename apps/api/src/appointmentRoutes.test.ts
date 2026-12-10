@@ -122,6 +122,42 @@ function prismaStub(): PrismaClient {
         );
         return { count: antes - stubAgendamentos.length };
       },
+      create: async (args: { data: Record<string, unknown> }) => {
+        const row: StubAgendamento = {
+          id: "30000000-0000-4000-8000-000000000001",
+          nutricionistaId: (args.data.nutricionista as { connect: { id: string } }).connect.id,
+          pacienteId: null,
+          pacienteNome: args.data.pacienteNome as string,
+          data: args.data.data as Date,
+          horario: args.data.horario as string,
+          duracao: args.data.duracao as number,
+          atendimento: args.data.atendimento as string,
+          tipoConsulta: args.data.tipoConsulta as string,
+          local: args.data.local as string,
+          observacao: (args.data.observacao as string | null) ?? null,
+          status: "aguardando_confirmacao",
+          criadoEm: new Date(),
+          atualizadoEm: new Date(),
+        };
+        stubAgendamentos.push(row);
+        return row;
+      },
+      updateMany: async (args: {
+        where: { id: string; nutricionistaId: string };
+        data: Record<string, unknown>;
+      }) => {
+        const row = stubAgendamentos.find(
+          (item) => item.id === args.where.id && item.nutricionistaId === args.where.nutricionistaId,
+        );
+        if (!row) return { count: 0 };
+        Object.assign(row, args.data, {
+          ...(args.data.data ? { data: args.data.data as Date } : {}),
+          ...(args.data.observacao !== undefined
+            ? { observacao: args.data.observacao as string | null }
+            : {}),
+        });
+        return { count: 1 };
+      },
     },
     auditoriaAcesso: {
       create: async (args: { data: Record<string, unknown> }) => {
@@ -129,6 +165,19 @@ function prismaStub(): PrismaClient {
         stubAuditoria.push(row);
         return row;
       },
+    },
+    // Dono do paciente da consulta do alvo (update valida o vínculo).
+    paciente: {
+      findFirst: async (args: { where: { id: string; nutricionistaId: string } }) =>
+        args.where.id === "20000000-0000-4000-8000-000000000001" &&
+        args.where.nutricionistaId === OUTRO_NUTRI_ID
+          ? {
+              id: args.where.id,
+              nome: "Maria Silva",
+              dataNascimento: new Date("1990-05-20T00:00:00.000Z"),
+              sexo: "F",
+            }
+          : null,
     },
   } as unknown as PrismaClient;
 }
@@ -416,5 +465,89 @@ describe("modo persona nas rotas de agendamentos", () => {
       ])
     );
     expect(ids).not.toContain(AGENDAMENTO_OUTRO_NUTRI_ID);
+  });
+
+  it("POST /appointments em persona cria a consulta do alvo e audita em nome dele", async () => {
+    const response = await app.inject({
+      method: "POST",
+      url: "/appointments",
+      headers: {
+        ...personaHeaders(ADMIN_SESSION_ID, OUTRO_NUTRI_ID),
+        "content-type": "application/json",
+      },
+      payload: {
+        paciente: "Novo Paciente",
+        data: "2026-12-10",
+        dataNascimento: "1990-05-20",
+        sexo: "F",
+        horario: "14:00",
+        duracao: 60,
+        atendimento: "particular",
+        tipoConsulta: "primeira_consulta",
+        local: "consultorio",
+        contato: "novo@example.com",
+      },
+    });
+
+    expect(response.statusCode).toBe(201);
+    const body = response.json();
+    expect(body.agendamento.nutricionistaId).toBe(OUTRO_NUTRI_ID);
+    expect(stubAuditoria).toHaveLength(1);
+    expect(stubAuditoria[0]).toMatchObject({
+      nutricionistaId: ADMIN_ID,
+      acao: "CONSULTA_CRIADA",
+      entidade: "consulta",
+    });
+    expect(String(stubAuditoria[0]?.detalhes)).toContain("em nome de Nutricionista Alvo");
+  });
+
+  it("PATCH /appointments/:id em persona muda o status da consulta do alvo", async () => {
+    const response = await app.inject({
+      method: "PATCH",
+      url: `/appointments/${AGENDAMENTO_OUTRO_CONFIRMADO_ID}`,
+      headers: {
+        ...personaHeaders(ADMIN_SESSION_ID, OUTRO_NUTRI_ID),
+        "content-type": "application/json",
+      },
+      payload: { status: "cancelada" },
+    });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json().agendamento.status).toBe("cancelada");
+    expect(stubAuditoria).toHaveLength(1);
+    expect(stubAuditoria[0]).toMatchObject({
+      nutricionistaId: ADMIN_ID,
+      acao: "CONSULTA_ATUALIZADA",
+      entidade: "consulta",
+      entidadeId: AGENDAMENTO_OUTRO_CONFIRMADO_ID,
+    });
+    expect(String(stubAuditoria[0]?.detalhes)).toContain("em nome de Nutricionista Alvo");
+  });
+
+  it("POST /appointments com persona inválida recebe 422 PERSONA_INVALIDA", async () => {
+    const response = await app.inject({
+      method: "POST",
+      url: "/appointments",
+      headers: {
+        ...personaHeaders(SESSION_ID, OUTRO_NUTRI_ID),
+        "content-type": "application/json",
+      },
+      payload: {
+        paciente: "Novo Paciente",
+        data: "2026-12-10",
+        dataNascimento: "1990-05-20",
+        sexo: "F",
+        horario: "14:00",
+        duracao: 60,
+        atendimento: "particular",
+        tipoConsulta: "primeira_consulta",
+        local: "consultorio",
+        contato: "novo@example.com",
+      },
+    });
+
+    expect(response.statusCode).toBe(422);
+    expect(response.json().codigo).toBe("PERSONA_INVALIDA");
+    expect(stubAuditoria).toHaveLength(0);
   });
 });

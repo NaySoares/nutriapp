@@ -24,6 +24,8 @@ import { TablePagination } from '../../../components/ui/table/table-pagination';
 import { ModalDelete } from '../../../components/ui/modal';
 import { toast } from 'sonner';
 import { apiRequest } from '../../../lib/api';
+import { usePersonaStore } from '../../../stores/persona-store';
+import { confirmarAcaoEmPersona } from '../../../lib/persona';
 import { useKeyboardShortcut } from '../../../hooks/use-keyboard-shortcut';
 import {
   OBJETIVOS_PLANO_MODELO,
@@ -61,6 +63,11 @@ export default function PlansPage() {
   const reset = useHeaderStore((state) => state.reset);
   const openModal = useModalStore((state) => state.openModal);
   const closeModal = useModalStore((state) => state.closeModal);
+
+  // Modo persona: os modelos são o catálogo compartilhado, mas a criação
+  // e a edição atribuem ao nutricionista-alvo (a API resolve o dono
+  // pelos dados do header de persona).
+  const persona = usePersonaStore((state) => state.persona);
 
   const loadModelos = useCallback(
     async (page: number) => {
@@ -133,7 +140,7 @@ export default function PlansPage() {
         setLoading(false);
       });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [query, objetivo, publicado]);
+  }, [query, objetivo, publicado, persona?.nutricionistaId]);
 
   const handleOpenShortcuts = useCallback(() => {
     openModal(
@@ -181,6 +188,13 @@ export default function PlansPage() {
   }
 
   async function duplicateModelo(modelo: PlanoModeloRecord) {
+    if (
+      !(await confirmarAcaoEmPersona(
+        "Esta cópia altera os dados desse nutricionista",
+      ))
+    ) {
+      return;
+    }
     try {
       const response = await apiRequest<{ modelo: PlanoModeloRecord }>(
         `/plan-templates/${modelo.id}/duplicate`,
@@ -198,6 +212,13 @@ export default function PlansPage() {
   }
 
   async function removeModelo(modelo: PlanoModeloRecord) {
+    if (
+      !(await confirmarAcaoEmPersona(
+        "Esta exclusão altera os dados desse nutricionista",
+      ))
+    ) {
+      return;
+    }
     try {
       await apiRequest<{ status: string }>(`/plan-templates/${modelo.id}`, {
         method: 'DELETE',
@@ -655,6 +676,13 @@ function ModalApplyModel({
 
   async function apply() {
     if (!selecionado) return;
+    if (
+      !(await confirmarAcaoEmPersona(
+        "Esta aplicação altera os dados desse nutricionista",
+      ))
+    ) {
+      return;
+    }
     setSaving(true);
     try {
       await apiRequest<{ plano: { planoId: string; nome: string } }>(

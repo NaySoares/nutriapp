@@ -24,6 +24,7 @@ import { useModalStore } from '../../../stores/modal-store';
 import { getCurrentDay } from '../../../utils/date';
 import { apiRequest } from '../../../lib/api';
 import { useAuthStore } from '../../../stores/auth-store';
+import { usePersonaStore } from '../../../stores/persona-store';
 import {
   ATENDIMENTOS,
   ATENDIMENTOS_LABELS,
@@ -115,6 +116,11 @@ export default function DashboardPage() {
 
   const week = useWeekNavigation();
 
+  // Modo persona: o painel é o do nutricionista-alvo (a API resolve o
+  // dono pelos dados do header de persona). Só leitura — o /me da
+  // identidade continua sendo o do admin (skipPersona).
+  const persona = usePersonaStore((state) => state.persona);
+
   useEffect(() => {
     let ignore = false;
     apiRequest<{ agendamentos: AppointmentRecord[] }>('/appointments', {
@@ -123,7 +129,7 @@ export default function DashboardPage() {
       .then((response) => { if (!ignore) setAppointments(response.agendamentos); })
       .catch((reason) => toast.error(reason instanceof Error ? reason.message : 'Erro ao buscar dados.'));
     return () => { ignore = true; };
-  }, [week.weekDates]);
+  }, [week.weekDates, persona?.nutricionistaId]);
 
   const byDay = useMemo(() => groupByDay(appointments), [appointments]);
   const dayAppointments = useMemo(
@@ -133,7 +139,9 @@ export default function DashboardPage() {
 
   useEffect(() => {
     setLoading(true);
-    apiRequest<{nutricionista: User }>("/me").then(({ nutricionista }) => {
+    // Identidade de quem está logado (não do alvo em persona): a
+    // sidebar e o papel de admin dependem dela (ver lib/api.ts).
+    apiRequest<{nutricionista: User }>("/me", { skipPersona: true }).then(({ nutricionista }) => {
       setUser(nutricionista);
     }).catch((reason) => {
       toast.error(reason instanceof Error ? reason.message : "Faça login para acessar o perfil.");
@@ -185,7 +193,7 @@ export default function DashboardPage() {
       .finally(() => { if (!ignore) setCarregandoDados(false); });
 
     return () => { ignore = true; };
-  }, []);
+  }, [persona?.nutricionistaId]);
 
   useEffect(() => {
     setConfig({

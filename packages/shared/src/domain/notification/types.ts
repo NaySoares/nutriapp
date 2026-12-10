@@ -46,21 +46,25 @@ export type NotificationCreateInput = {
 
 export type ListNotificationsResult =
   | { success: true; data: NotificationListData }
-  | { success: false; reason: "UNAUTHORIZED" };
+  | { success: false; reason: "UNAUTHORIZED" }
+  | { success: false; reason: "PERSONA_INVALIDA" };
 
 export type MarkNotificationReadResult =
   | { success: true; data: NotificationRecord }
   | { success: false; reason: "UNAUTHORIZED" }
-  | { success: false; reason: "NOT_FOUND" };
+  | { success: false; reason: "NOT_FOUND" }
+  | { success: false; reason: "PERSONA_INVALIDA" };
 
 export type MarkAllNotificationsReadResult =
   | { success: true; data: { atualizadas: number } }
-  | { success: false; reason: "UNAUTHORIZED" };
+  | { success: false; reason: "UNAUTHORIZED" }
+  | { success: false; reason: "PERSONA_INVALIDA" };
 
 export type DeleteNotificationResult =
   | { success: true }
   | { success: false; reason: "UNAUTHORIZED" }
-  | { success: false; reason: "NOT_FOUND" };
+  | { success: false; reason: "NOT_FOUND" }
+  | { success: false; reason: "PERSONA_INVALIDA" };
 
 // Exclusão de um aviso enviado pelo admin: apaga o lote inteiro (todas
 // as cópias nos sinos dos destinatários). `removidas` é quantas linhas
@@ -71,13 +75,15 @@ export type DeleteBroadcastResult =
       data: { loteId: string; titulo: string; removidas: number };
     }
   | { success: false; reason: "UNAUTHORIZED" }
-  | { success: false; reason: "NOT_FOUND" };
+  | { success: false; reason: "NOT_FOUND" }
+  | { success: false; reason: "PERSONA_INVALIDA" };
 
 // "Limpar lidas" do sino: apaga só as notificações já lidas do dono.
 // As não lidas ficam — são trabalho pendente (ver docs/decisoes.md).
 export type ClearReadNotificationsResult =
   | { success: true; data: { removidas: number } }
-  | { success: false; reason: "UNAUTHORIZED" };
+  | { success: false; reason: "UNAUTHORIZED" }
+  | { success: false; reason: "PERSONA_INVALIDA" };
 
 // Central do admin (avisos para os nutricionistas).
 
@@ -103,12 +109,15 @@ export type CreateBroadcastResult =
       data: { loteId: string; titulo: string; mensagem: string; total: number };
     }
   | { success: false; reason: "UNAUTHORIZED" }
-  | { success: false; reason: "NOT_FOUND" };
+  | { success: false; reason: "NOT_FOUND" }
+  | { success: false; reason: "PERSONA_INVALIDA" };
 
 export type ListBroadcastsResult =
   | { success: true; data: AdminBroadcastListData }
-  | { success: false; reason: "UNAUTHORIZED" };
+  | { success: false; reason: "UNAUTHORIZED" }
+  | { success: false; reason: "PERSONA_INVALIDA" };
 
 export type AdminEmailStatusResult =
   | { success: true; data: { configurado: boolean } }
-  | { success: false; reason: "UNAUTHORIZED" };
+  | { success: false; reason: "UNAUTHORIZED" }
+  | { success: false; reason: "PERSONA_INVALIDA" };

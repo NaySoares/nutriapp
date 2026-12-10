@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Plus, Mail } from "lucide-react";
 import { apiRequest } from "../../lib/api";
+import { confirmarAcaoEmPersona } from "../../lib/persona";
 import { PatientCreateInput, Sex } from "@salgaapp/shared";
 import { convertDateToString, isDateInFuture } from "../../utils/date";
 import { InputCPF, InputDate, InputPhone, InputSex, InputText } from "../ui/input";
@@ -42,6 +43,13 @@ export function FormsNewPatient( { onClose, onCreated }: { onClose: () => void; 
 
     setLoading(true);
     try {
+      if (
+        !(await confirmarAcaoEmPersona(
+          "Este cadastro altera os dados desse nutricionista",
+        ))
+      ) {
+        return;
+      }
       await apiRequest("/patients", { method: "POST", data: payload });
       toast.success("Paciente cadastrado com sucesso.");
       onCreated?.();

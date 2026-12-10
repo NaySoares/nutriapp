@@ -13,14 +13,21 @@ import { useSettingsStore } from "../../../stores/settings-store";
 import { getWeekDates } from "../../../utils/date";
 import AgendaPage from "./page";
 
-const { apiMock } = vi.hoisted(() => ({
+const { apiMock, confirmarMock } = vi.hoisted(() => ({
   apiMock: { apiRequest: vi.fn() },
+  confirmarMock: vi.fn(async () => true),
 }));
 
 const searchParamsState = { value: "" };
 
 vi.mock("../../../lib/api", () => ({
   apiRequest: apiMock.apiRequest,
+}));
+
+// A confirmação dupla abre um modal pelo ModalHost (não renderizado
+// aqui): o teste controla a resposta diretamente.
+vi.mock("../../../lib/persona", () => ({
+  confirmarAcaoEmPersona: confirmarMock,
 }));
 
 vi.mock("sonner", () => ({
@@ -254,7 +261,9 @@ describe("AgendaPage — excluir consulta cancelada", () => {
     await abrirDetalhe("Daniela Cancelada");
     fireEvent.click(screen.getByRole("button", { name: "Excluir consulta" }));
 
-    const dialogo = screen.getByRole("dialog", {
+    // A exclusão pede a confirmação dupla (assíncrona, mockada aqui)
+    // antes de abrir o diálogo.
+    const dialogo = await screen.findByRole("dialog", {
       name: "Excluir consulta cancelada?",
     });
     expect(dialogo).toBeInTheDocument();
@@ -276,7 +285,7 @@ describe("AgendaPage — excluir consulta cancelada", () => {
     await abrirDetalhe("Daniela Cancelada");
     fireEvent.click(screen.getByRole("button", { name: "Excluir consulta" }));
 
-    const dialogo = screen.getByRole("dialog", {
+    const dialogo = await screen.findByRole("dialog", {
       name: "Excluir consulta cancelada?",
     });
     fireEvent.click(within(dialogo).getByRole("button", { name: "Voltar" }));
@@ -308,7 +317,7 @@ describe("AgendaPage — excluir consulta cancelada", () => {
     await abrirDetalhe("Daniela Cancelada");
     fireEvent.click(screen.getByRole("button", { name: "Excluir consulta" }));
 
-    const dialogo = screen.getByRole("dialog", {
+    const dialogo = await screen.findByRole("dialog", {
       name: "Excluir consulta cancelada?",
     });
     fireEvent.click(
@@ -356,10 +365,10 @@ describe("AgendaPage — modo persona", () => {
     ).toBeInTheDocument();
   });
 
-  it("não oferece novo atendimento em modo persona", async () => {
+  it("oferece novo atendimento em modo persona", async () => {
     await renderAgenda();
 
-    expect(useHeaderStore.getState().config.actions).toBeUndefined();
+    expect(useHeaderStore.getState().config.actions).toBeDefined();
   });
 
   it("mostra o botão de excluir no detalhe da consulta confirmada em modo persona", async () => {
@@ -370,17 +379,19 @@ describe("AgendaPage — modo persona", () => {
     ).toBeInTheDocument();
   });
 
-  it("desabilita a mudança de status em modo persona", async () => {
+  it("permite a mudança de status em modo persona", async () => {
     await abrirDetalhe("Ana Confirmada");
 
-    for (const nome of ["Confirmada", "Concluída", "Falta", "Cancelada"]) {
+    // "Confirmada" segue desabilitada por ser o status atual; as demais
+    // ações existem em persona (antes, todas vinham desabilitadas).
+    for (const nome of ["Concluída", "Falta", "Cancelada"]) {
       expect(
         screen.getByRole("button", { name: nome })
-      ).toBeDisabled();
+      ).not.toBeDisabled();
     }
     expect(
-      screen.getByText(/Em modo persona, a agenda é só leitura e exclusão/)
-    ).toBeInTheDocument();
+      screen.getByRole("button", { name: "Confirmada" })
+    ).toBeDisabled();
   });
 
   it("exclui a consulta confirmada após a confirmação dupla", async () => {
@@ -402,19 +413,15 @@ describe("AgendaPage — modo persona", () => {
     await abrirDetalhe("Ana Confirmada");
     fireEvent.click(screen.getByRole("button", { name: "Excluir consulta" }));
 
-    // Primeiro modal: confirmação dupla do modo persona.
-    const modalPersona = screen.getByRole("dialog", {
-      name: "Alterar dados de Ana Souza?",
+    // Primeiro passo: confirmação dupla do modo persona (mockada aqui —
+    // o modal real vive no ModalHost e é testado em lib/persona.test.ts).
+    await waitFor(() => {
+      expect(confirmarMock).toHaveBeenCalledWith(
+        "Esta exclusão altera os dados desse nutricionista",
+      );
     });
-    expect(modalPersona).toBeInTheDocument();
-    expect(
-      screen.queryByRole("dialog", { name: "Excluir consulta?" })
-    ).not.toBeInTheDocument();
-    fireEvent.click(
-      within(modalPersona).getByRole("button", { name: "Continuar" })
-    );
 
-    // Segundo modal: confirmação normal da exclusão.
+    // Segundo passo: confirmação normal da exclusão.
     const dialogo = screen.getByRole("dialog", {
       name: "Excluir consulta?",
     });
@@ -433,17 +440,14 @@ describe("AgendaPage — modo persona", () => {
     expect(toast.success).toHaveBeenCalledWith("Consulta excluída.");
   });
 
-  it("voltar no modal de persona não abre o diálogo de exclusão", async () => {
+  it("recusar a confirmação dupla não abre o diálogo de exclusão", async () => {
+    confirmarMock.mockResolvedValueOnce(false);
     await abrirDetalhe("Ana Confirmada");
     fireEvent.click(screen.getByRole("button", { name: "Excluir consulta" }));
 
-    const modalPersona = screen.getByRole("dialog", {
-      name: "Alterar dados de Ana Souza?",
+    await waitFor(() => {
+      expect(confirmarMock).toHaveBeenCalled();
     });
-    fireEvent.click(
-      within(modalPersona).getByRole("button", { name: "Voltar" })
-    );
-
     expect(
       screen.queryByRole("dialog", { name: "Excluir consulta?" })
     ).not.toBeInTheDocument();
@@ -451,5 +455,31 @@ describe("AgendaPage — modo persona", () => {
       expect.stringContaining("/appointments/aaaaaaaa"),
       expect.objectContaining({ method: "DELETE" }),
     );
+  });
+
+  it("mudar o status em modo persona pede a confirmação dupla antes", async () => {
+    apiMock.apiRequest.mockImplementation(async (url: string, config?: { method?: string }) => {
+      if (url === "/appointments") {
+        return { agendamentos: agendamentosExemplo() };
+      }
+      if (url === "/me/settings") {
+        return {
+          configuracoes: { ...DEFAULT_SETTINGS, primeiroDiaSemana: "domingo" },
+        };
+      }
+      if (config?.method === "PATCH") {
+        return { agendamento: agendamento({ id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", status: "cancelada" }) };
+      }
+      throw new Error(`URL não mockada: ${url}`);
+    });
+
+    await abrirDetalhe("Ana Confirmada");
+    fireEvent.click(screen.getByRole("button", { name: "Cancelada" }));
+
+    await waitFor(() => {
+      expect(confirmarMock).toHaveBeenCalledWith(
+        "Esta alteração muda os dados desse nutricionista",
+      );
+    });
   });
 });

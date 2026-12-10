@@ -2,6 +2,7 @@ import type { FastifyReply, FastifyRequest } from "fastify";
 import { patientCreateSchema, patientIdSchema, patientListQuerySchema, patientUpdateSchema } from "@salgaapp/shared";
 import type { PatientService } from "../services/patientService.js";
 import { requireSession } from "../middleware/authenticate.js";
+import { personaAlvoId } from "../utils/personaHeader.js";
 import { sendErrorReply } from "../utils/errorReply.js";
 
 export function createPatientController(service: PatientService) {
@@ -21,7 +22,8 @@ export function createPatientController(service: PatientService) {
           q: query.data.q,
           page: query.data.page,
           pageSize: query.data.pageSize,
-        }
+        },
+        personaAlvoId(request)
       );
 
       if (!result.success) return sendErrorReply(result, reply);
@@ -35,7 +37,7 @@ export function createPatientController(service: PatientService) {
       const input = patientCreateSchema.safeParse(request.body);
       if (!input.success) return sendErrorReply({ success: false, reason: "INVALID_INPUT" }, reply, input.error.flatten());
 
-      const result = await service.create(sessionId, input.data);
+      const result = await service.create(sessionId, input.data, personaAlvoId(request));
       if (!result.success) return sendErrorReply(result, reply);
 
       return reply.status(201).send({ paciente: result.data });
@@ -47,7 +49,7 @@ export function createPatientController(service: PatientService) {
       const patientId = patientIdSchema.safeParse((request.params as { id?: string }).id);
       if (!patientId.success) return sendErrorReply({ success: false, reason: "INVALID_INPUT" }, reply, patientId.error.flatten());
 
-      const result = await service.get(sessionId, patientId.data);
+      const result = await service.get(sessionId, patientId.data, personaAlvoId(request));
       if (!result.success) return sendErrorReply(result, reply);
 
       return reply.send({ paciente: result.data });
@@ -61,7 +63,7 @@ export function createPatientController(service: PatientService) {
       if (!patientId.success) return sendErrorReply({ success: false, reason: "INVALID_INPUT" }, reply, patientId.error.flatten());
       if (!input.success) return sendErrorReply({ success: false, reason: "INVALID_INPUT" }, reply, input.error.flatten());
 
-      const result = await service.update(sessionId, patientId.data, input.data);
+      const result = await service.update(sessionId, patientId.data, input.data, personaAlvoId(request));
       if (!result.success) return sendErrorReply(result, reply);
       return reply.send({ paciente: result.data });
     },
@@ -72,7 +74,7 @@ export function createPatientController(service: PatientService) {
       const patientId = patientIdSchema.safeParse((request.params as { id?: string }).id);
       if (!patientId.success) return sendErrorReply({ success: false, reason: "INVALID_INPUT" }, reply, patientId.error.flatten());
 
-      const result = await service.archive(sessionId, patientId.data);
+      const result = await service.archive(sessionId, patientId.data, personaAlvoId(request));
       if (!result.success) return sendErrorReply(result, reply);
 
       return reply.send({ status: "ok", consultasCanceladas: result.consultasCanceladas });
