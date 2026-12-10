@@ -36,6 +36,7 @@ function subscriptionRow(
     status: "ativa",
     currentPeriodEnd: new Date("2026-02-09T10:00:00.000Z"),
     cancelAtPeriodEnd: false,
+    cancelamentoMotivo: null,
     ...overrides,
   };
 }
@@ -68,6 +69,16 @@ function subscriptionsMock(
           data.currentPeriodEnd ?? current?.currentPeriodEnd ?? null,
         cancelAtPeriodEnd:
           data.cancelAtPeriodEnd ?? current?.cancelAtPeriodEnd ?? false,
+      };
+      return current;
+    },
+    cancelar: async (nutricionistaId: string, motivo: string) => {
+      if (!current || current.nutricionistaId !== nutricionistaId) return null;
+      current = {
+        ...current,
+        status: "cancelada",
+        cancelAtPeriodEnd: false,
+        cancelamentoMotivo: motivo,
       };
       return current;
     },

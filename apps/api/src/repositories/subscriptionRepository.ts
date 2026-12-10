@@ -12,6 +12,8 @@ export type SubscriptionRow = {
   status: "ativa" | "inadimplente" | "cancelada" | "teste";
   currentPeriodEnd: Date | null;
   cancelAtPeriodEnd: boolean;
+  /** Motivo do cancelamento feito por um administrador. */
+  cancelamentoMotivo: string | null;
 };
 
 export type SubscriptionUpsert = {
@@ -32,6 +34,7 @@ const subscriptionSelect = {
   status: true,
   currentPeriodEnd: true,
   cancelAtPeriodEnd: true,
+  cancelamentoMotivo: true,
 } as const;
 
 type SubscriptionRowDb = Prisma.AssinaturaGetPayload<{
@@ -48,6 +51,7 @@ function toRow(row: SubscriptionRowDb): SubscriptionRow {
     status: row.status,
     currentPeriodEnd: row.currentPeriodEnd,
     cancelAtPeriodEnd: row.cancelAtPeriodEnd,
+    cancelamentoMotivo: row.cancelamentoMotivo,
   };
 }
 
@@ -91,6 +95,9 @@ export function createSubscriptionRepository(db: Db) {
           status: data.status,
           currentPeriodEnd: data.currentPeriodEnd ?? null,
           cancelAtPeriodEnd: data.cancelAtPeriodEnd ?? false,
+          // Uma assinatura nova ou atualizada substitui um cancelamento
+          // anterior feito pelo admin — o motivo não vale mais.
+          cancelamentoMotivo: null,
         },
         update: {
           ...(data.stripeCustomerId !== undefined
@@ -107,6 +114,34 @@ export function createSubscriptionRepository(db: Db) {
           ...(data.cancelAtPeriodEnd !== undefined
             ? { cancelAtPeriodEnd: data.cancelAtPeriodEnd }
             : {}),
+          cancelamentoMotivo: null,
+        },
+        select: subscriptionSelect,
+      });
+      return toRow(row);
+    },
+
+    /**
+     * Cancelamento feito por um administrador: marca a assinatura como
+     * cancelada e guarda o motivo. Devolve null quando o usuário não
+     * tem assinatura. Não toca no Stripe — a cobrança é demonstrativa
+     * (ver docs/decisoes.md).
+     */
+    cancelar: async (
+      nutricionistaId: string,
+      motivo: string,
+    ): Promise<SubscriptionRow | null> => {
+      const existing = await db.assinatura.findUnique({
+        where: { nutricionistaId },
+        select: { id: true },
+      });
+      if (!existing) return null;
+      const row = await db.assinatura.update({
+        where: { nutricionistaId },
+        data: {
+          status: "cancelada",
+          cancelAtPeriodEnd: false,
+          cancelamentoMotivo: motivo,
         },
         select: subscriptionSelect,
       });

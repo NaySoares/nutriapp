@@ -4,12 +4,16 @@ import {
   type AdminUsuario,
   type AdminUsuariosQuery,
   type AtualizarPapelInput,
+  type BloquearUsuarioInput,
+  type CancelarAssinaturaInput,
+  type DesbloquearUsuarioInput,
 } from "@salgaapp/shared";
 import type { SessionRepository } from "../repositories/sessionRepository.js";
 import type {
   AdminUserRow,
   NutritionistRepository,
 } from "../repositories/nutritionistRepository.js";
+import type { SubscriptionRepository } from "../repositories/subscriptionRepository.js";
 import type { AuditRecorder } from "./auditService.js";
 
 export type AdminServiceResult<T> =
@@ -23,6 +27,7 @@ export type AdminServiceResult<T> =
 type AdminServiceDependencies = {
   sessions: SessionRepository;
   nutritionists: NutritionistRepository;
+  subscriptions: SubscriptionRepository;
   audit: AuditRecorder;
 };
 
@@ -43,6 +48,9 @@ function toAdminUsuario(row: AdminUserRow): AdminUsuario {
     planoId: plano ? plano.id : null,
     planoNome: plano ? plano.nome : null,
     statusPagamento: row.assinatura ? row.assinatura.status : "sem_plano",
+    bloqueado: row.bloqueadoEm !== null,
+    bloqueioMotivo: row.bloqueioMotivo,
+    cancelamentoMotivo: row.assinatura?.cancelamentoMotivo ?? null,
   };
 }
 
@@ -122,6 +130,7 @@ export function calcularMetricasAdmin(
 export function createAdminService({
   sessions,
   nutritionists,
+  subscriptions,
   audit,
 }: AdminServiceDependencies) {
   return {
@@ -213,6 +222,150 @@ export function createAdminService({
         entidade: "nutricionista",
         entidadeId: targetId,
         detalhes: `${target.nome}: ${rotuloPapel(target.papel)} → ${rotuloPapel(input.papel)}`,
+      });
+
+      return { success: true, data: { usuario: toAdminUsuario(updated) } };
+    },
+
+    // Cancelar assinatura (ver docs/decisoes.md): mudança de status no
+    // sistema — a cobrança é demonstrativa e o Stripe não é tocado.
+    // Independente do bloqueio: um usuário pode ter a assinatura
+    // cancelada sem estar bloqueado, e vice-versa.
+    async cancelarAssinatura(
+      sessionId: string,
+      targetId: string,
+      input: CancelarAssinaturaInput
+    ): Promise<AdminServiceResult<{ usuario: AdminUsuario }>> {
+      const ownerId = await sessions.findSessionOwner(sessionId);
+      if (!ownerId) return { success: false, reason: "UNAUTHORIZED" };
+
+      const target = await nutritionists.findWithSubscription(targetId);
+      if (!target) return { success: false, reason: "NOT_FOUND" };
+
+      if (target.id === ownerId) {
+        return {
+          success: false,
+          reason: "INVALID_INPUT",
+          mensagem: "Você não pode cancelar a própria assinatura.",
+        };
+      }
+      if (!target.assinatura) {
+        return {
+          success: false,
+          reason: "INVALID_INPUT",
+          mensagem: "Este usuário não possui assinatura para cancelar.",
+        };
+      }
+      if (target.assinatura.status === "cancelada") {
+        return {
+          success: false,
+          reason: "INVALID_INPUT",
+          mensagem: "A assinatura deste usuário já está cancelada.",
+        };
+      }
+
+      await subscriptions.cancelar(targetId, input.observacoes);
+      await audit.record({
+        nutricionistaId: ownerId,
+        acao: "ASSINATURA_CANCELADA",
+        entidade: "nutricionista",
+        entidadeId: targetId,
+        detalhes: `Assinatura cancelada. Motivo: ${input.observacoes}`,
+      });
+
+      const updated = await nutritionists.findWithSubscription(targetId);
+      if (!updated) return { success: false, reason: "NOT_FOUND" };
+      return { success: true, data: { usuario: toAdminUsuario(updated) } };
+    },
+
+    // Bloquear usuário (ver docs/decisoes.md): o usuário não consegue
+    // mais usar o sistema enquanto bloqueado. As sessões dele são
+    // revogadas na hora, então uma sessão válida não sobrevive ao
+    // bloqueio; o login e o GET /me recusam o acesso depois disso.
+    // Independente do cancelamento de assinatura.
+    async bloquearUsuario(
+      sessionId: string,
+      targetId: string,
+      input: BloquearUsuarioInput
+    ): Promise<AdminServiceResult<{ usuario: AdminUsuario }>> {
+      const ownerId = await sessions.findSessionOwner(sessionId);
+      if (!ownerId) return { success: false, reason: "UNAUTHORIZED" };
+
+      const target = await nutritionists.findWithSubscription(targetId);
+      if (!target) return { success: false, reason: "NOT_FOUND" };
+
+      if (target.id === ownerId) {
+        return {
+          success: false,
+          reason: "INVALID_INPUT",
+          mensagem: "Você não pode bloquear a si mesmo.",
+        };
+      }
+      if (target.bloqueadoEm !== null) {
+        return {
+          success: false,
+          reason: "INVALID_INPUT",
+          mensagem: "Este usuário já está bloqueado.",
+        };
+      }
+      // Trava do último admin: bloquear o único administrador deixaria
+      // o sistema sem ninguém para desbloquear quem quer que seja.
+      if (target.papel === "ADMINISTRADOR") {
+        const admins = await nutritionists.countAdmins();
+        if (admins <= 1) {
+          return {
+            success: false,
+            reason: "INVALID_INPUT",
+            mensagem:
+              "Não é possível bloquear o último administrador do sistema.",
+          };
+        }
+      }
+
+      const updated = await nutritionists.bloquear(
+        targetId,
+        input.observacoes
+      );
+      await sessions.revokeSessions(targetId);
+      await audit.record({
+        nutricionistaId: ownerId,
+        acao: "USUARIO_BLOQUEADO",
+        entidade: "nutricionista",
+        entidadeId: targetId,
+        detalhes: `Usuário bloqueado. Motivo: ${input.observacoes}`,
+      });
+
+      return { success: true, data: { usuario: toAdminUsuario(updated) } };
+    },
+
+    // Desbloquear usuário: reverte o bloqueio (as sessões revogadas não
+    // voltam — o usuário entra novamente com e-mail e senha).
+    async desbloquearUsuario(
+      sessionId: string,
+      targetId: string,
+      input: DesbloquearUsuarioInput
+    ): Promise<AdminServiceResult<{ usuario: AdminUsuario }>> {
+      const ownerId = await sessions.findSessionOwner(sessionId);
+      if (!ownerId) return { success: false, reason: "UNAUTHORIZED" };
+
+      const target = await nutritionists.findWithSubscription(targetId);
+      if (!target) return { success: false, reason: "NOT_FOUND" };
+
+      if (target.bloqueadoEm === null) {
+        return {
+          success: false,
+          reason: "INVALID_INPUT",
+          mensagem: "Este usuário não está bloqueado.",
+        };
+      }
+
+      const updated = await nutritionists.desbloquear(targetId);
+      await audit.record({
+        nutricionistaId: ownerId,
+        acao: "USUARIO_DESBLOQUEADO",
+        entidade: "nutricionista",
+        entidadeId: targetId,
+        detalhes: `Usuário desbloqueado. Motivo: ${input.observacoes}`,
       });
 
       return { success: true, data: { usuario: toAdminUsuario(updated) } };

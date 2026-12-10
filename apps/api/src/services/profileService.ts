@@ -114,6 +114,26 @@ export function createProfileService({
       return profile ? toUser(profile) : null;
     },
 
+    // Acesso do usuário da sessão (ver docs/decisoes.md): lido pelo
+    // GET /me a cada carregamento do app logado. O bloqueio vale mesmo
+    // com sessão válida — a sessão de um usuário bloqueado é revogada
+    // no bloqueio, e este é o segundo portão (corrida ou sessão antiga).
+    async getAcesso(sessionId: string): Promise<{
+      bloqueado: boolean;
+      bloqueioMotivo: string | null;
+      assinaturaCancelada: boolean;
+    } | null> {
+      const nutritionistId = await sessions.findSessionOwner(sessionId);
+      if (!nutritionistId) return null;
+      const row = await nutritionists.findWithSubscription(nutritionistId);
+      if (!row) return null;
+      return {
+        bloqueado: row.bloqueadoEm !== null,
+        bloqueioMotivo: row.bloqueioMotivo,
+        assinaturaCancelada: row.assinatura?.status === "cancelada",
+      };
+    },
+
     async updateProfile(sessionId: string, data: NutritionistUpdate) {
       const nutritionistId = await sessions.findSessionOwner(sessionId);
 

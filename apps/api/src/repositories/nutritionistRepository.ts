@@ -11,6 +11,8 @@ const adminUserSelect = {
   email: true,
   crn: true,
   papel: true,
+  bloqueadoEm: true,
+  bloqueioMotivo: true,
   criadoEm: true,
   atualizadoEm: true,
   assinatura: {
@@ -18,6 +20,7 @@ const adminUserSelect = {
       planoId: true,
       status: true,
       currentPeriodEnd: true,
+      cancelamentoMotivo: true,
     },
   },
 } as const;
@@ -32,12 +35,17 @@ export type AdminUserRow = {
   email: string;
   crn: string | null;
   papel: "NUTRICIONISTA" | "ADMINISTRADOR";
+  /** Bloqueio aplicado por um administrador (null quando não bloqueado). */
+  bloqueadoEm: Date | null;
+  bloqueioMotivo: string | null;
   criadoEm: Date;
   atualizadoEm: Date;
   assinatura: {
     planoId: string;
     status: "ativa" | "inadimplente" | "cancelada" | "teste";
     currentPeriodEnd: Date | null;
+    /** Motivo do cancelamento feito por um administrador. */
+    cancelamentoMotivo: string | null;
   } | null;
 };
 
@@ -71,6 +79,8 @@ function toAdminUserRow(row: AdminUserRowDb): AdminUserRow {
     email: row.email,
     crn: row.crn,
     papel: row.papel,
+    bloqueadoEm: row.bloqueadoEm,
+    bloqueioMotivo: row.bloqueioMotivo,
     criadoEm: row.criadoEm,
     atualizadoEm: row.atualizadoEm,
     assinatura: row.assinatura
@@ -78,6 +88,7 @@ function toAdminUserRow(row: AdminUserRowDb): AdminUserRow {
           planoId: row.assinatura.planoId,
           status: row.assinatura.status,
           currentPeriodEnd: row.assinatura.currentPeriodEnd,
+          cancelamentoMotivo: row.assinatura.cancelamentoMotivo,
         }
       : null,
   };
@@ -123,6 +134,8 @@ export function createNutritionistRepository(db: Db) {
       return row;
     },
 
+    // Login: além das credenciais, o bloqueio e o status da assinatura
+    // decidem o que o login devolve (ver docs/decisoes.md).
     findNutritionistByEmail: async (email: string) =>
       db.nutricionista.findUnique({
         where: { email },
@@ -132,6 +145,9 @@ export function createNutritionistRepository(db: Db) {
           nome: true,
           senhaHash: true,
           papel: true,
+          bloqueadoEm: true,
+          bloqueioMotivo: true,
+          assinatura: { select: { status: true } },
         },
       }),
 
@@ -221,6 +237,26 @@ export function createNutritionistRepository(db: Db) {
       const row = await db.nutricionista.update({
         where: { id },
         data: { papel },
+        select: adminUserSelect,
+      });
+      return toAdminUserRow(row);
+    },
+
+    /** Bloqueia um usuário: marca a data e o motivo do bloqueio. */
+    bloquear: async (id: string, motivo: string): Promise<AdminUserRow> => {
+      const row = await db.nutricionista.update({
+        where: { id },
+        data: { bloqueadoEm: new Date(), bloqueioMotivo: motivo },
+        select: adminUserSelect,
+      });
+      return toAdminUserRow(row);
+    },
+
+    /** Desbloqueia um usuário: limpa a data e o motivo do bloqueio. */
+    desbloquear: async (id: string): Promise<AdminUserRow> => {
+      const row = await db.nutricionista.update({
+        where: { id },
+        data: { bloqueadoEm: null, bloqueioMotivo: null },
         select: adminUserSelect,
       });
       return toAdminUserRow(row);

@@ -42,6 +42,8 @@ function nutritionistsMock(
       crn: null,
       logoPath: null,
       papel: "NUTRICIONISTA",
+      bloqueadoEm: null,
+      bloqueioMotivo: null,
       criadoEm: new Date(),
       atualizadoEm: new Date(),
     }),
@@ -83,6 +85,32 @@ function nutritionistsMock(
       email: EMAIL,
       crn: "CRN-1",
       papel,
+      bloqueadoEm: null,
+      bloqueioMotivo: null,
+      criadoEm: new Date(),
+      atualizadoEm: new Date(),
+      assinatura: null,
+    }),
+    bloquear: async (id: string, motivo: string) => ({
+      id,
+      nome: "Maria",
+      email: EMAIL,
+      crn: "CRN-1",
+      papel: "NUTRICIONISTA" as const,
+      bloqueadoEm: new Date(),
+      bloqueioMotivo: motivo,
+      criadoEm: new Date(),
+      atualizadoEm: new Date(),
+      assinatura: null,
+    }),
+    desbloquear: async (id: string) => ({
+      id,
+      nome: "Maria",
+      email: EMAIL,
+      crn: "CRN-1",
+      papel: "NUTRICIONISTA" as const,
+      bloqueadoEm: null,
+      bloqueioMotivo: null,
       criadoEm: new Date(),
       atualizadoEm: new Date(),
       assinatura: null,
@@ -744,6 +772,108 @@ describe("profileService — auditoria", () => {
       acao: "LOGO_REMOVIDA",
       entidade: "logo",
       entidadeId: OWNER_ID,
+    });
+  });
+});
+
+describe("profileService.getAcesso", () => {
+  function serviceWithRow(
+    row: {
+      id: string;
+      nome: string;
+      email: string;
+      crn: string | null;
+      papel: "NUTRICIONISTA" | "ADMINISTRADOR";
+      bloqueadoEm: Date | null;
+      bloqueioMotivo: string | null;
+      criadoEm: Date;
+      atualizadoEm: Date;
+      assinatura: {
+        planoId: string;
+        status: "ativa" | "inadimplente" | "cancelada" | "teste";
+        currentPeriodEnd: Date | null;
+        cancelamentoMotivo: string | null;
+      } | null;
+    } | null
+  ) {
+    return createProfileService({
+      sessions: sessionsMock(OWNER_ID),
+      nutritionists: nutritionistsMock({
+        findWithSubscription: async () => row,
+      }),
+      settings: settingsMock(),
+      storage: storageMock(),
+    });
+  }
+
+  const baseRow = {
+    id: OWNER_ID,
+    nome: "Maria",
+    email: EMAIL,
+    crn: "CRN-1",
+    papel: "NUTRICIONISTA" as const,
+    bloqueadoEm: null,
+    bloqueioMotivo: null,
+    criadoEm: new Date(),
+    atualizadoEm: new Date(),
+    assinatura: {
+      planoId: "unico",
+      status: "ativa" as const,
+      currentPeriodEnd: null,
+      cancelamentoMotivo: null,
+    },
+  };
+
+  it("responde null quando a sessão não tem dono", async () => {
+    const service = createProfileService({
+      sessions: sessionsMock(null),
+      nutritionists: nutritionistsMock(),
+      settings: settingsMock(),
+      storage: storageMock(),
+    });
+
+    await expect(service.getAcesso(SESSION_ID)).resolves.toBeNull();
+  });
+
+  it("devolve acesso limpo para usuário sem bloqueio e assinatura ativa", async () => {
+    const service = serviceWithRow(baseRow);
+
+    await expect(service.getAcesso(SESSION_ID)).resolves.toEqual({
+      bloqueado: false,
+      bloqueioMotivo: null,
+      assinaturaCancelada: false,
+    });
+  });
+
+  it("devolve bloqueado com o motivo quando o usuário está bloqueado", async () => {
+    const service = serviceWithRow({
+      ...baseRow,
+      bloqueadoEm: new Date("2026-12-10T10:00:00.000Z"),
+      bloqueioMotivo: "Uso indevido da conta.",
+    });
+
+    await expect(service.getAcesso(SESSION_ID)).resolves.toEqual({
+      bloqueado: true,
+      bloqueioMotivo: "Uso indevido da conta.",
+      assinaturaCancelada: false,
+    });
+  });
+
+  it("devolve assinaturaCancelada quando a assinatura está cancelada", async () => {
+    const service = serviceWithRow({
+      ...baseRow,
+      assinatura: {
+        planoId: "unico",
+        status: "cancelada" as const,
+        currentPeriodEnd: null,
+        cancelamentoMotivo: "Inadimplência reiterada.",
+      },
+    });
+
+    await expect(service.getAcesso(SESSION_ID)).resolves.toEqual({
+      bloqueado: false,
+      bloqueioMotivo: null,
+      assinaturaCancelada: true,
     });
   });
 });

@@ -1,0 +1,117 @@
+// @vitest-environment jsdom
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import "@testing-library/jest-dom/vitest";
+import LoginPage from "./page";
+
+const { apiMock, FakeApiError } = vi.hoisted(() => {
+  class FakeApiError extends Error {
+    status?: number;
+    payload?: unknown;
+    constructor(message: string, status?: number, payload?: unknown) {
+      super(message);
+      this.status = status;
+      this.payload = payload;
+    }
+  }
+  return {
+    apiMock: { apiRequest: vi.fn() },
+    FakeApiError,
+  };
+});
+
+vi.mock("../../lib/api", () => ({
+  apiRequest: apiMock.apiRequest,
+  ApiError: FakeApiError,
+}));
+
+vi.mock("next/link", () => ({
+  default: ({
+    href,
+    children,
+  }: {
+    href: string;
+    children: React.ReactNode;
+  }) => <a href={href}>{children}</a>,
+}));
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+}));
+
+beforeEach(() => {
+  vi.clearAllMocks();
+});
+
+async function submitLogin() {
+  render(<LoginPage />);
+  fireEvent.change(screen.getByLabelText("E-mail"), {
+    target: { value: "ana@example.com" },
+  });
+  fireEvent.change(screen.getByLabelText("Senha"), {
+    target: { value: "senha-certa" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Entrar" }));
+}
+
+describe("LoginPage — conta bloqueada", () => {
+  it("mostra o modal do bloqueio com o motivo e não redireciona", async () => {
+    apiMock.apiRequest.mockRejectedValue(
+      new FakeApiError("Sua conta está bloqueada.", 403, {
+        codigo: "USUARIO_BLOQUEADO",
+        mensagem: "Sua conta está bloqueada.",
+        motivo: "Uso indevido da conta.",
+      })
+    );
+
+    await submitLogin();
+
+    expect(await screen.findByText("Conta bloqueada")).toBeInTheDocument();
+    expect(
+      screen.getByText("Motivo: Uso indevido da conta.")
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Ir para a página inicial" })
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("mostra o erro de credenciais inválidas (sem modal)", async () => {
+    apiMock.apiRequest.mockRejectedValue(new Error("E-mail ou senha inválidos."));
+
+    await submitLogin();
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "E-mail ou senha inválidos."
+    );
+    expect(screen.queryByText("Conta bloqueada")).not.toBeInTheDocument();
+  });
+
+  it("login com sucesso chama o login e valida a resposta", async () => {
+    apiMock.apiRequest.mockResolvedValue({
+      nutricionista: {
+        id: "nutri-1",
+        email: "ana@example.com",
+        nome: "Ana Souza",
+        role: "NUTRICIONISTA",
+      },
+      acesso: {
+        bloqueado: false,
+        bloqueioMotivo: null,
+        assinaturaCancelada: false,
+      },
+    });
+
+    await submitLogin();
+
+    await waitFor(() =>
+      expect(apiMock.apiRequest).toHaveBeenCalledWith(
+        "/auth/login",
+        expect.objectContaining({
+          method: "POST",
+          schema: expect.anything(),
+        })
+      )
+    );
+  });
+});

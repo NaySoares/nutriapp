@@ -35,6 +35,8 @@ function nutritionistsMock(
       crn: null,
       logoPath: null,
       papel: "NUTRICIONISTA",
+      bloqueadoEm: null,
+      bloqueioMotivo: null,
       criadoEm: new Date(),
       atualizadoEm: new Date(),
     }),
@@ -69,6 +71,32 @@ function nutritionistsMock(
       email: EMAIL,
       crn: null,
       papel,
+      bloqueadoEm: null,
+      bloqueioMotivo: null,
+      criadoEm: new Date(),
+      atualizadoEm: new Date(),
+      assinatura: null,
+    }),
+    bloquear: async (id: string, motivo: string) => ({
+      id,
+      nome: "Maria",
+      email: EMAIL,
+      crn: null,
+      papel: "NUTRICIONISTA" as const,
+      bloqueadoEm: new Date(),
+      bloqueioMotivo: motivo,
+      criadoEm: new Date(),
+      atualizadoEm: new Date(),
+      assinatura: null,
+    }),
+    desbloquear: async (id: string) => ({
+      id,
+      nome: "Maria",
+      email: EMAIL,
+      crn: null,
+      papel: "NUTRICIONISTA" as const,
+      bloqueadoEm: null,
+      bloqueioMotivo: null,
       criadoEm: new Date(),
       atualizadoEm: new Date(),
       assinatura: null,
@@ -185,6 +213,9 @@ describe("authService.login", () => {
             nome: "Maria",
             senhaHash: await hashedPassword("senha-certa"),
             papel: "NUTRICIONISTA",
+            bloqueadoEm: null,
+            bloqueioMotivo: null,
+            assinatura: null,
           }),
         }),
         sessions: sessionsMock(),
@@ -208,6 +239,9 @@ describe("authService.login", () => {
             nome: "Maria",
             senhaHash: await hashedPassword("senha-certa"),
             papel: "NUTRICIONISTA",
+            bloqueadoEm: null,
+            bloqueioMotivo: null,
+            assinatura: null,
           }),
         }),
         sessions: sessionsMock(),
@@ -219,15 +253,88 @@ describe("authService.login", () => {
     const result = await service.login({ email: EMAIL, senha: "senha-certa" });
 
     expect(result).not.toBeNull();
-    expect(result?.nutricionista).toEqual({
+    if (!result || "bloqueado" in result) {
+      throw new Error("esperava login com sessão");
+    }
+    expect(result.nutricionista).toEqual({
       id: OWNER_ID,
       email: EMAIL,
       nome: "Maria",
       role: "NUTRICIONISTA",
     });
-    expect(result?.nutricionista).not.toHaveProperty("senhaHash");
-    expect(result?.session.id).toBe(SESSION_ID);
-    expect(result?.session.refreshToken).toBeTruthy();
+    expect(result.nutricionista).not.toHaveProperty("senhaHash");
+    expect(result.session.id).toBe(SESSION_ID);
+    expect(result.session.refreshToken).toBeTruthy();
+    expect(result.acesso).toEqual({
+      bloqueado: false,
+      bloqueioMotivo: null,
+      assinaturaCancelada: false,
+    });
+  });
+
+  it("não cria sessão para usuário bloqueado e devolve o motivo", async () => {
+    const service = createAuthService(
+      {
+        nutritionists: nutritionistsMock({
+          findNutritionistByEmail: async () => ({
+            id: OWNER_ID,
+            email: EMAIL,
+            nome: "Maria",
+            senhaHash: await hashedPassword("senha-certa"),
+            papel: "NUTRICIONISTA",
+            bloqueadoEm: new Date("2026-12-10T10:00:00.000Z"),
+            bloqueioMotivo: "Uso indevido da conta.",
+            assinatura: null,
+          }),
+        }),
+        sessions: sessionsMock(),
+        passwordResets: passwordResetsMock(),
+      },
+      noEmail()
+    );
+
+    const result = await service.login({ email: EMAIL, senha: "senha-certa" });
+
+    expect(result).toEqual({
+      bloqueado: true,
+      bloqueioMotivo: "Uso indevido da conta.",
+    });
+    expect(result).not.toHaveProperty("session");
+    expect(result).not.toHaveProperty("nutricionista");
+  });
+
+  it("devolve assinaturaCancelada quando a assinatura está cancelada", async () => {
+    const service = createAuthService(
+      {
+        nutritionists: nutritionistsMock({
+          findNutritionistByEmail: async () => ({
+            id: OWNER_ID,
+            email: EMAIL,
+            nome: "Maria",
+            senhaHash: await hashedPassword("senha-certa"),
+            papel: "NUTRICIONISTA",
+            bloqueadoEm: null,
+            bloqueioMotivo: null,
+            assinatura: { status: "cancelada" },
+          }),
+        }),
+        sessions: sessionsMock(),
+        passwordResets: passwordResetsMock(),
+      },
+      noEmail()
+    );
+
+    const result = await service.login({ email: EMAIL, senha: "senha-certa" });
+
+    if (!result || "bloqueado" in result) {
+      throw new Error("esperava login com sessão");
+    }
+    expect(result.acesso).toEqual({
+      bloqueado: false,
+      bloqueioMotivo: null,
+      assinaturaCancelada: true,
+    });
+    expect(result.session.id).toBe(SESSION_ID);
   });
 });
 
@@ -273,6 +380,9 @@ describe("authService.requestPasswordReset", () => {
             nome: "Maria",
             senhaHash: "hash",
             papel: "NUTRICIONISTA",
+            bloqueadoEm: null,
+            bloqueioMotivo: null,
+            assinatura: null,
           }),
         }),
         sessions: sessionsMock(),
@@ -353,6 +463,8 @@ describe("authService.resetPassword", () => {
               crn: null,
               logoPath: null,
               papel: "NUTRICIONISTA",
+              bloqueadoEm: null,
+              bloqueioMotivo: null,
               criadoEm: new Date(),
               atualizadoEm: new Date(),
             };
@@ -551,6 +663,9 @@ describe("authService registra auditoria", () => {
             nome: "Maria",
             senhaHash: await hashedPassword("senha-certa"),
             papel: "NUTRICIONISTA",
+            bloqueadoEm: null,
+            bloqueioMotivo: null,
+            assinatura: null,
           }),
         }),
         sessions: sessionsMock({

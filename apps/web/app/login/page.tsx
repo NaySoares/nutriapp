@@ -2,13 +2,36 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import { loginResponseSchema } from "@salgaapp/shared";
 import { Field } from "../../components/auth-forms";
-import { apiRequest } from "../../lib/api";
+import { ApiError, apiRequest } from "../../lib/api";
 import { AuthShell, FormMessage } from "../../components/auth-shell";
+import { AvisoAcessoModal } from "../../components/acesso-modal";
+
+/** Motivo do bloqueio que veio numa resposta 403 USUARIO_BLOQUEADO. */
+function bloqueioDaResposta(
+  reason: unknown
+): { motivo: string | null } | null {
+  if (!(reason instanceof ApiError) || reason.status !== 403) return null;
+  const payload = reason.payload as
+    | { codigo?: unknown; motivo?: unknown }
+    | undefined;
+  if (payload?.codigo !== "USUARIO_BLOQUEADO") return null;
+  return {
+    motivo: typeof payload.motivo === "string" ? payload.motivo : null,
+  };
+}
 
 export default function LoginPage() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  // Conta bloqueada (ver docs/decisoes.md): o login não cria sessão e
+  // o modal mostra o motivo, com saída para a página inicial pública.
+  // Assinatura cancelada não trava o login: o modal aparece ao chegar
+  // no dashboard, pelo AuthBoundary (GET /me).
+  const [bloqueio, setBloqueio] = useState<{ motivo: string | null } | null>(
+    null
+  );
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -17,10 +40,19 @@ export default function LoginPage() {
 
     const data = Object.fromEntries(new FormData(event.currentTarget));
     try {
-      await apiRequest("/auth/login", { method: "POST", data });
+      await apiRequest("/auth/login", {
+        method: "POST",
+        data,
+        schema: loginResponseSchema,
+      });
       window.location.href = "/app/dashboard/";
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Não foi possível entrar.");
+      const bloqueio = bloqueioDaResposta(reason);
+      if (bloqueio) {
+        setBloqueio(bloqueio);
+      } else {
+        setError(reason instanceof Error ? reason.message : "Não foi possível entrar.");
+      }
     } finally {
       setLoading(false);
     }
@@ -47,6 +79,9 @@ export default function LoginPage() {
           </Link>
         </div>
       </form>
+      {bloqueio && (
+        <AvisoAcessoModal tipo="bloqueado" motivo={bloqueio.motivo} />
+      )}
     </AuthShell>
   )
 }
