@@ -9,6 +9,8 @@ export * from "./domain/pagination/index.js";
 export * from "./domain/settings/index.js";
 export * from "./domain/subscription/index.js";
 export * from "./domain/notification/index.js";
+export * from "./domain/prontuario/index.js";
+export * from "./domain/lembrete/index.js";
 
 export type { User, Papel } from "./domain/nutritionist/index.js";
 export {

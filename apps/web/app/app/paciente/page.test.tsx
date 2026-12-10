@@ -1,15 +1,19 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { readFileSync } from "node:fs";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
+import type { ReactElement } from "react";
 import type {
   AppointmentRecord,
+  LembreteRecord,
   MeasurementRecord,
   PatientRecord,
   PlanoPacienteRecord,
+  ProntuarioRecord,
 } from "@salgaapp/shared";
 import PatientDetailPage from "./page";
+import { useHeaderStore } from "../../../stores/header-store";
 import { InputSex } from "../../../components/ui/input";
 import { calculateAgeByDate } from "../../../utils/date";
 
@@ -116,6 +120,46 @@ function planoExemplo(): PlanoPacienteRecord {
   };
 }
 
+function prontuarioExemplo(
+  overrides: Partial<ProntuarioRecord> = {},
+): ProntuarioRecord {
+  return {
+    id: "99999999-9999-4999-8999-999999999999",
+    pacienteId: PACIENTE_ID,
+    nivelAtividade: "Moderadamente ativo",
+    esporte: "Musculação",
+    frequenciaSemanal: "4 vezes por semana",
+    duracaoMediaMin: 60,
+    tempoSentado: "8 horas",
+    sonoHoras: 7,
+    aguaLitros: 2,
+    alergias: ["Leite e derivados"],
+    medicamentos: "Nenhum medicamento informado.",
+    precaucoes: "Investigar desconforto gastrointestinal.",
+    anamnese: null,
+    criadoEm: "2026-12-01T10:00:00.000Z",
+    atualizadoEm: "2026-12-01T10:00:00.000Z",
+    ...overrides,
+  };
+}
+
+function lembreteExemplo(
+  overrides: Partial<LembreteRecord> = {},
+): LembreteRecord {
+  return {
+    id: "88888888-8888-4888-8888-888888888888",
+    pacienteId: PACIENTE_ID,
+    nutricionistaId: "11111111-1111-4111-8111-111111111111",
+    titulo: "Revisar tolerância ao plano",
+    descricao: null,
+    data: "2026-12-20",
+    concluido: false,
+    criadoEm: "2026-12-01T10:00:00.000Z",
+    atualizadoEm: "2026-12-01T10:00:00.000Z",
+    ...overrides,
+  };
+}
+
 function agendamentoExemplo(): AppointmentRecord {
   return {
     id: "55555555-5555-4555-8555-555555555555",
@@ -161,6 +205,12 @@ beforeEach(() => {
       return {
         planos: { items: [planoExemplo()], total: 1, page: 1, pageSize: 50 },
       };
+    }
+    if (url === `/patients/${PACIENTE_ID}/prontuario`) {
+      return { prontuario: null };
+    }
+    if (url === `/patients/${PACIENTE_ID}/lembretes`) {
+      return { lembretes: [] };
     }
     if (url === "/appointments") {
       return { agendamentos: [agendamentoExemplo()] };
@@ -419,5 +469,287 @@ describe("PatientDetailPage — aba Anamnese", () => {
     const focusBlock = source.slice(focusOpen + 1, focusClose);
     expect(focusBlock).toContain("border-color: var(--line-strong)");
     expect(focusBlock).not.toMatch(/#72a883/);
+  });
+});
+
+describe("PatientDetailPage — cabeçalho com dados reais (H2)", () => {
+  function mockComPaciente(
+    paciente: PatientRecord,
+    prontuario: ProntuarioRecord | null = null,
+  ) {
+    apiMock.apiRequest.mockImplementation(async (url: string) => {
+      if (url === `/patients/${PACIENTE_ID}`) {
+        return { paciente };
+      }
+      if (url === `/patients/${PACIENTE_ID}/measurements`) {
+        return { medicoes: [] };
+      }
+      if (url === `/patients/${PACIENTE_ID}/plans`) {
+        return { planos: { items: [], total: 0, page: 1, pageSize: 50 } };
+      }
+      if (url === `/patients/${PACIENTE_ID}/prontuario`) {
+        return { prontuario };
+      }
+      if (url === `/patients/${PACIENTE_ID}/lembretes`) {
+        return { lembretes: [] };
+      }
+      if (url === "/appointments") {
+        return { agendamentos: [] };
+      }
+      throw new Error(`URL não mockada: ${url}`);
+    });
+  }
+
+  it("mostra o status real do paciente e não mostra 'Paciente ativo' nem 'Particular'", async () => {
+    mockComPaciente({ ...pacienteExemplo(), status: "retorno_pendente" });
+
+    render(<PatientDetailPage />);
+
+    await screen.findAllByText("Maria Silva");
+    expect(screen.getByText("Retorno Pendente")).toBeInTheDocument();
+    expect(screen.queryByText("Paciente ativo")).not.toBeInTheDocument();
+    expect(screen.queryByText("Particular")).not.toBeInTheDocument();
+  });
+
+  it("mostra 'Ativo' (não 'Paciente ativo') quando o paciente está ativo", async () => {
+    mockComPaciente(pacienteExemplo());
+
+    render(<PatientDetailPage />);
+
+    await screen.findAllByText("Maria Silva");
+    expect(screen.getByText("Ativo")).toBeInTheDocument();
+    expect(screen.queryByText("Paciente ativo")).not.toBeInTheDocument();
+  });
+
+  it("mostra a primeira alergia do prontuário no cartão de alertas clínicos", async () => {
+    mockComPaciente(
+      pacienteExemplo(),
+      prontuarioExemplo({ alergias: ["Amendoim", "Glúten", "Soja"] }),
+    );
+
+    render(<PatientDetailPage />);
+
+    await screen.findAllByText("Maria Silva");
+    expect(screen.getByText("Amendoim +2")).toBeInTheDocument();
+    expect(screen.queryByText("Alergia a leite")).not.toBeInTheDocument();
+  });
+
+  it("mostra 'Sem alergias registradas' quando não há prontuário", async () => {
+    mockComPaciente(pacienteExemplo(), null);
+
+    render(<PatientDetailPage />);
+
+    expect(
+      await screen.findByText("Sem alergias registradas"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("Nenhuma alergia informada na anamnese"),
+    ).toBeInTheDocument();
+  });
+});
+
+describe("PatientDetailPage — salvar ficha (B2+H1)", () => {
+  it("editar nome e anamnese e salvar chama PATCH e PUT com os novos valores", async () => {
+    apiMock.apiRequest.mockImplementation(
+      async (url: string, config?: { method?: string; data?: unknown }) => {
+        if (url === `/patients/${PACIENTE_ID}` && config?.method === "PATCH") {
+          return {
+            paciente: { ...pacienteExemplo(), ...(config.data as object) },
+          };
+        }
+        if (
+          url === `/patients/${PACIENTE_ID}/prontuario` &&
+          config?.method === "PUT"
+        ) {
+          return {
+            prontuario: { ...prontuarioExemplo(), ...(config.data as object) },
+          };
+        }
+        if (url === `/patients/${PACIENTE_ID}`) {
+          return { paciente: pacienteExemplo() };
+        }
+        if (url === `/patients/${PACIENTE_ID}/measurements`) {
+          return { medicoes: [] };
+        }
+        if (url === `/patients/${PACIENTE_ID}/plans`) {
+          return { planos: { items: [], total: 0, page: 1, pageSize: 50 } };
+        }
+        if (url === `/patients/${PACIENTE_ID}/prontuario`) {
+          return { prontuario: prontuarioExemplo() };
+        }
+        if (url === `/patients/${PACIENTE_ID}/lembretes`) {
+          return { lembretes: [] };
+        }
+        if (url === "/appointments") {
+          return { agendamentos: [] };
+        }
+        throw new Error(`URL não mockada: ${url}`);
+      },
+    );
+
+    render(<PatientDetailPage />);
+    await screen.findAllByText("Maria Silva");
+    // O prontuário carrega numa requisição à parte: esperar as alergias
+    // dele antes de editar garante que o formulário já foi preenchido.
+    await screen.findAllByText("Leite e derivados");
+
+    // O botão "Editar cadastro" vive no header (useHeaderStore), fora do
+    // DOM da página: renderiza as ações do header e clica nele.
+    const actions = useHeaderStore.getState().config.actions as ReactElement;
+    const header = render(actions);
+    fireEvent.click(header.getByRole("button", { name: "Editar cadastro" }));
+
+    fireEvent.click(screen.getByRole("button", { name: "Anamnese" }));
+    fireEvent.change(screen.getByDisplayValue("Maria Silva"), {
+      target: { value: "Maria Silva Santos" },
+    });
+    fireEvent.change(screen.getByDisplayValue("Moderadamente ativo"), {
+      target: { value: "Muito ativo" },
+    });
+    fireEvent.change(screen.getByDisplayValue("Nenhum medicamento informado."), {
+      target: { value: "Vitamina D" },
+    });
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Salvar alterações" }),
+    );
+
+    expect(await screen.findByText("Alterações salvas.")).toBeInTheDocument();
+    expect(apiMock.apiRequest).toHaveBeenCalledWith(
+      `/patients/${PACIENTE_ID}`,
+      {
+        method: "PATCH",
+        data: expect.objectContaining({ nome: "Maria Silva Santos" }),
+      },
+    );
+    expect(apiMock.apiRequest).toHaveBeenCalledWith(
+      `/patients/${PACIENTE_ID}/prontuario`,
+      {
+        method: "PUT",
+        data: expect.objectContaining({
+          nivelAtividade: "Muito ativo",
+          medicamentos: "Vitamina D",
+        }),
+      },
+    );
+  });
+
+  it("salvar sem mudanças não chama PATCH nem PUT", async () => {
+    render(<PatientDetailPage />);
+    await screen.findAllByText("Maria Silva");
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Salvar alterações" }),
+    );
+
+    expect(await screen.findByText("Alterações salvas.")).toBeInTheDocument();
+    expect(apiMock.apiRequest).not.toHaveBeenCalledWith(
+      `/patients/${PACIENTE_ID}`,
+      expect.objectContaining({ method: "PATCH" }),
+    );
+    expect(apiMock.apiRequest).not.toHaveBeenCalledWith(
+      `/patients/${PACIENTE_ID}/prontuario`,
+      expect.objectContaining({ method: "PUT" }),
+    );
+  });
+});
+
+describe("PatientDetailPage — lembretes (B1)", () => {
+  it("cria, conclui e exclui um lembrete pela ficha", async () => {
+    const criado = lembreteExemplo({
+      titulo: "Ligar para a paciente",
+      data: "2026-12-20",
+    });
+    apiMock.apiRequest.mockImplementation(
+      async (url: string, config?: { method?: string; data?: unknown }) => {
+        if (
+          url === `/patients/${PACIENTE_ID}/lembretes` &&
+          config?.method === "POST"
+        ) {
+          return { lembrete: criado };
+        }
+        if (
+          url === `/lembretes/${criado.id}` &&
+          config?.method === "PATCH"
+        ) {
+          return { lembrete: { ...criado, concluido: true } };
+        }
+        if (
+          url === `/lembretes/${criado.id}` &&
+          config?.method === "DELETE"
+        ) {
+          return { status: "ok" };
+        }
+        if (url === `/patients/${PACIENTE_ID}`) {
+          return { paciente: pacienteExemplo() };
+        }
+        if (url === `/patients/${PACIENTE_ID}/measurements`) {
+          return { medicoes: [] };
+        }
+        if (url === `/patients/${PACIENTE_ID}/plans`) {
+          return { planos: { items: [], total: 0, page: 1, pageSize: 50 } };
+        }
+        if (url === `/patients/${PACIENTE_ID}/prontuario`) {
+          return { prontuario: null };
+        }
+        if (url === `/patients/${PACIENTE_ID}/lembretes`) {
+          return { lembretes: [] };
+        }
+        if (url === "/appointments") {
+          return { agendamentos: [] };
+        }
+        throw new Error(`URL não mockada: ${url}`);
+      },
+    );
+
+    render(<PatientDetailPage />);
+    await screen.findAllByText("Maria Silva");
+    expect(
+      screen.getByText("Nenhum lembrete. Adicione o primeiro abaixo."),
+    ).toBeInTheDocument();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Adicionar lembrete" }),
+    );
+    fireEvent.change(screen.getByLabelText("Título do lembrete"), {
+      target: { value: "Ligar para a paciente" },
+    });
+    fireEvent.change(screen.getByLabelText("Data do lembrete"), {
+      target: { value: "2026-12-20" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Salvar" }));
+
+    expect(
+      await screen.findByText("Ligar para a paciente"),
+    ).toBeInTheDocument();
+    expect(screen.getByText("20/12/2026")).toBeInTheDocument();
+    expect(apiMock.apiRequest).toHaveBeenCalledWith(
+      `/patients/${PACIENTE_ID}/lembretes`,
+      {
+        method: "POST",
+        data: { titulo: "Ligar para a paciente", data: "2026-12-20" },
+      },
+    );
+
+    fireEvent.click(
+      screen.getByLabelText('Marcar "Ligar para a paciente" como concluído'),
+    );
+    expect(apiMock.apiRequest).toHaveBeenCalledWith(
+      `/lembretes/${criado.id}`,
+      { method: "PATCH", data: { concluido: true } },
+    );
+
+    fireEvent.click(
+      screen.getByLabelText("Excluir lembrete Ligar para a paciente"),
+    );
+    expect(apiMock.apiRequest).toHaveBeenCalledWith(
+      `/lembretes/${criado.id}`,
+      { method: "DELETE" },
+    );
+    await waitFor(() =>
+      expect(
+        screen.queryByText("Ligar para a paciente"),
+      ).not.toBeInTheDocument(),
+    );
   });
 });
