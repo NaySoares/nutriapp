@@ -75,7 +75,7 @@ export function createPatientController(service: PatientService) {
       const result = await service.archive(sessionId, patientId.data);
       if (!result.success) return sendErrorReply(result, reply);
 
-      return reply.send({ status: "ok" });
+      return reply.send({ status: "ok", consultasCanceladas: result.consultasCanceladas });
     }
   };
 }

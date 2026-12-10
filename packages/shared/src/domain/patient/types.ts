@@ -21,6 +21,8 @@ export type PatientSelect = {
   contato: true;
   email: true;
   telefone: true;
+  profissao: true;
+  objetivo: true;
   metaPesoKg: true;
   metaPesoData: true;
   arquivadoEm: true;
@@ -62,15 +64,10 @@ export type PatientRecord = {
   metaPesoKg: number | null;
   /** Data-alvo da meta, em AAAA-MM-DD. null sem data definida. */
   metaPesoData: string | null;
-  // Campos exibidos na página do paciente, mas ainda sem origem na API.
-  // `anamnese` está prevista na especificação (AGENTS.md §4, S2), mas o
-  // modelo Paciente do Prisma ainda não a tem. `profissao` e `objetivo`
-  // não estão na especificação — ficam opcionais até o backend passar a
-  // retorná-los. `rotina` foi removida (2026-12-09): não é coluna do
-  // banco nem está na especificação — era só um campo da tela.
-  profissao?: string;
-  objetivo?: string;
-  anamnese?: string;
+  // Campos de cadastro exibidos na ficha do paciente (a anamnese em si
+  // vive no Prontuário, entidade 1:1 — ver `prontuario/`).
+  profissao?: string | null;
+  objetivo?: string | null;
   arquivadoEm: Date | null;
   status: PatientStatus;
   criadoEm: Date;
@@ -114,6 +111,6 @@ export type UpdatePatientResult =
   | { success: false; reason: "NOT_FOUND" };
 
 export type ArchivePatientResult =
-  | { success: true }
+  | { success: true; consultasCanceladas: number }
   | { success: false; reason: "UNAUTHORIZED" }
   | { success: false; reason: "NOT_FOUND" };

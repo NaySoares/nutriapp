@@ -37,6 +37,11 @@ export const patientCreateSchema = z.object({
   email: z.string().email("Informe um email válido.").optional(),
   telefone: z.string().max(20).optional(),
   status: patientStatusSchema,
+  // Cadastro exibido na ficha (Dados pessoais da aba Anamnese e
+  // "Objetivo atual" do cabeçalho): colunas de `pacientes`, opcionais
+  // no cadastro e editáveis na ficha.
+  profissao: z.string().trim().max(120).optional(),
+  objetivo: z.string().trim().max(120).optional(),
   /**
    * Meta de peso do paciente. `metaPesoData` é a data-alvo em AAAA-MM-DD,
    * guardada como texto (mesma convenção de `dataNascimento`, que usa
@@ -49,6 +54,14 @@ export const patientCreateSchema = z.object({
 
 export const patientUpdateSchema = patientCreateSchema
   .partial()
+  .extend({
+    // Na atualização, null limpa o campo (a API grava null na coluna);
+    // no cadastro os campos continuam só opcionais.
+    email: z.string().trim().email("Informe um email válido.").nullable().optional(),
+    telefone: z.string().trim().max(20).nullable().optional(),
+    profissao: z.string().trim().max(120).nullable().optional(),
+    objetivo: z.string().trim().max(120).nullable().optional(),
+  })
   .refine(
     (value) => Object.keys(value).length > 0,
     { message: "Informe ao menos um campo para atualizar." }

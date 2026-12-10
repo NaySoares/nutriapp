@@ -18,7 +18,7 @@ import {
   Mail,
   FileText,
   Eye,
-  Trash2,
+  Archive,
 } from 'lucide-react';
 import { useEffect, useState, useMemo, useCallback } from 'react';
 import { useModalStore } from '../../../stores/modal-store';
@@ -26,13 +26,19 @@ import { useHeaderStore } from '../../../stores/header-store';
 import { FormsNewPatient } from '../../../components/pacientes/forms-patient';
 import { apiRequest } from '../../../lib/api';
 import { toast } from 'sonner';
-import { PatientPage, PatientListRecord, PATIENT_STATUS, PATIENT_STATUS_LABELS, ATENDIMENTOS, ATENDIMENTOS_LABELS} from '@salgaapp/shared';
+import { PatientPage, PatientListRecord, PATIENT_STATUS, PATIENT_STATUS_LABELS, ATENDIMENTOS, ATENDIMENTOS_LABELS, type AppointmentRecord } from '@salgaapp/shared';
 import { getInitials } from '../../../utils/name';
 import { useRouter } from 'next/navigation';
 import { FormsNewAppointment } from '../../../components/agenda/forms-appointment';
 import { Button } from '../../../components/ui/button';
 import { useAppointmentContext } from '../../../stores/appointment-store';
 import { TablePagination } from '../../../components/ui/table/table-pagination';
+import { ArchivePatientDialog } from '../../../components/pacientes/archive-patient-dialog';
+import {
+  archivePatient,
+  archiveSuccessMessage,
+  listFutureAppointments,
+} from '../../../lib/archive-patient';
 import { ShortcutLabel } from '../../../components/ui/label';
 import { useKeyboardShortcut } from '../../../hooks/use-keyboard-shortcut';
 import { toExtensiveDate } from '../../../utils/date';
@@ -49,6 +55,11 @@ export default function PatientsPage() {
   const [showFilters, setShowFilters] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [selectedPatient, setSelectedPatient] = useState<PatientListRecord | null>(null);
+  // Arquivamento: o alvo do diálogo e as consultas futuras dele (null
+  // enquanto carregam, para o diálogo esperar antes de confirmar).
+  const [archiveTarget, setArchiveTarget] = useState<PatientListRecord | null>(null);
+  const [archiveAppointments, setArchiveAppointments] = useState<AppointmentRecord[] | null>(null);
+  const [archiving, setArchiving] = useState(false);
   const [notice, setNotice] = useState('');
   const [loading, setLoading] = useState(false);
   const [pagination, setPagination] = useState({ page: 1, pageSize: 10, totalItems: 0 });
@@ -163,6 +174,34 @@ export default function PatientsPage() {
     setSelectedPatient({ ...patient });
     setNotice(`Retorno de ${patient.nome} marcado para acompanhamento.`);
     window.setTimeout(() => setNotice(''), 3500);
+  }
+
+  function openArchiveDialog(patient: PatientListRecord) {
+    setArchiveTarget(patient);
+    setArchiveAppointments(null);
+    listFutureAppointments(patient.id)
+      .then((appointments) => setArchiveAppointments(appointments))
+      .catch(() => setArchiveAppointments([]));
+  }
+
+  async function confirmArchive() {
+    if (!archiveTarget || archiving) return;
+    setArchiving(true);
+    try {
+      const response = await archivePatient(archiveTarget.id);
+      setPatients((current) =>
+        current.filter((item) => item.id !== archiveTarget.id),
+      );
+      if (selectedPatient?.id === archiveTarget.id) setSelectedPatient(null);
+      toast.success(archiveSuccessMessage(response.consultasCanceladas));
+      setArchiveTarget(null);
+    } catch (reason) {
+      toast.error(
+        reason instanceof Error ? reason.message : 'Erro ao arquivar paciente.',
+      );
+    } finally {
+      setArchiving(false);
+    }
   }
 
   const handleOpenShortcuts = useCallback(() => {
@@ -439,11 +478,11 @@ export default function PatientsPage() {
                           <Eye size={15} />
                         </button>
                         <button
-                          aria-label={`Deletar paciente ${patient.nome}`}
-                          onClick={() => alert(`Deletar paciente ${patient.nome}`)}
+                          aria-label={`Arquivar paciente ${patient.nome}`}
+                          onClick={() => openArchiveDialog(patient)}
                           className="rounded-lg border border-transparent p-2 text-[var(--muted)] hover:border-[var(--line)] hover:bg-[var(--panel)] hover:text-[var(--red-text)]"
                         >
-                          <Trash2 size={15} />
+                          <Archive size={15} />
                         </button>
                       </td>
                     </tr>
@@ -620,6 +659,17 @@ export default function PatientsPage() {
             </div>
           </div>
         </div>
+      )}
+      {archiveTarget && (
+        <ArchivePatientDialog
+          patientNome={archiveTarget.nome}
+          appointments={archiveAppointments}
+          confirming={archiving}
+          onClose={() => {
+            if (!archiving) setArchiveTarget(null);
+          }}
+          onConfirm={() => void confirmArchive()}
+        />
       )}
     </div>
   );

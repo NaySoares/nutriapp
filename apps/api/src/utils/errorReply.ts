@@ -138,6 +138,9 @@ export function sendErrorReply(
     case "PATIENT_NOT_FOUND":
       return patientNotFound(reply);
 
+    case "LEMBRETE_NOT_FOUND":
+      return notFound(reply);
+
     case "MEASUREMENT_NOT_FOUND":
       return measurementNotFound(reply);
 
