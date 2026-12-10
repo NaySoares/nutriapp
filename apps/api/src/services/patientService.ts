@@ -102,6 +102,23 @@ export function createPatientService({ sessions, patients, appointments, setting
       const archived = await patients.archivePatient(nutritionistId, patientId);
       if (!archived) return { success: false, reason: "NOT_FOUND" };
 
+      // O cancelamento acontece aqui, no service de arquivamento, junto
+      // com o arquivamento: o paciente some da lista de ativos e as
+      // consultas futuras dele (confirmadas ou aguardando confirmação)
+      // são canceladas na mesma operação, sem deixar órfãs na agenda.
+      // Arquivar primeiro garante que nada é cancelado se o paciente já
+      // estava arquivado (archivePatient devolve false acima). A
+      // referência de "futuro" usa o fuso das Configurações, como a
+      // listagem de pacientes; sem configuração, usa UTC.
+      const setting = await settings.findNutritionistSettings(nutritionistId);
+      const { date, time } = getCurrentDateTimeInTimezone(setting?.timezone ?? "UTC");
+      const consultasCanceladas = await appointments.cancelUpcomingByPatient(
+        nutritionistId,
+        patientId,
+        date,
+        time
+      );
+
       await audit?.record({
         nutricionistaId: nutritionistId,
         acao: "PACIENTE_ARQUIVADO",
@@ -109,7 +126,7 @@ export function createPatientService({ sessions, patients, appointments, setting
         entidadeId: patientId,
         detalhes: patient.nome,
       });
-      return { success: true };
+      return { success: true, consultasCanceladas };
     }
   };
 }
