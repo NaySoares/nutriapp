@@ -109,6 +109,20 @@ export {
 } from "./domain/food/index.js";
 
 export type {
+  AlergicoRecord,
+  AlergicoPage,
+  AlergicoCreateInput,
+  AlergicoListQuery,
+  ListAlergicosResult,
+  CreateAlergicoResult,
+} from "./domain/alergico/index.js";
+export {
+  alergicoIdSchema,
+  alergicoCreateSchema,
+  alergicoListQuerySchema,
+} from "./domain/alergico/index.js";
+
+export type {
   MealCreate,
   MealUpdate,
   ItemMealCreate,

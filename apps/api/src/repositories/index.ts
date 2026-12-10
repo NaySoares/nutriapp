@@ -9,6 +9,7 @@ import { createMeasurementRepository } from "./measurementRepository";
 import { createNutritionistSettingsRepository } from "./settingsRepository";
 import { createAppointmentRepository } from "./appointmentRepository";
 import { createFoodRepository } from "./foodRepository";
+import { createAlergicoRepository } from "./alergicoRepository";
 import { createMealRepository } from "./mealRepository";
 import { createPlanRepository } from "./planRepository";
 import { createPatientPlanRepository } from "./patientPlanRepository";
@@ -30,6 +31,7 @@ export function createRepositories(prisma: PrismaClient) {
     settings: createNutritionistSettingsRepository(prisma),
     appointments: createAppointmentRepository(prisma),
     foods: createFoodRepository(prisma),
+    alergicos: createAlergicoRepository(prisma),
     meals: createMealRepository(prisma),
     plans: createPlanRepository(prisma),
     patientPlans: createPatientPlanRepository(prisma),
