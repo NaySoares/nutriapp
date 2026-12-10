@@ -43,10 +43,10 @@ export function createAuthService({ nutritionists, sessions, passwordResets, aud
     },
 
     // Login (ver docs/decisoes.md): usuário bloqueado não ganha sessão
-    // — a senha confere, mas a resposta é 403 no controller com o motivo
-    // do bloqueio, para o web mostrar o modal e mandar para a página
-    // pública. Assinatura cancelada não impede o login: a sessão é
-    // criada e o `acesso` avisa o web, que mostra o modal da assinatura.
+    // — a senha confere, mas a resposta é 403 no controller, sem o
+    // motivo do bloqueio (o motivo fica só no admin e na auditoria).
+    // Assinatura cancelada não impede o login: a sessão é criada e o
+    // `acesso` avisa o web, que mostra o modal da assinatura.
     async login(input: { email: string; senha: string }) {
       const nutricionista = await nutritionists.findNutritionistByEmail(input.email.toLowerCase());
       if (!nutricionista || !(await argon2.verify(nutricionista.senhaHash, input.senha))) {
@@ -65,7 +65,6 @@ export function createAuthService({ nutritionists, sessions, passwordResets, aud
       if (nutricionista.bloqueadoEm !== null) {
         return {
           bloqueado: true as const,
-          bloqueioMotivo: nutricionista.bloqueioMotivo,
         };
       }
       await audit?.record({
@@ -79,7 +78,6 @@ export function createAuthService({ nutritionists, sessions, passwordResets, aud
         session: await createSession(sessions, nutricionista.id),
         acesso: {
           bloqueado: false,
-          bloqueioMotivo: null,
           assinaturaCancelada: nutricionista.assinatura?.status === "cancelada",
         },
       };

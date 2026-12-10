@@ -41,19 +41,15 @@ describe("AvisoAcessoModal — assinatura cancelada", () => {
 });
 
 describe("AvisoAcessoModal — conta bloqueada", () => {
-  it("mostra o motivo e só sai para a página inicial", () => {
+  it("não mostra o motivo e indica o e-mail de contato do suporte", () => {
     const originalHref = window.location.href;
-    render(
-      <AvisoAcessoModal
-        tipo="bloqueado"
-        motivo="Uso indevido da conta."
-      />
-    );
+    render(<AvisoAcessoModal tipo="bloqueado" />);
 
     expect(screen.getByText("Conta bloqueada")).toBeInTheDocument();
+    expect(screen.queryByText(/Motivo:/)).not.toBeInTheDocument();
     expect(
-      screen.getByText("Motivo: Uso indevido da conta.")
-    ).toBeInTheDocument();
+      screen.getByRole("link", { name: "suporte@salgaapp.local" })
+    ).toHaveAttribute("href", "mailto:suporte@salgaapp.local");
     expect(
       screen.queryByRole("button", { name: "Ver assinatura" })
     ).not.toBeInTheDocument();
@@ -67,11 +63,5 @@ describe("AvisoAcessoModal — conta bloqueada", () => {
     // jsdom não navega de verdade: o href continua o mesmo, mas o
     // clique não pode lançar erro.
     expect(window.location.href).toBe(originalHref);
-  });
-
-  it("não mostra linha de motivo quando não há motivo", () => {
-    render(<AvisoAcessoModal tipo="bloqueado" motivo={null} />);
-
-    expect(screen.queryByText(/Motivo:/)).not.toBeInTheDocument();
   });
 });

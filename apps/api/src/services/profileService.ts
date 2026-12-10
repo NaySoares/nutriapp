@@ -120,7 +120,6 @@ export function createProfileService({
     // no bloqueio, e este é o segundo portão (corrida ou sessão antiga).
     async getAcesso(sessionId: string): Promise<{
       bloqueado: boolean;
-      bloqueioMotivo: string | null;
       assinaturaCancelada: boolean;
     } | null> {
       const nutritionistId = await sessions.findSessionOwner(sessionId);
@@ -129,7 +128,6 @@ export function createProfileService({
       if (!row) return null;
       return {
         bloqueado: row.bloqueadoEm !== null,
-        bloqueioMotivo: row.bloqueioMotivo,
         assinaturaCancelada: row.assinatura?.status === "cancelada",
       };
     },
