@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { lembreteCreateSchema, lembreteUpdateSchema } from "@salgaapp/shared";
+import { lembreteCreateSchema, lembreteUpdateSchema } from "./schemas.js";
 
 describe("lembreteCreateSchema", () => {
   it("aceita título com data e sem data", () => {

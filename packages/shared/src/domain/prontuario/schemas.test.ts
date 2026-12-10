@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { prontuarioUpsertSchema } from "@salgaapp/shared";
+import { prontuarioUpsertSchema } from "./schemas.js";
 
 describe("prontuarioUpsertSchema", () => {
   it("aceita o prontuário completo", () => {
