@@ -136,6 +136,7 @@ model Nutricionista {
   auditorias     AuditoriaAcesso[]
   agendamentos   Agendamento[]
   alimentos      Alimento[]
+  alergicos      Alergico[]
   refeicoes      Refeicao[]
 
   configuracaoNutricionista ConfiguracaoNutricionista?
@@ -339,6 +340,34 @@ model Alimento {
   @@index([nomeBusca])
   @@index([arquivadoEm])
   @@map("alimentos")
+}
+
+/**
+ * Catálogo compartilhado de alérgicos (ficha do paciente): a lista que a
+ * ficha pesquisa ao digitar, como a busca de alimentos. Qualquer
+ * nutricionista cria livremente (sem aprovação); `criadoPor` registra
+ * quem criou, para a regra futura de exclusão (só criador ou admin —
+ * mesmo padrão de governança de alimentos/receitas). O nome vive também
+ * em `prontuarios.alergias` (lista de textos do paciente), então
+ * arquivar aqui nunca quebra uma ficha: o nome continua lá. Sem vínculo
+ * com alimentos por enquanto — a relação alérgico↔alimento com alertas
+ * ao adicionar um alimento do grupo do alérgico é futura (ver
+ * docs/decisoes.md). `nomeBusca` sem acento/minúsculo, como nos
+ * alimentos, para a busca casar "açaí" com "acai".
+ */
+model Alergico {
+  id           String         @id @default(uuid()) @db.Uuid
+  nome         String
+  nomeBusca    String         @unique @map("nome_busca")
+  criadoPor    String?        @map("criado_por") @db.Uuid
+  arquivadoEm  DateTime?      @map("arquivado_em")
+  criadoEm     DateTime       @default(now()) @map("criado_em")
+  atualizadoEm DateTime       @updatedAt @map("atualizado_em")
+
+  nutricionista Nutricionista? @relation(fields: [criadoPor], references: [id], onDelete: SetNull)
+
+  @@index([arquivadoEm])
+  @@map("alergicos")
 }
 
 model MedidaCaseira {
