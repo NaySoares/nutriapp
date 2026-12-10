@@ -1,15 +1,25 @@
 import type { FastifyReply, FastifyRequest } from "fastify";
-import { AppointmentCreateInput, appointmentIdSchema, appointmentUpdateSchema } from "@salgaapp/shared";
+import { AppointmentCreateInput, appointmentIdSchema, appointmentUpdateSchema, PERSONA_HEADER } from "@salgaapp/shared";
 import type { AppointmentService } from "../services/appointmentService.js";
 import { requireSession } from "../middleware/authenticate.js";
 import { sendErrorReply } from "../utils/errorReply.js";
+
+// O id do nutricionista-alvo do modo persona, quando o cliente envia o
+// header `X-Persona-Nutricionista` (ver docs/decisoes.md). Sem header não
+// há persona; a validação (admin + alvo existente) é do service.
+function personaAlvoId(request: FastifyRequest): string | null {
+  const header = request.headers[PERSONA_HEADER];
+  if (typeof header === "string") return header;
+  if (Array.isArray(header)) return header[0] ?? null;
+  return null;
+}
 
 export function createAppointmentController(service: AppointmentService) {
   return {
     list: async (request: FastifyRequest, reply: FastifyReply) => {
       const sessionId = requireSession(request);
 
-      const result = await service.list(sessionId);
+      const result = await service.list(sessionId, personaAlvoId(request));
       if (!result.success) return sendErrorReply(result, reply);
 
       return reply.send({ agendamentos: result.data });
@@ -56,7 +66,7 @@ export function createAppointmentController(service: AppointmentService) {
       const id = appointmentIdSchema.safeParse((request.params as { id?: string }).id);
 
       if (!id.success) return sendErrorReply({ success: false, reason: "NOT_FOUND" }, reply);
-      const result = await service.remove(sessionId, id.data);
+      const result = await service.remove(sessionId, id.data, personaAlvoId(request));
       if (!result.success) return sendErrorReply(result, reply);
 
       return reply.send({ status: "ok" });

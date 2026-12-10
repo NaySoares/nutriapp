@@ -15,9 +15,12 @@ import {
   Users,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { useHeaderStore } from '../../../stores/header-store';
 import { useAuthStore } from '../../../stores/auth-store';
+import { usePersonaStore } from '../../../stores/persona-store';
 import { ApiError, apiRequest } from '../../../lib/api';
+import { iniciarPersona, encerrarPersona } from '../../../lib/persona';
 import { toast } from 'sonner';
 import {
   adminBroadcastCreateResponseSchema,
@@ -99,6 +102,38 @@ export default function AdminPage() {
   const [assuntoEmail, setAssuntoEmail] = useState('');
   const [textoEmail, setTextoEmail] = useState('');
   const [tab, setTab] = useState<AdminTab>('Usuários');
+
+  // Modo persona: o admin escolhe um nutricionista e passa a agir em
+  // nome dele (ver docs/decisoes.md). A seleção fica no topo da tela,
+  // acima das abas, porque a persona é um modo que afeta outras telas
+  // (a agenda), não uma seção do admin.
+  const [personaSelecionada, setPersonaSelecionada] = useState('');
+  const persona = usePersonaStore((state) => state.persona);
+  const router = useRouter();
+
+  async function entrarEmPersona() {
+    const alvo = items.find((item) => item.id === personaSelecionada);
+    if (!alvo) return;
+    try {
+      await iniciarPersona({
+        nutricionistaId: alvo.id,
+        nome: alvo.nome,
+        email: alvo.email,
+      });
+      toast.success(`Modo persona ativado: você está agindo como ${alvo.nome}.`);
+    } catch (reason) {
+      toast.error(
+        reason instanceof Error
+          ? reason.message
+          : 'Não foi possível entrar no modo persona.'
+      );
+    }
+  }
+
+  async function sairDaPersona() {
+    await encerrarPersona();
+    toast.info('Modo persona encerrado.');
+  }
 
   const setConfig = useHeaderStore((state) => state.setConfig);
   const reset = useHeaderStore((state) => state.reset);
@@ -376,6 +411,79 @@ export default function AdminPage() {
               </p>
             </div>
           </div>
+
+          <section className="panel mb-5 p-4 sm:p-5">
+            <h2 className="section-title">Modo persona</h2>
+            <p className="section-subtitle">
+              Veja a agenda de um nutricionista como se fosse ele — por
+              exemplo, para excluir uma consulta que não está cancelada.
+              Tudo o que você fizer nesse modo é registrado em auditoria
+              em seu nome.
+            </p>
+            {persona ? (
+              <div className="mt-4 flex flex-wrap items-center gap-2 rounded-xl bg-[var(--amber-soft)] px-3 py-2.5 text-[12px] leading-5 text-[var(--amber-text)]">
+                <UserCog size={16} className="shrink-0" />
+                <span>
+                  Você está agindo como{' '}
+                  <span className="font-semibold">{persona.nome}</span> (
+                  {persona.email}).
+                </span>
+                <span className="ml-auto flex gap-2">
+                  <button
+                    onClick={() => router.push('/app/agenda')}
+                    className="rounded-lg bg-[var(--green)] px-2.5 py-1 text-[11px] font-semibold text-[var(--on-green)]"
+                  >
+                    Ver agenda de {persona.nome}
+                  </button>
+                  <button
+                    onClick={() => void sairDaPersona()}
+                    className="rounded-lg border border-[var(--line)] bg-[var(--panel)] px-2.5 py-1 text-[11px] font-semibold text-[var(--ink)]"
+                  >
+                    Sair do modo persona
+                  </button>
+                </span>
+              </div>
+            ) : (
+              <div className="mt-4 flex flex-wrap items-end gap-2">
+                <div>
+                  <label
+                    htmlFor="persona-nutricionista"
+                    className="mb-1 block text-[11px] font-semibold text-[var(--ink)]"
+                  >
+                    Nutricionista
+                  </label>
+                  <select
+                    id="persona-nutricionista"
+                    value={personaSelecionada}
+                    onChange={(event) =>
+                      setPersonaSelecionada(event.target.value)
+                    }
+                    className="rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2 text-[12px] text-[var(--ink)] outline-none focus:border-[var(--line-strong)]"
+                  >
+                    <option value="">Escolha um nutricionista</option>
+                    {items
+                      .filter(
+                        (item) =>
+                          item.papel === 'NUTRICIONISTA' &&
+                          item.id !== user?.id
+                      )
+                      .map((item) => (
+                        <option key={item.id} value={item.id}>
+                          {item.nome} ({item.email})
+                        </option>
+                      ))}
+                  </select>
+                </div>
+                <button
+                  onClick={() => void entrarEmPersona()}
+                  disabled={!personaSelecionada}
+                  className="btn-primary disabled:opacity-50"
+                >
+                  Entrar no modo persona
+                </button>
+              </div>
+            )}
+          </section>
 
           <section className="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <div className="panel flex items-center gap-3 p-4">

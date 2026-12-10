@@ -41,7 +41,8 @@ export type CreateAppointmentResult =
 
 export type ListAppointmentsResult =
   | { success: true; data: AppointmentRecord[] }
-  | { success: false; reason: "UNAUTHORIZED" };
+  | { success: false; reason: "UNAUTHORIZED" }
+  | { success: false; reason: "PERSONA_INVALIDA" };
 
 export type UpdateAppointmentResult =
   | {
@@ -58,4 +59,5 @@ export type DeleteAppointmentResult =
   | { success: true }
   | { success: false; reason: "UNAUTHORIZED" }
   | { success: false; reason: "NOT_FOUND" }
-  | { success: false; reason: "NAO_CANCELADA" };
+  | { success: false; reason: "NAO_CANCELADA" }
+  | { success: false; reason: "PERSONA_INVALIDA" };

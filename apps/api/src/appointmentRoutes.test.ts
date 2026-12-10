@@ -15,13 +15,17 @@ vi.mock("@prisma/client", () => ({
 
 const TEST_SECRET = "test-session-secret-para-testes-32+";
 const SESSION_ID = "123e4567-e89b-12d3-a456-426614174000";
+const ADMIN_SESSION_ID = "123e4567-e89b-12d3-a456-426614174001";
+const ADMIN_ID = "00000000-0000-4000-8000-000000000001";
 const NUTRI_ID = "00000000-0000-4000-8000-000000000002";
 const OUTRO_NUTRI_ID = "00000000-0000-4000-8000-000000000003";
+const ALVO_INEXISTENTE_ID = "00000000-0000-4000-8000-000000000099";
 
 const AGENDAMENTO_CANCELADO_ID = "10000000-0000-4000-8000-000000000001";
 const AGENDAMENTO_CONFIRMADO_ID = "10000000-0000-4000-8000-000000000002";
 const AGENDAMENTO_CONCLUIDO_ID = "10000000-0000-4000-8000-000000000003";
 const AGENDAMENTO_OUTRO_NUTRI_ID = "10000000-0000-4000-8000-000000000004";
+const AGENDAMENTO_OUTRO_CONFIRMADO_ID = "10000000-0000-4000-8000-000000000005";
 const AGENDAMENTO_INEXISTENTE_ID = "10000000-0000-4000-8000-000000000009";
 
 type StubAgendamento = {
@@ -60,6 +64,7 @@ function baseAgendamentos(): StubAgendamento[] {
     { ...base, id: AGENDAMENTO_CONFIRMADO_ID, nutricionistaId: NUTRI_ID, status: "confirmada" },
     { ...base, id: AGENDAMENTO_CONCLUIDO_ID, nutricionistaId: NUTRI_ID, status: "concluida" },
     { ...base, id: AGENDAMENTO_OUTRO_NUTRI_ID, nutricionistaId: OUTRO_NUTRI_ID, status: "cancelada" },
+    { ...base, id: AGENDAMENTO_OUTRO_CONFIRMADO_ID, nutricionistaId: OUTRO_NUTRI_ID, status: "confirmada" },
   ];
 }
 
@@ -69,14 +74,47 @@ let stubAuditoria: Array<Record<string, unknown>> = [];
 function prismaStub(): PrismaClient {
   return {
     sessao: {
-      findUnique: async (args: { where: { id: string } }) =>
-        args.where.id === SESSION_ID ? { nutricionistaId: NUTRI_ID } : null,
+      findUnique: async (args: { where: { id: string } }) => {
+        if (args.where.id === SESSION_ID) return { nutricionistaId: NUTRI_ID };
+        if (args.where.id === ADMIN_SESSION_ID)
+          return { nutricionistaId: ADMIN_ID };
+        return null;
+      },
+    },
+    // Perfis para a validação do modo persona (findProfile): o admin e
+    // os dois nutricionistas do stub.
+    nutricionista: {
+      findUnique: async (args: { where: { id: string } }) => {
+        if (args.where.id === ADMIN_ID)
+          return {
+            id: ADMIN_ID,
+            email: "admin@salgaapp.local",
+            nome: "Admin",
+            crn: null,
+            logoPath: null,
+            papel: "ADMINISTRADOR",
+          };
+        if (args.where.id === NUTRI_ID || args.where.id === OUTRO_NUTRI_ID)
+          return {
+            id: args.where.id,
+            email: "nutri@example.com",
+            nome: "Nutricionista Alvo",
+            crn: "CRN-3 12345",
+            logoPath: null,
+            papel: "NUTRICIONISTA",
+          };
+        return null;
+      },
     },
     agendamento: {
       findFirst: async (args: { where: { id: string; nutricionistaId: string } }) =>
         stubAgendamentos.find(
           (row) => row.id === args.where.id && row.nutricionistaId === args.where.nutricionistaId,
         ) ?? null,
+      findMany: async (args: { where: { nutricionistaId: string } }) =>
+        stubAgendamentos.filter(
+          (row) => row.nutricionistaId === args.where.nutricionistaId,
+        ),
       deleteMany: async (args: { where: { id: string; nutricionistaId: string } }) => {
         const antes = stubAgendamentos.length;
         stubAgendamentos = stubAgendamentos.filter(
@@ -110,8 +148,15 @@ function accessToken(sessionId: string): string {
   return `${payload}.${signature}`;
 }
 
-function authHeaders() {
-  return { cookie: `nutri_access=${accessToken(SESSION_ID)}` };
+function authHeaders(sessionId: string = SESSION_ID) {
+  return { cookie: `nutri_access=${accessToken(sessionId)}` };
+}
+
+function personaHeaders(sessionId: string, alvoId: string) {
+  return {
+    ...authHeaders(sessionId),
+    "x-persona-nutricionista": alvoId,
+  };
 }
 
 describe("DELETE /appointments/:id", () => {
@@ -224,5 +269,152 @@ describe("DELETE /appointments/:id", () => {
 
     expect(response.statusCode).toBe(401);
     expect(response.json().codigo).toBe("NAO_AUTENTICADO");
+  });
+});
+
+describe("modo persona nas rotas de agendamentos", () => {
+  const previousSecret = process.env.SESSION_SECRET;
+  let app: FastifyInstance;
+
+  beforeAll(async () => {
+    process.env.SESSION_SECRET = TEST_SECRET;
+    app = await buildApp(prismaStub(), async () => undefined);
+    await app.ready();
+  });
+
+  afterAll(async () => {
+    await app.close();
+    if (previousSecret === undefined) delete process.env.SESSION_SECRET;
+    else process.env.SESSION_SECRET = previousSecret;
+  });
+
+  beforeEach(() => {
+    stubAgendamentos = baseAgendamentos();
+    stubAuditoria = [];
+  });
+
+  it("admin em persona exclui consulta confirmada do alvo e registra CONSULTA_EXCLUIDA_EM_PERSONA", async () => {
+    const response = await app.inject({
+      method: "DELETE",
+      url: `/appointments/${AGENDAMENTO_OUTRO_CONFIRMADO_ID}`,
+      headers: personaHeaders(ADMIN_SESSION_ID, OUTRO_NUTRI_ID),
+    });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual({ status: "ok" });
+    expect(
+      stubAgendamentos.some((row) => row.id === AGENDAMENTO_OUTRO_CONFIRMADO_ID),
+    ).toBe(false);
+    expect(stubAuditoria).toHaveLength(1);
+    expect(stubAuditoria[0]).toMatchObject({
+      nutricionistaId: ADMIN_ID,
+      acao: "CONSULTA_EXCLUIDA_EM_PERSONA",
+      entidade: "consulta",
+      entidadeId: AGENDAMENTO_OUTRO_CONFIRMADO_ID,
+    });
+    expect(String(stubAuditoria[0]?.detalhes)).toContain("em nome de Nutricionista Alvo");
+  });
+
+  it("admin em persona não exclui consulta de outro nutricionista que não é o alvo", async () => {
+    const response = await app.inject({
+      method: "DELETE",
+      url: `/appointments/${AGENDAMENTO_CONFIRMADO_ID}`,
+      headers: personaHeaders(ADMIN_SESSION_ID, OUTRO_NUTRI_ID),
+    });
+
+    expect(response.statusCode).toBe(404);
+    expect(response.json().codigo).toBe("NAO_ENCONTRADO");
+    expect(stubAuditoria).toHaveLength(0);
+  });
+
+  it("nutricionista comum com header de persona recebe 422 PERSONA_INVALIDA", async () => {
+    const response = await app.inject({
+      method: "DELETE",
+      url: `/appointments/${AGENDAMENTO_OUTRO_CONFIRMADO_ID}`,
+      headers: personaHeaders(SESSION_ID, OUTRO_NUTRI_ID),
+    });
+
+    expect(response.statusCode).toBe(422);
+    expect(response.json().codigo).toBe("PERSONA_INVALIDA");
+    expect(
+      stubAgendamentos.some((row) => row.id === AGENDAMENTO_OUTRO_CONFIRMADO_ID),
+    ).toBe(true);
+    expect(stubAuditoria).toHaveLength(0);
+  });
+
+  it("admin com alvo inexistente recebe 422 PERSONA_INVALIDA", async () => {
+    const response = await app.inject({
+      method: "DELETE",
+      url: `/appointments/${AGENDAMENTO_OUTRO_CONFIRMADO_ID}`,
+      headers: personaHeaders(ADMIN_SESSION_ID, ALVO_INEXISTENTE_ID),
+    });
+
+    expect(response.statusCode).toBe(422);
+    expect(response.json().codigo).toBe("PERSONA_INVALIDA");
+    expect(stubAuditoria).toHaveLength(0);
+  });
+
+  it("admin com persona de si mesmo recebe 422 PERSONA_INVALIDA", async () => {
+    const response = await app.inject({
+      method: "DELETE",
+      url: `/appointments/${AGENDAMENTO_OUTRO_CONFIRMADO_ID}`,
+      headers: personaHeaders(ADMIN_SESSION_ID, ADMIN_ID),
+    });
+
+    expect(response.statusCode).toBe(422);
+    expect(response.json().codigo).toBe("PERSONA_INVALIDA");
+    expect(stubAuditoria).toHaveLength(0);
+  });
+
+  it("GET /appointments em persona lista a agenda do alvo", async () => {
+    const response = await app.inject({
+      method: "GET",
+      url: "/appointments",
+      headers: personaHeaders(ADMIN_SESSION_ID, OUTRO_NUTRI_ID),
+    });
+
+    expect(response.statusCode).toBe(200);
+    const ids = (response.json().agendamentos as Array<{ id: string }>).map(
+      (item) => item.id
+    );
+    expect(ids).toEqual(
+      expect.arrayContaining([
+        AGENDAMENTO_OUTRO_NUTRI_ID,
+        AGENDAMENTO_OUTRO_CONFIRMADO_ID,
+      ])
+    );
+    expect(ids).not.toContain(AGENDAMENTO_CONFIRMADO_ID);
+  });
+
+  it("GET /appointments com persona inválida recebe 422 PERSONA_INVALIDA", async () => {
+    const response = await app.inject({
+      method: "GET",
+      url: "/appointments",
+      headers: personaHeaders(SESSION_ID, OUTRO_NUTRI_ID),
+    });
+
+    expect(response.statusCode).toBe(422);
+    expect(response.json().codigo).toBe("PERSONA_INVALIDA");
+  });
+
+  it("GET /appointments sem header continua listando a agenda do dono da sessão", async () => {
+    const response = await app.inject({
+      method: "GET",
+      url: "/appointments",
+      headers: authHeaders(),
+    });
+
+    expect(response.statusCode).toBe(200);
+    const ids = (response.json().agendamentos as Array<{ id: string }>).map(
+      (item) => item.id
+    );
+    expect(ids).toEqual(
+      expect.arrayContaining([
+        AGENDAMENTO_CANCELADO_ID,
+        AGENDAMENTO_CONFIRMADO_ID,
+        AGENDAMENTO_CONCLUIDO_ID,
+      ])
+    );
+    expect(ids).not.toContain(AGENDAMENTO_OUTRO_NUTRI_ID);
   });
 });

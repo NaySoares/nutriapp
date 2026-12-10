@@ -1,6 +1,7 @@
 import axios, { AxiosError, type AxiosRequestConfig, type InternalAxiosRequestConfig,} from "axios";
 import type { ZodType } from "zod";
-import { API_BASE_URL, apiErrorSchema } from "@salgaapp/shared";
+import { API_BASE_URL, apiErrorSchema, PERSONA_HEADER } from "@salgaapp/shared";
+import { usePersonaStore } from "../stores/persona-store";
 
 export class ApiError extends Error {
   constructor(
@@ -17,6 +18,19 @@ export const api = axios.create({
   baseURL: API_BASE_URL,
   withCredentials: true,
   timeout: 15_000,
+});
+
+// Modo persona: o header com o nutricionista-alvo só vai nas
+// requisições de agenda — a única superfície da persona nesta PR (ver
+// docs/decisoes.md). Outras rotas não leem o header, então o admin
+// continua vendo os próprios dados nelas. A API revalida o header a
+// cada requisição (admin + alvo existente); um alvo inválido vira 422.
+api.interceptors.request.use((config) => {
+  const persona = usePersonaStore.getState().persona;
+  if (persona && config.url?.startsWith("/appointments")) {
+    config.headers.set(PERSONA_HEADER, persona.nutricionistaId);
+  }
+  return config;
 });
 
 type ApiRequestConfig<T> = Omit<AxiosRequestConfig, "url"> & {

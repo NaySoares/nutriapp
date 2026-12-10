@@ -246,6 +246,109 @@ export function createAdminService({
       );
       return { success: true, data: { configurado } };
     },
+
+    // Modo persona (ver docs/decisoes.md): o admin passa a agir em nome
+    // de um nutricionista. Estas rotas só validam o alvo e registram a
+    // auditoria de entrada/saída — não criam estado no servidor: o modo
+    // vive no cliente e cada requisição de agenda revalida o header
+    // (ver personaService.ts). O alvo precisa ser um nutricionista
+    // existente, diferente de quem chama; agir como outro admin não
+    // faz sentido e é rejeitado.
+    async iniciarPersona(
+      sessionId: string,
+      nutricionistaId: string
+    ): Promise<
+      AdminServiceResult<{
+        persona: { nutricionistaId: string; nome: string; email: string };
+      }>
+    > {
+      const ownerId = await sessions.findSessionOwner(sessionId);
+      if (!ownerId) return { success: false, reason: "UNAUTHORIZED" };
+
+      const alvo = await nutritionists.findWithSubscription(nutricionistaId);
+      if (!alvo) return { success: false, reason: "NOT_FOUND" };
+      if (alvo.id === ownerId) {
+        return {
+          success: false,
+          reason: "INVALID_INPUT",
+          mensagem: "Você não pode entrar no modo persona como você mesmo.",
+        };
+      }
+      if (alvo.papel !== "NUTRICIONISTA") {
+        return {
+          success: false,
+          reason: "INVALID_INPUT",
+          mensagem:
+            "O modo persona só pode ser usado em nome de um nutricionista.",
+        };
+      }
+
+      await audit.record({
+        nutricionistaId: ownerId,
+        acao: "PERSONA_INICIADA",
+        entidade: "nutricionista",
+        entidadeId: alvo.id,
+        detalhes: `Modo persona iniciado em nome de ${alvo.nome} (${alvo.email})`,
+      });
+      return {
+        success: true,
+        data: {
+          persona: {
+            nutricionistaId: alvo.id,
+            nome: alvo.nome,
+            email: alvo.email,
+          },
+        },
+      };
+    },
+
+    async encerrarPersona(
+      sessionId: string,
+      nutricionistaId: string
+    ): Promise<
+      AdminServiceResult<{
+        persona: { nutricionistaId: string; nome: string; email: string };
+      }>
+    > {
+      const ownerId = await sessions.findSessionOwner(sessionId);
+      if (!ownerId) return { success: false, reason: "UNAUTHORIZED" };
+
+      const alvo = await nutritionists.findWithSubscription(nutricionistaId);
+      if (!alvo) return { success: false, reason: "NOT_FOUND" };
+      if (alvo.id === ownerId) {
+        return {
+          success: false,
+          reason: "INVALID_INPUT",
+          mensagem: "Você não pode entrar no modo persona como você mesmo.",
+        };
+      }
+      if (alvo.papel !== "NUTRICIONISTA") {
+        return {
+          success: false,
+          reason: "INVALID_INPUT",
+          mensagem:
+            "O modo persona só pode ser usado em nome de um nutricionista.",
+        };
+      }
+
+      await audit.record({
+        nutricionistaId: ownerId,
+        acao: "PERSONA_ENCERRADA",
+        entidade: "nutricionista",
+        entidadeId: alvo.id,
+        detalhes: `Modo persona encerrado (em nome de ${alvo.nome}, ${alvo.email})`,
+      });
+      return {
+        success: true,
+        data: {
+          persona: {
+            nutricionistaId: alvo.id,
+            nome: alvo.nome,
+            email: alvo.email,
+          },
+        },
+      };
+    },
   };
 }
 

@@ -312,6 +312,132 @@ describe("adminService.updateRole", () => {
   });
 });
 
+describe("adminService persona", () => {
+  const ALVO_ID = "00000000-0000-4000-8000-000000000101";
+
+  function setup(overrides: Partial<NutritionistRepository> = {}) {
+    const record = vi.fn(async () => undefined);
+    const audit: AuditRecorder = { record };
+    const service = createAdminService({
+      sessions: sessionsMock(OWNER_ID),
+      nutritionists: nutritionistsMock(overrides),
+      audit,
+    });
+    return { service, record };
+  }
+
+  it("iniciarPersona devolve o alvo e registra PERSONA_INICIADA com o admin como ator", async () => {
+    const target = adminRow({ id: ALVO_ID });
+    const { service, record } = setup({
+      findWithSubscription: async () => target,
+    });
+
+    const result = await service.iniciarPersona(SESSION_ID, ALVO_ID);
+
+    expect(result).toEqual({
+      success: true,
+      data: {
+        persona: {
+          nutricionistaId: ALVO_ID,
+          nome: "Ana Souza",
+          email: "ana@example.com",
+        },
+      },
+    });
+    expect(record).toHaveBeenCalledWith({
+      nutricionistaId: OWNER_ID,
+      acao: "PERSONA_INICIADA",
+      entidade: "nutricionista",
+      entidadeId: ALVO_ID,
+      detalhes: "Modo persona iniciado em nome de Ana Souza (ana@example.com)",
+    });
+  });
+
+  it("encerrarPersona registra PERSONA_ENCERRADA com o admin como ator", async () => {
+    const target = adminRow({ id: ALVO_ID });
+    const { service, record } = setup({
+      findWithSubscription: async () => target,
+    });
+
+    const result = await service.encerrarPersona(SESSION_ID, ALVO_ID);
+
+    expect(result.success).toBe(true);
+    expect(record).toHaveBeenCalledWith({
+      nutricionistaId: OWNER_ID,
+      acao: "PERSONA_ENCERRADA",
+      entidade: "nutricionista",
+      entidadeId: ALVO_ID,
+      detalhes: "Modo persona encerrado (em nome de Ana Souza, ana@example.com)",
+    });
+  });
+
+  it.each(["iniciarPersona", "encerrarPersona"] as const)(
+    "%s responde NOT_FOUND para alvo inexistente",
+    async (metodo) => {
+      const { service, record } = setup({
+        findWithSubscription: async () => null,
+      });
+
+      const result = await service[metodo](SESSION_ID, ALVO_ID);
+
+      expect(result).toEqual({ success: false, reason: "NOT_FOUND" });
+      expect(record).not.toHaveBeenCalled();
+    }
+  );
+
+  it.each(["iniciarPersona", "encerrarPersona"] as const)(
+    "%s recusa agir como si mesmo",
+    async (metodo) => {
+      const { service, record } = setup({
+        findWithSubscription: async () => adminRow({ id: OWNER_ID }),
+      });
+
+      const result = await service[metodo](SESSION_ID, OWNER_ID);
+
+      expect(result).toEqual({
+        success: false,
+        reason: "INVALID_INPUT",
+        mensagem: "Você não pode entrar no modo persona como você mesmo.",
+      });
+      expect(record).not.toHaveBeenCalled();
+    }
+  );
+
+  it.each(["iniciarPersona", "encerrarPersona"] as const)(
+    "%s recusa alvo administrador",
+    async (metodo) => {
+      const { service, record } = setup({
+        findWithSubscription: async () =>
+          adminRow({ id: ALVO_ID, papel: "ADMINISTRADOR" }),
+      });
+
+      const result = await service[metodo](SESSION_ID, ALVO_ID);
+
+      expect(result).toEqual({
+        success: false,
+        reason: "INVALID_INPUT",
+        mensagem: "O modo persona só pode ser usado em nome de um nutricionista.",
+      });
+      expect(record).not.toHaveBeenCalled();
+    }
+  );
+
+  it.each(["iniciarPersona", "encerrarPersona"] as const)(
+    "%s responde UNAUTHORIZED sem sessão",
+    async (metodo) => {
+      const service = createAdminService({
+        sessions: sessionsMock(null),
+        nutritionists: nutritionistsMock(),
+        audit: { record: async () => undefined },
+      });
+
+      const result = await service[metodo](SESSION_ID, ALVO_ID);
+
+      expect(result).toEqual({ success: false, reason: "UNAUTHORIZED" });
+    }
+  );
+});
+
 describe("calcularMetricasAdmin", () => {
   it("agrega totais, inadimplentes, planos, status e cancelamentos", () => {
     const rows = [

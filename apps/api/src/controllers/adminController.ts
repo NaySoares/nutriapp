@@ -5,6 +5,8 @@ import {
   adminBroadcastListQuerySchema,
   adminUsuariosQuerySchema,
   atualizarPapelInputSchema,
+  personaInputSchema,
+  personaResponseSchema,
 } from "@salgaapp/shared";
 import { requireSession } from "../middleware/authenticate.js";
 import { sendErrorReply } from "../utils/errorReply.js";
@@ -106,6 +108,49 @@ export function createAdminController(deps: {
       const result = await service.emailStatus(requireSession(request));
       if (!result.success) return sendErrorReply(result, reply);
       return reply.send(result.data);
+    },
+
+    // Modo persona: valida o alvo e registra a entrada em auditoria.
+    // O estado do modo vive no cliente (ver docs/decisoes.md).
+    iniciarPersona: async (request: FastifyRequest, reply: FastifyReply) => {
+      const input = personaInputSchema.safeParse(request.body);
+      if (!input.success) {
+        return validacaoInvalida(reply, input.error.flatten());
+      }
+
+      const result = await service.iniciarPersona(
+        requireSession(request),
+        input.data.nutricionistaId
+      );
+      if (!result.success) {
+        return sendErrorReply(
+          result,
+          reply,
+          result.mensagem ? { erro: result.mensagem } : undefined
+        );
+      }
+      return reply.send(personaResponseSchema.parse(result.data));
+    },
+
+    // Modo persona: registra a saída em auditoria.
+    encerrarPersona: async (request: FastifyRequest, reply: FastifyReply) => {
+      const input = personaInputSchema.safeParse(request.body);
+      if (!input.success) {
+        return validacaoInvalida(reply, input.error.flatten());
+      }
+
+      const result = await service.encerrarPersona(
+        requireSession(request),
+        input.data.nutricionistaId
+      );
+      if (!result.success) {
+        return sendErrorReply(
+          result,
+          reply,
+          result.mensagem ? { erro: result.mensagem } : undefined
+        );
+      }
+      return reply.send(personaResponseSchema.parse(result.data));
     },
   };
 }
