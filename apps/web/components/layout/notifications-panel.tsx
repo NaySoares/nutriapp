@@ -258,7 +258,7 @@ export function NotificationsBell() {
           className="notifications-panel absolute right-0 top-full z-50 mt-2 w-[340px] max-w-[calc(100vw-2rem)] overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--panel)] text-left shadow-lg"
         >
           <div className="flex items-center justify-between border-b border-[var(--line)] px-4 py-3">
-            <span className="text-sm font-bold text-[var(--ink)]">
+            <span className="section-title text-[var(--ink)]">
               Notificações
             </span>
             {unreadCount > 0 && (
@@ -274,14 +274,14 @@ export function NotificationsBell() {
           </div>
 
           {loading && items === null && (
-            <p className="px-4 py-6 text-center text-sm text-[var(--muted)]">
+            <p className="px-4 py-6 text-center text-[12px] text-[var(--muted)]">
               Carregando notificações…
             </p>
           )}
 
           {erro && items === null && (
             <div className="px-4 py-6 text-center">
-              <p className="text-sm text-[var(--muted)]">
+              <p className="text-[12px] text-[var(--muted)]">
                 Não foi possível carregar as notificações.
               </p>
               <button
@@ -295,7 +295,7 @@ export function NotificationsBell() {
           )}
 
           {items !== null && items.length === 0 && (
-            <p className="px-4 py-6 text-center text-sm text-[var(--muted)]">
+            <p className="px-4 py-6 text-center text-[12px] text-[var(--muted)]">
               Nenhuma notificação por aqui.
             </p>
           )}
@@ -323,7 +323,7 @@ export function NotificationsBell() {
                       </span>
                       <span className="min-w-0">
                         <span className="flex items-start justify-between gap-2">
-                          <span className="text-[13px] font-semibold leading-snug text-[var(--ink)]">
+                          <span className="text-[12px] font-semibold leading-snug text-[var(--ink)]">
                             {item.title}
                           </span>
                           {!item.read && (
@@ -343,16 +343,25 @@ export function NotificationsBell() {
                     </button>
                     {item.acoes.length > 0 && (
                       <div className="flex flex-wrap gap-2 px-4 pb-3 pl-[60px]">
-                        {item.acoes.map((acao) => {
+                        {item.acoes.map((acao, indice) => {
                           const emExecucao =
                             acaoEmExecucao === `${item.id}:${acao.id}`;
+                          // Hierarquia de ação (skill salgaapp-design): a
+                          // primeira ação da lista é a primária — a API as
+                          // ordena por importância — e vai em destaque
+                          // (verde); as demais são secundárias (borda).
+                          const primaria = indice === 0;
                           return (
                             <button
                               key={acao.id}
                               type="button"
                               disabled={emExecucao}
                               onClick={() => void executarAcao(item, acao)}
-                              className="rounded-full border border-[var(--line)] bg-[var(--panel)] px-2.5 py-1 text-[11px] font-semibold text-[var(--ink)] disabled:opacity-50"
+                              className={
+                                primaria
+                                  ? "rounded-lg bg-[var(--green)] px-2.5 py-1 text-[11px] font-semibold text-[var(--on-green)] disabled:opacity-50"
+                                  : "rounded-lg border border-[var(--line)] bg-[var(--panel)] px-2.5 py-1 text-[11px] font-semibold text-[var(--ink)] disabled:opacity-50"
+                              }
                             >
                               {emExecucao ? "Aguarde…" : acao.rotulo}
                             </button>

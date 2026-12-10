@@ -275,6 +275,8 @@ describe("AdminPage — admin", () => {
   it("exibe a central de notificações com os avisos enviados", async () => {
     renderPage();
 
+    fireEvent.click(screen.getByRole("button", { name: "Notificações" }));
+
     expect(
       await screen.findByText("Manutenção programada")
     ).toBeInTheDocument();
@@ -293,6 +295,7 @@ describe("AdminPage — admin", () => {
     const { toast } = await import("sonner");
     renderPage();
 
+    fireEvent.click(screen.getByRole("button", { name: "Notificações" }));
     await screen.findByText("Manutenção programada");
     fireEvent.change(screen.getByLabelText("Título"), {
       target: { value: "Manutenção programada" },
@@ -323,15 +326,82 @@ describe("AdminPage — admin", () => {
   it("exibe o aviso de e-mail não configurado com o formulário bloqueado", async () => {
     renderPage();
 
-    await screen.findByText("Manutenção programada");
+    fireEvent.click(screen.getByRole("button", { name: "E-mail" }));
     expect(
-      screen.getByText(/ainda não está configurado/)
+      await screen.findByText(/ainda não está configurado/)
     ).toBeInTheDocument();
     expect(screen.getByLabelText("Assunto")).toBeDisabled();
     expect(screen.getByLabelText("Texto")).toBeDisabled();
     expect(
       screen.getByRole("button", { name: "Enviar e-mail (em breve)" })
     ).toBeDisabled();
+  });
+
+  it("mostra só a aba Usuários por padrão e troca para Notificações e E-mail", async () => {
+    renderPage();
+
+    await screen.findByText("Ana Souza");
+    // A central carrega, mas fica oculta enquanto a aba não está ativa.
+    expect(screen.queryByText("Manutenção programada")).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(/ainda não está configurado/)
+    ).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Notificações" }));
+    expect(
+      await screen.findByText("Manutenção programada")
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Ana Souza")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "E-mail" }));
+    expect(
+      await screen.findByText(/ainda não está configurado/)
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Manutenção programada")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Usuários" }));
+    expect(await screen.findByText("Ana Souza")).toBeInTheDocument();
+  });
+
+  it("trocar de aba não perde o que foi digitado no formulário de aviso", async () => {
+    renderPage();
+
+    fireEvent.click(screen.getByRole("button", { name: "Notificações" }));
+    await screen.findByText("Manutenção programada");
+    fireEvent.change(screen.getByLabelText("Título"), {
+      target: { value: "Aviso de teste de aba" },
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "E-mail" }));
+    await screen.findByText(/ainda não está configurado/);
+
+    fireEvent.click(screen.getByRole("button", { name: "Notificações" }));
+    expect(screen.getByLabelText("Título")).toHaveValue(
+      "Aviso de teste de aba"
+    );
+  });
+
+  it("Ver inadimplentes leva para a aba Usuários com o filtro aplicado", async () => {
+    renderPage();
+
+    await screen.findByText("Ana Souza");
+    fireEvent.click(screen.getByRole("button", { name: "Notificações" }));
+    await screen.findByText("Manutenção programada");
+
+    fireEvent.click(screen.getByText("Ver inadimplentes"));
+
+    await waitFor(() =>
+      expect(apiMock.apiRequest).toHaveBeenCalledWith(
+        "/admin/usuarios",
+        expect.objectContaining({
+          params: expect.objectContaining({
+            statusPagamento: "inadimplente",
+          }),
+        })
+      )
+    );
+    expect(await screen.findByText("Ana Souza")).toBeInTheDocument();
+    expect(screen.queryByText("Manutenção programada")).not.toBeInTheDocument();
   });
 });
 

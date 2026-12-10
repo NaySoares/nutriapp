@@ -305,6 +305,21 @@ describe("NotificationsBell", () => {
     });
   });
 
+  it("a primeira ação é primária (verde) e as demais são secundárias", async () => {
+    renderBell();
+
+    fireEvent.click(screen.getByRole("button", { name: "Notificações" }));
+    const primaria = await screen.findByRole("button", {
+      name: "Entrar em contato",
+    });
+    const secundaria = screen.getByRole("button", { name: "Concluir" });
+
+    expect(primaria).toHaveClass("bg-[var(--green)]");
+    expect(primaria).toHaveClass("text-[var(--on-green)]");
+    expect(secundaria).toHaveClass("border");
+    expect(secundaria).not.toHaveClass("bg-[var(--green)]");
+  });
+
   it("falha na ação mostra erro inline na notificação", async () => {
     apiMock.apiRequest.mockImplementation(async (path: string) => {
       if (path === "/notifications") return notificacoesResponse;

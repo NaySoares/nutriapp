@@ -45,6 +45,11 @@ const EMPTY_FILTERS: Filters = {
   papel: '',
 };
 
+type AdminTab = 'Usuários' | 'Notificações' | 'E-mail';
+
+/** Abas da tela: cada seção nova do admin é uma aba nova (ver docs/decisoes.md). */
+const adminTabs: AdminTab[] = ['Usuários', 'Notificações', 'E-mail'];
+
 /** Rótulo e cor do status de pagamento (mesmo mapa da aba Plano). */
 const STATUS_PAGAMENTO_LABELS: Record<
   AdminUsuario['statusPagamento'],
@@ -93,6 +98,7 @@ export default function AdminPage() {
   const [emailConfigurado, setEmailConfigurado] = useState<boolean | null>(null);
   const [assuntoEmail, setAssuntoEmail] = useState('');
   const [textoEmail, setTextoEmail] = useState('');
+  const [tab, setTab] = useState<AdminTab>('Usuários');
 
   const setConfig = useHeaderStore((state) => state.setConfig);
   const reset = useHeaderStore((state) => state.reset);
@@ -365,8 +371,8 @@ export default function AdminPage() {
                 Administração
               </h1>
               <p className="mt-1 max-w-[620px] text-[12px] leading-5 text-[var(--muted)]">
-                Gerencie os usuários do sistema, acompanhe o status de
-                pagamento de cada um e veja as métricas de assinaturas.
+                Gerencie os usuários e as assinaturas, envie avisos aos
+                nutricionistas e configure o e-mail — cada área numa aba.
               </p>
             </div>
           </div>
@@ -415,12 +421,13 @@ export default function AdminPage() {
                 </div>
               </div>
               <button
-                onClick={() =>
+                onClick={() => {
+                  setTab('Usuários');
                   changeFilters({
                     ...filters,
                     statusPagamento: 'inadimplente',
-                  })
-                }
+                  });
+                }}
                 className="ml-auto text-[11px] font-semibold text-[var(--green-text)]"
               >
                 Ver inadimplentes
@@ -444,6 +451,32 @@ export default function AdminPage() {
             </div>
           </section>
 
+          {/* Abas: mesmo padrão da ficha do paciente (border-b-2, 12px).
+              O estado vive no componente, então trocar de aba não perde
+              filtros, paginação nem o que foi digitado nos formulários. */}
+          <div className="mb-5 flex gap-1 overflow-x-auto border-b border-[var(--line)]">
+            {adminTabs.map((item) => (
+              <button
+                key={item}
+                onClick={() => setTab(item)}
+                className={`whitespace-nowrap border-b-2 px-4 py-3 text-[12px] font-semibold transition ${tab === item ? 'border-[var(--line-strong)] text-[var(--green-text)]' : 'border-transparent text-[var(--muted)] hover:text-[var(--ink-soft)]'}`}
+              >
+                {item === 'Usuários' && (
+                  <Users size={14} className="mr-1.5 inline" />
+                )}
+                {item === 'Notificações' && (
+                  <BellRing size={14} className="mr-1.5 inline" />
+                )}
+                {item === 'E-mail' && (
+                  <Mail size={14} className="mr-1.5 inline" />
+                )}
+                {item}
+              </button>
+            ))}
+          </div>
+
+          {tab === 'Usuários' && (
+            <>
           {metricas && metricas.inadimplentes.total > 0 && (
             <section className="panel mb-5 p-4 sm:p-5">
               <h2 className="section-title">Inadimplentes</h2>
@@ -696,28 +729,22 @@ export default function AdminPage() {
               onPageChange={(nextPage) => setPage(nextPage)}
             />
           </section>
+          </>
+          )}
 
           {/* Central de notificações: aviso rápido para os nutricionistas. */}
-          <section className="rounded-2xl border border-[var(--line)] bg-[var(--panel)]">
-            <div className="flex items-center gap-3 border-b border-[var(--line)] px-5 py-4">
-              <div className="grid h-10 w-10 place-items-center rounded-xl bg-[var(--blue-soft)] text-[var(--blue-text)]">
-                <BellRing size={18} />
-              </div>
-              <div>
-                <h2 className="text-[15px] font-bold text-[var(--ink)]">
-                  Notificações
-                </h2>
-                <p className="text-[12px] text-[var(--muted)]">
-                  Envie um aviso que aparece no sino dos nutricionistas.
-                </p>
-              </div>
-            </div>
+          {tab === 'Notificações' && (
+          <section className="panel mb-5 p-4 sm:p-5">
+            <h2 className="section-title">Notificações</h2>
+            <p className="section-subtitle">
+              Envie um aviso que aparece no sino dos nutricionistas.
+            </p>
 
-            <form onSubmit={criarAviso} className="space-y-3 px-5 py-4">
+            <form onSubmit={criarAviso} className="mt-4 space-y-3">
               <div>
                 <label
                   htmlFor="aviso-titulo"
-                  className="mb-1 block text-[12px] font-semibold text-[var(--ink)]"
+                  className="mb-1 block text-[11px] font-semibold text-[var(--ink)]"
                 >
                   Título
                 </label>
@@ -728,13 +755,13 @@ export default function AdminPage() {
                   required
                   maxLength={120}
                   placeholder="Ex.: Manutenção programada neste sábado"
-                  className="form-control w-full"
+                  className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2 text-[12px] text-[var(--ink)] outline-none focus:border-[var(--line-strong)]"
                 />
               </div>
               <div>
                 <label
                   htmlFor="aviso-mensagem"
-                  className="mb-1 block text-[12px] font-semibold text-[var(--ink)]"
+                  className="mb-1 block text-[11px] font-semibold text-[var(--ink)]"
                 >
                   Mensagem
                 </label>
@@ -746,13 +773,13 @@ export default function AdminPage() {
                   maxLength={500}
                   rows={3}
                   placeholder="O que os nutricionistas precisam saber?"
-                  className="form-control w-full"
+                  className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2 text-[12px] text-[var(--ink)] outline-none focus:border-[var(--line-strong)]"
                 />
               </div>
               <div>
                 <label
                   htmlFor="aviso-destino"
-                  className="mb-1 block text-[12px] font-semibold text-[var(--ink)]"
+                  className="mb-1 block text-[11px] font-semibold text-[var(--ink)]"
                 >
                   Destinatários
                 </label>
@@ -760,7 +787,7 @@ export default function AdminPage() {
                   id="aviso-destino"
                   value={destinoAviso}
                   onChange={(event) => setDestinoAviso(event.target.value)}
-                  className="form-control w-full"
+                  className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2 text-[12px] text-[var(--ink)] outline-none focus:border-[var(--line-strong)]"
                 >
                   <option value="">Todos os nutricionistas</option>
                   {items.map((item) => (
@@ -773,14 +800,14 @@ export default function AdminPage() {
               <button
                 type="submit"
                 disabled={enviandoAviso}
-                className="rounded-lg bg-[var(--green)] px-4 py-2 text-[13px] font-semibold text-[var(--on-green)] disabled:opacity-50"
+                className="btn-primary disabled:opacity-50"
               >
                 {enviandoAviso ? 'Enviando…' : 'Enviar aviso'}
               </button>
             </form>
 
-            <div className="border-t border-[var(--line)] px-5 py-4">
-              <h3 className="text-[13px] font-bold text-[var(--ink)]">
+            <div className="mt-4 border-t border-[var(--line)] pt-4">
+              <h3 className="text-[12px] font-bold text-[var(--ink)]">
                 Avisos enviados
               </h3>
               {carregandoAvisos && (
@@ -799,7 +826,7 @@ export default function AdminPage() {
                     key={aviso.loteId}
                     className="rounded-xl border border-[var(--line)] bg-[var(--panel-soft)] px-4 py-3"
                   >
-                    <p className="text-[13px] font-semibold text-[var(--ink)]">
+                    <p className="text-[12px] font-semibold text-[var(--ink)]">
                       {aviso.titulo}
                     </p>
                     <p className="mt-0.5 text-[12px] leading-5 text-[var(--ink-soft)]">
@@ -818,24 +845,17 @@ export default function AdminPage() {
               </ul>
             </div>
           </section>
+          )}
 
           {/* E-mail do admin: formulário preparado, envio ainda bloqueado. */}
-          <section className="rounded-2xl border border-[var(--line)] bg-[var(--panel)]">
-            <div className="flex items-center gap-3 border-b border-[var(--line)] px-5 py-4">
-              <div className="grid h-10 w-10 place-items-center rounded-xl bg-[var(--amber-soft)] text-[var(--amber-text)]">
-                <Mail size={18} />
-              </div>
-              <div>
-                <h2 className="text-[15px] font-bold text-[var(--ink)]">
-                  E-mail
-                </h2>
-                <p className="text-[12px] text-[var(--muted)]">
-                  Envie um e-mail para os nutricionistas.
-                </p>
-              </div>
-            </div>
+          {tab === 'E-mail' && (
+          <section className="panel mb-5 p-4 sm:p-5">
+            <h2 className="section-title">E-mail</h2>
+            <p className="section-subtitle">
+              Envie um e-mail para os nutricionistas.
+            </p>
 
-            <div className="space-y-3 px-5 py-4">
+            <div className="mt-4 space-y-3">
               <div className="flex gap-2 rounded-xl bg-[var(--amber-soft)] px-3 py-2.5 text-[12px] leading-5 text-[var(--amber-text)]">
                 <AlertTriangle size={16} className="mt-0.5 shrink-0" />
                 <span>
@@ -850,7 +870,7 @@ export default function AdminPage() {
               <div>
                 <label
                   htmlFor="email-assunto"
-                  className="mb-1 block text-[12px] font-semibold text-[var(--ink)]"
+                  className="mb-1 block text-[11px] font-semibold text-[var(--ink)]"
                 >
                   Assunto
                 </label>
@@ -860,13 +880,13 @@ export default function AdminPage() {
                   onChange={(event) => setAssuntoEmail(event.target.value)}
                   disabled
                   placeholder="Assunto do e-mail"
-                  className="form-control w-full"
+                  className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2 text-[12px] text-[var(--ink)] outline-none focus:border-[var(--line-strong)] disabled:opacity-50"
                 />
               </div>
               <div>
                 <label
                   htmlFor="email-texto"
-                  className="mb-1 block text-[12px] font-semibold text-[var(--ink)]"
+                  className="mb-1 block text-[11px] font-semibold text-[var(--ink)]"
                 >
                   Texto
                 </label>
@@ -877,19 +897,20 @@ export default function AdminPage() {
                   disabled
                   rows={3}
                   placeholder="Texto do e-mail"
-                  className="form-control w-full"
+                  className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2 text-[12px] text-[var(--ink)] outline-none focus:border-[var(--line-strong)] disabled:opacity-50"
                 />
               </div>
               <button
                 type="button"
                 disabled
                 title="Envio por e-mail em breve"
-                className="rounded-lg bg-[var(--green)] px-4 py-2 text-[13px] font-semibold text-[var(--on-green)] disabled:opacity-50"
+                className="btn-primary disabled:opacity-50"
               >
                 Enviar e-mail (em breve)
               </button>
             </div>
           </section>
+          )}
         </div>
       </main>
     </div>
