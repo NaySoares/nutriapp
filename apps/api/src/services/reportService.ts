@@ -1,10 +1,10 @@
 import {
   calcularEvolucaoClinica,
+  calcularPacientesEmRisco,
   calcularTaxa,
   calcularTaxaOcupacao,
   classificarImc,
   diasDeAtendimentoNoPeriodo,
-  diasEntre,
   hojeNoFuso,
   mesesNoPeriodo,
   minutosExpedientePorDia,
@@ -12,7 +12,6 @@ import {
 import type {
   EvolucaoClinicaResult,
   FormaPagamento,
-  PacienteEmRisco,
   PerfilClinicoResult,
   RelatorioOverviewResult,
   RelatorioPacienteResult,
@@ -170,38 +169,15 @@ export function createReportService({
 
       // ---------- Pacientes em risco ----------
       //
-      // Em risco: paciente ativo sem retorno agendado E (nunca atendido OU
-      // última consulta concluída há mais dias que o intervalo padrão de
-      // retorno das Configurações). O limite usa a configuração do próprio
-      // consultório, não um número fixo.
-
-      const emRisco: PacienteEmRisco[] = [];
-      for (const paciente of pacientesAtivos) {
-        const info = atividade.get(paciente.id);
-        const ultimaConsulta = info?.ultimaConcluida ?? null;
-        const diasSemConsulta =
-          ultimaConsulta === null ? null : diasEntre(ultimaConsulta, hoje);
-        const semRetornoAgendado = !info?.proximoAgendamento;
-        const retornoAtrasado =
-          ultimaConsulta === null ||
-          (diasSemConsulta ?? 0) > intervaloRetornoDias;
-        if (!semRetornoAgendado || !retornoAtrasado) continue;
-        emRisco.push({
-          id: paciente.id,
-          nome: paciente.nome,
-          contato: paciente.contato,
-          ultimaConsulta,
-          diasSemConsulta,
-          motivo:
-            ultimaConsulta === null ? "nunca_atendido" : "sem_retorno",
-        });
-      }
-      emRisco.sort((a, b) => {
-        if (a.diasSemConsulta === null && b.diasSemConsulta === null) return 0;
-        if (a.diasSemConsulta === null) return -1;
-        if (b.diasSemConsulta === null) return 1;
-        return b.diasSemConsulta - a.diasSemConsulta;
-      });
+      // Regra em `calcularPacientesEmRisco` (shared): paciente ativo sem
+      // retorno agendado E (nunca atendido OU última consulta concluída há
+      // mais dias que o intervalo padrão de retorno das Configurações).
+      const emRisco = calcularPacientesEmRisco(
+        pacientesAtivos,
+        atividade,
+        intervaloRetornoDias,
+        hoje,
+      );
 
       const data: VisaoGeralRelatorio = {
         inicio,

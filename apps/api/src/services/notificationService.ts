@@ -1,0 +1,538 @@
+import { randomUUID } from "node:crypto";
+import {
+  calcularPacientesEmRisco,
+  DEFAULT_SETTINGS,
+  horaNoFuso,
+  hojeNoFuso,
+  TIPOS_CONSULTA_LABELS,
+  type AdminBroadcast,
+  type AdminBroadcastCreateInput,
+  type CreateBroadcastResult,
+  type DeleteNotificationResult,
+  type ListBroadcastsResult,
+  type ListNotificationsResult,
+  type MarkAllNotificationsReadResult,
+  type MarkNotificationReadResult,
+  type NotificationAction,
+  type NotificationCreateInput,
+  type NotificationListQuery,
+} from "@salgaapp/shared";
+import { formatarDataBR, formatarReais } from "./auditDetails.js";
+import type { AppointmentRepository } from "../repositories/appointmentRepository.js";
+import type { FinanceRepository } from "../repositories/financeRepository.js";
+import type { MeasurementRepository } from "../repositories/measurementRepository.js";
+import type { NotificationRepository } from "../repositories/notificationRepository.js";
+import type { NutritionistRepository } from "../repositories/nutritionistRepository.js";
+import type { PatientRepository } from "../repositories/patientRepository.js";
+import type { ReportRepository } from "../repositories/reportRepository.js";
+import type { SessionRepository } from "../repositories/sessionRepository.js";
+import type { SettingsRepository } from "../repositories/settingsRepository.js";
+
+export type NotificationServiceDependencies = {
+  sessions: SessionRepository;
+  notificacoes: NotificationRepository;
+  appointments: AppointmentRepository;
+  settings: SettingsRepository;
+  patients: PatientRepository;
+  measurements: MeasurementRepository;
+  lancamentos: FinanceRepository;
+  reports: ReportRepository;
+  nutritionists: NutritionistRepository;
+};
+
+// Interface mínima usada por outros serviços (ex.: agendamentos) para
+// criar notificações a partir de eventos. A criação é best-effort: uma
+// falha ao notificar nunca pode quebrar a operação principal.
+export type NotificationCreator = {
+  criar(input: NotificationCreateInput): Promise<void>;
+};
+
+function somarDias(data: string, dias: number): string {
+  const [ano, mes, dia] = data.split("-").map(Number);
+  const proxima = new Date(Date.UTC(ano!, mes! - 1, dia! + dias));
+  return proxima.toISOString().slice(0, 10);
+}
+
+function chaveDerivadaAmanha(
+  tipo: "retorno" | "consulta",
+  agendamentoId: string,
+  data: string
+): string {
+  // A data faz parte da chave: se a consulta for reagendada, uma nova
+  // notificação é gerada para a nova data; a antiga continua visível
+  // (e pode ser descartada) como registro do que foi avisado.
+  return `${tipo}-amanha:${agendamentoId}:${data}`;
+}
+
+/** Link de WhatsApp a partir de telefone/contato, ou null sem número. */
+function linkWhatsApp(contato: string | null | undefined): string | null {
+  if (!contato) return null;
+  const digitos = contato.replace(/\D/g, "");
+  if (digitos.length < 10 || digitos.length > 13) return null;
+  const numero = digitos.length <= 11 ? `55${digitos}` : digitos;
+  return `https://wa.me/${numero}`;
+}
+
+export function createNotificationService({
+  sessions,
+  notificacoes,
+  appointments,
+  settings,
+  patients,
+  measurements,
+  lancamentos,
+  reports,
+  nutritionists,
+}: NotificationServiceDependencies) {
+  type ConfigConsultorio = {
+    timezone: string;
+    intervaloRetornoDias: number;
+  };
+
+  async function carregarConfig(
+    nutricionistaId: string
+  ): Promise<ConfigConsultorio> {
+    const config = await settings
+      .findSettings(nutricionistaId)
+      .catch(() => null);
+    return {
+      timezone: config?.timezone ?? DEFAULT_SETTINGS.timezone,
+      intervaloRetornoDias:
+        config?.intervaloRetornoPadraoDias ??
+        DEFAULT_SETTINGS.intervaloRetornoPadraoDias,
+    };
+  }
+
+  // "Consulta amanhã" e "retorno vencendo": geradas na leitura, a cada
+  // GET /notifications, a partir dos agendamentos do dia seguinte (no
+  // fuso das Configurações). O upsert pela `chave` garante que a mesma
+  // consulta não gera duas linhas.
+  async function garantirAmanha(
+    nutricionistaId: string,
+    hoje: string
+  ): Promise<void> {
+    const amanha = somarDias(hoje, 1);
+    const lista = await appointments.listAppointments(nutricionistaId, {
+      from: amanha,
+      to: amanha,
+    });
+    for (const agendamento of lista) {
+      if (
+        agendamento.status !== "confirmada" &&
+        agendamento.status !== "aguardando_confirmacao"
+      )
+        continue;
+      const retorno = agendamento.tipoConsulta === "consulta_de_retorno";
+      const tipo = retorno ? "retorno" : "consulta";
+      await notificacoes.criarSeNaoExiste({
+        nutricionistaId,
+        tipo,
+        titulo: retorno
+          ? `Consulta de retorno amanhã com ${agendamento.pacienteNome}`
+          : `Consulta amanhã com ${agendamento.pacienteNome}`,
+        mensagem: retorno
+          ? `Consulta de retorno amanhã, às ${agendamento.horario}.`
+          : `Amanhã, às ${agendamento.horario} — ${TIPOS_CONSULTA_LABELS[agendamento.tipoConsulta]}.`,
+        link: "/app/agenda",
+        agendamentoId: agendamento.id,
+        pacienteId: agendamento.pacienteId,
+        chave: chaveDerivadaAmanha(tipo, agendamento.id, agendamento.data),
+      });
+    }
+  }
+
+  // Consulta vencida sem desfecho: consulta de hoje, horário já passado,
+  // status ainda `confirmada` ou `aguardando_confirmacao`. A notificação
+  // carrega as ações (contato, concluir, remarcar, falta).
+  async function garantirConsultaVencida(
+    nutricionistaId: string,
+    hoje: string,
+    horaAtual: string
+  ): Promise<void> {
+    const lista = await appointments.listAppointments(nutricionistaId, {
+      from: hoje,
+      to: hoje,
+    });
+    for (const agendamento of lista) {
+      if (
+        agendamento.status !== "confirmada" &&
+        agendamento.status !== "aguardando_confirmacao"
+      )
+        continue;
+      if (agendamento.horario >= horaAtual) continue;
+      const paciente = agendamento.pacienteId
+        ? await patients
+            .findPatient(nutricionistaId, agendamento.pacienteId)
+            .catch(() => null)
+        : null;
+      const contato = linkWhatsApp(
+        paciente?.telefone ?? paciente?.contato ?? null
+      );
+      const acoes: NotificationAction[] = [];
+      if (contato) {
+        acoes.push({
+          id: "contato",
+          rotulo: "Entrar em contato",
+          tipo: "link",
+          url: contato,
+        });
+      }
+      acoes.push(
+        { id: "concluir", rotulo: "Concluir", tipo: "concluir_consulta" },
+        { id: "remarcar", rotulo: "Remarcar", tipo: "link", url: "/app/agenda" },
+        { id: "falta", rotulo: "Marcar falta", tipo: "marcar_falta" }
+      );
+      await notificacoes.criarSeNaoExiste({
+        nutricionistaId,
+        tipo: "consulta_vencida",
+        titulo: `Consulta com ${agendamento.pacienteNome} vencida`,
+        mensagem: `Consulta de hoje às ${agendamento.horario} ainda sem desfecho.`,
+        link: "/app/agenda",
+        agendamentoId: agendamento.id,
+        pacienteId: agendamento.pacienteId,
+        acoes,
+        chave: `consulta-vencida:${agendamento.id}:${agendamento.data}`,
+      });
+    }
+  }
+
+  // Pacientes com dados faltando: sem telefone, sem e-mail, sem CPF ou
+  // sem nenhuma medição registrada. Uma notificação por paciente, com a
+  // lista atual do que falta; quando tudo é preenchido, a notificação é
+  // removida (é um estado, não um evento).
+  async function garantirDadosFaltando(
+    nutricionistaId: string
+  ): Promise<void> {
+    const pageSize = 100;
+    let page = 1;
+    for (;;) {
+      const { items, total } = await patients.listPatients(
+        nutricionistaId,
+        false,
+        { page, pageSize }
+      );
+      for (const paciente of items) {
+        const faltas: string[] = [];
+        if (!paciente.telefone) faltas.push("telefone");
+        if (!paciente.email) faltas.push("e-mail");
+        if (!paciente.cpf) faltas.push("CPF");
+        const temMedicoes = await measurements
+          .hasMeasurements(nutricionistaId, paciente.id)
+          .catch(() => true);
+        if (!temMedicoes) faltas.push("medições");
+        const chave = `dados-faltando:${paciente.id}`;
+        if (faltas.length === 0) {
+          await notificacoes.removerPorChave(nutricionistaId, chave).catch(() => undefined);
+          continue;
+        }
+        await notificacoes.sincronizar({
+          nutricionistaId,
+          tipo: "dados_faltando",
+          titulo: `Dados incompletos de ${paciente.nome}`,
+          mensagem: `Faltam: ${faltas.join(", ")}.`,
+          link: `/app/paciente?id=${paciente.id}`,
+          pacienteId: paciente.id,
+          chave,
+        });
+      }
+      if (page * pageSize >= total) break;
+      page += 1;
+    }
+  }
+
+  // Pagamento vencido: lançamento de receita pendente com vencimento
+  // passado (o "vencido" é derivado na leitura, como no Financeiro).
+  async function garantirPagamentoVencido(
+    nutricionistaId: string,
+    hoje: string
+  ): Promise<void> {
+    const vencidos = await lancamentos.listLancamentos(
+      nutricionistaId,
+      { status: "vencido" },
+      hoje
+    );
+    for (const lancamento of vencidos) {
+      if (lancamento.tipo !== "receita") continue;
+      await notificacoes.criarSeNaoExiste({
+        nutricionistaId,
+        tipo: "pagamento_vencido",
+        titulo: lancamento.pacienteNome
+          ? `Pagamento vencido de ${lancamento.pacienteNome}`
+          : "Pagamento vencido",
+        mensagem: `${lancamento.descricao} — ${formatarReais(lancamento.valor)}, vencido em ${formatarDataBR(lancamento.dataVencimento)}.`,
+        link: "/app/financeiro",
+        pacienteId: lancamento.pacienteId,
+        agendamentoId: lancamento.agendamentoId,
+        chave: `pagamento-vencido:${lancamento.id}`,
+      });
+    }
+  }
+
+  // Retorno vencido: reaproveita a regra de "pacientes em risco" dos
+  // Relatórios (shared `calcularPacientesEmRisco`).
+  async function garantirRetornoVencido(
+    nutricionistaId: string,
+    hoje: string,
+    intervaloRetornoDias: number
+  ): Promise<void> {
+    const [ativos, atividade] = await Promise.all([
+      reports.listActivePatients(nutricionistaId),
+      reports.findPatientActivity(nutricionistaId, hoje),
+    ]);
+    const emRisco = calcularPacientesEmRisco(
+      ativos,
+      atividade,
+      intervaloRetornoDias,
+      hoje
+    );
+    for (const paciente of emRisco) {
+      await notificacoes.criarSeNaoExiste({
+        nutricionistaId,
+        tipo: "retorno_vencido",
+        titulo: `Retorno vencido de ${paciente.nome}`,
+        mensagem:
+          paciente.motivo === "nunca_atendido"
+            ? "Paciente sem nenhuma consulta registrada e sem retorno agendado."
+            : `Sem retorno agendado há ${paciente.diasSemConsulta} dias (última consulta em ${formatarDataBR(paciente.ultimaConsulta ?? hoje)}).`,
+        link: `/app/paciente?id=${paciente.id}`,
+        pacienteId: paciente.id,
+        chave: `retorno-vencido:${paciente.id}`,
+      });
+    }
+  }
+
+  // Motor de regras para um nutricionista: roda todas as regras na ordem
+  // e nunca deixa uma regra falhar as outras (cada uma tem seu try/catch).
+  // Usado pelo agendador e pela listagem (rede de segurança para janelas
+  // perdidas enquanto o sistema estava desligado).
+  async function executarRegras(
+    nutricionistaId: string,
+    agora: Date = new Date()
+  ): Promise<void> {
+    const config = await carregarConfig(nutricionistaId);
+    const hoje = hojeNoFuso(config.timezone, agora);
+    const horaAtual = horaNoFuso(config.timezone, agora);
+    const regras: Array<() => Promise<void>> = [
+      () => garantirAmanha(nutricionistaId, hoje),
+      () => garantirConsultaVencida(nutricionistaId, hoje, horaAtual),
+      () => garantirDadosFaltando(nutricionistaId),
+      () => garantirPagamentoVencido(nutricionistaId, hoje),
+      () =>
+        garantirRetornoVencido(
+          nutricionistaId,
+          hoje,
+          config.intervaloRetornoDias
+        ),
+    ];
+    for (const regra of regras) {
+      try {
+        await regra();
+      } catch {
+        // Uma regra falhar não pode impedir as demais.
+      }
+    }
+  }
+
+  return {
+    async list(
+      sessionId: string,
+      query: NotificationListQuery
+    ): Promise<ListNotificationsResult> {
+      const ownerId = await sessions.findSessionOwner(sessionId);
+      if (!ownerId) return { success: false, reason: "UNAUTHORIZED" };
+      try {
+        // Rede de segurança: gera os avisos de janelas perdidas enquanto
+        // o sistema estava desligado. Se falhar, a listagem segue com as
+        // notificações já gravadas.
+        await executarRegras(ownerId);
+      } catch {
+        // A derivação é um complemento: se falhar, a listagem segue.
+      }
+      const { items, total } = await notificacoes.list(ownerId, query);
+      const naoLidas = await notificacoes.countUnread(ownerId);
+      return {
+        success: true,
+        data: { items, page: query.page, pageSize: query.pageSize, total, naoLidas },
+      };
+    },
+
+    async markAsRead(
+      sessionId: string,
+      id: string
+    ): Promise<MarkNotificationReadResult> {
+      const ownerId = await sessions.findSessionOwner(sessionId);
+      if (!ownerId) return { success: false, reason: "UNAUTHORIZED" };
+      const record = await notificacoes.markAsRead(ownerId, id);
+      if (!record) return { success: false, reason: "NOT_FOUND" };
+      return { success: true, data: record };
+    },
+
+    async markAllAsRead(
+      sessionId: string
+    ): Promise<MarkAllNotificationsReadResult> {
+      const ownerId = await sessions.findSessionOwner(sessionId);
+      if (!ownerId) return { success: false, reason: "UNAUTHORIZED" };
+      const atualizadas = await notificacoes.markAllAsRead(ownerId);
+      return { success: true, data: { atualizadas } };
+    },
+
+    async remove(
+      sessionId: string,
+      id: string
+    ): Promise<DeleteNotificationResult> {
+      const ownerId = await sessions.findSessionOwner(sessionId);
+      if (!ownerId) return { success: false, reason: "UNAUTHORIZED" };
+      const removida = await notificacoes.remove(ownerId, id);
+      if (!removida) return { success: false, reason: "NOT_FOUND" };
+      return { success: true };
+    },
+
+    // Criação a partir de eventos reais (pagamento pendente ao concluir).
+    // Best-effort: nunca lança, para não quebrar a operação que a gerou.
+    async criar(input: NotificationCreateInput): Promise<void> {
+      try {
+        await notificacoes.criarSeNaoExiste(input);
+      } catch {
+        // Notificação é informativa; o evento já aconteceu.
+      }
+    },
+
+    // Motor de regras para todos os nutricionistas (usado pelo
+    // agendador). Um nutricionista falhar não impede os demais.
+    async rodarRegrasParaTodos(agora: Date = new Date()): Promise<void> {
+      const todos = await nutritionists.findAllWithSubscription();
+      for (const nutricionista of todos) {
+        try {
+          await executarRegras(nutricionista.id, agora);
+        } catch {
+          // Segue para o próximo nutricionista.
+        }
+      }
+    },
+
+    // Aviso do admin: uma linha por destinatário, mesmo lote. O remetente
+    // não recebe o próprio aviso.
+    async criarAviso(
+      sessionId: string,
+      input: AdminBroadcastCreateInput
+    ): Promise<CreateBroadcastResult> {
+      const adminId = await sessions.findSessionOwner(sessionId);
+      if (!adminId) return { success: false, reason: "UNAUTHORIZED" };
+      let destinatarios: { id: string; nome: string }[];
+      if (input.destino.tipo === "todos") {
+        const todos = await nutritionists.findAllWithSubscription();
+        destinatarios = todos
+          .filter((nutricionista) => nutricionista.id !== adminId)
+          .map((nutricionista) => ({
+            id: nutricionista.id,
+            nome: nutricionista.nome,
+          }));
+      } else {
+        const alvo = await nutritionists.findWithSubscription(
+          input.destino.nutricionistaId
+        );
+        if (!alvo) return { success: false, reason: "NOT_FOUND" };
+        destinatarios = [{ id: alvo.id, nome: alvo.nome }];
+      }
+      const loteId = randomUUID();
+      for (const destinatario of destinatarios) {
+        await notificacoes.criarSeNaoExiste({
+          nutricionistaId: destinatario.id,
+          tipo: "aviso",
+          titulo: input.titulo,
+          mensagem: input.mensagem,
+          link: null,
+          remetenteId: adminId,
+          loteId,
+          chave: `aviso:${loteId}:${destinatario.id}`,
+        });
+      }
+      return {
+        success: true,
+        data: {
+          loteId,
+          titulo: input.titulo,
+          mensagem: input.mensagem,
+          total: destinatarios.length,
+        },
+      };
+    },
+
+    // Avisos enviados pelo admin, agrupados por lote (envio).
+    async listarAvisos(
+      sessionId: string,
+      page: number,
+      pageSize: number
+    ): Promise<ListBroadcastsResult> {
+      const adminId = await sessions.findSessionOwner(sessionId);
+      if (!adminId) return { success: false, reason: "UNAUTHORIZED" };
+      const rows = await notificacoes.listByRemetente(adminId);
+      const nomes = new Map(
+        (await nutritionists.findAllWithSubscription()).map((nutricionista) => [
+          nutricionista.id,
+          nutricionista.nome,
+        ])
+      );
+      const grupos = new Map<string, AdminBroadcast>();
+      for (const row of rows) {
+        const loteId = row.loteId ?? row.id;
+        let grupo = grupos.get(loteId);
+        if (!grupo) {
+          grupo = {
+            loteId,
+            titulo: row.titulo,
+            mensagem: row.mensagem,
+            criadoEm: row.criadoEm,
+            total: 0,
+            lidas: 0,
+            destinatarios: [],
+          };
+          grupos.set(loteId, grupo);
+        }
+        grupo.total += 1;
+        if (row.lida) grupo.lidas += 1;
+        grupo.destinatarios.push({
+          nutricionistaId: row.nutricionistaId,
+          nome: nomes.get(row.nutricionistaId) ?? "Nutricionista",
+          lida: row.lida,
+        });
+      }
+      const items = [...grupos.values()];
+      const total = items.length;
+      const inicio = (page - 1) * pageSize;
+      return {
+        success: true,
+        data: {
+          items: items.slice(inicio, inicio + pageSize),
+          page,
+          pageSize,
+          total,
+        },
+      };
+    },
+  };
+}
+
+// Notificação de pagamento pendente: criada ao concluir uma consulta
+// particular cujo lançamento nasce com status pendente.
+export function pagamentoPendenteNotificationInput(
+  nutricionistaId: string,
+  agendamento: {
+    id: string;
+    pacienteId: string | null;
+    pacienteNome: string;
+    data: string;
+  },
+  valor: number
+): NotificationCreateInput {
+  return {
+    nutricionistaId,
+    tipo: "pagamento",
+    titulo: `Pagamento pendente de ${agendamento.pacienteNome}`,
+    mensagem: `Consulta de ${formatarDataBR(agendamento.data)} — ${formatarReais(valor)} ainda não foi paga.`,
+    link: "/app/financeiro",
+    agendamentoId: agendamento.id,
+    pacienteId: agendamento.pacienteId,
+    chave: `pagamento:${agendamento.id}`,
+  };
+}

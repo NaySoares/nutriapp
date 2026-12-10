@@ -108,6 +108,20 @@ export function createMeasurementRepository(db: Db) {
     ): Promise<MeasurementRecord | null> =>
       findOwnedMeasurement(db, nutritionistId, measurementId),
 
+    /** Se o paciente tem ao menos uma medição (só a existência importa). */
+    hasMeasurements: async (
+      nutritionistId: string,
+      patientId: string,
+    ): Promise<boolean> => {
+      const owner = await findPatientOwner(nutritionistId, patientId);
+      if (!owner) return false;
+      const row = await db.medicao.findFirst({
+        where: { pacienteId: patientId },
+        select: { id: true },
+      });
+      return row !== null;
+    },
+
     updateMeasurement: async (
       nutritionistId: string,
       measurementId: string,

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   calcularEvolucaoClinica,
+  calcularPacientesEmRisco,
   calcularTaxa,
   calcularTaxaOcupacao,
   diasDeAtendimentoNoPeriodo,
@@ -124,5 +125,68 @@ describe("calcularEvolucaoClinica", () => {
       variacaoMediaPesoKg: -0.6,
       variacaoMediaImc: -0.2,
     });
+  });
+});
+
+describe("calcularPacientesEmRisco", () => {
+  const pacientes = [
+    { id: "p1", nome: "Nunca atendida", contato: "nunca" },
+    { id: "p2", nome: "Retorno atrasado", contato: "atrasado" },
+    { id: "p3", nome: "Retorno agendado", contato: "agendado" },
+    { id: "p4", nome: "Dentro do intervalo", contato: "ok" },
+  ];
+  const atividade = new Map([
+    ["p1", { ultimaConcluida: null, proximoAgendamento: null }],
+    ["p2", { ultimaConcluida: "2026-10-01", proximoAgendamento: null }],
+    ["p3", { ultimaConcluida: "2026-10-01", proximoAgendamento: "2026-12-15" }],
+    ["p4", { ultimaConcluida: "2026-12-01", proximoAgendamento: null }],
+  ]);
+
+  it("marca quem nunca foi atendido e quem passou do intervalo sem retorno agendado", () => {
+    const resultado = calcularPacientesEmRisco(
+      pacientes,
+      atividade,
+      30,
+      "2026-12-09"
+    );
+    expect(resultado.map((item) => item.id)).toEqual(["p1", "p2"]);
+    expect(resultado[0]).toEqual({
+      id: "p1",
+      nome: "Nunca atendida",
+      contato: "nunca",
+      ultimaConsulta: null,
+      diasSemConsulta: null,
+      motivo: "nunca_atendido",
+    });
+    expect(resultado[1]?.motivo).toBe("sem_retorno");
+    expect(resultado[1]?.diasSemConsulta).toBe(69);
+  });
+
+  it("não marca quem tem retorno agendado nem quem está dentro do intervalo", () => {
+    const resultado = calcularPacientesEmRisco(
+      pacientes,
+      atividade,
+      90,
+      "2026-12-09"
+    );
+    expect(resultado.map((item) => item.id)).toEqual(["p1"]);
+  });
+
+  it("ordena quem nunca foi atendido primeiro, depois pelo maior tempo sem consulta", () => {
+    const resultado = calcularPacientesEmRisco(
+      [
+        { id: "a", nome: "A", contato: "a" },
+        { id: "b", nome: "B", contato: "b" },
+        { id: "c", nome: "C", contato: "c" },
+      ],
+      new Map([
+        ["a", { ultimaConcluida: "2026-11-01", proximoAgendamento: null }],
+        ["b", { ultimaConcluida: null, proximoAgendamento: null }],
+        ["c", { ultimaConcluida: "2026-09-01", proximoAgendamento: null }],
+      ]),
+      30,
+      "2026-12-09"
+    );
+    expect(resultado.map((item) => item.id)).toEqual(["b", "c", "a"]);
   });
 });

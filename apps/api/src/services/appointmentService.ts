@@ -7,6 +7,10 @@ import { FinanceRepository } from "../repositories/financeRepository.js";
 import { SettingsRepository } from "../repositories/settingsRepository.js";
 import type { AuditRecorder } from "./auditService.js";
 import { formatarDataBR, formatarReais } from "./auditDetails.js";
+import {
+  pagamentoPendenteNotificationInput,
+  type NotificationCreator,
+} from "./notificationService.js";
 
 type AppointmentServiceDependencies = {
   sessions: SessionRepository;
@@ -16,9 +20,11 @@ type AppointmentServiceDependencies = {
   settings: SettingsRepository;
   // Opcional: sem ele o serviço funciona, só não registra auditoria.
   audit?: AuditRecorder;
+  // Opcional: sem ele o serviço funciona, só não cria notificações.
+  notificacoes?: NotificationCreator;
 };
 
-export function createAppointmentService({sessions, appointments, patients, lancamentos, settings, audit}: AppointmentServiceDependencies) {
+export function createAppointmentService({sessions, appointments, patients, lancamentos, settings, audit, notificacoes}: AppointmentServiceDependencies) {
   return {
     async list(sessionId: string): Promise<ListAppointmentsResult> {
       const ownerId = await sessions.findSessionOwner(sessionId);
@@ -67,7 +73,7 @@ export function createAppointmentService({sessions, appointments, patients, lanc
           contato: patient.contato,
         });
 
-        await audit?.record({
+      await audit?.record({
           nutricionistaId: ownerId,
           acao: "CONSULTA_CRIADA",
           entidade: "consulta",
@@ -184,6 +190,17 @@ export function createAppointmentService({sessions, appointments, patients, lanc
             hoje,
           );
         }
+      }
+
+      // Notificação a partir de evento real (best-effort: uma falha aqui
+      // nunca quebra a atualização da consulta). Pagamento pendente só
+      // quando o lançamento da conclusão nasce pendente. Não há
+      // notificação de falta: marcar a falta é uma ação do próprio
+      // nutricionista, não um evento para avisá-lo (ver docs/decisoes.md).
+      if (lancamento && lancamento.status === "pendente") {
+        await notificacoes?.criar(
+          pagamentoPendenteNotificationInput(ownerId, result, lancamento.valor)
+        );
       }
 
       await audit?.record({

@@ -39,10 +39,23 @@ import { createSubscriptionController } from "./controllers/subscriptionControll
 import { createStripeHttpGateway } from "./services/stripeGateway.js";
 import { createAdminService } from "./services/adminService.js";
 import { createAdminController } from "./controllers/adminController.js";
+import { createNotificationService } from "./services/notificationService.js";
+import { createNotificationController } from "./controllers/notificationController.js";
+import { createNotificationScheduler } from "./services/notificationScheduler.js";
+
+export type BuildAppOptions = {
+  /**
+   * Agendador de notificações (laço de 5 min que roda o motor de regras).
+   * Desligado por padrão: os testes não passam a opção, então nenhum
+   * timer existe neles. O `server.ts` (entrada real) liga.
+   */
+  notificationScheduler?: { enabled?: boolean; intervalMs?: number };
+};
 
 export async function buildApp(
   prisma = new PrismaClient(),
-  sendResetEmail: (email: PasswordResetEmail) => Promise<void> = sendPasswordResetEmail
+  sendResetEmail: (email: PasswordResetEmail) => Promise<void> = sendPasswordResetEmail,
+  options: BuildAppOptions = {}
 ): Promise<FastifyInstance> {
   const app = Fastify({
     logger: {
@@ -112,6 +125,19 @@ export async function buildApp(
     audit: auditService,
   }));
 
+  const notificationService = createNotificationService({
+    sessions: repositories.sessions,
+    notificacoes: repositories.notificacoes,
+    appointments: repositories.appointments,
+    settings: repositories.settings,
+    patients: repositories.patients,
+    measurements: repositories.measurements,
+    lancamentos: repositories.lancamentos,
+    reports: repositories.reports,
+    nutritionists: repositories.nutritionists,
+  });
+  const notifications = createNotificationController(notificationService);
+
   const appointments = createAppointmentController(createAppointmentService({
     sessions: repositories.sessions,
     appointments: repositories.appointments,
@@ -119,6 +145,7 @@ export async function buildApp(
     lancamentos: repositories.lancamentos,
     settings: repositories.settings,
     audit: auditService,
+    notificacoes: notificationService,
   }));
 
   const finance = createFinanceController(createFinanceService({
@@ -174,11 +201,27 @@ export async function buildApp(
     gateway: createStripeHttpGateway(),
   }));
 
-  const admin = createAdminController(createAdminService({
-    sessions: repositories.sessions,
-    nutritionists: repositories.nutritionists,
-    audit: auditService,
-  }));
+  const admin = createAdminController({
+    admin: createAdminService({
+      sessions: repositories.sessions,
+      nutritionists: repositories.nutritionists,
+      audit: auditService,
+    }),
+    notificacoes: notificationService,
+  });
+
+  // Agendador de notificações (ver notificationScheduler.ts): só quando
+  // a opção é passada (o server.ts liga; os testes não).
+  if (options.notificationScheduler?.enabled) {
+    const scheduler = createNotificationScheduler(notificationService, {
+      intervalMs: options.notificationScheduler.intervalMs,
+      log: app.log,
+    });
+    scheduler.start();
+    app.addHook("onClose", async () => {
+      scheduler.stop();
+    });
+  }
 
   // O webhook do Stripe precisa do corpo bruto para verificar a assinatura
   // HMAC: o parser padrão de JSON descarta o texto original. Este parser
@@ -259,6 +302,11 @@ export async function buildApp(
     privateApp.post("/appointments", appointments.create);
     privateApp.patch("/appointments/:id", appointments.update);
 
+    privateApp.get("/notifications", notifications.list);
+    privateApp.patch("/notifications/:id/read", notifications.markAsRead);
+    privateApp.post("/notifications/read-all", notifications.markAllAsRead);
+    privateApp.delete("/notifications/:id", notifications.remove);
+
     privateApp.get("/finance/entries", finance.list);
     privateApp.post("/finance/entries", finance.create);
     privateApp.get("/finance/summary", finance.summary);
@@ -325,6 +373,9 @@ export async function buildApp(
     adminApp.get("/admin/usuarios", admin.listUsers);
     adminApp.patch("/admin/usuarios/:id/papel", admin.updateRole);
     adminApp.get("/admin/metricas", admin.metrics);
+    adminApp.post("/admin/notificacoes", admin.criarAviso);
+    adminApp.get("/admin/notificacoes", admin.listarAvisos);
+    adminApp.get("/admin/email/status", admin.emailStatus);
   });
 
 

@@ -144,6 +144,9 @@ function measurementsMock(): MeasurementRepository & {
   return {
     rows,
     findPatientOwner: async () => null,
+    // O serviço de medições não usa; existe para o mock satisfazer o
+    // tipo do repositório (o motor de notificações usa).
+    hasMeasurements: async () => rows.length > 0,
     createMeasurement: async (
       patientId: string,
       data: Omit<Prisma.MedicaoUncheckedCreateInput, "pacienteId">,
