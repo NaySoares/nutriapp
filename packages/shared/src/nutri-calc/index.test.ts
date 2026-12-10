@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  ajustarDistribuicaoMacros,
   calcularProgressoMeta,
   calculateAge,
   calculateGet,
@@ -402,5 +403,63 @@ describe("distribuicaoMacrosSchema", () => {
         gorduraPct: -10,
       }).success,
     ).toBe(false);
+  });
+});
+
+describe("ajustarDistribuicaoMacros", () => {
+  const soma = (d: { carboidratoPct: number; proteinaPct: number; gorduraPct: number }) =>
+    d.carboidratoPct + d.proteinaPct + d.gorduraPct;
+
+  it("aumentar um campo acima de 100% diminui os outros dois para compensar", () => {
+    // 50/30/20, carboidrato para 70: sobram 30 para 30/20 → 18/12.
+    expect(
+      ajustarDistribuicaoMacros(
+        { carboidratoPct: 50, proteinaPct: 30, gorduraPct: 20 },
+        "carboidratoPct",
+        70,
+      ),
+    ).toEqual({ carboidratoPct: 70, proteinaPct: 18, gorduraPct: 12 });
+  });
+
+  it("diminuir um campo devolve a diferença aos outros, mantendo 100%", () => {
+    // 50/30/20, proteína para 10: sobram 90 para 50/20 → 64/26 (maior resto).
+    const resultado = ajustarDistribuicaoMacros(
+      { carboidratoPct: 50, proteinaPct: 30, gorduraPct: 20 },
+      "proteinaPct",
+      10,
+    );
+    expect(resultado).toEqual({ carboidratoPct: 64, proteinaPct: 10, gorduraPct: 26 });
+    expect(soma(resultado)).toBe(100);
+  });
+
+  it("permite 100% em um campo e zera os outros", () => {
+    expect(
+      ajustarDistribuicaoMacros(
+        { carboidratoPct: 50, proteinaPct: 30, gorduraPct: 20 },
+        "gorduraPct",
+        100,
+      ),
+    ).toEqual({ carboidratoPct: 0, proteinaPct: 0, gorduraPct: 100 });
+  });
+
+  it("distribui em partes iguais quando os outros dois estão em zero", () => {
+    expect(
+      ajustarDistribuicaoMacros(
+        { carboidratoPct: 100, proteinaPct: 0, gorduraPct: 0 },
+        "carboidratoPct",
+        60,
+      ),
+    ).toEqual({ carboidratoPct: 60, proteinaPct: 20, gorduraPct: 20 });
+  });
+
+  it("limita o valor a 0–100 e mantém a soma em 100 em todos os casos", () => {
+    const base = { carboidratoPct: 40, proteinaPct: 35, gorduraPct: 25 };
+    for (const campo of ["carboidratoPct", "proteinaPct", "gorduraPct"] as const) {
+      for (const valor of [-5, 0, 1, 33, 99, 100, 150]) {
+        const resultado = ajustarDistribuicaoMacros(base, campo, valor);
+        expect(soma(resultado)).toBe(100);
+        expect(resultado[campo]).toBe(Math.min(100, Math.max(0, valor)));
+      }
+    }
   });
 });

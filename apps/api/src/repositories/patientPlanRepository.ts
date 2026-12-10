@@ -3,6 +3,7 @@ import {
   distribuicaoMacrosSchema,
   listarDadosAusentes,
   somarNutrientes,
+  substitutoPlanoSchema,
   type DistribuicaoMacros,
   type ItemRefeicaoPlanoRecord,
   type PlanoModeloTotais,
@@ -10,6 +11,7 @@ import {
   type PlanoPacienteRecord,
   type PlanoPacienteResumo,
   type RefeicaoPlanoRecord,
+  type SubstitutoPlano,
 } from "@salgaapp/shared";
 import type { RefeicaoPlanoSnapshot } from "./planRepository.js";
 
@@ -77,6 +79,7 @@ const refeicaoPlanoSelect = {
       carboidratoG: true,
       fibraG: true,
       sodioMg: true,
+      substitutos: true,
     },
   },
 } satisfies Prisma.RefeicaoPlanoSelect;
@@ -115,6 +118,15 @@ const parseDistribuicaoMacros = (
   return parsed.success ? parsed.data : null;
 };
 
+/**
+ * Lê os substitutos gravados (JSON). Valor fora do formato esperado é
+ * tratado como lista vazia, nunca quebra a leitura do plano.
+ */
+const parseSubstitutosPlano = (value: unknown): SubstitutoPlano[] => {
+  const parsed = substitutoPlanoSchema.array().safeParse(value);
+  return parsed.success ? parsed.data : [];
+};
+
 const toItemRecord = (
   item: Row["refeicaoPlanos"][number]["itens"][number],
 ): ItemRefeicaoPlanoRecord => ({
@@ -127,6 +139,7 @@ const toItemRecord = (
   carboidratoG: num(item.carboidratoG),
   fibraG: num(item.fibraG),
   sodioMg: num(item.sodioMg),
+  substitutos: parseSubstitutosPlano(item.substitutos),
 });
 
 const toRefeicaoRecord = (
@@ -206,6 +219,7 @@ const toRefeicaoPlanoCreate = (refeicao: RefeicaoPlanoSnapshot) => ({
       carboidratoG: item.carboidratoG,
       fibraG: item.fibraG,
       sodioMg: item.sodioMg,
+      substitutos: item.substitutos ?? [],
     })),
   },
 });

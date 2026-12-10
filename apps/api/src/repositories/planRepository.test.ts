@@ -250,6 +250,38 @@ describe("planRepository.aplicarTemplate", () => {
     );
   });
 
+  it("aplica só as refeições selecionadas quando recebe refeicaoIds", async () => {
+    const modelo = linhaModelo();
+    let createArgs: { data: { refeicaoPlanos: { create: { nome: string }[] } } } | undefined;
+    const db = {
+      $transaction: async (fn: (tx: unknown) => unknown) => fn(db),
+      plano: {
+        findUnique: async () => modelo,
+        create: async (args: typeof createArgs) => {
+          createArgs = args;
+          return { id: "plan-3", nome: modelo.nome };
+        },
+      },
+      refeicaoPlano: {},
+      itemRefeicaoPlano: {},
+      refeicao: {},
+      itemRefeicao: {},
+      alimento: {},
+    } as unknown as Parameters<typeof createPlanRepository>[0];
+    const repository = createPlanRepository(db);
+
+    const resultado = await repository.aplicarTemplate(
+      "modelo-1",
+      "paciente-1",
+      "nutri-1",
+      ["ref-m2"],
+    );
+
+    expect(resultado).toEqual({ planoId: "plan-3", nome: modelo.nome });
+    expect(createArgs!.data.refeicaoPlanos.create).toHaveLength(1);
+    expect(createArgs!.data.refeicaoPlanos.create[0]?.nome).toBe("Almoço");
+  });
+
   it("retorna null quando o modelo não existe", async () => {
     const db = {
       $transaction: async (fn: (tx: unknown) => unknown) => fn(db),

@@ -81,4 +81,5 @@ export type AplicarModeloResult =
   | { success: true; data: { planoId: string; nome: string } }
   | { success: false; reason: "UNAUTHORIZED" }
   | { success: false; reason: "NOT_FOUND" }
-  | { success: false; reason: "PATIENT_NOT_FOUND" };
+  | { success: false; reason: "PATIENT_NOT_FOUND" }
+  | { success: false; reason: "INVALID_INPUT"; mensagem: string };

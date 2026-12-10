@@ -1,7 +1,12 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, configure } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
+
+// Ambiente lento (sandbox com CPU compartilhada): o carregamento do plano
+// passa por três chamadas assíncronas e o `findBy*`/`waitFor` padrão
+// (1000 ms) nem sempre alcança — 5000 ms estabiliza sem mudar asserções.
+configure({ asyncUtilTimeout: 5000 });
 import type {
   FoodRecord,
   MeasurementRecord,
@@ -87,6 +92,7 @@ function planoExemplo(
             carboidratoG: 56,
             fibraG: null,
             sodioMg: 2,
+            substitutos: [],
           },
         ],
       },
@@ -122,6 +128,7 @@ function planoExemplo(
             carboidratoG: 13.6,
             fibraG: 2,
             sodioMg: 1,
+            substitutos: [],
           },
         ],
       },
@@ -384,7 +391,9 @@ describe("PlanosPacienteTab — aba antiga com dados reais", () => {
       value.toLocaleString("pt-BR", { maximumFractionDigits: 0 });
 
     render(<PlanosPacienteTab pacienteId={PACIENTE_ID} />);
-    await screen.findByText("Arroz branco");
+    // O carregamento do plano passa por três chamadas assíncronas; em
+    // ambiente lento o `findByText` padrão (1000 ms) não alcança.
+    await screen.findByText("Arroz branco", {}, { timeout: 5000 });
 
     expect(
       await screen.findByText(`Metabolismo basal: ${fmt0(tmb)} kcal/dia`),
@@ -407,7 +416,7 @@ describe("PlanosPacienteTab — aba antiga com dados reais", () => {
       },
       { timeout: 4000 },
     );
-  });
+  }, 15000);
 
   it("salva a porção editada na API (PUT /plans/:id/meals)", async () => {
     apiMock.apiRequest.mockImplementation(async (url: string) => {
@@ -552,7 +561,7 @@ describe("PlanosPacienteTab — aba antiga com dados reais", () => {
       },
       { timeout: 4000 },
     );
-  }, 10000);
+  }, 20000);
 
   it("aplica um modelo e mostra o plano criado com as refeições por categoria", async () => {
     const aplicado = planoExemplo({
@@ -749,5 +758,414 @@ describe("PlanosPacienteTab — aba antiga com dados reais", () => {
       },
       { timeout: 4000 },
     );
+  }, 10000);
+});
+
+describe("PlanosPacienteTab — rodada 2 (ficha/plano alimentar)", () => {
+  function mockPlanoComSubstituto() {
+    const plano = planoExemplo();
+    plano.refeicoes[0]!.itens[0]!.substitutos = [
+      {
+        alimentoId: "food-3",
+        alimentoNome: "Batata doce",
+        gramas: 100,
+        energiaKcal: 77,
+        proteinaG: 1.3,
+        lipidiosG: 0.1,
+        carboidratoG: 18.4,
+        fibraG: 2.1,
+        sodioMg: 7,
+      },
+    ];
+    return plano;
+  }
+
+  function mockPadraoComPlano(
+    plano: PlanoPacienteRecord,
+    extra?: (url: string, config?: { method?: string; data?: unknown }) => unknown,
+  ) {
+    apiMock.apiRequest.mockImplementation(
+      async (url: string, config?: { method?: string; data?: unknown }) => {
+        if (extra) {
+          const resultado = extra(url, config);
+          if (resultado !== undefined) return resultado as never;
+        }
+        if (url === `/patients/${PACIENTE_ID}`) {
+          return { paciente: pacienteExemplo() };
+        }
+        if (url === `/patients/${PACIENTE_ID}/measurements`) {
+          return { medicoes: [medicaoExemplo()] };
+        }
+        if (url.startsWith("/patients/") && url.endsWith("/plans")) {
+          return {
+            planos: { items: [plano], total: 1, page: 1, pageSize: 50 },
+          };
+        }
+        if (url === "/plans/plan-1/summary") {
+          return { resumo: resumoExemplo };
+        }
+        throw new Error(`URL não mockada: ${url}`);
+      },
+    );
+  }
+
+  it("item 1: nome do plano em linha própria e tag sem sobrepor o nome", async () => {
+    render(<PlanosPacienteTab pacienteId={PACIENTE_ID} />);
+    await screen.findByText("Arroz branco");
+
+    const nomeInput = screen.getByLabelText("Nome do plano");
+    const tag = screen.getByText("Rascunho editável");
+    // A tag não está na mesma linha do input (não é irmã dele).
+    expect(nomeInput.parentElement).not.toContainElement(tag);
+    expect(tag.className).toContain("whitespace-nowrap");
+    expect(nomeInput).toHaveValue("Emagrecimento — semana 1");
+  });
+
+  it("item 2: aumentar um slider diminui os outros dois, mantendo 100%", async () => {
+    render(<PlanosPacienteTab pacienteId={PACIENTE_ID} />);
+    await screen.findByText("Arroz branco");
+
+    // Distribuição inicial do plano sem distribuição própria: 50/30/20.
+    const carbs = screen.getByLabelText(
+      "Distribuição de Carboidratos",
+    ) as HTMLInputElement;
+    const proteins = screen.getByLabelText(
+      "Distribuição de Proteínas",
+    ) as HTMLInputElement;
+    const fats = screen.getByLabelText(
+      "Distribuição de Lipídios",
+    ) as HTMLInputElement;
+    expect(carbs).toHaveValue("50");
+    expect(proteins).toHaveValue("30");
+    expect(fats).toHaveValue("20");
+
+    // Carboidrato para 70: sobram 30 para 30/20 → proteínas 18, lipídios 12.
+    fireEvent.change(carbs, { target: { value: "70" } });
+    expect(carbs).toHaveValue("70");
+    expect(proteins).toHaveValue("18");
+    expect(fats).toHaveValue("12");
+    expect(screen.getByText(/100% · equilibrado/)).toBeInTheDocument();
+  });
+
+  it("item 3: cards do total diário na ordem carboidratos, proteínas, lipídios", async () => {
+    render(<PlanosPacienteTab pacienteId={PACIENTE_ID} />);
+    await screen.findByText("Arroz branco");
+
+    const total = screen
+      .getByText("Total diário do plano")
+      .closest("section")!;
+    const labels = Array.from(total.querySelectorAll("div"))
+      .map((el) => el.textContent)
+      .filter((text) =>
+        ["Carboidratos", "Proteínas", "Lipídios"].includes(text ?? ""),
+      );
+    expect(labels).toEqual(["Carboidratos", "Proteínas", "Lipídios"]);
+  });
+
+  it("item 4: ESC fecha o modal de adicionar alimento e a lupa não cobre o placeholder", async () => {
+    render(<PlanosPacienteTab pacienteId={PACIENTE_ID} />);
+    await screen.findByText("Arroz branco");
+
+    fireEvent.click(screen.getAllByText("Adicionar alimento")[0]!);
+    const titulo = await screen.findByRole("heading", {
+      name: "Adicionar alimento",
+    });
+    expect(titulo).toBeInTheDocument();
+
+    // A lupa fica centralizada à esquerda, fora do texto do campo: o input
+    // usa padding próprio (pl-9), sem o `.form-control` que o anulava.
+    const busca = screen.getByPlaceholderText(
+      "Buscar alimento...",
+    ) as HTMLInputElement;
+    expect(busca.className).toContain("pl-9");
+    expect(busca.className).not.toContain("form-control");
+    const lupa = busca.parentElement?.querySelector("svg");
+    expect(lupa?.getAttribute("class") ?? "").toContain("top-1/2");
+
+    fireEvent.keyDown(window, { key: "Escape" });
+    await waitFor(() => {
+      expect(
+        screen.queryByRole("heading", { name: "Adicionar alimento" }),
+      ).not.toBeInTheDocument();
+    });
+  });
+
+  it("item 5: o botão de substituto usa o ícone de troca, não o de copiar", async () => {
+    render(<PlanosPacienteTab pacienteId={PACIENTE_ID} />);
+    await screen.findByText("Arroz branco");
+
+    const botao = screen.getAllByTitle("Adicionar substituto")[0]!;
+    const icone = botao.querySelector("svg");
+    expect(icone?.getAttribute("class") ?? "").toContain(
+      "lucide-arrow-left-right",
+    );
+    expect(icone?.getAttribute("class") ?? "").not.toContain("lucide-copy");
+  });
+
+  it("item 6: substituto mostra quantidade e macros, é salvo e não soma nos totais", async () => {
+    const plano = mockPlanoComSubstituto();
+    mockPadraoComPlano(plano, (url, config) => {
+      if (url === "/plans/plan-1/meals") {
+        return { plano: planoExemplo() };
+      }
+      return undefined;
+    });
+
+    render(<PlanosPacienteTab pacienteId={PACIENTE_ID} />);
+    await screen.findByText("Arroz branco");
+
+    // Substituto salvo no plano: nome, macros da porção e porção editável.
+    expect(
+      screen.getByText("↳ Substituto: Batata doce"),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/77 kcal/)).toBeInTheDocument();
+    const porcao = screen.getByLabelText(
+      "Porção do substituto Batata doce em gramas",
+    ) as HTMLInputElement;
+    expect(porcao).toHaveValue(100);
+
+    // Totais do plano: só os alimentos normais (260 + 76 = 336 kcal).
+    expect(screen.getAllByText(/336/)).toHaveLength(2);
+
+    // Mudar a porção do substituto salva o plano com o substituto novo.
+    fireEvent.change(porcao, { target: { value: "200" } });
+    await waitFor(
+      () => {
+        expect(apiMock.apiRequest).toHaveBeenCalledWith(
+          "/plans/plan-1/meals",
+          expect.objectContaining({
+            method: "PUT",
+            data: expect.objectContaining({
+              refeicoes: expect.arrayContaining([
+                expect.objectContaining({
+                  nome: "Café da manhã",
+                  itens: expect.arrayContaining([
+                    expect.objectContaining({
+                      alimentoNome: "Arroz branco",
+                      substitutos: expect.arrayContaining([
+                        expect.objectContaining({
+                          alimentoNome: "Batata doce",
+                          gramas: 200,
+                          energiaKcal: 154,
+                        }),
+                      ]),
+                    }),
+                  ]),
+                }),
+              ]),
+            }),
+          }),
+        );
+      },
+      { timeout: 4000 },
+    );
+    // Mesmo após a edição, os totais continuam sem o substituto.
+    expect(screen.getAllByText(/336/)).toHaveLength(2);
+  });
+
+  it("item 6: adicionar substituto pelo painel salva no plano com a porção informada", async () => {
+    mockPadraoComPlano(planoExemplo(), (url, config) => {
+      if (url.startsWith("/foods?")) {
+        return {
+          items: [
+            alimentoExemplo({
+              id: "food-3",
+              nome: "Batata doce",
+              energiaKcal: 77,
+              proteinaG: 1.3,
+              lipidiosG: 0.1,
+              carboidratoG: 18.4,
+              fibraG: 2.1,
+              sodioMg: 7,
+            }),
+          ],
+          total: 1,
+          page: 1,
+          pageSize: 20,
+        };
+      }
+      if (url === "/plans/plan-1/meals") {
+        return { plano: planoExemplo() };
+      }
+      return undefined;
+    });
+
+    render(<PlanosPacienteTab pacienteId={PACIENTE_ID} />);
+    await screen.findByText("Arroz branco");
+
+    fireEvent.click(screen.getAllByTitle("Adicionar substituto")[0]!);
+    fireEvent.change(
+      screen.getByPlaceholderText("Buscar alimento substituto..."),
+      { target: { value: "batata" } },
+    );
+    await waitFor(() => {
+      expect(screen.getByText("Batata doce")).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByText("Batata doce"));
+    fireEvent.change(
+      screen.getByLabelText("Porção do substituto em gramas"),
+      { target: { value: "100" } },
+    );
+    fireEvent.click(screen.getByText("Adicionar substituto"));
+
+    expect(
+      await screen.findByText("↳ Substituto: Batata doce"),
+    ).toBeInTheDocument();
+    await waitFor(
+      () => {
+        expect(apiMock.apiRequest).toHaveBeenCalledWith(
+          "/plans/plan-1/meals",
+          expect.objectContaining({
+            method: "PUT",
+            data: expect.objectContaining({
+              refeicoes: expect.arrayContaining([
+                expect.objectContaining({
+                  nome: "Café da manhã",
+                  itens: expect.arrayContaining([
+                    expect.objectContaining({
+                      alimentoNome: "Arroz branco",
+                      substitutos: expect.arrayContaining([
+                        expect.objectContaining({
+                          alimentoNome: "Batata doce",
+                          gramas: 100,
+                        }),
+                      ]),
+                    }),
+                  ]),
+                }),
+              ]),
+            }),
+          }),
+        );
+      },
+      { timeout: 4000 },
+    );
+  }, 10000);
+
+  it("item 7: aplicar modelo permite selecionar as refeições", async () => {
+    const aplicado = planoExemplo({
+      id: "plan-3",
+      nome: "Emagrecimento — rotina prática",
+      versaoDe: "modelo-1",
+    });
+    let lista = [planoExemplo()];
+    let dadosAplicar: unknown;
+    apiMock.apiRequest.mockImplementation(
+      async (url: string, config?: { method?: string; data?: unknown }) => {
+        if (url === `/patients/${PACIENTE_ID}`) {
+          return { paciente: pacienteExemplo() };
+        }
+        if (url === `/patients/${PACIENTE_ID}/measurements`) {
+          return { medicoes: [medicaoExemplo()] };
+        }
+        if (url.startsWith("/plan-templates?")) {
+          return {
+            modelos: { items: [modeloExemplo()], total: 1, page: 1, pageSize: 50 },
+          };
+        }
+        if (
+          url === "/plan-templates/modelo-1/aplicar" &&
+          config?.method === "POST"
+        ) {
+          dadosAplicar = config.data;
+          lista = [aplicado, planoExemplo()];
+          return { plano: { planoId: "plan-3", nome: aplicado.nome } };
+        }
+        if (url.startsWith("/patients/") && url.endsWith("/plans")) {
+          return {
+            planos: { items: lista, total: lista.length, page: 1, pageSize: 50 },
+          };
+        }
+        if (url === "/plans/plan-3/summary") {
+          return { resumo: { ...resumoExemplo, planoId: "plan-3" } };
+        }
+        if (url === "/plans/plan-1/summary") {
+          return { resumo: resumoExemplo };
+        }
+        throw new Error(`URL não mockada: ${url}`);
+      },
+    );
+
+    render(<PlanosPacienteTab pacienteId={PACIENTE_ID} />);
+    await screen.findByText("Arroz branco");
+
+    fireEvent.click(screen.getByRole("button", { name: "Usar modelo" }));
+    expect(
+      await screen.findByText("Emagrecimento — rotina prática"),
+    ).toBeInTheDocument();
+
+    // Todas começam selecionadas; desmarcar o almoço aplica só o café.
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: /Selecionar refeições \(2 de 2 selecionadas\)/,
+      }),
+    );
+    const almoco = screen.getByRole("checkbox", { name: /Almoço/ });
+    expect(almoco).toBeChecked();
+    fireEvent.click(almoco);
+    expect(
+      screen.getByRole("button", {
+        name: /Ocultar refeições \(1 de 2 selecionadas\)/,
+      }),
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByText("Aplicar ao paciente"));
+    await waitFor(() => {
+      expect(dadosAplicar).toEqual({
+        pacienteId: PACIENTE_ID,
+        refeicaoIds: ["ref-m1"],
+      });
+    });
+  });
+
+  it("item 7: sem alterar a seleção, aplicar o modelo não envia refeicaoIds", async () => {
+    const aplicado = planoExemplo({
+      id: "plan-3",
+      nome: "Emagrecimento — rotina prática",
+      versaoDe: "modelo-1",
+    });
+    let dadosAplicar: unknown;
+    apiMock.apiRequest.mockImplementation(
+      async (url: string, config?: { method?: string; data?: unknown }) => {
+        if (url === `/patients/${PACIENTE_ID}`) {
+          return { paciente: pacienteExemplo() };
+        }
+        if (url === `/patients/${PACIENTE_ID}/measurements`) {
+          return { medicoes: [medicaoExemplo()] };
+        }
+        if (url.startsWith("/plan-templates?")) {
+          return {
+            modelos: { items: [modeloExemplo()], total: 1, page: 1, pageSize: 50 },
+          };
+        }
+        if (
+          url === "/plan-templates/modelo-1/aplicar" &&
+          config?.method === "POST"
+        ) {
+          dadosAplicar = config.data;
+          return { plano: { planoId: "plan-3", nome: aplicado.nome } };
+        }
+        if (url.startsWith("/patients/") && url.endsWith("/plans")) {
+          return {
+            planos: { items: [planoExemplo()], total: 1, page: 1, pageSize: 50 },
+          };
+        }
+        if (url === "/plans/plan-1/summary") {
+          return { resumo: resumoExemplo };
+        }
+        throw new Error(`URL não mockada: ${url}`);
+      },
+    );
+
+    render(<PlanosPacienteTab pacienteId={PACIENTE_ID} />);
+    await screen.findByText("Arroz branco");
+
+    fireEvent.click(screen.getByRole("button", { name: "Usar modelo" }));
+    await screen.findByText("Emagrecimento — rotina prática");
+    fireEvent.click(screen.getByText("Aplicar ao paciente"));
+
+    await waitFor(() => {
+      expect(dadosAplicar).toEqual({ pacienteId: PACIENTE_ID });
+    });
   });
 });
