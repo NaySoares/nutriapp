@@ -239,7 +239,8 @@ export default function ReportsPage() {
   async function exportarPdf() {
     if (!relatorio) return;
     try {
-      const blob = await gerarRelatorioPdf(relatorio);
+      const perfil = await loadProfile();
+      const blob = await gerarRelatorioPdf(relatorio, perfil);
       baixarArquivo(blob, nomeArquivoPdf(relatorio));
       setNotice('Relatório PDF exportado com os dados reais do período.');
     } catch {
