@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type {
   AppointmentRecord,
   PatientCreateInput,
@@ -107,6 +107,7 @@ function appointmentsMock(
     findAppointment: async () => null,
     updateAppointment: async () => null,
     deleteAppointment: async () => false,
+    cancelUpcomingByPatient: async () => 0,
     findConflicts: async () => [],
     findSummaryByPatientIds: async () => new Map(),
     ...overrides,
@@ -376,19 +377,24 @@ describe("patientService.archive", () => {
   });
 
   it("responde NOT_FOUND quando o paciente não é arquivado", async () => {
+    const cancelUpcoming = vi.fn(async () => 0);
     const service = createPatientService({
       sessions: sessionsMock(OWNER_ID),
       patients: patientsMock({ archivePatient: async () => false }),
-      appointments: appointmentsMock(),
+      appointments: appointmentsMock({
+        cancelUpcomingByPatient: cancelUpcoming,
+      }),
       settings: settingsMock(),
     });
 
     const result = await service.archive(SESSION_ID, "patient-id");
 
     expect(result).toEqual({ success: false, reason: "NOT_FOUND" });
+    // Nada é cancelado quando o arquivamento não acontece.
+    expect(cancelUpcoming).not.toHaveBeenCalled();
   });
 
-  it("arquiva o paciente e responde sucesso", async () => {
+  it("arquiva o paciente e responde sucesso sem consultas futuras", async () => {
     const service = createPatientService({
       sessions: sessionsMock(OWNER_ID),
       patients: patientsMock(),
@@ -398,7 +404,29 @@ describe("patientService.archive", () => {
 
     const result = await service.archive(SESSION_ID, "patient-id");
 
-    expect(result).toEqual({ success: true });
+    expect(result).toEqual({ success: true, consultasCanceladas: 0 });
+  });
+
+  it("cancela as consultas futuras junto com o arquivamento", async () => {
+    const cancelUpcoming = vi.fn(async () => 2);
+    const service = createPatientService({
+      sessions: sessionsMock(OWNER_ID),
+      patients: patientsMock(),
+      appointments: appointmentsMock({
+        cancelUpcomingByPatient: cancelUpcoming,
+      }),
+      settings: settingsMock(),
+    });
+
+    const result = await service.archive(SESSION_ID, "patient-id");
+
+    expect(result).toEqual({ success: true, consultasCanceladas: 2 });
+    expect(cancelUpcoming).toHaveBeenCalledWith(
+      OWNER_ID,
+      "patient-id",
+      expect.any(String),
+      expect.any(String),
+    );
   });
 });
 
@@ -466,7 +494,7 @@ describe("patientService registra auditoria", () => {
 
     const result = await service.archive(SESSION_ID, "patient-id");
 
-    expect(result).toEqual({ success: true });
+    expect(result).toEqual({ success: true, consultasCanceladas: 0 });
     expect(recorded).toEqual([
       {
         nutricionistaId: OWNER_ID,

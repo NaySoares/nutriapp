@@ -144,6 +144,7 @@ model Nutricionista {
   medicoesRegistradas    Medicao[]
   planosModelo           Plano[]
   notificacoes           Notificacao[]
+  lembretes              Lembrete[]
 
   @@map("nutricionistas")
 }
@@ -186,6 +187,10 @@ model Paciente {
   contato         String
   email           String?
   telefone        String?
+  // Cadastro exibido na ficha (Dados pessoais da aba Anamnese e
+  // "Objetivo atual" do cabeçalho); editáveis no "Salvar alterações".
+  profissao       String?
+  objetivo        String?
   /** Meta de peso em kg. null sem meta definida. */
   metaPesoKg      Decimal?      @map("meta_peso_kg") @db.Decimal(8, 2)
   /** Data-alvo da meta, em AAAA-MM-DD, guardada como texto (mesma convenção de dataNascimento). */
@@ -200,6 +205,8 @@ model Paciente {
   agendamentos    Agendamento[]
   notificacoes    Notificacao[]
   lancamentosFinanceiros LancamentoFinanceiro[]
+  lembretes       Lembrete[]
+  prontuario      Prontuario?
 
   @@unique([nutricionistaId, cpf])
   @@map("pacientes")
@@ -241,6 +248,61 @@ model Medicao {
   @@index([pacienteId])
   @@index([consultaId])
   @@map("medicoes")
+}
+
+/**
+ * Prontuário do paciente (1:1 com Paciente): os campos da aba Anamnese
+ * da ficha — atividade, esporte, frequência, alergias, medicamentos,
+ * precauções, sono, água e o texto livre da anamnese. Antes desta PR
+ * esses valores eram fixos na tela (iguais para todo paciente) e o
+ * digitado não era salvo (ver docs/decisoes.md). Sem linha aqui, a
+ * ficha mostra os campos vazios ("Não informado"). Criado/alterado
+ * pelo PUT /patients/:id/prontuario (upsert).
+ */
+model Prontuario {
+  id                String   @id @default(uuid()) @db.Uuid
+  pacienteId        String   @unique @map("paciente_id") @db.Uuid
+  nivelAtividade    String?  @map("nivel_atividade")
+  esporte           String?
+  frequenciaSemanal String?  @map("frequencia_semanal")
+  duracaoMediaMin   Int?     @map("duracao_media_min")
+  tempoSentado      String?  @map("tempo_sentado")
+  sonoHoras         Decimal? @map("sono_horas") @db.Decimal(4, 1)
+  aguaLitros        Decimal? @map("agua_litros") @db.Decimal(4, 2)
+  /** Alergias e intolerâncias (lista de textos, ordem de inclusão). */
+  alergias          Json     @default("[]")
+  medicamentos      String?
+  precaucoes        String?
+  /** Texto livre da anamnese ("Preferências alimentares e rotina"). */
+  anamnese          String?
+  criadoEm          DateTime @default(now()) @map("criado_em")
+  atualizadoEm      DateTime @updatedAt @map("atualizado_em")
+  paciente          Paciente @relation(fields: [pacienteId], references: [id], onDelete: Cascade)
+
+  @@map("prontuarios")
+}
+
+/**
+ * Lembrete ligado a um paciente, criado na ficha ("Próximos passos").
+ * Sem agendador nem envio: é só um item da lista do paciente, com data
+ * opcional e marcação de concluído. A exclusão é física (hard delete):
+ * não há histórico a preservar, ao contrário de paciente e medição.
+ */
+model Lembrete {
+  id              String    @id @default(uuid()) @db.Uuid
+  pacienteId      String    @map("paciente_id") @db.Uuid
+  nutricionistaId String    @map("nutricionista_id") @db.Uuid
+  titulo          String    @db.VarChar(120)
+  descricao       String?   @db.VarChar(500)
+  data            DateTime? @db.Date
+  concluido       Boolean   @default(false)
+  criadoEm        DateTime  @default(now()) @map("criado_em")
+  atualizadoEm    DateTime  @updatedAt @map("atualizado_em")
+  paciente        Paciente      @relation(fields: [pacienteId], references: [id], onDelete: Cascade)
+  nutricionista   Nutricionista @relation(fields: [nutricionistaId], references: [id], onDelete: Cascade)
+
+  @@index([pacienteId, concluido, data])
+  @@map("lembretes")
 }
 
 model Alimento {

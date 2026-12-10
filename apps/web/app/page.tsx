@@ -130,7 +130,7 @@ export default function HomePage() {
                 <svg viewBox="0 0 20 20" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M4 10h12m-5-5 5 5-5 5" strokeLinecap="round" strokeLinejoin="round" /></svg>
               </Link>
               <Link href="/precos" className="inline-flex min-h-12 items-center justify-center rounded-full border border-slate-200 bg-white/80 px-6 py-3 text-sm font-semibold text-slate-800 transition hover:border-emerald-300 hover:bg-white">
-                Conhecer os planos
+                Conhecer o plano
               </Link>
             </div>
             <div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-slate-500">
@@ -191,7 +191,7 @@ export default function HomePage() {
             <h2 className="mt-4 text-3xl font-semibold tracking-tight text-slate-950 sm:text-4xl">Do agendamento ao acompanhamento, com menos atrito.</h2>
             <p className="mt-5 text-base leading-7 text-slate-600">O SalgaApp conecta as etapas que fazem parte do trabalho do nutricionista para você gastar menos energia organizando informações e mais energia usando-as no atendimento.</p>
             <Link href="/precos" className="mt-7 inline-flex items-center gap-2 text-sm font-semibold text-emerald-800 hover:text-emerald-950">
-              Compare os planos
+              Conhecer o plano
               <svg viewBox="0 0 20 20" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M4 10h12m-5-5 5 5-5 5" strokeLinecap="round" strokeLinejoin="round" /></svg>
             </Link>
           </div>

@@ -1,67 +1,26 @@
-"use client";
-
 import Link from "next/link";
-import { useState } from "react";
+import { PLANOS_ASSINATURA } from "@salgaapp/shared";
 import MarketingHeader from "../../components/marketing/MarketingHeader";
 import MarketingFooter from "../../components/marketing/MarketingFooter";
 
-type Plan = {
-  id: string;
-  name: string;
-  description: string;
-  monthly: number;
-  annual: number;
-  patients: string;
-  features: string[];
-  highlight?: boolean;
-  label: string;
-};
+/**
+ * Página pública de preços — plano único de R$ 35/mês (decisão do usuário
+ * em 2026-12-09). O plano vem de `PLANOS_ASSINATURA` (shared), a mesma
+ * fonte que a API devolve em `GET /me/subscription`: um só plano, sem
+ * variação anual e sem parâmetro `?plano=` no cadastro.
+ */
+const plano = PLANOS_ASSINATURA[0]!; // O catálogo tem sempre o plano único.
 
-const plans: Plan[] = [
-  {
-    id: "essencial",
-    name: "Essencial",
-    description: "Para organizar os primeiros passos da rotina.",
-    monthly: 49,
-    annual: 39,
-    patients: "Até 50 pacientes ativos",
-    label: "Para começar",
-    features: ["Cadastro e histórico de pacientes", "Agenda de consultas", "Biblioteca de alimentos", "Planos alimentares", "Acesso ao app do paciente", "Suporte por e-mail"],
-  },
-  {
-    id: "profissional",
-    name: "Profissional",
-    description: "Para consultórios em crescimento que precisam de mais visão.",
-    monthly: 89,
-    annual: 71,
-    patients: "Até 200 pacientes ativos",
-    label: "Mais completo",
-    highlight: true,
-    features: ["Tudo do Essencial", "Avaliações e histórico de medidas", "Gestão financeira", "Modelos reutilizáveis de planos", "Relatórios de acompanhamento", "Atendimento prioritário"],
-  },
-  {
-    id: "clinica",
-    name: "Clínica",
-    description: "Para rotinas maiores e equipes que precisam colaborar.",
-    monthly: 149,
-    annual: 119,
-    patients: "Pacientes ilimitados",
-    label: "Para expandir",
-    features: ["Tudo do Profissional", "Até 5 acessos de equipe", "Visão consolidada do consultório", "Relatórios ampliados", "Apoio prioritário", "Configuração assistida"],
-  },
+const recursosExtras = [
+  "Biblioteca de alimentos",
+  "Modelos reutilizáveis de planos",
 ];
-
-function formatPrice(value: number) {
-  return value.toLocaleString("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 0 });
-}
 
 function Check() {
   return <svg className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2"><path d="m4 10 4 4 8-8" strokeLinecap="round" strokeLinejoin="round" /></svg>;
 }
 
 export default function PricingPage() {
-  const [annual, setAnnual] = useState(true);
-
   return (
     <main className="min-h-screen bg-[#fbfcf8] text-slate-900">
       <MarketingHeader />
@@ -71,47 +30,32 @@ export default function PricingPage() {
         </div>
         <div className="relative mx-auto max-w-7xl px-5 sm:px-8 lg:px-10">
           <div className="mx-auto max-w-3xl text-center">
-            <p className="inline-flex items-center gap-2 rounded-full border border-emerald-900/10 bg-white px-3.5 py-2 text-xs font-semibold text-emerald-900 shadow-sm"><span className="h-2 w-2 rounded-full bg-emerald-600" />Planos para cada fase do consultório</p>
-            <h1 className="mt-6 text-4xl font-semibold tracking-[-0.04em] text-slate-950 sm:text-5xl">Escolha o apoio certo para sua rotina.</h1>
-            <p className="mx-auto mt-5 max-w-2xl text-base leading-7 text-slate-600 sm:text-lg">Comece com o essencial e avance conforme seu consultório cresce. Compare os recursos com clareza, sem surpresas escondidas.</p>
-            <div className="mt-7 inline-flex items-center rounded-full border border-slate-200 bg-white p-1.5 shadow-sm" role="group" aria-label="Periodicidade de cobrança">
-              <button type="button" onClick={() => setAnnual(false)} aria-pressed={!annual} className={`rounded-full px-5 py-2.5 text-sm font-semibold transition ${!annual ? "bg-emerald-800 text-white shadow-sm" : "text-slate-600 hover:text-slate-900"}`}>Mensal</button>
-              <button type="button" onClick={() => setAnnual(true)} aria-pressed={annual} className={`flex items-center gap-2 rounded-full px-5 py-2.5 text-sm font-semibold transition ${annual ? "bg-emerald-800 text-white shadow-sm" : "text-slate-600 hover:text-slate-900"}`}>
-                Anual <span className={`rounded-full px-2 py-0.5 text-[10px] ${annual ? "bg-white/15 text-emerald-50" : "bg-emerald-50 text-emerald-800"}`}>-20%</span>
-              </button>
-            </div>
+            <p className="inline-flex items-center gap-2 rounded-full border border-emerald-900/10 bg-white px-3.5 py-2 text-xs font-semibold text-emerald-900 shadow-sm"><span className="h-2 w-2 rounded-full bg-emerald-600" />Plano único</p>
+            <h1 className="mt-6 text-4xl font-semibold tracking-[-0.04em] text-slate-950 sm:text-5xl">Tudo o que o consultório precisa, em um só plano.</h1>
+            <p className="mx-auto mt-5 max-w-2xl text-base leading-7 text-slate-600 sm:text-lg">Um plano único de R$ 35 por mês com acesso a tudo no sistema. Sem módulos pagos à parte, sem surpresas escondidas.</p>
           </div>
 
-          <div className="mx-auto mt-12 grid max-w-6xl items-stretch gap-5 lg:grid-cols-3">
-            {plans.map((plan) => {
-              const price = annual ? plan.annual : plan.monthly;
-              return (
-                <article key={plan.id} className={`relative flex flex-col rounded-[1.75rem] border bg-white p-6 shadow-sm transition hover:-translate-y-1 hover:shadow-xl sm:p-7 ${plan.highlight ? "border-emerald-700 ring-2 ring-emerald-700/10 lg:-my-3 lg:p-8" : "border-slate-200"}`}>
-                  {plan.highlight && <div className="absolute -top-3 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full bg-emerald-800 px-4 py-1.5 text-[11px] font-bold text-white shadow-md">Recomendado para crescer</div>}
-                  <div className="flex items-start justify-between gap-3">
-                    <div>
-                      <p className="text-lg font-bold text-slate-950">{plan.name}</p>
-                      <p className="mt-2 min-h-12 text-sm leading-6 text-slate-600">{plan.description}</p>
-                    </div>
-                    {!plan.highlight && <span className="rounded-full bg-slate-100 px-2.5 py-1 text-[10px] font-semibold text-slate-600">{plan.label}</span>}
-                  </div>
-                  <div className="mt-6 border-b border-slate-100 pb-6">
-                    <div className="flex items-end gap-1.5">
-                      <span className="text-4xl font-semibold tracking-tight text-slate-950">{formatPrice(price)}</span>
-                      <span className="pb-1 text-sm text-slate-500">/mês</span>
-                    </div>
-                    <p className="mt-2 text-xs text-slate-500">{annual ? `${formatPrice(price * 12)} cobrados por ano` : "Cobrança mensal demonstrativa"}</p>
-                    <p className="mt-4 rounded-xl bg-[#f5f8f2] px-3.5 py-2.5 text-xs font-semibold text-slate-700">{plan.patients}</p>
-                  </div>
-                  <ul className="mt-6 flex-1 space-y-3.5">
-                    {plan.features.map((feature) => <li key={feature} className="flex gap-2.5 text-sm leading-5 text-slate-700"><Check />{feature}</li>)}
-                  </ul>
-                  <Link href={`/cadastro?plano=${plan.id}`} className={`mt-8 inline-flex min-h-12 items-center justify-center rounded-full px-5 py-3 text-sm font-semibold transition focus:outline-none focus:ring-4 focus:ring-emerald-700/20 ${plan.highlight ? "bg-emerald-800 text-white hover:bg-emerald-900" : "border border-slate-200 bg-white text-slate-800 hover:border-emerald-300 hover:bg-emerald-50"}`}>
-                    Tenho interesse neste plano
-                  </Link>
-                </article>
-              );
-            })}
+          <div className="mx-auto mt-12 max-w-xl">
+            <article className="relative flex flex-col rounded-[1.75rem] border border-emerald-700 bg-white p-6 shadow-sm ring-2 ring-emerald-700/10 sm:p-7">
+              <div className="absolute -top-3 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full bg-emerald-800 px-4 py-1.5 text-[11px] font-bold text-white shadow-md">Plano único</div>
+              <div>
+                <p className="text-lg font-bold text-slate-950">Plano Único</p>
+                <p className="mt-2 min-h-12 text-sm leading-6 text-slate-600">{plano.descricao}</p>
+              </div>
+              <div className="mt-6 border-b border-slate-100 pb-6">
+                <div className="flex items-end gap-1.5">
+                  <span className="text-4xl font-semibold tracking-tight text-slate-950">{plano.preco}</span>
+                </div>
+                <p className="mt-2 text-xs text-slate-500">Cobrança mensal · cancele quando quiser</p>
+                <p className="mt-4 rounded-xl bg-[#f5f8f2] px-3.5 py-2.5 text-xs font-semibold text-slate-700">Pacientes ilimitados</p>
+              </div>
+              <ul className="mt-6 flex-1 space-y-3.5">
+                {[...plano.recursos, ...recursosExtras].map((feature) => <li key={feature} className="flex gap-2.5 text-sm leading-5 text-slate-700"><Check />{feature}</li>)}
+              </ul>
+              <Link href="/cadastro" className="mt-8 inline-flex min-h-12 items-center justify-center rounded-full bg-emerald-800 px-5 py-3 text-sm font-semibold text-white transition hover:bg-emerald-900 focus:outline-none focus:ring-4 focus:ring-emerald-700/20">
+                Tenho interesse neste plano
+              </Link>
+            </article>
           </div>
         </div>
       </section>
@@ -121,14 +65,14 @@ export default function PricingPage() {
           <div className="grid gap-10 md:grid-cols-[.8fr_1.2fr]">
             <div>
               <p className="text-xs font-bold uppercase tracking-[0.18em] text-emerald-800">Sem letra miúda</p>
-              <h2 className="mt-4 text-3xl font-semibold tracking-tight text-slate-950">Um plano que acompanha sua fase.</h2>
-              <p className="mt-4 text-sm leading-7 text-slate-600">Preços e recursos ideiais para cada etapa do seu negócio.</p>
+              <h2 className="mt-4 text-3xl font-semibold tracking-tight text-slate-950">Um plano, tudo incluído.</h2>
+              <p className="mt-4 text-sm leading-7 text-slate-600">O que está incluído, quanto custa e como cancelar — sem surpresas.</p>
             </div>
             <div className="space-y-3">
               {[
-                { q: "Posso conhecer a plataforma antes de pagar?", a: "Sim! Disponibilizamos uma demonstração completa de 15 dias para que você possa testar todas as funcionalidades antes de efetuar a contratação." },
-                { q: "Posso mudar de plano depois?", a: "Sim! Todos os planos podem ser alterados ou cancelados a qualquer momentom, sem burocracia." },
-                { q: "O aplicativo está incluído nos planos?", a: "Sim! O aplicativo móvel é incluído em todos os planos. A proposta é que o nutricionista utilize a plataforma web e que o aplicativo móvel seja destinado aos pacientes. O aplicativo NÃO possui uma versão para nutricionistas." },
+                { q: "Posso conhecer a plataforma antes de pagar?", a: "Ainda não oferecemos período de teste. Você pode criar a conta gratuitamente e usar a plataforma; a assinatura única de R$ 35 por mês é ativada na área de assinatura das Configurações, quando a cobrança estiver disponível." },
+                { q: "O que está incluído no plano único?", a: "Tudo no sistema: pacientes e histórico, medições e evolução, planos alimentares, agenda, financeiro e relatórios — sem módulos pagos à parte." },
+                { q: "Posso cancelar quando quiser?", a: "Sim. A assinatura pode ser cancelada a qualquer momento na área de assinatura das Configurações e o acesso continua até o fim do período já pago." },
               ].map((item) => (
                 <details key={item.q} className="group rounded-2xl border border-slate-200 px-5 py-4 open:border-emerald-200 open:bg-emerald-50/40">
                   <summary className="flex cursor-pointer list-none items-center justify-between gap-4 text-sm font-semibold text-slate-900">
