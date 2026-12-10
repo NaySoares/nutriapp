@@ -195,6 +195,35 @@ export function createAppointmentRepository(db: Db) {
 
     findAppointment,
 
+    // Cancela as consultas futuras do paciente (confirmadas ou aguardando
+    // confirmação, em data/hora posterior à referência): usado pelo
+    // arquivamento de paciente, que cancela tudo junto com o arquivamento
+    // em vez de deixar consultas órfãs na agenda. Consultas passadas,
+    // concluídas, com falta ou já canceladas não são tocadas.
+    cancelUpcomingByPatient: async (
+      nutritionistId: string,
+      patientId: string,
+      referenceDate: string,
+      referenceTime: string
+    ): Promise<number> =>
+      (
+        await db.agendamento.updateMany({
+          where: {
+            nutricionistaId: nutritionistId,
+            pacienteId: patientId,
+            status: { in: [...UPCOMING_STATUSES] },
+            OR: [
+              { data: { gt: new Date(`${referenceDate}T00:00:00.000Z`) } },
+              {
+                data: new Date(`${referenceDate}T00:00:00.000Z`),
+                horario: { gt: referenceTime },
+              },
+            ],
+          },
+          data: { status: "cancelada" },
+        })
+      ).count,
+
     updateAppointment: async (nutritionistId: string, appointmentId: string, data: Partial<AppointmentUpdate>) => {
       const { note, data: appointmentDate, ...rest } = data;
       const result = await db.agendamento.updateMany({

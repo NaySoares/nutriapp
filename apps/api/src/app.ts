@@ -42,6 +42,10 @@ import { createAdminController } from "./controllers/adminController.js";
 import { createNotificationService } from "./services/notificationService.js";
 import { createNotificationController } from "./controllers/notificationController.js";
 import { createNotificationScheduler } from "./services/notificationScheduler.js";
+import { createProntuarioService } from "./services/prontuarioService.js";
+import { createProntuarioController } from "./controllers/prontuarioController.js";
+import { createLembreteService } from "./services/lembreteService.js";
+import { createLembreteController } from "./controllers/lembreteController.js";
 
 export type BuildAppOptions = {
   /**
@@ -137,6 +141,20 @@ export async function buildApp(
     nutritionists: repositories.nutritionists,
   });
   const notifications = createNotificationController(notificationService);
+
+  const prontuario = createProntuarioController(createProntuarioService({
+    sessions: repositories.sessions,
+    patients: repositories.patients,
+    prontuarios: repositories.prontuarios,
+    audit: auditService,
+  }));
+
+  const lembretes = createLembreteController(createLembreteService({
+    sessions: repositories.sessions,
+    patients: repositories.patients,
+    lembretes: repositories.lembretes,
+    audit: auditService,
+  }));
 
   const appointments = createAppointmentController(createAppointmentService({
     sessions: repositories.sessions,
@@ -296,6 +314,12 @@ export async function buildApp(
     privateApp.post("/patients/:id/archive", patients.archive);
     privateApp.get("/patients/:id/measurements", measurements.list);
     privateApp.post("/patients/:id/measurements", measurements.create);
+    privateApp.get("/patients/:id/prontuario", prontuario.get);
+    privateApp.put("/patients/:id/prontuario", prontuario.upsert);
+    privateApp.get("/patients/:id/lembretes", lembretes.list);
+    privateApp.post("/patients/:id/lembretes", lembretes.create);
+    privateApp.patch("/lembretes/:id", lembretes.update);
+    privateApp.delete("/lembretes/:id", lembretes.remove);
 
     privateApp.patch("/measurements/:id", measurements.update);
     privateApp.delete("/measurements/:id", measurements.remove);
