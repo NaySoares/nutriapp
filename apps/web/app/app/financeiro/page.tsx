@@ -46,6 +46,7 @@ import {
 import {
   agruparReceitasPorSemana,
   baixarArquivo,
+  baixarBlob,
   formatarData,
   gerarCsvLancamentos,
   hojeLocal,
@@ -430,7 +431,8 @@ export default function FinancePage() {
   async function downloadReceipt(entry: LancamentoFinanceiroRecord) {
     try {
       const perfil = await loadProfile();
-      gerarReciboPdf(entry, perfil);
+      const blob = await gerarReciboPdf(entry, perfil);
+      baixarBlob(blob, `recibo-${entry.id.slice(0, 8)}.pdf`);
     } catch {
       toast.error('Não foi possível gerar o recibo.');
     }
@@ -456,7 +458,8 @@ export default function FinancePage() {
     }
     try {
       const perfil = await loadProfile();
-      gerarExtratoPdf(month, summary, filteredEntries, perfil);
+      const blob = await gerarExtratoPdf(month, summary, filteredEntries, perfil);
+      baixarBlob(blob, `extrato-financeiro-${month}.pdf`);
       setShowExportMenu(false);
     } catch {
       toast.error('Não foi possível gerar o PDF.');

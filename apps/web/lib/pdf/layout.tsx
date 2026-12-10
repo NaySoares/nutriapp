@@ -63,12 +63,15 @@ export function PdfLayout({
   titulo,
   perfil,
   geradoEm,
+  /** Rótulo do documento no rodapé ("Relatório", "Recibo", "Extrato"...). */
+  rotuloDocumento = "Relatório",
   children,
 }: {
   titulo: string;
   perfil: PerfilConsultorio;
   /** Data de geração em dd/mm/aaaa, exibida no rodapé. */
   geradoEm: string;
+  rotuloDocumento?: string;
   children: ReactNode;
 }) {
   return (
@@ -80,7 +83,7 @@ export function PdfLayout({
         {children}
         <View fixed style={estilosPdf.rodape}>
           <Text style={estilosPdf.rodapeTexto}>
-            {`Relatório gerado pelo SalgaApp em ${geradoEm}.`}
+            {`${rotuloDocumento} gerado pelo SalgaApp em ${geradoEm}.`}
           </Text>
           <Text
             style={estilosPdf.rodapeTexto}

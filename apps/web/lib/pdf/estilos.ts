@@ -140,6 +140,30 @@ export const estilosPdf = StyleSheet.create({
     color: CORES_PDF.suave,
     marginTop: 6,
   },
+  /** Parágrafo do corpo de um documento (ex.: texto do recibo). */
+  paragrafo: {
+    fontSize: 11,
+    lineHeight: 1.6,
+    marginBottom: 8,
+  },
+  /** Bloco de assinatura (linha + nome + CRN, centralizado). */
+  assinaturaBloco: {
+    marginTop: 48,
+    alignItems: "center",
+  },
+  assinaturaLinha: {
+    fontSize: 10,
+    marginBottom: 4,
+  },
+  assinaturaNome: {
+    fontSize: 11,
+    fontWeight: "bold",
+  },
+  assinaturaCrn: {
+    fontSize: 9,
+    color: CORES_PDF.suave,
+    marginTop: 2,
+  },
   rodape: {
     position: "absolute",
     bottom: 28,
