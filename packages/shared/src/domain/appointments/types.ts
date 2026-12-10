@@ -57,4 +57,5 @@ export type UpdateAppointmentResult =
 export type DeleteAppointmentResult =
   | { success: true }
   | { success: false; reason: "UNAUTHORIZED" }
-  | { success: false; reason: "NOT_FOUND" };
+  | { success: false; reason: "NOT_FOUND" }
+  | { success: false; reason: "NAO_CANCELADA" };

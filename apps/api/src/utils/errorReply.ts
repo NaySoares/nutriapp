@@ -58,6 +58,14 @@ function appointmentNotFound(reply: FastifyReply) {
   return reply.status(404).send({ codigo: "AGENDAMENTO_NAO_ENCONTRADO", mensagem: "Agendamento não encontrado ou não pertence a este nutricionista." });
 }
 
+function appointmentNotCanceled(reply: FastifyReply) {
+  return reply.status(422).send({
+    codigo: "CONSULTA_NAO_CANCELADA",
+    mensagem:
+      "Somente consultas canceladas podem ser excluídas. Cancele a consulta antes de excluí-la.",
+  });
+}
+
 function conflict(reply: FastifyReply) {
   return reply.status(409).send({ codigo: "CONFLITO_AGENDAMENTO", mensagem: "Já existe um agendamento para o mesmo horário." });
 }
@@ -133,6 +141,9 @@ export function sendErrorReply(
 
     case "SCHEDULE_CONFLICT":
       return conflict(reply);
+
+    case "NAO_CANCELADA":
+      return appointmentNotCanceled(reply);
 
     case "FORBIDDEN":
       return forbidden(result, reply);

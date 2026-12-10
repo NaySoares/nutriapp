@@ -132,6 +132,19 @@ describe("sendErrorReply", () => {
     });
   });
 
+  it("responde 422 CONSULTA_NAO_CANCELADA para NAO_CANCELADA", () => {
+    const { reply, capture } = createReply();
+
+    sendErrorReply({ success: false, reason: "NAO_CANCELADA" }, reply);
+
+    expect(capture.statusCode).toBe(422);
+    expect(capture.payload).toEqual({
+      codigo: "CONSULTA_NAO_CANCELADA",
+      mensagem:
+        "Somente consultas canceladas podem ser excluídas. Cancele a consulta antes de excluí-la.",
+    });
+  });
+
   it("responde 500 ERRO_DESCONHECIDO para motivos desconhecidos", () => {
     const { reply, capture } = createReply();
 

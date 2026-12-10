@@ -56,8 +56,8 @@ export function createAppointmentController(service: AppointmentService) {
       const id = appointmentIdSchema.safeParse((request.params as { id?: string }).id);
 
       if (!id.success) return sendErrorReply({ success: false, reason: "NOT_FOUND" }, reply);
-      const removed = await service.remove(sessionId, id.data);
-      if (!removed) return sendErrorReply({ success: false, reason: "NOT_FOUND" }, reply);
+      const result = await service.remove(sessionId, id.data);
+      if (!result.success) return sendErrorReply(result, reply);
 
       return reply.send({ status: "ok" });
     }

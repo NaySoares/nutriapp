@@ -17,6 +17,7 @@ import {
   SlidersHorizontal,
   RotateCcw,
   FileText,
+  Trash2,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState, Suspense } from 'react';
 import { useHeaderStore } from '../../../stores/header-store';
@@ -79,6 +80,8 @@ function AgendaPageContent() {
   const [selectedAppointment, setSelectedAppointment] =
     useState<AppointmentRecord | null>(null);
   const [pendingCancel, setPendingCancel] =
+    useState<AppointmentRecord | null>(null);
+  const [pendingDelete, setPendingDelete] =
     useState<AppointmentRecord | null>(null);
   const [pendingComplete, setPendingComplete] =
     useState<AppointmentRecord | null>(null);
@@ -247,6 +250,29 @@ function AgendaPageContent() {
     } catch (reason) {
       toast.error(
         reason instanceof Error ? reason.message : "Não foi possível editar o status do atendimento."
+      );
+    } finally {
+      setLoading(false);
+    }
+
+    setSelectedAppointment(null);
+  }
+
+  // Excluir só existe para consultas canceladas (trava da API, ver
+  // docs/decisoes.md): o cancelamento em si continua sendo o PATCH de
+  // status acima — aqui só some o registro cancelado do histórico.
+  async function doDeleteAppointment(appointment: AppointmentRecord) {
+    setPendingDelete(null);
+    setLoading(true);
+    try {
+      await apiRequest(`/appointments/${appointment.id}`, { method: "DELETE" });
+      setAppointments((current) =>
+        current.filter((item) => item.id !== appointment.id),
+      );
+      toast.success("Consulta excluída.");
+    } catch (reason) {
+      toast.error(
+        reason instanceof Error ? reason.message : "Não foi possível excluir a consulta."
       );
     } finally {
       setLoading(false);
@@ -763,6 +789,15 @@ function AgendaPageContent() {
               )}
             </div>
             <div className="mt-5 flex justify-end border-t border-[var(--line)] pt-4 gap-2">
+              {selectedAppointment.status === 'cancelada' && (
+                <button
+                  onClick={() => setPendingDelete(selectedAppointment)}
+                  className="mr-auto flex items-center gap-1.5 rounded-lg border border-[var(--line)] px-3 py-2 text-[11px] font-semibold text-[var(--red-text)] hover:bg-[var(--red-soft)]"
+                >
+                  <Trash2 size={13} />
+                  Excluir consulta
+                </button>
+              )}
               <Button
                 variant="secondary"
                 onClick={() => setSelectedAppointment(null)}
@@ -815,6 +850,39 @@ function AgendaPageContent() {
                 onClick={() => void doUpdateStatus(pendingCancel, "cancelada")}
               >
                 Cancelar consulta
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+      {pendingDelete && (
+        <div className="fixed inset-0 z-40 flex items-center justify-center bg-[#17251d]/35 p-4">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="delete-appointment-title"
+            className="w-full max-w-[420px] rounded-2xl bg-[var(--panel)] p-5 shadow-xl"
+          >
+            <div className="mb-3 grid h-10 w-10 place-items-center rounded-xl bg-[var(--red-soft)] text-[var(--red-text)]">
+              <Trash2 size={19} />
+            </div>
+            <h2 id="delete-appointment-title" className="text-[16px] font-bold text-[var(--ink)]">
+              Excluir consulta cancelada?
+            </h2>
+            <p className="mt-2 text-[11px] leading-5 text-[var(--muted)]">
+              {pendingDelete.pacienteNome} · {pendingDelete.data} às{' '}
+              {pendingDelete.horario}. A consulta some do histórico e esta
+              ação não pode ser desfeita.
+            </p>
+            <div className="mt-5 flex justify-end gap-2">
+              <Button variant="secondary" onClick={() => setPendingDelete(null)}>
+                Voltar
+              </Button>
+              <button
+                className="rounded-lg bg-[var(--red)] px-4 py-2 text-[12px] font-semibold text-[var(--on-red)]"
+                onClick={() => void doDeleteAppointment(pendingDelete)}
+              >
+                Excluir consulta
               </button>
             </div>
           </div>
