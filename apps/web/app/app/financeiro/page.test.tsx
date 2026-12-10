@@ -10,7 +10,7 @@ import type {
 } from "@salgaapp/shared";
 import { useHeaderStore } from "../../../stores/header-store";
 import FinancePage from "./page";
-import { baixarArquivo } from "./financeiro-utils";
+import { baixarArquivo, baixarBlob } from "./financeiro-utils";
 import { gerarExtratoPdf, gerarReciboPdf } from "./recibo-pdf";
 
 const { apiMock } = vi.hoisted(() => ({
@@ -27,13 +27,14 @@ vi.mock("sonner", () => ({
 
 vi.mock("./recibo-pdf", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./recibo-pdf")>()),
-  gerarReciboPdf: vi.fn(),
-  gerarExtratoPdf: vi.fn(),
+  gerarReciboPdf: vi.fn(async () => new Blob(["pdf"], { type: "application/pdf" })),
+  gerarExtratoPdf: vi.fn(async () => new Blob(["pdf"], { type: "application/pdf" })),
 }));
 
 vi.mock("./financeiro-utils", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./financeiro-utils")>()),
   baixarArquivo: vi.fn(),
+  baixarBlob: vi.fn(),
 }));
 
 function lancamento(
@@ -361,6 +362,10 @@ describe("FinancePage", () => {
         { nome: "Ana Nutri", crn: "123456" },
       );
     });
+    expect(baixarBlob).toHaveBeenCalledWith(
+      expect.any(Blob),
+      "recibo-lancamen.pdf",
+    );
   });
 
   it("exibe tooltip explicando o botão de recibo ao passar o mouse", async () => {
@@ -409,6 +414,10 @@ describe("FinancePage", () => {
         { nome: "Ana Nutri", crn: "123456" },
       );
     });
+    expect(baixarBlob).toHaveBeenCalledWith(
+      expect.any(Blob),
+      expect.stringMatching(/^extrato-financeiro-\d{4}-\d{2}\.pdf$/),
+    );
   });
 
   it("lista as despesas recorrentes e cria uma nova pelo modal", async () => {

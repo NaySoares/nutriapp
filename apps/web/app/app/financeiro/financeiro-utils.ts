@@ -150,6 +150,11 @@ export function baixarArquivo(
   tipo: string,
 ): void {
   const blob = new Blob([conteudo], { type: `${tipo};charset=utf-8` });
+  baixarBlob(blob, nome);
+}
+
+/** Baixa um Blob já montado no navegador (PDF, por exemplo). */
+export function baixarBlob(blob: Blob, nome: string): void {
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
