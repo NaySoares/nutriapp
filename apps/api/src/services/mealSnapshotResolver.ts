@@ -83,6 +83,8 @@ export async function resolverRefeicoesParaSnapshot(
           quantidadeMedida: num(item.quantidadeMedida),
           ordem: item.ordem,
           ...nutrientes,
+          // Receitas não têm substitutos: o item nasce sem eles.
+          substitutos: [],
         };
       });
 
@@ -175,6 +177,9 @@ export async function resolverRefeicoesParaSnapshot(
         quantidadeMedida: item.quantidadeMedida ?? null,
         ordem: item.ordem,
         ...nutrientes,
+        // Substitutos passam como estão (snapshot do web): são salvos no
+        // plano, mas nunca entram nos totais (que somam só os itens).
+        substitutos: item.substitutos ?? [],
       };
     });
 

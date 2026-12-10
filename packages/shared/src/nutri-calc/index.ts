@@ -13,6 +13,7 @@ export {
   FORMULA_GORDURA_LABELS,
 } from "./functions.js";
 export {
+  ajustarDistribuicaoMacros,
   calculateMacronutrients,
   DISTRIBUICAO_MACROS_PADRAO,
   listarDadosAusentes,
@@ -20,7 +21,11 @@ export {
   nutrientesParaGramas,
   somarNutrientes,
 } from "./macronutrients.js";
-export type { DadoAusente, NutrientesPorcao } from "./macronutrients.js";
+export type {
+  CampoDistribuicaoMacros,
+  DadoAusente,
+  NutrientesPorcao,
+} from "./macronutrients.js";
 export type {
   Circunferencias,
   ClassificacaoImc,

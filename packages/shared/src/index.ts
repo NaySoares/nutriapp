@@ -160,6 +160,7 @@ export type {
   ItemRefeicaoPlanoUpdate,
   RefeicaoPlanoRecord,
   ItemRefeicaoPlanoRecord,
+  SubstitutoPlano,
 } from "./domain/plan-meal/index.js";
 export {
   TIPO_REFEICAO,
@@ -168,6 +169,7 @@ export {
   RefeicaoPlanoUpdateSchema,
   ItemRefeicaoPlanoCreateSchema,
   ItemRefeicaoPlanoUpdateSchema,
+  substitutoPlanoSchema,
 } from "./domain/plan-meal/index.js";
 
 export type {
@@ -230,6 +232,7 @@ export {
 } from "./domain/nutritionist/index.js";
 
 export {
+  ajustarDistribuicaoMacros,
   DEFAULT_ACTIVITY_FACTORS,
   calculateAge,
   calculateGet,
@@ -250,6 +253,7 @@ export {
   somarNutrientes,
 } from "./nutri-calc/index.js";
 export type {
+  CampoDistribuicaoMacros,
   Circunferencias,
   ClassificacaoImc,
   DadoAusente,

@@ -40,6 +40,61 @@ export function metasMacros(
   };
 }
 
+export type CampoDistribuicaoMacros =
+  | "carboidratoPct"
+  | "proteinaPct"
+  | "gorduraPct";
+
+/**
+ * Ajusta um campo da distribuição de macros mantendo a soma sempre em
+ * 100%: o valor informado é fixado (0–100, inteiro) e a diferença é
+ * distribuída entre os outros dois campos, proporcionalmente ao valor
+ * atual de cada um (em partes iguais quando os dois estão em zero).
+ * Aumentar um campo acima do que cabe diminui os outros; diminuir um
+ * campo devolve a diferença aos outros na mesma proporção.
+ */
+export function ajustarDistribuicaoMacros(
+  distribuicao: {
+    carboidratoPct: number;
+    proteinaPct: number;
+    gorduraPct: number;
+  },
+  campo: CampoDistribuicaoMacros,
+  valor: number,
+): { carboidratoPct: number; proteinaPct: number; gorduraPct: number } {
+  const fixo = Math.min(100, Math.max(0, Math.round(valor)));
+  const outros: CampoDistribuicaoMacros[] = (
+    ["carboidratoPct", "proteinaPct", "gorduraPct"] as CampoDistribuicaoMacros[]
+  ).filter((item) => item !== campo);
+  const alvoOutros = 100 - fixo;
+  const atualOutros = outros.map((item) => distribuicao[item]);
+  const somaOutros = atualOutros[0]! + atualOutros[1]!;
+
+  // Maior resto: os pisos somam `alvoOutros - resto`; o resto (0 ou 1
+  // por campo, com inteiros) vai para os maiores restos fracionários.
+  const brutos =
+    somaOutros === 0
+      ? [alvoOutros / 2, alvoOutros / 2]
+      : atualOutros.map((atual) => (atual * alvoOutros) / somaOutros);
+  const pisos = brutos.map((bruto) => Math.floor(bruto));
+  let resto = alvoOutros - (pisos[0]! + pisos[1]!);
+  const ordem = [0, 1].sort(
+    (a, b) => brutos[b]! - Math.floor(brutos[b]!) - (brutos[a]! - Math.floor(brutos[a]!)),
+  );
+  for (const indice of ordem) {
+    if (resto <= 0) break;
+    pisos[indice]! += 1;
+    resto -= 1;
+  }
+
+  return {
+    ...distribuicao,
+    [campo]: fixo,
+    [outros[0]!]: pisos[0]!,
+    [outros[1]!]: pisos[1]!,
+  };
+}
+
 /**
  * Valores nutricionais de `gramas` de um alimento cujos valores são dados
  * por `porcaoReferencia` gramas. Nutriente ausente (null) continua null —
