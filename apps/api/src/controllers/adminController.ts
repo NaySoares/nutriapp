@@ -186,6 +186,22 @@ export function createAdminController(deps: {
       return reply.send({ avisos: result.data });
     },
 
+    // Central de notificações: excluir um aviso enviado por este admin.
+    // Apaga o lote inteiro (todas as cópias nos sinos); notificações
+    // automáticas do motor de eventos não entram.
+    removerAviso: async (request: FastifyRequest, reply: FastifyReply) => {
+      const params = usuarioIdSchema.safeParse(request.params);
+      if (!params.success) {
+        return sendErrorReply({ success: false, reason: "NOT_FOUND" }, reply);
+      }
+      const result = await notificacoes.removerAviso(
+        requireSession(request),
+        params.data.id
+      );
+      if (!result.success) return sendErrorReply(result, reply);
+      return reply.send({ aviso: result.data });
+    },
+
     // E-mail do admin: só o status de configuração do envio (SES).
     emailStatus: async (request: FastifyRequest, reply: FastifyReply) => {
       const result = await service.emailStatus(requireSession(request));

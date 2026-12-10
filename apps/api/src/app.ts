@@ -139,6 +139,7 @@ export async function buildApp(
     lancamentos: repositories.lancamentos,
     reports: repositories.reports,
     nutritionists: repositories.nutritionists,
+    audit: auditService,
   });
   const notifications = createNotificationController(notificationService);
 
@@ -332,6 +333,7 @@ export async function buildApp(
     privateApp.get("/notifications", notifications.list);
     privateApp.patch("/notifications/:id/read", notifications.markAsRead);
     privateApp.post("/notifications/read-all", notifications.markAllAsRead);
+    privateApp.post("/notifications/clear-read", notifications.clearRead);
     privateApp.delete("/notifications/:id", notifications.remove);
 
     privateApp.get("/finance/entries", finance.list);
@@ -407,6 +409,7 @@ export async function buildApp(
     adminApp.get("/admin/metricas", admin.metrics);
     adminApp.post("/admin/notificacoes", admin.criarAviso);
     adminApp.get("/admin/notificacoes", admin.listarAvisos);
+    adminApp.delete("/admin/notificacoes/:id", admin.removerAviso);
     adminApp.get("/admin/email/status", admin.emailStatus);
   });
 

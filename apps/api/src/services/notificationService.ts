@@ -7,7 +7,9 @@ import {
   TIPOS_CONSULTA_LABELS,
   type AdminBroadcast,
   type AdminBroadcastCreateInput,
+  type ClearReadNotificationsResult,
   type CreateBroadcastResult,
+  type DeleteBroadcastResult,
   type DeleteNotificationResult,
   type ListBroadcastsResult,
   type ListNotificationsResult,
@@ -27,6 +29,7 @@ import type { PatientRepository } from "../repositories/patientRepository.js";
 import type { ReportRepository } from "../repositories/reportRepository.js";
 import type { SessionRepository } from "../repositories/sessionRepository.js";
 import type { SettingsRepository } from "../repositories/settingsRepository.js";
+import type { AuditRecorder } from "./auditService.js";
 
 export type NotificationServiceDependencies = {
   sessions: SessionRepository;
@@ -38,6 +41,7 @@ export type NotificationServiceDependencies = {
   lancamentos: FinanceRepository;
   reports: ReportRepository;
   nutritionists: NutritionistRepository;
+  audit: AuditRecorder;
 };
 
 // Interface mínima usada por outros serviços (ex.: agendamentos) para
@@ -83,6 +87,7 @@ export function createNotificationService({
   lancamentos,
   reports,
   nutritionists,
+  audit,
 }: NotificationServiceDependencies) {
   type ConfigConsultorio = {
     timezone: string;
@@ -387,6 +392,21 @@ export function createNotificationService({
       return { success: true };
     },
 
+    // "Limpar lidas" do sino: apaga só as notificações já lidas do dono,
+    // em lote (a lista do sino carrega só a primeira página — apagar por
+    // item deixaria as lidas das outras páginas para trás). As não lidas
+    // nunca são apagadas: são trabalho pendente. Notificações derivadas
+    // cuja condição persiste (ex.: dados faltando) são recriadas na
+    // próxima leitura pelo motor de regras — ver docs/decisoes.md.
+    async limparLidas(
+      sessionId: string
+    ): Promise<ClearReadNotificationsResult> {
+      const ownerId = await sessions.findSessionOwner(sessionId);
+      if (!ownerId) return { success: false, reason: "UNAUTHORIZED" };
+      const removidas = await notificacoes.removerLidas(ownerId);
+      return { success: true, data: { removidas } };
+    },
+
     // Criação a partir de eventos reais (pagamento pendente ao concluir).
     // Best-effort: nunca lança, para não quebrar a operação que a gerou.
     async criar(input: NotificationCreateInput): Promise<void> {
@@ -508,6 +528,38 @@ export function createNotificationService({
           pageSize,
           total,
         },
+      };
+    },
+
+    // Exclusão de um aviso enviado pelo admin: apaga o lote inteiro
+    // (todas as cópias, uma por destinatário). Só avisos deste admin
+    // podem ser apagados por aqui — o `removerPorLote` trava pelo
+    // remetente e pelo tipo "aviso", então notificações automáticas do
+    // motor de eventos nunca entram. O `DELETE /notifications/:id` não
+    // serve para isso: ele só apaga notificações do próprio dono, e as
+    // cópias do aviso pertencem aos destinatários.
+    async removerAviso(
+      sessionId: string,
+      loteId: string
+    ): Promise<DeleteBroadcastResult> {
+      const adminId = await sessions.findSessionOwner(sessionId);
+      if (!adminId) return { success: false, reason: "UNAUTHORIZED" };
+      const rows = await notificacoes.listByRemetente(adminId);
+      const doLote = rows.filter((row) => row.loteId === loteId);
+      if (doLote.length === 0) return { success: false, reason: "NOT_FOUND" };
+      const titulo = doLote[0]!.titulo;
+      const removidas = await notificacoes.removerPorLote(adminId, loteId);
+      if (removidas === 0) return { success: false, reason: "NOT_FOUND" };
+      await audit.record({
+        nutricionistaId: adminId,
+        acao: "AVISO_EXCLUIDO",
+        entidade: "notificacao",
+        entidadeId: loteId,
+        detalhes: `Aviso "${titulo}" excluído — ${removidas} ${removidas === 1 ? "cópia removida" : "cópias removidas"} dos sinos.`,
+      });
+      return {
+        success: true,
+        data: { loteId, titulo, removidas },
       };
     },
   };

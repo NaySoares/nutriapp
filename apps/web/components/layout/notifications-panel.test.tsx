@@ -77,6 +77,26 @@ function mockCarregar() {
   });
 }
 
+// Variante com uma notificação já lida — é ela que habilita o
+// "Limpar lidas".
+const notificacoesComLidaResponse = {
+  notificacoes: {
+    ...notificacoesResponse.notificacoes,
+    items: [
+      { ...notificacoesResponse.notificacoes.items[0], lida: true },
+      notificacoesResponse.notificacoes.items[1],
+    ],
+    naoLidas: 1,
+  },
+};
+
+function mockCarregarComLida() {
+  apiMock.apiRequest.mockImplementation(async (path: string) => {
+    if (path === "/notifications") return notificacoesComLidaResponse;
+    return {};
+  });
+}
+
 function renderBell() {
   return render(<NotificationsBell />);
 }
@@ -333,6 +353,71 @@ describe("NotificationsBell", () => {
     expect(
       await screen.findByText(
         "Não foi possível executar a ação. Tente novamente."
+      )
+    ).toBeInTheDocument();
+  });
+
+  it("sem notificações lidas não mostra o botão Limpar lidas", async () => {
+    renderBell();
+
+    fireEvent.click(screen.getByRole("button", { name: "Notificações" }));
+    await screen.findByText("Pagamento pendente de Maria Silva");
+
+    expect(
+      screen.queryByRole("button", { name: "Limpar lidas" })
+    ).not.toBeInTheDocument();
+  });
+
+  it("com notificações lidas, dois cliques em Limpar lidas chamam o lote", async () => {
+    mockCarregarComLida();
+    renderBell();
+
+    fireEvent.click(screen.getByRole("button", { name: "Notificações" }));
+    await screen.findByText("Pagamento pendente de Maria Silva");
+
+    // Primeiro clique só arma a confirmação — nada é apagado.
+    fireEvent.click(screen.getByRole("button", { name: "Limpar lidas" }));
+    expect(
+      screen.getByRole("button", { name: "Confirmar limpeza?" })
+    ).toBeInTheDocument();
+    expect(apiMock.apiRequest).not.toHaveBeenCalledWith(
+      "/notifications/clear-read",
+      { method: "POST" }
+    );
+
+    // Segundo clique confirma e chama o endpoint em lote.
+    fireEvent.click(
+      screen.getByRole("button", { name: "Confirmar limpeza?" })
+    );
+    await waitFor(() => {
+      expect(apiMock.apiRequest).toHaveBeenCalledWith(
+        "/notifications/clear-read",
+        { method: "POST" }
+      );
+    });
+  });
+
+  it("falha ao limpar mostra erro inline no painel", async () => {
+    apiMock.apiRequest.mockImplementation(async (path: string) => {
+      if (path === "/notifications") return notificacoesComLidaResponse;
+      if (path === "/notifications/clear-read") {
+        throw new Error("sem conexão");
+      }
+      return {};
+    });
+    renderBell();
+
+    fireEvent.click(screen.getByRole("button", { name: "Notificações" }));
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Limpar lidas" })
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "Confirmar limpeza?" })
+    );
+
+    expect(
+      await screen.findByText(
+        "Não foi possível limpar as notificações lidas. Tente novamente."
       )
     ).toBeInTheDocument();
   });

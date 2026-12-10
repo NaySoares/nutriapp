@@ -21,6 +21,11 @@ import {
   createNotificationService,
   pagamentoPendenteNotificationInput,
 } from "./notificationService.js";
+import type { AuditRecorder } from "./auditService.js";
+
+function auditMock(): AuditRecorder & { record: ReturnType<typeof vi.fn> } {
+  return { record: vi.fn(async () => undefined) };
+}
 
 // Relógio fixo: 2026-12-09T15:30:00Z = 12:30 em America/Sao_Paulo.
 // "Hoje" é 2026-12-09 e "amanhã" é 2026-12-10 no fuso do consultório.
@@ -229,6 +234,30 @@ function notificacoesMock(): NotificationRepository & {
       store.splice(index, 1);
       return true;
     },
+    removerPorLote: async (remetenteId: string, loteId: string) => {
+      const antes = store.length;
+      for (let i = store.length - 1; i >= 0; i -= 1) {
+        const item = store[i]!;
+        if (
+          item.remetenteId === remetenteId &&
+          item.loteId === loteId &&
+          item.tipo === "aviso"
+        ) {
+          store.splice(i, 1);
+        }
+      }
+      return antes - store.length;
+    },
+    removerLidas: async (nutricionistaId: string) => {
+      const antes = store.length;
+      for (let i = store.length - 1; i >= 0; i -= 1) {
+        const item = store[i]!;
+        if (item.nutricionistaId === nutricionistaId && item.lida) {
+          store.splice(i, 1);
+        }
+      }
+      return antes - store.length;
+    },
   };
   return repo as unknown as NotificationRepository & {
     criados: NotificationCreateInput[];
@@ -343,6 +372,7 @@ function montarServico(overrides: {
   notificacoes?: ReturnType<typeof notificacoesMock>;
 } = {}) {
   const notificacoes = overrides.notificacoes ?? notificacoesMock();
+  const audit = auditMock();
   const service = createNotificationService({
     sessions: sessionsMock(),
     notificacoes,
@@ -363,8 +393,9 @@ function montarServico(overrides: {
         adminUserRow({ id: "nutri-1", nome: "Dra. Ana" }),
         adminUserRow({ id: "nutri-2", nome: "Dr. Bruno" }),
       ]),
+    audit,
   });
-  return { service, notificacoes };
+  return { service, notificacoes, audit };
 }
 
 beforeEach(() => {
@@ -812,5 +843,124 @@ describe("listarAvisos (central do admin)", () => {
     expect(pagina2.data.items[0]?.loteId).not.toBe(
       pagina1.data.items[0]?.loteId
     );
+  });
+});
+
+describe("removerAviso (central do admin)", () => {
+  it("apaga o lote inteiro, audita e não toca em notificações automáticas", async () => {
+    const { service, notificacoes, audit } = montarServico();
+    const criado = await service.criarAviso(ADMIN_SESSION_ID, {
+      titulo: "Manutenção",
+      mensagem: "Sistema fora do ar no sábado.",
+      destino: { tipo: "todos" },
+    });
+    expect(criado.success).toBe(true);
+    if (!criado.success) return;
+    const loteId = criado.data.loteId;
+    // Uma notificação automática com o mesmo lote (não deveria existir
+    // na prática) não pode ser apagada junto com o aviso.
+    notificacoes.store.push(
+      notificationRecord({
+        id: "notificacao-automatica",
+        nutricionistaId: "nutri-1",
+        tipo: "pagamento",
+        titulo: "Pagamento pendente",
+        loteId,
+        remetenteId: ADMIN_ID,
+      })
+    );
+
+    const result = await service.removerAviso(ADMIN_SESSION_ID, loteId);
+    expect(result).toEqual({
+      success: true,
+      data: { loteId, titulo: "Manutenção", removidas: 2 },
+    });
+    expect(notificacoes.store).toHaveLength(1);
+    expect(notificacoes.store[0]?.tipo).toBe("pagamento");
+    expect(audit.record).toHaveBeenCalledWith({
+      nutricionistaId: ADMIN_ID,
+      acao: "AVISO_EXCLUIDO",
+      entidade: "notificacao",
+      entidadeId: loteId,
+      detalhes:
+        'Aviso "Manutenção" excluído — 2 cópias removidas dos sinos.',
+    });
+  });
+
+  it("retorna NOT_FOUND para lote de outro admin e para lote inexistente", async () => {
+    const { service, notificacoes, audit } = montarServico();
+    notificacoes.store.push(
+      notificationRecord({
+        id: "notificacao-outro-admin",
+        nutricionistaId: "nutri-1",
+        tipo: "aviso",
+        titulo: "Aviso de outro admin",
+        loteId: "lote-outro-admin",
+        remetenteId: "outro-admin",
+      })
+    );
+
+    const deOutro = await service.removerAviso(
+      ADMIN_SESSION_ID,
+      "lote-outro-admin"
+    );
+    expect(deOutro).toEqual({ success: false, reason: "NOT_FOUND" });
+    const inexistente = await service.removerAviso(
+      ADMIN_SESSION_ID,
+      "lote-inexistente"
+    );
+    expect(inexistente).toEqual({ success: false, reason: "NOT_FOUND" });
+    // Nada apagado e nada auditado no caminho rejeitado.
+    expect(notificacoes.store).toHaveLength(1);
+    expect(audit.record).not.toHaveBeenCalled();
+  });
+
+  it("retorna UNAUTHORIZED sem sessão", async () => {
+    const { service } = montarServico();
+    const result = await service.removerAviso("sessao-invalida", "lote-1");
+    expect(result).toEqual({ success: false, reason: "UNAUTHORIZED" });
+  });
+});
+
+describe("limparLidas (sino)", () => {
+  it("apaga só as lidas e preserva as não lidas", async () => {
+    const { service, notificacoes } = montarServico();
+    for (const chave of ["aviso:1", "aviso:2", "aviso:3"]) {
+      await notificacoes.criarSeNaoExiste({
+        nutricionistaId: OWNER_ID,
+        tipo: "aviso",
+        titulo: "Aviso",
+        mensagem: "Mensagem.",
+        chave,
+      });
+    }
+    notificacoes.store[0]!.lida = true;
+    notificacoes.store[1]!.lida = true;
+
+    const result = await service.limparLidas(SESSION_ID);
+    expect(result).toEqual({ success: true, data: { removidas: 2 } });
+    expect(notificacoes.store).toHaveLength(1);
+    expect(notificacoes.store[0]?.lida).toBe(false);
+  });
+
+  it("retorna 0 sem nenhuma lida", async () => {
+    const { service, notificacoes } = montarServico();
+    await notificacoes.criarSeNaoExiste({
+      nutricionistaId: OWNER_ID,
+      tipo: "aviso",
+      titulo: "Aviso",
+      mensagem: "Mensagem.",
+      chave: "aviso:1",
+    });
+
+    const result = await service.limparLidas(SESSION_ID);
+    expect(result).toEqual({ success: true, data: { removidas: 0 } });
+    expect(notificacoes.store).toHaveLength(1);
+  });
+
+  it("retorna UNAUTHORIZED sem sessão", async () => {
+    const { service } = montarServico();
+    const result = await service.limparLidas("sessao-invalida");
+    expect(result).toEqual({ success: false, reason: "UNAUTHORIZED" });
   });
 });

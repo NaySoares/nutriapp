@@ -555,3 +555,170 @@ describe("GET /admin/email/status", () => {
     expect(response.statusCode).toBe(403);
   });
 });
+
+describe("POST /notifications/clear-read", () => {
+  const previousSecret = process.env.SESSION_SECRET;
+  let app: FastifyInstance;
+
+  beforeAll(async () => {
+    process.env.SESSION_SECRET = TEST_SECRET;
+    app = await buildApp(prismaStub(), async () => undefined);
+    await app.ready();
+  });
+
+  afterAll(async () => {
+    await app.close();
+    if (previousSecret === undefined) delete process.env.SESSION_SECRET;
+    else process.env.SESSION_SECRET = previousSecret;
+  });
+
+  it("apaga só as lidas e preserva as não lidas", async () => {
+    stubPapel = "ADMINISTRADOR";
+    stubNotificacoes = baseNotificacoes();
+    const id = "10000000-0000-4000-8000-000000000001";
+
+    const lida = await app.inject({
+      method: "PATCH",
+      url: `/notifications/${id}/read`,
+      headers: authHeaders(),
+    });
+    expect(lida.statusCode).toBe(200);
+
+    const limpas = await app.inject({
+      method: "POST",
+      url: "/notifications/clear-read",
+      headers: authHeaders(),
+    });
+    expect(limpas.statusCode).toBe(200);
+    expect(limpas.json()).toEqual({ removidas: 1 });
+
+    const lista = await app.inject({
+      method: "GET",
+      url: "/notifications",
+      headers: authHeaders(),
+    });
+    expect(lista.json().notificacoes.total).toBe(1);
+    expect(lista.json().notificacoes.items[0].tipo).toBe("consulta_vencida");
+  });
+
+  it("retorna 0 sem nenhuma lida", async () => {
+    stubPapel = "ADMINISTRADOR";
+    stubNotificacoes = baseNotificacoes();
+
+    const limpas = await app.inject({
+      method: "POST",
+      url: "/notifications/clear-read",
+      headers: authHeaders(),
+    });
+    expect(limpas.statusCode).toBe(200);
+    expect(limpas.json()).toEqual({ removidas: 0 });
+  });
+
+  it("responde 401 sem sessão", async () => {
+    const response = await app.inject({
+      method: "POST",
+      url: "/notifications/clear-read",
+    });
+    expect(response.statusCode).toBe(401);
+    expect(response.json().codigo).toBe("NAO_AUTENTICADO");
+  });
+});
+
+describe("DELETE /admin/notificacoes/:id", () => {
+  const previousSecret = process.env.SESSION_SECRET;
+  let app: FastifyInstance;
+
+  beforeAll(async () => {
+    process.env.SESSION_SECRET = TEST_SECRET;
+    app = await buildApp(prismaStub(), async () => undefined);
+    await app.ready();
+  });
+
+  afterAll(async () => {
+    await app.close();
+    if (previousSecret === undefined) delete process.env.SESSION_SECRET;
+    else process.env.SESSION_SECRET = previousSecret;
+  });
+
+  it("admin exclui o aviso enviado e ele some da listagem", async () => {
+    stubPapel = "ADMINISTRADOR";
+    stubUsers = baseUsers();
+    stubNotificacoes = [];
+
+    const criado = await app.inject({
+      method: "POST",
+      url: "/admin/notificacoes",
+      headers: authHeaders(),
+      payload: {
+        titulo: "Manutenção programada",
+        mensagem: "Sistema fora do ar no sábado.",
+        destino: { tipo: "todos" },
+      },
+    });
+    expect(criado.statusCode).toBe(200);
+    const loteId = criado.json().aviso.loteId as string;
+
+    const excluido = await app.inject({
+      method: "DELETE",
+      url: `/admin/notificacoes/${loteId}`,
+      headers: authHeaders(),
+    });
+    expect(excluido.statusCode).toBe(200);
+    expect(excluido.json().aviso).toEqual({
+      loteId,
+      titulo: "Manutenção programada",
+      removidas: 1,
+    });
+
+    const lista = await app.inject({
+      method: "GET",
+      url: "/admin/notificacoes",
+      headers: authHeaders(),
+    });
+    expect(lista.json().avisos.total).toBe(0);
+
+    const deNovo = await app.inject({
+      method: "DELETE",
+      url: `/admin/notificacoes/${loteId}`,
+      headers: authHeaders(),
+    });
+    expect(deNovo.statusCode).toBe(404);
+  });
+
+  it("responde 404 para lote desconhecido e para loteId inválido", async () => {
+    stubPapel = "ADMINISTRADOR";
+    stubNotificacoes = [];
+
+    const desconhecido = await app.inject({
+      method: "DELETE",
+      url: "/admin/notificacoes/10000000-0000-4000-8000-000000000099",
+      headers: authHeaders(),
+    });
+    expect(desconhecido.statusCode).toBe(404);
+
+    const invalido = await app.inject({
+      method: "DELETE",
+      url: "/admin/notificacoes/nao-e-uuid",
+      headers: authHeaders(),
+    });
+    expect(invalido.statusCode).toBe(404);
+  });
+
+  it("responde 403 para nutricionista comum", async () => {
+    stubPapel = "NUTRICIONISTA";
+    const response = await app.inject({
+      method: "DELETE",
+      url: "/admin/notificacoes/10000000-0000-4000-8000-000000000001",
+      headers: authHeaders(),
+    });
+    expect(response.statusCode).toBe(403);
+  });
+
+  it("responde 401 sem sessão", async () => {
+    const response = await app.inject({
+      method: "DELETE",
+      url: "/admin/notificacoes/10000000-0000-4000-8000-000000000001",
+    });
+    expect(response.statusCode).toBe(401);
+  });
+});

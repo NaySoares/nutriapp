@@ -60,6 +60,7 @@ export const AUDIT_ACTIONS = {
   PLANO_PACIENTE_EXCLUIDO: "Plano do paciente excluído",
   PLANO_PACIENTE_DUPLICADO: "Plano do paciente duplicado",
   PLANO_PACIENTE_REFEICOES_ATUALIZADAS: "Refeições do plano atualizadas",
+  AVISO_EXCLUIDO: "Aviso excluído",
   SENHA_ALTERADA: "Senha alterada",
   PERFIL_ATUALIZADO: "Perfil atualizado",
   CONFIGURACOES_ATUALIZADAS: "Configurações atualizadas",
@@ -93,4 +94,5 @@ export const AUDIT_ENTIDADES = {
   perfil: "Perfil",
   configuracoes: "Configurações",
   logo: "Logo",
+  notificacao: "Notificação",
 } as const;

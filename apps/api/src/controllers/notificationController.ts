@@ -64,5 +64,15 @@ export function createNotificationController(
       if (!result.success) return sendErrorReply(result, reply);
       return reply.send({ status: "ok" });
     },
+
+    // "Limpar lidas" do sino: apaga em lote só as notificações já lidas
+    // do dono. As não lidas nunca são apagadas.
+    async clearRead(request: FastifyRequest, reply: FastifyReply) {
+      const sessionId = requireSession(request);
+      if (!sessionId) return sendErrorReply(UNAUTHORIZED, reply);
+      const result = await service.limparLidas(sessionId);
+      if (!result.success) return sendErrorReply(result, reply);
+      return reply.send(result.data);
+    },
   };
 }

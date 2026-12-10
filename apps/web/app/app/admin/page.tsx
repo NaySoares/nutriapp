@@ -11,6 +11,7 @@ import {
   ShieldAlert,
   ShieldCheck,
   SlidersHorizontal,
+  Trash2,
   UserCog,
   Users,
 } from 'lucide-react';
@@ -24,6 +25,7 @@ import { iniciarPersona, encerrarPersona } from '../../../lib/persona';
 import { toast } from 'sonner';
 import {
   adminBroadcastCreateResponseSchema,
+  adminBroadcastDeleteResponseSchema,
   adminBroadcastListResponseSchema,
   adminEmailStatusResponseSchema,
   adminMetricasResponseSchema,
@@ -116,6 +118,12 @@ export default function AdminPage() {
   const [assuntoEmail, setAssuntoEmail] = useState('');
   const [textoEmail, setTextoEmail] = useState('');
   const [tab, setTab] = useState<AdminTab>('Usuários');
+
+  // Excluir aviso: apaga o lote inteiro (todas as cópias nos sinos).
+  // Só avisos produzidos pelo admin entram aqui — as notificações
+  // automáticas do motor de eventos não aparecem nesta lista.
+  const [avisoParaExcluir, setAvisoParaExcluir] = useState<AdminAviso | null>(null);
+  const [excluindoAviso, setExcluindoAviso] = useState(false);
 
   // Modo persona: o admin escolhe um nutricionista e passa a agir em
   // nome dele (ver docs/decisoes.md). A seleção fica no topo da tela,
@@ -264,6 +272,30 @@ export default function AdminPage() {
       );
     } finally {
       setEnviandoAviso(false);
+    }
+  }
+
+  async function excluirAviso(aviso: AdminAviso) {
+    if (excluindoAviso) return;
+    setExcluindoAviso(true);
+    try {
+      await apiRequest(`/admin/notificacoes/${aviso.loteId}`, {
+        method: 'DELETE',
+        schema: adminBroadcastDeleteResponseSchema,
+      });
+      setAvisos((current) =>
+        current.filter((item) => item.loteId !== aviso.loteId)
+      );
+      toast.success('Aviso excluído.');
+      setAvisoParaExcluir(null);
+    } catch (reason) {
+      toast.error(
+        reason instanceof Error
+          ? reason.message
+          : 'Não foi possível excluir o aviso.'
+      );
+    } finally {
+      setExcluindoAviso(false);
     }
   }
 
@@ -1164,19 +1196,76 @@ export default function AdminPage() {
                     <p className="mt-0.5 text-[12px] leading-5 text-[var(--ink-soft)]">
                       {aviso.mensagem}
                     </p>
-                    <p className="mt-1 text-[11px] text-[var(--muted)]">
-                      {formatDate(aviso.criadoEm)} · {aviso.total}{' '}
-                      {aviso.total === 1
-                        ? 'destinatário'
-                        : 'destinatários'}{' '}
-                      · {aviso.lidas}{' '}
-                      {aviso.lidas === 1 ? 'leu' : 'leram'}
-                    </p>
+                    <div className="mt-1 flex flex-wrap items-center gap-2">
+                      <p className="text-[11px] text-[var(--muted)]">
+                        {formatDate(aviso.criadoEm)} · {aviso.total}{' '}
+                        {aviso.total === 1
+                          ? 'destinatário'
+                          : 'destinatários'}{' '}
+                        · {aviso.lidas}{' '}
+                        {aviso.lidas === 1 ? 'leu' : 'leram'}
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => setAvisoParaExcluir(aviso)}
+                        className="ml-auto flex items-center gap-1 text-[11px] font-semibold text-[var(--red-text)] hover:underline"
+                      >
+                        <Trash2 size={12} />
+                        Excluir
+                      </button>
+                    </div>
                   </li>
                 ))}
               </ul>
             </div>
           </section>
+          )}
+
+          {/* Modal de excluir aviso: apaga o lote inteiro — o aviso some
+              do sino de todos os destinatários e não pode ser desfeito.
+              A exclusão fica registrada em auditoria (AVISO_EXCLUIDO). */}
+          {tab === 'Notificações' && avisoParaExcluir && (
+            <div className="fixed inset-0 z-40 flex items-center justify-center bg-[#17251d]/35 p-4">
+              <div
+                role="dialog"
+                aria-modal="true"
+                aria-label="Excluir aviso"
+                className="panel w-full max-w-[420px] p-5"
+              >
+                <div className="mb-3 grid h-10 w-10 place-items-center rounded-xl bg-[var(--red-soft)] text-[var(--red-text)]">
+                  <Trash2 size={19} />
+                </div>
+                <h2 className="text-[16px] font-bold text-[var(--ink)]">
+                  Excluir aviso?
+                </h2>
+                <p className="mt-2 text-[12px] leading-5 text-[var(--muted)]">
+                  {avisoParaExcluir.titulo} ·{' '}
+                  {avisoParaExcluir.total}{' '}
+                  {avisoParaExcluir.total === 1
+                    ? 'destinatário'
+                    : 'destinatários'}
+                  . O aviso some do sino de todos os destinatários e esta
+                  ação não pode ser desfeita.
+                </p>
+                <div className="mt-4 flex flex-wrap justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setAvisoParaExcluir(null)}
+                    className="btn-secondary"
+                  >
+                    Voltar
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void excluirAviso(avisoParaExcluir)}
+                    disabled={excluindoAviso}
+                    className="rounded-lg bg-[var(--red)] px-4 py-2 text-[12px] font-semibold text-[var(--on-red)] disabled:opacity-50"
+                  >
+                    {excluindoAviso ? 'Excluindo…' : 'Excluir aviso'}
+                  </button>
+                </div>
+              </div>
+            </div>
           )}
 
           {/* E-mail do admin: formulário preparado, envio ainda bloqueado. */}
