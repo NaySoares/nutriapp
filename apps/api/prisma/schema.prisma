@@ -147,6 +147,7 @@ model Nutricionista {
   medicoesRegistradas    Medicao[]
   planosModelo           Plano[]
   notificacoes           Notificacao[]
+  notificacoesDispensadas NotificacaoDispensada[]
   lembretes              Lembrete[]
 
   @@map("nutricionistas")
@@ -740,4 +741,38 @@ model Notificacao {
   @@index([nutricionistaId, criadoEm])
   @@index([remetenteId])
   @@map("notificacoes")
+}
+
+// Dispensa de notificação: o dono leu e apagou ("Limpar lidas") ou
+// excluiu (`DELETE /notifications/:id`) uma notificação derivada. Sem
+// este registro, o derive-on-read (`executarRegras`, no `GET
+// /notifications` e no agendador) recriaria a mesma notificação como
+// não lida na leitura seguinte — é o retorno instantâneo do sino após
+// limpar. A dispensa vale para a `chave` + o conteúdo exato
+// (`conteudoHash` de título + mensagem): se a condição mudar (ex.:
+// "dados faltando" passa a listar outros campos), o conteúdo muda e a
+// notificação é recriada normalmente. `remetenteId`/`loteId` só existem
+// nas cópias de avisos do admin: são o que permite à central do admin
+// saber quem recebeu mesmo depois que todos apagaram as cópias
+// (o lote sobrevive na lista como "Todos receberam").
+// `removerPorChave` (remoção pelo sistema, ex.: dados completos) NÃO
+// registra dispensa — é estado resolvido, não decisão do usuário.
+model NotificacaoDispensada {
+  id              String   @id @default(uuid()) @db.Uuid
+  nutricionistaId String   @map("nutricionista_id") @db.Uuid
+  chave           String
+  conteudoHash    String   @map("conteudo_hash")
+  titulo          String
+  mensagem        String
+  // `criadoEm` da notificação original (para ordenar/reconstruir o lote).
+  criadoEmOriginal DateTime @map("criado_em_original")
+  remetenteId     String?  @map("remetente_id") @db.Uuid
+  loteId          String?  @map("lote_id")
+  dispensadaEm    DateTime @default(now()) @map("dispensada_em")
+
+  nutricionista Nutricionista @relation(fields: [nutricionistaId], references: [id], onDelete: Cascade)
+
+  @@unique([nutricionistaId, chave])
+  @@index([remetenteId, loteId])
+  @@map("notificacoes_dispensadas")
 }
