@@ -35,6 +35,13 @@ const navGroups: { title: string; items: NavItem[] }[] = [
     items: [
       { label: "Financeiro", icon: Wallet, href: "/app/financeiro", disabled: false},
       { label: "Relatórios", icon: FileText, href: "/app/relatorios", disabled: false },
+    ]
+  },
+  {
+    // Itens de administração agrupados sob categoria própria, separados da
+    // gestão (decisão da rodada 2): só aparecem para ADMINISTRADOR.
+    title: "ADMINISTRAÇÃO",
+    items: [
       { label: "Auditoria", icon: ShieldCheck, href: "/app/auditoria", adminOnly: true },
       { label: "Administração", icon: UserCog, href: "/app/admin", adminOnly: true },
     ]
@@ -63,7 +70,10 @@ export function SideBar({ open, onClose }: { open: boolean; onClose: () => void 
   // login, quando a sidebar remonta e o aviso volta a aparecer.
   const [avisoPagamentoOculto, setAvisoPagamentoOculto] = useState(false);
 
+  // Administradores não têm assinatura própria (a cobrança é do
+  // nutricionista), então nem buscamos o status nem exibimos o card.
   useEffect(() => {
+    if (user?.role === "ADMINISTRADOR") return;
     let ignore = false;
     apiRequest<SubscriptionResponse>("/me/subscription", {
       schema: subscriptionResponseSchema,
@@ -77,7 +87,7 @@ export function SideBar({ open, onClose }: { open: boolean; onClose: () => void 
     return () => {
       ignore = true;
     };
-  }, []);
+  }, [user?.role]);
 
   const goTo = (href: string) => {
     if (open) onClose();
@@ -99,10 +109,10 @@ export function SideBar({ open, onClose }: { open: boolean; onClose: () => void 
   };
 
   function WarningPayment() {
-    // Só aparece quando a assinatura não está em dia (inadimplente ou sem
-    // plano) e o aviso não foi ocultado nesta sessão. O link leva à aba
-    // Plano das Configurações (?aba=Plano), não mostra mais toast.
+    // O card de assinatura atrasada é só do nutricionista: administradores
+    // não têm assinatura e nunca veem o aviso, mesmo inadimplentes.
     if (
+      user?.role === "ADMINISTRADOR" ||
       avisoPagamentoOculto ||
       (statusAssinatura !== "inadimplente" && statusAssinatura !== "sem_plano")
     ) {
@@ -167,11 +177,17 @@ export function SideBar({ open, onClose }: { open: boolean; onClose: () => void 
         {/* .sidebar-nav rola dentro da sidebar (ver globals.css): com muitos
             itens (administrador) a lista passava da viewport sem rolagem. */}
         <div className="sidebar-nav">
-        {navGroups.map((group) =>
+        {navGroups.map((group) => {
+        // Grupos sem item visível para o papel atual (ex.: ADMINISTRAÇÃO
+        // para nutricionista) não renderizam nem o título, para não deixar
+        // uma categoria vazia na sidebar.
+        const visibleItems = group.items.filter((item) => !item.adminOnly || user?.role === "ADMINISTRADOR");
+        if (visibleItems.length === 0) return null;
+        return (
         <div key={group.title} className="mb-7">
           <div className="mb-2 px-3 text-[9px] font-bold tracking-[1.25px] text-[var(--muted)]">{group.title}</div>
           <nav className="space-y-1">
-            {group.items.filter((item) => !item.adminOnly || user?.role === "ADMINISTRADOR").map(({ label, icon: Icon, href, disabled }) =>
+            {visibleItems.map(({ label, icon: Icon, href, disabled }) =>
               <button
                 key={label}
                 onClick={() => {
@@ -192,7 +208,9 @@ export function SideBar({ open, onClose }: { open: boolean; onClose: () => void 
               </button>
             )}
           </nav>
-        </div>)}
+        </div>
+        );
+      })}
         </div>
 
         <div className="mt-auto">
