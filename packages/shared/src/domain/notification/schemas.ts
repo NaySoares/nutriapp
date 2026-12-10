@@ -106,6 +106,22 @@ export const adminBroadcastCreateResponseSchema = z.object({
   }),
 });
 
+// Resposta da exclusão de um aviso: o lote apagado e quantas cópias
+// (uma por destinatário) foram removidas dos sinos.
+export const adminBroadcastDeleteResponseSchema = z.object({
+  aviso: z.object({
+    loteId: z.string(),
+    titulo: z.string(),
+    removidas: z.number().int().min(0),
+  }),
+});
+
+// Resposta do "Limpar lidas" do sino: quantas notificações lidas foram
+// apagadas. As não lidas nunca entram nessa contagem.
+export const clearReadNotificationsResponseSchema = z.object({
+  removidas: z.number().int().min(0),
+});
+
 // Status do envio de e-mail do admin: só diz se o SES está configurado.
 // O envio em si ainda não existe (ver docs/decisoes.md).
 export const adminEmailStatusResponseSchema = z.object({

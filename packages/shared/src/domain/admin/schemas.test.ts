@@ -10,7 +10,7 @@ import {
   personaInputSchema,
   personaResponseSchema,
 } from "./schemas.js";
-import { AUDIT_ACTIONS } from "../audit/constants.js";
+import { AUDIT_ACTIONS, AUDIT_ENTIDADES } from "../audit/constants.js";
 
 const ALVO_ID = "00000000-0000-4000-8000-000000000010";
 
@@ -138,5 +138,12 @@ describe("admin — códigos de auditoria de assinatura e bloqueio", () => {
     expect(AUDIT_ACTIONS.ASSINATURA_CANCELADA).toBe("Assinatura cancelada");
     expect(AUDIT_ACTIONS.USUARIO_BLOQUEADO).toBe("Usuário bloqueado");
     expect(AUDIT_ACTIONS.USUARIO_DESBLOQUEADO).toBe("Usuário desbloqueado");
+  });
+});
+
+describe("admin — código de auditoria de exclusão de aviso", () => {
+  it("tem rótulo para o aviso excluído e entidade de notificação", () => {
+    expect(AUDIT_ACTIONS.AVISO_EXCLUIDO).toBe("Aviso excluído");
+    expect(AUDIT_ENTIDADES.notificacao).toBe("Notificação");
   });
 });

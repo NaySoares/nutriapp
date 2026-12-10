@@ -240,6 +240,18 @@ describe("AdminPage — admin", () => {
           }
           return avisosResponse;
         }
+        if (
+          path.startsWith("/admin/notificacoes/") &&
+          config?.method === "DELETE"
+        ) {
+          return {
+            aviso: {
+              loteId: "lote-1",
+              titulo: "Manutenção programada",
+              removidas: 2,
+            },
+          };
+        }
         if (path === "/admin/email/status") return { configurado: false };
         throw new Error(`rota não mockada: ${path}`);
       }
@@ -376,6 +388,60 @@ describe("AdminPage — admin", () => {
     );
     expect(toast.success).toHaveBeenCalledWith(
       "Aviso enviado para 2 nutricionistas."
+    );
+  });
+
+  it("exclui um aviso enviado após confirmar no modal", async () => {
+    const { toast } = await import("sonner");
+    renderPage();
+
+    fireEvent.click(screen.getByRole("button", { name: "Notificações" }));
+    await screen.findByText("Manutenção programada");
+    fireEvent.click(screen.getByRole("button", { name: "Excluir" }));
+
+    expect(screen.getByText("Excluir aviso?")).toBeInTheDocument();
+    // O "2 destinatários" aparece na lista e no modal.
+    expect(screen.getAllByText(/2 destinatários/)).toHaveLength(2);
+    expect(
+      screen.getByText(/some do sino de todos os destinatários/)
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/não pode ser desfeita/)
+    ).toBeInTheDocument();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Excluir aviso" })
+    );
+
+    await waitFor(() =>
+      expect(apiMock.apiRequest).toHaveBeenCalledWith(
+        "/admin/notificacoes/lote-1",
+        expect.objectContaining({ method: "DELETE" })
+      )
+    );
+    expect(toast.success).toHaveBeenCalledWith("Aviso excluído.");
+    await waitFor(() =>
+      expect(
+        screen.queryByText("Manutenção programada")
+      ).not.toBeInTheDocument()
+    );
+  });
+
+  it("voltar no modal de excluir não exclui o aviso", async () => {
+    renderPage();
+
+    fireEvent.click(screen.getByRole("button", { name: "Notificações" }));
+    await screen.findByText("Manutenção programada");
+    fireEvent.click(screen.getByRole("button", { name: "Excluir" }));
+
+    expect(screen.getByText("Excluir aviso?")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Voltar" }));
+
+    expect(screen.queryByText("Excluir aviso?")).not.toBeInTheDocument();
+    expect(screen.getByText("Manutenção programada")).toBeInTheDocument();
+    expect(apiMock.apiRequest).not.toHaveBeenCalledWith(
+      "/admin/notificacoes/lote-1",
+      expect.objectContaining({ method: "DELETE" })
     );
   });
 

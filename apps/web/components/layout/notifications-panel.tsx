@@ -81,10 +81,13 @@ export function NotificationsBell() {
   const [erro, setErro] = useState(false);
   const [acaoEmExecucao, setAcaoEmExecucao] = useState<string | null>(null);
   const [erroAcaoId, setErroAcaoId] = useState<string | null>(null);
+  const [confirmandoLimpeza, setConfirmandoLimpeza] = useState(false);
+  const [erroLimpeza, setErroLimpeza] = useState(false);
   const wrapperRef = useRef<HTMLDivElement>(null);
   const loadingRef = useRef(false);
 
   const unreadCount = (items ?? []).filter((item) => !item.read).length;
+  const hasRead = (items ?? []).some((item) => item.read);
 
   const carregar = useCallback(async () => {
     if (loadingRef.current) return;
@@ -130,6 +133,11 @@ export function NotificationsBell() {
   useEffect(() => {
     if (open) void carregar();
   }, [open, carregar]);
+
+  // Fechar o card desarma a confirmação da limpeza.
+  useEffect(() => {
+    if (!open) setConfirmandoLimpeza(false);
+  }, [open ]);
 
   useEffect(() => {
     if (!open) return;
@@ -185,6 +193,28 @@ export function NotificationsBell() {
       await apiRequest("/notifications/read-all", { method: "POST" });
     } catch {
       void carregar();
+    }
+  }
+
+  // "Limpar lidas": apaga em lote só as notificações já lidas, para a
+  // lista não crescer para sempre. As não lidas ficam — são trabalho
+  // pendente. Dois cliques (o segundo confirma), no padrão dos outros
+  // botões de confirmação do site. Notificações derivadas cuja condição
+  // persiste voltam na próxima leitura como não lidas (ver
+  // docs/decisoes.md) — a limpeza vale para o histórico, não para o
+  // estado atual.
+  async function limparLidas() {
+    if (!confirmandoLimpeza) {
+      setConfirmandoLimpeza(true);
+      return;
+    }
+    setConfirmandoLimpeza(false);
+    setErroLimpeza(false);
+    try {
+      await apiRequest("/notifications/clear-read", { method: "POST" });
+      void carregar();
+    } catch {
+      setErroLimpeza(true);
     }
   }
 
@@ -261,17 +291,39 @@ export function NotificationsBell() {
             <span className="section-title text-[var(--ink)]">
               Notificações
             </span>
-            {unreadCount > 0 && (
-              <button
-                type="button"
-                onClick={() => void markAllAsRead()}
-                className="flex items-center gap-1 text-xs font-semibold text-[var(--green-text)] hover:underline"
-              >
-                <CheckCheck size={14} />
-                Marcar todas como lidas
-              </button>
-            )}
+            <span className="flex items-center gap-3">
+              {hasRead && (
+                <button
+                  type="button"
+                  onClick={() => void limparLidas()}
+                  className={`flex items-center gap-1 text-xs font-semibold hover:underline ${
+                    confirmandoLimpeza
+                      ? "text-[var(--red-text)]"
+                      : "text-[var(--green-text)]"
+                  }`}
+                >
+                  {confirmandoLimpeza ? "Confirmar limpeza?" : "Limpar lidas"}
+                </button>
+              )}
+              {unreadCount > 0 && (
+                <button
+                  type="button"
+                  onClick={() => void markAllAsRead()}
+                  className="flex items-center gap-1 text-xs font-semibold text-[var(--green-text)] hover:underline"
+                >
+                  <CheckCheck size={14} />
+                  Marcar todas como lidas
+                </button>
+              )}
+            </span>
           </div>
+
+          {erroLimpeza && (
+            <p className="border-b border-[var(--line)] px-4 py-2 text-[11px] text-[var(--red-text)]">
+              Não foi possível limpar as notificações lidas. Tente
+              novamente.
+            </p>
+          )}
 
           {loading && items === null && (
             <p className="px-4 py-6 text-center text-[12px] text-[var(--muted)]">

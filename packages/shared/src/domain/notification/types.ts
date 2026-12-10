@@ -62,6 +62,23 @@ export type DeleteNotificationResult =
   | { success: false; reason: "UNAUTHORIZED" }
   | { success: false; reason: "NOT_FOUND" };
 
+// Exclusão de um aviso enviado pelo admin: apaga o lote inteiro (todas
+// as cópias nos sinos dos destinatários). `removidas` é quantas linhas
+// foram apagadas; `titulo` vai para o detalhe da auditoria.
+export type DeleteBroadcastResult =
+  | {
+      success: true;
+      data: { loteId: string; titulo: string; removidas: number };
+    }
+  | { success: false; reason: "UNAUTHORIZED" }
+  | { success: false; reason: "NOT_FOUND" };
+
+// "Limpar lidas" do sino: apaga só as notificações já lidas do dono.
+// As não lidas ficam — são trabalho pendente (ver docs/decisoes.md).
+export type ClearReadNotificationsResult =
+  | { success: true; data: { removidas: number } }
+  | { success: false; reason: "UNAUTHORIZED" };
+
 // Central do admin (avisos para os nutricionistas).
 
 export type AdminBroadcastCreateInput = z.infer<

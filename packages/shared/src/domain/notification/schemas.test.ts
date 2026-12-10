@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   adminBroadcastCreateSchema,
+  adminBroadcastDeleteResponseSchema,
   adminBroadcastListQuerySchema,
+  clearReadNotificationsResponseSchema,
   notificationActionSchema,
   notificationListQuerySchema,
   notificationRecordSchema,
@@ -196,5 +198,42 @@ describe("adminBroadcastListQuerySchema", () => {
       page: 1,
       pageSize: 20,
     });
+  });
+});
+
+describe("adminBroadcastDeleteResponseSchema", () => {
+  it("aceita o lote excluído com título e cópias removidas", () => {
+    expect(
+      adminBroadcastDeleteResponseSchema.parse({
+        aviso: {
+          loteId: "10000000-0000-4000-8000-000000000001",
+          titulo: "Manutenção programada",
+          removidas: 2,
+        },
+      })
+    ).toEqual({
+      aviso: {
+        loteId: "10000000-0000-4000-8000-000000000001",
+        titulo: "Manutenção programada",
+        removidas: 2,
+      },
+    });
+  });
+});
+
+describe("clearReadNotificationsResponseSchema", () => {
+  it("aceita a contagem de lidas removidas, inclusive zero", () => {
+    expect(clearReadNotificationsResponseSchema.parse({ removidas: 3 })).toEqual({
+      removidas: 3,
+    });
+    expect(clearReadNotificationsResponseSchema.parse({ removidas: 0 })).toEqual({
+      removidas: 0,
+    });
+  });
+
+  it("rejeita contagem negativa", () => {
+    expect(() =>
+      clearReadNotificationsResponseSchema.parse({ removidas: -1 })
+    ).toThrow();
   });
 });

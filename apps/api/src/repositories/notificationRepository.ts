@@ -225,5 +225,27 @@ export function createNotificationRepository(
       });
       return count > 0;
     },
+
+    // Apaga um aviso enviado pelo admin: todas as cópias do lote (uma
+    // por destinatário). Só linhas do próprio remetente e do tipo aviso
+    // — nunca as notificações automáticas do motor de eventos.
+    async removerPorLote(
+      remetenteId: string,
+      loteId: string
+    ): Promise<number> {
+      const { count } = await db.notificacao.deleteMany({
+        where: { remetenteId, loteId, tipo: "aviso" },
+      });
+      return count;
+    },
+
+    // "Limpar lidas" do sino: apaga só as notificações já lidas do dono.
+    // As não lidas ficam — são trabalho pendente.
+    async removerLidas(nutricionistaId: string): Promise<number> {
+      const { count } = await db.notificacao.deleteMany({
+        where: { nutricionistaId, lida: true },
+      });
+      return count;
+    },
   };
 }
