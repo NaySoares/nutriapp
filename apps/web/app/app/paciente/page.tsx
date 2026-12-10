@@ -7,6 +7,8 @@ import {
   CalendarDays,
   Check,
   CheckCircle2,
+  CircleAlert,
+  Clock3,
   ClipboardList,
   Copy,
   Dumbbell,
@@ -46,11 +48,20 @@ import {
   AppointmentRecord,
   CLASSIFICACAO_IMC_LABELS,
   DISTRIBUICAO_MACROS_PADRAO,
+  ESPORTES_PRONTUARIO,
+  FREQUENCIAS_PRONTUARIO,
+  LembreteRecord,
   MeasurementRecord,
   metasMacros,
+  NIVEIS_ATIVIDADE_PRONTUARIO,
   PatientRecord,
+  PatientUpdateInput,
+  PATIENT_STATUS,
+  PATIENT_STATUS_LABELS,
   PlanoPacientePage,
   PlanoPacienteRecord,
+  ProntuarioRecord,
+  ProntuarioUpsertInput,
   Sex,
   UPCOMING_STATUSES,
 } from '@salgaapp/shared';
@@ -90,6 +101,72 @@ const diasAtras = (value: string): string => {
   return `há ${dias} dias`;
 };
 
+/** Estado de edição da aba Anamnese, no formato do `ProntuarioRecord`. */
+type NivelAtividadeProntuario =
+  (typeof NIVEIS_ATIVIDADE_PRONTUARIO)[number];
+type EsporteProntuario = (typeof ESPORTES_PRONTUARIO)[number];
+type FrequenciaProntuario = (typeof FREQUENCIAS_PRONTUARIO)[number];
+
+type ProntuarioForm = {
+  nivelAtividade: NivelAtividadeProntuario | null;
+  esporte: EsporteProntuario | null;
+  frequenciaSemanal: FrequenciaProntuario | null;
+  duracaoMediaMin: number | null;
+  tempoSentado: string | null;
+  sonoHoras: number | null;
+  aguaLitros: number | null;
+  alergias: string[];
+  medicamentos: string | null;
+  precaucoes: string | null;
+  anamnese: string | null;
+};
+
+const PRONTUARIO_VAZIO: ProntuarioForm = {
+  nivelAtividade: null,
+  esporte: null,
+  frequenciaSemanal: null,
+  duracaoMediaMin: null,
+  tempoSentado: null,
+  sonoHoras: null,
+  aguaLitros: null,
+  alergias: [],
+  medicamentos: null,
+  precaucoes: null,
+  anamnese: null,
+};
+
+function prontuarioParaForm(record: ProntuarioRecord | null): ProntuarioForm {
+  if (!record) return { ...PRONTUARIO_VAZIO, alergias: [] };
+  return {
+    nivelAtividade: record.nivelAtividade,
+    esporte: record.esporte,
+    frequenciaSemanal: record.frequenciaSemanal,
+    duracaoMediaMin: record.duracaoMediaMin,
+    tempoSentado: record.tempoSentado,
+    sonoHoras: record.sonoHoras,
+    aguaLitros: record.aguaLitros,
+    alergias: [...record.alergias],
+    medicamentos: record.medicamentos,
+    precaucoes: record.precaucoes,
+    anamnese: record.anamnese,
+  };
+}
+
+/** DD/MM/AAAA com dia, mês e ano reais (mesmo critério do schema da API). */
+function dataBRValida(value: string): boolean {
+  const match = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(value);
+  if (!match) return false;
+  const dia = Number(match[1]);
+  const mes = Number(match[2]);
+  const ano = Number(match[3]);
+  const data = new Date(ano, mes - 1, dia);
+  return (
+    data.getFullYear() === ano &&
+    data.getMonth() === mes - 1 &&
+    data.getDate() === dia
+  );
+}
+
 function PatientDetailPageContent() {
   const [tab, setTab] = useState<Tab>('Resumo');
   const [notice, setNotice] = useState('');
@@ -99,28 +176,57 @@ function PatientDetailPageContent() {
   const [planos, setPlanos] = useState<PlanoPacienteRecord[]>([]);
   const [proximaConsulta, setProximaConsulta] =
     useState<AppointmentRecord | null>(null);
-  const [activity, setActivity] = useState('Moderadamente ativo');
-  const [sport, setSport] = useState('Musculação');
-  const [frequency, setFrequency] = useState('4 vezes por semana');
-  const [allergies, setAllergies] = useState(['Leite e derivados']);
-  const [newAllergy, setNewAllergy] = useState('');
-  const [medications, setMedications] = useState(
-    'Nenhum medicamento informado.',
-  );
-  const [precautions, setPrecautions] = useState(
-    'Investigar desconforto gastrointestinal em consultas de retorno.',
-  );
-  const [sleep, setSleep] = useState(7);
-  const [water, setWater] = useState(2.0);
+  const [lembretes, setLembretes] = useState<LembreteRecord[]>([]);
+  const [mostrarFormLembrete, setMostrarFormLembrete] = useState(false);
+  const [novoLembreteTitulo, setNovoLembreteTitulo] = useState('');
+  const [novoLembreteData, setNovoLembreteData] = useState('');
+  // Cadastro do paciente (Dados pessoais da Anamnese): o estado é a
+  // fonte da edição e é sincronizado quando o paciente carrega; o
+  // Salvar envia só o que mudou para o PATCH /patients/:id.
   const [patient, setPatient] = useState<PatientRecord>();
+  const [nome, setNome] = useState('');
+  const [dataNascimentoTexto, setDataNascimentoTexto] = useState('');
+  const [email, setEmail] = useState('');
+  const [telefone, setTelefone] = useState('');
+  const [profissao, setProfissao] = useState('');
+  const [objetivo, setObjetivo] = useState('');
   // Sexo biológico da aba Anamnese: o dropdown (InputSex) é controlado,
   // então o valor vive em estado local e é sincronizado quando o paciente
   // carrega — antes disso não há valor válido para exibir.
   const [sexo, setSexo] = useState<Sex>('F');
+  // Prontuário (1:1 com o paciente): os campos da Anamnese. Sem
+  // prontuário na API, a ficha mostra os campos vazios ("Não informado")
+  // em vez dos valores fixos de antes. `prontuarioInicial` é o último
+  // estado salvo, para o Salvar enviar o PUT só quando algo mudou.
+  const [prontuarioInicial, setProntuarioInicial] =
+    useState<ProntuarioForm | null>(null);
+  const [activity, setActivity] = useState<NivelAtividadeProntuario | ''>('');
+  const [sport, setSport] = useState<EsporteProntuario | ''>('');
+  const [frequency, setFrequency] = useState<FrequenciaProntuario | ''>('');
+  const [duracaoMin, setDuracaoMin] = useState<number | null>(null);
+  const [tempoSentado, setTempoSentado] = useState('');
+  const [allergies, setAllergies] = useState<string[]>([]);
+  const [newAllergy, setNewAllergy] = useState('');
+  const [medications, setMedications] = useState('');
+  const [precautions, setPrecautions] = useState('');
+  const [anamneseTexto, setAnamneseTexto] = useState('');
+  const [sleep, setSleep] = useState<number | null>(null);
+  const [water, setWater] = useState<number | null>(null);
+  const [salvando, setSalvando] = useState(false);
 
+  // Sincroniza o formulário de edição com o paciente carregado (o
+  // mesmo padrão do sexo, que já era sincronizado assim).
   useEffect(() => {
-    if (patient) setSexo(patient.sexo);
+    if (!patient) return;
+    setNome(patient.nome);
+    setDataNascimentoTexto(formatarDataNascimento(patient.dataNascimento));
+    setSexo(patient.sexo);
+    setEmail(patient.email ?? '');
+    setTelefone(patient.telefone ?? '');
+    setProfissao(patient.profissao ?? '');
+    setObjetivo(patient.objetivo ?? '');
   }, [patient]);
+
   const setConfig = useHeaderStore((state) => state.setConfig);
   const reset = useHeaderStore((state) => state.reset);
 
@@ -143,8 +249,8 @@ function PatientDetailPageContent() {
               setEditing(!editing);
               notify(
                 editing
-                  ? 'Edição finalizada nesta demonstração.'
-                  : 'Campos editáveis habilitados nesta demonstração.',
+                  ? 'Edição finalizada.'
+                  : 'Edição habilitada. Altere os campos e clique em Salvar alterações.',
               );
             }}
             className="btn-secondary"
@@ -161,8 +267,11 @@ function PatientDetailPageContent() {
     });
 
     return reset;
+  // `editing` precisa estar nas dependências: sem ele, o `onClick`
+  // guardava o `editing` da primeira renderização (sempre `false`) e o
+  // botão nunca voltava para "Editar cadastro" nem desligava a edição.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [setConfig, reset]);
+  }, [setConfig, reset, editing]);
 
   useEffect(() => {
     // Sem id na URL não há ficha para buscar: antes, a página pedia
@@ -189,6 +298,18 @@ function PatientDetailPageContent() {
       )
         .then((response) => setMedicoes(response.medicoes))
         .catch(() => setMedicoes([]));
+      // Prontuário (1:1): sem linha na API, a ficha mostra os campos
+      // vazios — nunca os valores fixos de antes.
+      apiRequest<{ prontuario: ProntuarioRecord | null }>(
+        `/patients/${patientId}/prontuario`,
+      )
+        .then((response) => aplicarProntuario(response.prontuario))
+        .catch(() => aplicarProntuario(null));
+      apiRequest<{ lembretes: LembreteRecord[] }>(
+        `/patients/${patientId}/lembretes`,
+      )
+        .then((response) => setLembretes(response.lembretes))
+        .catch(() => setLembretes([]));
       apiRequest<{ planos: PlanoPacientePage }>(`/patients/${patientId}/plans`)
         .then((response) => setPlanos(response.planos.items))
         .catch(() => setPlanos([]));
@@ -253,6 +374,174 @@ function PatientDetailPageContent() {
     );
   }
 
+  /** Aplica um prontuário carregado (ou o vazio) ao formulário. */
+  function aplicarProntuario(record: ProntuarioRecord | null) {
+    const form = prontuarioParaForm(record);
+    setProntuarioInicial(form);
+    setActivity(form.nivelAtividade ?? '');
+    setSport(form.esporte ?? '');
+    setFrequency(form.frequenciaSemanal ?? '');
+    setDuracaoMin(form.duracaoMediaMin);
+    setTempoSentado(form.tempoSentado ?? '');
+    setSleep(form.sonoHoras);
+    setWater(form.aguaLitros);
+    setAllergies(form.alergias);
+    setMedications(form.medicamentos ?? '');
+    setPrecautions(form.precaucoes ?? '');
+    setAnamneseTexto(form.anamnese ?? '');
+  }
+
+  /** Estado atual da Anamnese no formato do prontuário. */
+  const prontuarioAtual: ProntuarioForm = {
+    nivelAtividade: activity || null,
+    esporte: sport || null,
+    frequenciaSemanal: frequency || null,
+    duracaoMediaMin: duracaoMin,
+    tempoSentado: tempoSentado.trim() || null,
+    sonoHoras: sleep,
+    aguaLitros: water,
+    alergias: allergies,
+    medicamentos: medications.trim() || null,
+    precaucoes: precautions.trim() || null,
+    anamnese: anamneseTexto.trim() || null,
+  };
+
+  /** Pendentes primeiro (data mais próxima antes), concluídos por último. */
+  function ordenarLembretes(items: LembreteRecord[]): LembreteRecord[] {
+    return [...items].sort((a, b) => {
+      if (a.concluido !== b.concluido) return a.concluido ? 1 : -1;
+      if (a.data && b.data) return a.data.localeCompare(b.data);
+      if (a.data) return -1;
+      if (b.data) return 1;
+      return b.criadoEm.localeCompare(a.criadoEm);
+    });
+  }
+
+  /** Salva o cadastro (só o que mudou) e o prontuário (só se mudou). */
+  async function salvarAlteracoes() {
+    if (!patientId || !patient || salvando) return;
+    if (nome.trim() === '') {
+      toast.error('Informe o nome do paciente.');
+      return;
+    }
+    if (
+      dataNascimentoTexto !== formatarDataNascimento(patient.dataNascimento) &&
+      !dataBRValida(dataNascimentoTexto)
+    ) {
+      toast.error('Data de nascimento inválida. Use o formato DD/MM/AAAA.');
+      return;
+    }
+    setSalvando(true);
+    try {
+      const patch: PatientUpdateInput = {};
+      if (nome.trim() !== patient.nome) patch.nome = nome.trim();
+      if (dataNascimentoTexto !== formatarDataNascimento(patient.dataNascimento))
+        patch.dataNascimento = dataNascimentoTexto;
+      if (sexo !== patient.sexo) patch.sexo = sexo;
+      if (email.trim() !== (patient.email ?? ''))
+        patch.email = email.trim() === '' ? null : email.trim();
+      if (telefone.trim() !== (patient.telefone ?? ''))
+        patch.telefone = telefone.trim() === '' ? null : telefone.trim();
+      if (profissao.trim() !== (patient.profissao ?? ''))
+        patch.profissao = profissao.trim() === '' ? null : profissao.trim();
+      if (objetivo.trim() !== (patient.objetivo ?? ''))
+        patch.objetivo = objetivo.trim() === '' ? null : objetivo.trim();
+      if (Object.keys(patch).length > 0) {
+        const response = await apiRequest<{ paciente: PatientRecord }>(
+          `/patients/${patientId}`,
+          { method: 'PATCH', data: patch },
+        );
+        setPatient(response.paciente);
+      }
+      const inicial = prontuarioInicial ?? PRONTUARIO_VAZIO;
+      if (JSON.stringify(prontuarioAtual) !== JSON.stringify(inicial)) {
+        const payload: ProntuarioUpsertInput = { ...prontuarioAtual };
+        const response = await apiRequest<{ prontuario: ProntuarioRecord }>(
+          `/patients/${patientId}/prontuario`,
+          { method: 'PUT', data: payload },
+        );
+        setProntuarioInicial(prontuarioParaForm(response.prontuario));
+      }
+      setEditing(false);
+      notify('Alterações salvas.');
+    } catch (reason) {
+      toast.error(
+        reason instanceof Error
+          ? reason.message
+          : 'Erro ao salvar as alterações.',
+      );
+    } finally {
+      setSalvando(false);
+    }
+  }
+
+  async function criarLembrete() {
+    if (!patientId) return;
+    const titulo = novoLembreteTitulo.trim();
+    if (titulo === '') {
+      toast.error('Informe o título do lembrete.');
+      return;
+    }
+    try {
+      const response = await apiRequest<{ lembrete: LembreteRecord }>(
+        `/patients/${patientId}/lembretes`,
+        {
+          method: 'POST',
+          data: { titulo, ...(novoLembreteData ? { data: novoLembreteData } : {}) },
+        },
+      );
+      setLembretes((current) =>
+        ordenarLembretes([response.lembrete, ...current]),
+      );
+      setNovoLembreteTitulo('');
+      setNovoLembreteData('');
+      setMostrarFormLembrete(false);
+      notify('Lembrete criado.');
+    } catch (reason) {
+      toast.error(
+        reason instanceof Error ? reason.message : 'Erro ao criar o lembrete.',
+      );
+    }
+  }
+
+  async function alternarLembrete(lembrete: LembreteRecord) {
+    try {
+      const response = await apiRequest<{ lembrete: LembreteRecord }>(
+        `/lembretes/${lembrete.id}`,
+        { method: 'PATCH', data: { concluido: !lembrete.concluido } },
+      );
+      setLembretes((current) =>
+        ordenarLembretes(
+          current.map((item) =>
+            item.id === lembrete.id ? response.lembrete : item,
+          ),
+        ),
+      );
+    } catch (reason) {
+      toast.error(
+        reason instanceof Error
+          ? reason.message
+          : 'Erro ao atualizar o lembrete.',
+      );
+    }
+  }
+
+  async function excluirLembrete(lembreteId: string) {
+    try {
+      await apiRequest(`/lembretes/${lembreteId}`, { method: 'DELETE' });
+      setLembretes((current) =>
+        current.filter((item) => item.id !== lembreteId),
+      );
+      notify('Lembrete excluído.');
+    } catch (reason) {
+      toast.error(
+        reason instanceof Error
+          ? reason.message
+          : 'Erro ao excluir o lembrete.',
+      );
+    }
+  }
+
   function getSexExtense(sex: string) {
     if (sex === 'M' || sex.toLowerCase() === 'masculino') return 'Masculino';
     if (sex === 'F' || sex.toLowerCase() === 'feminino') return 'Feminino';
@@ -288,8 +577,20 @@ function PatientDetailPageContent() {
                       <h1 className="text-[22px] font-bold tracking-[-.7px]">
                         {patient?.nome}
                       </h1>
-                      <span className="pill pill-success">Paciente ativo</span>
-                      <span className="pill">Particular</span>
+                      {patient && (
+                        <span
+                          className={`pill ${patient.status === PATIENT_STATUS.ATIVO ? 'bg-[var(--green-soft)] text-[var(--green-text)]' : patient.status === PATIENT_STATUS.RETORNO_PENDENTE ? 'bg-[var(--amber-soft)] text-[var(--amber-text)]' : 'bg-[var(--panel-soft)] text-[var(--muted)]'}`}
+                        >
+                          {patient.status === PATIENT_STATUS.ATIVO ? (
+                            <CheckCircle2 size={11} />
+                          ) : patient.status === PATIENT_STATUS.RETORNO_PENDENTE ? (
+                            <Clock3 size={11} />
+                          ) : (
+                            <CircleAlert size={11} />
+                          )}
+                          {PATIENT_STATUS_LABELS[patient.status]}
+                        </span>
+                      )}
                     </div>
                     <p className="text-[12px] text-[var(--muted)]">
                       {dataNascimento ? calculateAgeByDate(dataNascimento) : 'Idade não informada'} anos · {patient ? getSexExtense(patient.sexo) : 'Sexo não informado'} · Desde {patient?.criadoEm ? new Date(patient.criadoEm).toLocaleDateString('pt-BR') : '—'}
@@ -352,13 +653,30 @@ function PatientDetailPageContent() {
                   <div className="text-[10px] text-[var(--muted)]">
                     Alertas clínicos
                   </div>
-                  <div className="mt-1 flex items-center gap-1.5 text-[13px] font-bold text-[var(--amber-text)]">
-                    <AlertTriangle size={14} />
-                    Alergia a leite
-                  </div>
-                  <div className="mt-1 text-[10px] text-[var(--muted)]">
-                    Considerar em todas as refeições
-                  </div>
+                  {allergies.length > 0 ? (
+                    <>
+                      <div className="mt-1 flex items-center gap-1.5 text-[13px] font-bold text-[var(--amber-text)]">
+                        <AlertTriangle size={14} />
+                        {allergies[0]}
+                        {allergies.length > 1
+                          ? ` +${allergies.length - 1}`
+                          : ''}
+                      </div>
+                      <div className="mt-1 text-[10px] text-[var(--muted)]">
+                        Considerar em todas as refeições
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      <div className="mt-1 flex items-center gap-1.5 text-[13px] font-bold text-[var(--green-text)]">
+                        <CheckCircle2 size={14} />
+                        Sem alergias registradas
+                      </div>
+                      <div className="mt-1 text-[10px] text-[var(--muted)]">
+                        Nenhuma alergia informada na anamnese
+                      </div>
+                    </>
+                  )}
                 </div>
               </div>
             </>
@@ -545,17 +863,21 @@ function PatientDetailPageContent() {
                       <InfoRow
                         icon={Pill}
                         title="Medicamentos"
-                        text={medications}
+                        text={medications || 'Nenhum medicamento informado.'}
                       />
                       <InfoRow
                         icon={Activity}
                         title="Atividade física"
-                        text={`${activity} · ${sport}, ${frequency.toLowerCase()}`}
+                        text={
+                          activity || sport || frequency
+                            ? `${activity || 'Nível não informado'} · ${sport || 'Sem esporte'}, ${(frequency || 'Frequência não informada').toLowerCase()}`
+                            : 'Não informada'
+                        }
                       />
                       <InfoRow
                         icon={ClipboardList}
                         title="Precauções"
-                        text={precautions}
+                        text={precautions || 'Nenhuma precaução registrada.'}
                       />
                     </div>
                     <button
@@ -597,14 +919,102 @@ function PatientDetailPageContent() {
                         detail="Acompanhar frequência semanal"
                       />
                     </div>
+                    <div className="mt-4 border-t border-[var(--line)] pt-4">
+                      <div className="mb-3 flex items-center justify-between">
+                        <div className="text-[11px] font-semibold">
+                          Lembretes
+                        </div>
+                        <span className="text-[10px] text-[var(--muted)]">
+                          {lembretes.filter((item) => !item.concluido).length}{' '}
+                          pendente(s)
+                        </span>
+                      </div>
+                      {lembretes.length === 0 && !mostrarFormLembrete ? (
+                        <p className="text-[11px] leading-5 text-[var(--muted)]">
+                          Nenhum lembrete. Adicione o primeiro abaixo.
+                        </p>
+                      ) : (
+                        <ul className="space-y-2">
+                          {lembretes.map((lembrete) => (
+                            <li
+                              key={lembrete.id}
+                              className="flex items-start gap-2 text-[12px]"
+                            >
+                              <input
+                                type="checkbox"
+                                checked={lembrete.concluido}
+                                onChange={() => alternarLembrete(lembrete)}
+                                aria-label={`Marcar "${lembrete.titulo}" como concluído`}
+                                className="mt-0.5 accent-[var(--green)]"
+                              />
+                              <div className="min-w-0 flex-1">
+                                <span
+                                  className={
+                                    lembrete.concluido
+                                      ? 'text-[var(--muted)] line-through'
+                                      : 'font-semibold text-[var(--ink)]'
+                                  }
+                                >
+                                  {lembrete.titulo}
+                                </span>
+                                {lembrete.data && (
+                                  <span className="ml-2 text-[11px] text-[var(--muted)]">
+                                    {formatarDataCurta(lembrete.data)}
+                                  </span>
+                                )}
+                              </div>
+                              <button
+                                onClick={() => excluirLembrete(lembrete.id)}
+                                aria-label={`Excluir lembrete ${lembrete.titulo}`}
+                                className="text-[var(--muted)] hover:text-[var(--red-text)]"
+                              >
+                                <Trash2 size={13} />
+                              </button>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                      {mostrarFormLembrete && (
+                        <div className="mt-3 space-y-2">
+                          <input
+                            value={novoLembreteTitulo}
+                            onChange={(e) =>
+                              setNovoLembreteTitulo(e.target.value)
+                            }
+                            placeholder="Título do lembrete"
+                            aria-label="Título do lembrete"
+                            className="form-control"
+                          />
+                          <div className="flex gap-2">
+                            <input
+                              type="date"
+                              value={novoLembreteData}
+                              onChange={(e) =>
+                                setNovoLembreteData(e.target.value)
+                              }
+                              aria-label="Data do lembrete"
+                              className="form-control flex-1"
+                            />
+                            <button
+                              onClick={criarLembrete}
+                              className="btn-primary"
+                            >
+                              Salvar
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
                     <button
                       onClick={() =>
-                        notify('Lembrete criado nesta demonstração.')
+                        setMostrarFormLembrete(!mostrarFormLembrete)
                       }
                       className="btn-secondary mt-4 w-full justify-center"
                     >
                       <Plus size={14} />
-                      Adicionar lembrete
+                      {mostrarFormLembrete
+                        ? 'Cancelar'
+                        : 'Adicionar lembrete'}
                     </button>
                   </section>
                 </div>
@@ -623,12 +1033,14 @@ function PatientDetailPageContent() {
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                   <Field
                     label="Nome completo"
-                    value={patient?.nome}
+                    value={nome}
+                    onChange={setNome}
                     editable={editing}
                   />
                   <Field
                     label="Data de nascimento"
-                    value={formatarDataNascimento(patient?.dataNascimento)}
+                    value={dataNascimentoTexto}
+                    onChange={setDataNascimentoTexto}
                     editable={editing}
                   />
                   <InputSex
@@ -639,22 +1051,26 @@ function PatientDetailPageContent() {
                   />
                   <Field
                     label="E-mail"
-                    value={patient?.email ?? undefined}
+                    value={email}
+                    onChange={setEmail}
                     editable={editing}
                   />
                   <Field
                     label="Telefone"
-                    value={patient?.telefone ?? undefined}
+                    value={telefone}
+                    onChange={setTelefone}
                     editable={editing}
                   />
                   <Field
                     label="Profissão"
-                    value={patient?.profissao}
+                    value={profissao}
+                    onChange={setProfissao}
                     editable={editing}
                   />
                   <Field
                     label="Objetivo principal"
-                    value={patient?.objetivo}
+                    value={objetivo}
+                    onChange={setObjetivo}
                     editable={editing}
                   />
                 </div>
@@ -664,7 +1080,8 @@ function PatientDetailPageContent() {
                   </label>
                   <textarea
                     disabled={!editing}
-                    defaultValue={patient?.anamnese}
+                    value={anamneseTexto}
+                    onChange={(e) => setAnamneseTexto(e.target.value)}
                     className="min-h-24 w-full rounded-lg border border-[var(--line)] bg-[var(--panel)] p-3 text-[12px] outline-none focus:border-[var(--line-strong)] disabled:bg-[var(--panel-soft)]"
                   />
                 </div>
@@ -683,14 +1100,16 @@ function PatientDetailPageContent() {
                       </label>
                       <select
                         value={activity}
-                        onChange={(e) => setActivity(e.target.value)}
-                        className="form-control"
+                        onChange={(e) => setActivity(e.target.value as NivelAtividadeProntuario)}
+                        disabled={!editing}
+                        className="form-control disabled:bg-[var(--panel-soft)]"
                       >
-                        <option>Sedentário</option>
-                        <option>Levemente ativo</option>
-                        <option>Moderadamente ativo</option>
-                        <option>Muito ativo</option>
-                        <option>Extremamente ativo</option>
+                        <option value="">Não informado</option>
+                        {NIVEIS_ATIVIDADE_PRONTUARIO.map((nivel) => (
+                          <option key={nivel} value={nivel}>
+                            {nivel}
+                          </option>
+                        ))}
                       </select>
                     </div>
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -700,19 +1119,16 @@ function PatientDetailPageContent() {
                         </label>
                         <select
                           value={sport}
-                          onChange={(e) => setSport(e.target.value)}
-                          className="form-control"
+                          onChange={(e) => setSport(e.target.value as EsporteProntuario)}
+                          disabled={!editing}
+                          className="form-control disabled:bg-[var(--panel-soft)]"
                         >
-                          <option>Nenhuma</option>
-                          <option>Musculação</option>
-                          <option>Corrida</option>
-                          <option>Natação</option>
-                          <option>Ciclismo</option>
-                          <option>Cross training</option>
-                          <option>Pilates</option>
-                          <option>Yoga</option>
-                          <option>Esporte coletivo</option>
-                          <option>Outra atividade</option>
+                          <option value="">Não informado</option>
+                          {ESPORTES_PRONTUARIO.map((esporte) => (
+                            <option key={esporte} value={esporte}>
+                              {esporte}
+                            </option>
+                          ))}
                         </select>
                       </div>
                       <div>
@@ -721,29 +1137,31 @@ function PatientDetailPageContent() {
                         </label>
                         <select
                           value={frequency}
-                          onChange={(e) => setFrequency(e.target.value)}
-                          className="form-control"
+                          onChange={(e) => setFrequency(e.target.value as FrequenciaProntuario)}
+                          disabled={!editing}
+                          className="form-control disabled:bg-[var(--panel-soft)]"
                         >
-                          <option>Não pratica</option>
-                          <option>1 vez por semana</option>
-                          <option>2 vezes por semana</option>
-                          <option>3 vezes por semana</option>
-                          <option>4 vezes por semana</option>
-                          <option>5 vezes por semana</option>
-                          <option>6 vezes por semana</option>
-                          <option>Todos os dias</option>
+                          <option value="">Não informado</option>
+                          {FREQUENCIAS_PRONTUARIO.map((frequencia) => (
+                            <option key={frequencia} value={frequencia}>
+                              {frequencia}
+                            </option>
+                          ))}
                         </select>
                       </div>
                     </div>
                     <div className="grid grid-cols-2 gap-3">
-                      <Field
-                        label="Duração média (min)"
-                        value="60"
+                      <NumberField
+                        label="Duração média"
+                        unit="min"
+                        value={duracaoMin}
+                        onChange={setDuracaoMin}
                         editable={editing}
                       />
                       <Field
                         label="Tempo sentado / dia"
-                        value="8 horas"
+                        value={tempoSentado}
+                        onChange={setTempoSentado}
                         editable={editing}
                       />
                     </div>
@@ -757,6 +1175,7 @@ function PatientDetailPageContent() {
                           unit="h/noite"
                           value={sleep}
                           onChange={setSleep}
+                          step="0.5"
                           editable={editing}
                         />
                         <NumberField
@@ -764,6 +1183,7 @@ function PatientDetailPageContent() {
                           unit="L"
                           value={water}
                           onChange={setWater}
+                          step="0.1"
                           editable={editing}
                         />
                       </div>
@@ -782,33 +1202,42 @@ function PatientDetailPageContent() {
                       Alergias registradas
                     </div>
                     <div className="mt-2 flex flex-wrap gap-2">
-                      {allergies.map((allergy) => (
-                        <span
-                          key={allergy}
-                          className="inline-flex items-center gap-1 rounded-full bg-[var(--panel)] px-2.5 py-1 text-[11px] font-semibold text-[var(--amber-text)] ring-1 ring-[var(--amber)]"
-                        >
-                          {allergy}
-                          <button
-                            onClick={() =>
-                              setAllergies((current) =>
-                                current.filter((item) => item !== allergy),
-                              )
-                            }
-                            aria-label={`Remover ${allergy}`}
-                          >
-                            <X size={12} />
-                          </button>
+                      {allergies.length === 0 ? (
+                        <span className="text-[11px] text-[var(--muted)]">
+                          Nenhuma alergia registrada
                         </span>
-                      ))}
+                      ) : (
+                        allergies.map((allergy) => (
+                          <span
+                            key={allergy}
+                            className="inline-flex items-center gap-1 rounded-full bg-[var(--panel)] px-2.5 py-1 text-[11px] font-semibold text-[var(--amber-text)] ring-1 ring-[var(--amber)]"
+                          >
+                            {allergy}
+                            <button
+                              disabled={!editing}
+                              onClick={() =>
+                                setAllergies((current) =>
+                                  current.filter((item) => item !== allergy),
+                                )
+                              }
+                              aria-label={`Remover ${allergy}`}
+                            >
+                              <X size={12} />
+                            </button>
+                          </span>
+                        ))
+                      )}
                     </div>
                     <div className="mt-3 flex gap-2">
                       <input
                         value={newAllergy}
                         onChange={(e) => setNewAllergy(e.target.value)}
+                        disabled={!editing}
                         placeholder="Adicionar alergia ou intolerância"
-                        className="form-control flex-1"
+                        className="form-control flex-1 disabled:bg-[var(--panel-soft)]"
                       />
                       <button
+                        disabled={!editing}
                         onClick={() => {
                           if (newAllergy.trim()) {
                             setAllergies((current) => [
@@ -832,7 +1261,8 @@ function PatientDetailPageContent() {
                     <textarea
                       value={medications}
                       onChange={(e) => setMedications(e.target.value)}
-                      className="min-h-20 w-full rounded-lg border border-[var(--line)] bg-[var(--panel)] p-3 text-[12px] outline-none focus:border-[var(--line-strong)]"
+                      disabled={!editing}
+                      className="min-h-20 w-full rounded-lg border border-[var(--line)] bg-[var(--panel)] p-3 text-[12px] outline-none focus:border-[var(--line-strong)] disabled:bg-[var(--panel-soft)]"
                     />
                   </div>
                   <div>
@@ -842,7 +1272,8 @@ function PatientDetailPageContent() {
                     <textarea
                       value={precautions}
                       onChange={(e) => setPrecautions(e.target.value)}
-                      className="min-h-20 w-full rounded-lg border border-[var(--line)] bg-[var(--panel)] p-3 text-[12px] outline-none focus:border-[var(--line-strong)]"
+                      disabled={!editing}
+                      className="min-h-20 w-full rounded-lg border border-[var(--line)] bg-[var(--panel)] p-3 text-[12px] outline-none focus:border-[var(--line-strong)] disabled:bg-[var(--panel-soft)]"
                     />
                   </div>
                   <p className="mt-3 text-[10px] leading-5 text-[var(--muted)]">
@@ -872,11 +1303,12 @@ function PatientDetailPageContent() {
             </div>
             <div className="flex gap-2">
               <Button
-                onClick={() => notify('Alterações salvas nesta demonstração.')}
+                onClick={salvarAlteracoes}
                 variant="secondary"
+                disabled={salvando}
               >
                 <Save size={14} />
-                Salvar alterações
+                {salvando ? 'Salvando…' : 'Salvar alterações'}
               </Button>
               {tab !== 'Plano alimentar' && (
                 <Button
@@ -1081,10 +1513,12 @@ function SectionHeading({
 function Field({
   label,
   value,
+  onChange,
   editable,
 }: {
   label: string;
   value: string | undefined;
+  onChange?: (value: string) => void;
   editable: boolean;
 }) {
   return (
@@ -1093,7 +1527,8 @@ function Field({
         {label}
       </label>
       <input
-        defaultValue={value}
+        value={value ?? ''}
+        onChange={(e) => onChange?.(e.target.value)}
         disabled={!editable}
         className="form-control disabled:bg-[var(--panel-soft)] disabled:text-[var(--ink-soft)]"
       />
@@ -1110,8 +1545,8 @@ function NumberField({
 }: {
   label: string;
   unit: string;
-  value: number;
-  onChange: (value: number) => void;
+  value: number | null;
+  onChange: (value: number | null) => void;
   step?: string;
   editable?: boolean;
 }) {
@@ -1125,8 +1560,10 @@ function NumberField({
           type="number"
           min="0"
           step={step}
-          value={value}
-          onChange={(e) => onChange(Number(e.target.value))}
+          value={value ?? ''}
+          onChange={(e) =>
+            onChange(e.target.value === '' ? null : Number(e.target.value))
+          }
           disabled={!editable}
           className="form-control pr-12 disabled:bg-[var(--panel-soft)] disabled:text-[var(--ink-soft)]"
         />
