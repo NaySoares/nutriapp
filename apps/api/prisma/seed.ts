@@ -34,6 +34,7 @@ const patients = [
     // Meta de peso (item 1 — extras): perder peso até 68 kg.
     metaPesoKg: 68,
     metaPesoData: dateStringOffset(60),
+    objetivo: "Emagrecimento",
   },
   {
     id: "20000000-0000-4000-8000-000000000002",
@@ -1443,6 +1444,58 @@ async function seed() {
         update: { nutricionistaId: nutritionist.id, ...data },
       });
     }
+
+    // Prontuário da Mariana (ficha): os valores que a aba Anamnese
+    // exibia fixos para todo paciente antes da PR da ficha — agora
+    // vivem no prontuário dela e são editáveis na tela.
+    await tx.prontuario.upsert({
+      where: { pacienteId: patients[0]!.id },
+      create: {
+        pacienteId: patients[0]!.id,
+        nivelAtividade: "Moderadamente ativo",
+        esporte: "Musculação",
+        frequenciaSemanal: "4 vezes por semana",
+        duracaoMediaMin: 60,
+        tempoSentado: "8 horas",
+        sonoHoras: 7,
+        aguaLitros: 2.0,
+        alergias: ["Leite e derivados"],
+        medicamentos: "Nenhum medicamento informado.",
+        precaucoes:
+          "Investigar desconforto gastrointestinal em consultas de retorno.",
+      },
+      update: {
+        nivelAtividade: "Moderadamente ativo",
+        esporte: "Musculação",
+        frequenciaSemanal: "4 vezes por semana",
+        duracaoMediaMin: 60,
+        tempoSentado: "8 horas",
+        sonoHoras: 7,
+        aguaLitros: 2.0,
+        alergias: ["Leite e derivados"],
+        medicamentos: "Nenhum medicamento informado.",
+        precaucoes:
+          "Investigar desconforto gastrointestinal em consultas de retorno.",
+      },
+    });
+
+    // Lembrete de exemplo na ficha da Mariana.
+    await tx.lembrete.upsert({
+      where: { id: "70000000-0000-4000-8000-000000000001" },
+      create: {
+        id: "70000000-0000-4000-8000-000000000001",
+        pacienteId: patients[0]!.id,
+        nutricionistaId: nutritionist.id,
+        titulo: "Revisar tolerância ao plano",
+        data: dateOffset(2),
+      },
+      update: {
+        pacienteId: patients[0]!.id,
+        nutricionistaId: nutritionist.id,
+        titulo: "Revisar tolerância ao plano",
+        data: dateOffset(2),
+      },
+    });
 
     // Notificação de exemplo para o sino do header não abrir vazio:
     // o pagamento pendente da Beatriz, derivado dos dados já semeados.
