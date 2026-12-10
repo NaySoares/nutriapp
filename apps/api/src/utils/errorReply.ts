@@ -66,6 +66,14 @@ function appointmentNotCanceled(reply: FastifyReply) {
   });
 }
 
+function personaInvalida(reply: FastifyReply) {
+  return reply.status(422).send({
+    codigo: "PERSONA_INVALIDA",
+    mensagem:
+      "Modo persona inválido: só um administrador pode agir em nome de um nutricionista existente, diferente dele mesmo.",
+  });
+}
+
 function conflict(reply: FastifyReply) {
   return reply.status(409).send({ codigo: "CONFLITO_AGENDAMENTO", mensagem: "Já existe um agendamento para o mesmo horário." });
 }
@@ -144,6 +152,9 @@ export function sendErrorReply(
 
     case "NAO_CANCELADA":
       return appointmentNotCanceled(reply);
+
+    case "PERSONA_INVALIDA":
+      return personaInvalida(reply);
 
     case "FORBIDDEN":
       return forbidden(result, reply);

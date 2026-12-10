@@ -144,6 +144,7 @@ export async function buildApp(
     patients: repositories.patients,
     lancamentos: repositories.lancamentos,
     settings: repositories.settings,
+    nutritionists: repositories.nutritionists,
     audit: auditService,
     notificacoes: notificationService,
   }));
@@ -373,6 +374,8 @@ export async function buildApp(
     adminApp.post("/admin/foods/:id/merge", foods.merge);
     adminApp.get("/admin/usuarios", admin.listUsers);
     adminApp.patch("/admin/usuarios/:id/papel", admin.updateRole);
+    adminApp.post("/admin/persona", admin.iniciarPersona);
+    adminApp.delete("/admin/persona", admin.encerrarPersona);
     adminApp.get("/admin/metricas", admin.metrics);
     adminApp.post("/admin/notificacoes", admin.criarAviso);
     adminApp.get("/admin/notificacoes", admin.listarAvisos);

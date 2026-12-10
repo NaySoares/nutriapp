@@ -3,6 +3,7 @@
 import { SideBar } from "../../components/layout/sidebar";
 import { useState } from "react";
 import { HeaderApp } from "../../components/layout/header";
+import { PersonaBanner } from "../../components/layout/persona-banner";
 import { Toaster } from "sonner";
 import { AuthBoundary } from "../../components/auth-boundary";
 import { ModalHost } from "../../components/ui/modal/modal-host";
@@ -30,6 +31,7 @@ export default function AppLayout({ children }: Readonly<{ children: React.React
         <SideBar open={sidebarOpen} onClose={() => setSidebarOpen(!sidebarOpen)} />
         <div>
           <HeaderApp onMenuClick={() => setSidebarOpen(!sidebarOpen)} />
+          <PersonaBanner />
           {children}
         </div>
       </div>

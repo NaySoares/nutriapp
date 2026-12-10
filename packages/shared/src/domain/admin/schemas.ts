@@ -57,6 +57,38 @@ export const atualizarPapelResponseSchema = z.object({
 
 export type AtualizarPapelResponse = z.infer<typeof atualizarPapelResponseSchema>;
 
+/**
+ * Header que carrega o modo persona nas requisições de agenda: o id do
+ * nutricionista-alvo. A API revalida o header a cada requisição (quem
+ * chama precisa ser ADMINISTRADOR e o alvo, um nutricionista existente
+ * diferente de quem chama); sem header válido não há persona.
+ * Ver docs/decisoes.md ("Admin — sistema de persona").
+ */
+export const PERSONA_HEADER = "x-persona-nutricionista";
+
+/** Corpo de POST /admin/persona e de DELETE /admin/persona. */
+export const personaInputSchema = z.object({
+  nutricionistaId: z.string().uuid(),
+});
+
+export type PersonaInput = z.infer<typeof personaInputSchema>;
+
+/** O nutricionista-alvo do modo persona, como a API o devolve. */
+export const personaAlvoSchema = z.object({
+  nutricionistaId: z.string().uuid(),
+  nome: z.string(),
+  email: z.string().email(),
+});
+
+export type PersonaAlvo = z.infer<typeof personaAlvoSchema>;
+
+/** Resposta de POST /admin/persona e de DELETE /admin/persona. */
+export const personaResponseSchema = z.object({
+  persona: personaAlvoSchema,
+});
+
+export type PersonaResponse = z.infer<typeof personaResponseSchema>;
+
 /** Usuário inadimplente listado nas métricas. */
 export const adminInadimplenteSchema = z.object({
   id: z.string().uuid(),

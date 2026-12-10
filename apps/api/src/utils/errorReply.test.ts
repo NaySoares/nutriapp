@@ -145,6 +145,19 @@ describe("sendErrorReply", () => {
     });
   });
 
+  it("responde 422 PERSONA_INVALIDA para PERSONA_INVALIDA", () => {
+    const { reply, capture } = createReply();
+
+    sendErrorReply({ success: false, reason: "PERSONA_INVALIDA" }, reply);
+
+    expect(capture.statusCode).toBe(422);
+    expect(capture.payload).toEqual({
+      codigo: "PERSONA_INVALIDA",
+      mensagem:
+        "Modo persona inválido: só um administrador pode agir em nome de um nutricionista existente, diferente dele mesmo.",
+    });
+  });
+
   it("responde 500 ERRO_DESCONHECIDO para motivos desconhecidos", () => {
     const { reply, capture } = createReply();
 

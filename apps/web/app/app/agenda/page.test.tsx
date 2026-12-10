@@ -8,6 +8,7 @@ import {
   type AppointmentRecord,
 } from "@salgaapp/shared";
 import { useHeaderStore } from "../../../stores/header-store";
+import { usePersonaStore } from "../../../stores/persona-store";
 import { useSettingsStore } from "../../../stores/settings-store";
 import { getWeekDates } from "../../../utils/date";
 import AgendaPage from "./page";
@@ -99,7 +100,9 @@ function agendamentosExemplo(): AppointmentRecord[] {
 beforeEach(() => {
   vi.clearAllMocks();
   searchParamsState.value = "";
+  window.localStorage.clear();
   useHeaderStore.getState().reset();
+  usePersonaStore.setState({ persona: null });
   useSettingsStore.setState({ settings: null });
   apiMock.apiRequest.mockImplementation(async (url: string) => {
     if (url === "/appointments") {
@@ -318,5 +321,135 @@ describe("AgendaPage — excluir consulta cancelada", () => {
       );
     });
     expect(screen.getByText("Daniela Cancelada")).toBeInTheDocument();
+  });
+});
+
+describe("AgendaPage — modo persona", () => {
+  const PERSONA_ALVO = {
+    nutricionistaId: "00000000-0000-4000-8000-000000000010",
+    nome: "Ana Souza",
+    email: "ana@example.com",
+  };
+
+  async function abrirDetalhe(nome: string) {
+    await renderAgenda();
+    fireEvent.click(screen.getByText(nome));
+    await waitFor(() => {
+      expect(
+        screen.getByRole("dialog", { name: nome }),
+      ).toBeInTheDocument();
+    });
+  }
+
+  beforeEach(() => {
+    usePersonaStore.setState({ persona: PERSONA_ALVO });
+  });
+
+  it("mostra a agenda do nutricionista-alvo no título", async () => {
+    await renderAgenda();
+
+    expect(
+      screen.getByRole("heading", { name: "Agenda de Ana Souza" })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/Você está vendo a agenda de Ana Souza em modo persona/)
+    ).toBeInTheDocument();
+  });
+
+  it("não oferece novo atendimento em modo persona", async () => {
+    await renderAgenda();
+
+    expect(useHeaderStore.getState().config.actions).toBeUndefined();
+  });
+
+  it("mostra o botão de excluir no detalhe da consulta confirmada em modo persona", async () => {
+    await abrirDetalhe("Ana Confirmada");
+
+    expect(
+      screen.getByRole("button", { name: "Excluir consulta" }),
+    ).toBeInTheDocument();
+  });
+
+  it("desabilita a mudança de status em modo persona", async () => {
+    await abrirDetalhe("Ana Confirmada");
+
+    for (const nome of ["Confirmada", "Concluída", "Falta", "Cancelada"]) {
+      expect(
+        screen.getByRole("button", { name: nome })
+      ).toBeDisabled();
+    }
+    expect(
+      screen.getByText(/Em modo persona, a agenda é só leitura e exclusão/)
+    ).toBeInTheDocument();
+  });
+
+  it("exclui a consulta confirmada após a confirmação dupla", async () => {
+    apiMock.apiRequest.mockImplementation(async (url: string, config?: { method?: string }) => {
+      if (url === "/appointments") {
+        return { agendamentos: agendamentosExemplo() };
+      }
+      if (url === "/me/settings") {
+        return {
+          configuracoes: { ...DEFAULT_SETTINGS, primeiroDiaSemana: "domingo" },
+        };
+      }
+      if (config?.method === "DELETE") {
+        return { status: "ok" };
+      }
+      throw new Error(`URL não mockada: ${url}`);
+    });
+
+    await abrirDetalhe("Ana Confirmada");
+    fireEvent.click(screen.getByRole("button", { name: "Excluir consulta" }));
+
+    // Primeiro modal: confirmação dupla do modo persona.
+    const modalPersona = screen.getByRole("dialog", {
+      name: "Alterar dados de Ana Souza?",
+    });
+    expect(modalPersona).toBeInTheDocument();
+    expect(
+      screen.queryByRole("dialog", { name: "Excluir consulta?" })
+    ).not.toBeInTheDocument();
+    fireEvent.click(
+      within(modalPersona).getByRole("button", { name: "Continuar" })
+    );
+
+    // Segundo modal: confirmação normal da exclusão.
+    const dialogo = screen.getByRole("dialog", {
+      name: "Excluir consulta?",
+    });
+    expect(dialogo).toBeInTheDocument();
+    fireEvent.click(
+      within(dialogo).getByRole("button", { name: "Excluir consulta" }),
+    );
+
+    await waitFor(() => {
+      expect(apiMock.apiRequest).toHaveBeenCalledWith(
+        "/appointments/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        { method: "DELETE" },
+      );
+    });
+    expect(screen.queryByText("Ana Confirmada")).not.toBeInTheDocument();
+    expect(toast.success).toHaveBeenCalledWith("Consulta excluída.");
+  });
+
+  it("voltar no modal de persona não abre o diálogo de exclusão", async () => {
+    await abrirDetalhe("Ana Confirmada");
+    fireEvent.click(screen.getByRole("button", { name: "Excluir consulta" }));
+
+    const modalPersona = screen.getByRole("dialog", {
+      name: "Alterar dados de Ana Souza?",
+    });
+    fireEvent.click(
+      within(modalPersona).getByRole("button", { name: "Voltar" })
+    );
+
+    expect(
+      screen.queryByRole("dialog", { name: "Excluir consulta?" })
+    ).not.toBeInTheDocument();
+    expect(apiMock.apiRequest).not.toHaveBeenCalledWith(
+      expect.stringContaining("/appointments/aaaaaaaa"),
+      expect.objectContaining({ method: "DELETE" }),
+    );
   });
 });

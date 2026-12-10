@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createHmac } from "node:crypto";
 import type { FastifyInstance } from "fastify";
 import type { PrismaClient } from "@prisma/client";
@@ -66,6 +66,7 @@ function baseUsers(): StubUser[] {
 }
 
 let stubUsers: StubUser[] = baseUsers();
+let stubAuditoria: Array<Record<string, unknown>> = [];
 
 function prismaStub(): PrismaClient {
   return {
@@ -103,12 +104,16 @@ function prismaStub(): PrismaClient {
     auditoriaAcesso: {
       findMany: async () => [],
       count: async () => 0,
-      create: async (args: { data: Record<string, unknown> }) => ({
-        id: "audit-new",
-        ...args.data,
-        ocorridoEm: new Date(),
-        criadoEm: new Date(),
-      }),
+      create: async (args: { data: Record<string, unknown> }) => {
+        const row = {
+          id: "audit-new",
+          ...args.data,
+          ocorridoEm: new Date(),
+          criadoEm: new Date(),
+        };
+        stubAuditoria.push(row);
+        return row;
+      },
     },
   } as unknown as PrismaClient;
 }
@@ -356,5 +361,167 @@ describe("GET /admin/metricas", () => {
     });
 
     expect(response.statusCode).toBe(403);
+  });
+});
+
+describe("POST /admin/persona e DELETE /admin/persona", () => {
+  const previousSecret = process.env.SESSION_SECRET;
+  let app: FastifyInstance;
+
+  beforeAll(async () => {
+    process.env.SESSION_SECRET = TEST_SECRET;
+    app = await buildApp(prismaStub(), async () => undefined);
+    await app.ready();
+  });
+
+  afterAll(async () => {
+    await app.close();
+    if (previousSecret === undefined) delete process.env.SESSION_SECRET;
+    else process.env.SESSION_SECRET = previousSecret;
+  });
+
+  beforeEach(() => {
+    stubPapel = "ADMINISTRADOR";
+    stubUsers = baseUsers();
+    stubAuditoria = [];
+  });
+
+  it("inicia o modo persona e registra PERSONA_INICIADA", async () => {
+    const response = await app.inject({
+      method: "POST",
+      url: "/admin/persona",
+      headers: authHeaders(),
+      payload: { nutricionistaId: NUTRI_ID },
+    });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual({
+      persona: {
+        nutricionistaId: NUTRI_ID,
+        nome: "Ana Souza",
+        email: "ana@example.com",
+      },
+    });
+    expect(stubAuditoria).toHaveLength(1);
+    expect(stubAuditoria[0]).toMatchObject({
+      nutricionistaId: ADMIN_ID,
+      acao: "PERSONA_INICIADA",
+      entidade: "nutricionista",
+      entidadeId: NUTRI_ID,
+    });
+  });
+
+  it("encerra o modo persona e registra PERSONA_ENCERRADA", async () => {
+    const response = await app.inject({
+      method: "DELETE",
+      url: "/admin/persona",
+      headers: authHeaders(),
+      payload: { nutricionistaId: NUTRI_ID },
+    });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual({
+      persona: {
+        nutricionistaId: NUTRI_ID,
+        nome: "Ana Souza",
+        email: "ana@example.com",
+      },
+    });
+    expect(stubAuditoria).toHaveLength(1);
+    expect(stubAuditoria[0]).toMatchObject({
+      nutricionistaId: ADMIN_ID,
+      acao: "PERSONA_ENCERRADA",
+      entidade: "nutricionista",
+      entidadeId: NUTRI_ID,
+    });
+  });
+
+  it("responde 404 para alvo inexistente", async () => {
+    const response = await app.inject({
+      method: "POST",
+      url: "/admin/persona",
+      headers: authHeaders(),
+      payload: { nutricionistaId: "00000000-0000-4000-8000-000000000099" },
+    });
+
+    expect(response.statusCode).toBe(404);
+    expect(response.json().codigo).toBe("NAO_ENCONTRADO");
+    expect(stubAuditoria).toHaveLength(0);
+  });
+
+  it("responde 400 para persona como si mesmo", async () => {
+    const response = await app.inject({
+      method: "POST",
+      url: "/admin/persona",
+      headers: authHeaders(),
+      payload: { nutricionistaId: ADMIN_ID },
+    });
+
+    expect(response.statusCode).toBe(400);
+    expect(response.json().codigo).toBe("DADOS_INVALIDOS");
+    expect(stubAuditoria).toHaveLength(0);
+  });
+
+  it("responde 400 para alvo administrador", async () => {
+    stubUsers = baseUsers();
+    stubUsers.push({
+      id: "00000000-0000-4000-8000-000000000004",
+      nome: "Outro Admin",
+      email: "outro-admin@salgaapp.local",
+      crn: null,
+      papel: "ADMINISTRADOR",
+      criadoEm: new Date("2026-11-01T10:00:00.000Z"),
+      atualizadoEm: new Date("2026-11-01T10:00:00.000Z"),
+      assinatura: null,
+    });
+
+    const response = await app.inject({
+      method: "POST",
+      url: "/admin/persona",
+      headers: authHeaders(),
+      payload: { nutricionistaId: "00000000-0000-4000-8000-000000000004" },
+    });
+
+    expect(response.statusCode).toBe(400);
+    expect(response.json().codigo).toBe("DADOS_INVALIDOS");
+    expect(stubAuditoria).toHaveLength(0);
+  });
+
+  it("responde 400 com corpo inválido", async () => {
+    const response = await app.inject({
+      method: "POST",
+      url: "/admin/persona",
+      headers: authHeaders(),
+      payload: { nutricionistaId: "nao-um-uuid" },
+    });
+
+    expect(response.statusCode).toBe(400);
+    expect(response.json().codigo).toBe("VALIDACAO_INVALIDA");
+  });
+
+  it("responde 403 para nutricionista comum", async () => {
+    stubPapel = "NUTRICIONISTA";
+
+    const response = await app.inject({
+      method: "POST",
+      url: "/admin/persona",
+      headers: authHeaders(),
+      payload: { nutricionistaId: NUTRI_ID },
+    });
+
+    expect(response.statusCode).toBe(403);
+    expect(response.json().codigo).toBe("ACESSO_NEGADO");
+    expect(stubAuditoria).toHaveLength(0);
+  });
+
+  it("responde 401 sem sessão", async () => {
+    const response = await app.inject({
+      method: "POST",
+      url: "/admin/persona",
+      payload: { nutricionistaId: NUTRI_ID },
+    });
+
+    expect(response.statusCode).toBe(401);
+    expect(response.json().codigo).toBe("NAO_AUTENTICADO");
   });
 });

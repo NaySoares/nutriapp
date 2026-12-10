@@ -5,7 +5,9 @@ import { PatientRepository } from "../repositories/patientRepository.js";
 import { AppointmentRepository } from "../repositories/appointmentRepository.js";
 import { FinanceRepository } from "../repositories/financeRepository.js";
 import { SettingsRepository } from "../repositories/settingsRepository.js";
+import type { NutritionistRepository } from "../repositories/nutritionistRepository.js";
 import type { AuditRecorder } from "./auditService.js";
+import { resolvePersonaContext, type PersonaResolution } from "./personaService.js";
 import { formatarDataBR, formatarReais } from "./auditDetails.js";
 import {
   pagamentoPendenteNotificationInput,
@@ -18,18 +20,39 @@ type AppointmentServiceDependencies = {
   patients: PatientRepository;
   lancamentos: FinanceRepository;
   settings: SettingsRepository;
+  // Opcional: só usado para validar o modo persona (quem chama é admin
+  // e o alvo é um nutricionista). Sem ele, um header de persona é
+  // rejeitado com PERSONA_INVALIDA; o fluxo normal não precisa dele.
+  nutritionists?: NutritionistRepository;
   // Opcional: sem ele o serviço funciona, só não registra auditoria.
   audit?: AuditRecorder;
   // Opcional: sem ele o serviço funciona, só não cria notificações.
   notificacoes?: NotificationCreator;
 };
 
-export function createAppointmentService({sessions, appointments, patients, lancamentos, settings, audit, notificacoes}: AppointmentServiceDependencies) {
-  return {
-    async list(sessionId: string): Promise<ListAppointmentsResult> {
+export function createAppointmentService({sessions, appointments, patients, lancamentos, settings, nutritionists, audit, notificacoes}: AppointmentServiceDependencies) {
+  // Resolve o dono dos dados da requisição: o dono da sessão, ou o
+  // nutricionista-alvo quando o admin está em modo persona (ver
+  // personaService.ts). Sem o repositório de nutricionistas não dá para
+  // validar a persona, então um header de persona é rejeitado.
+  async function resolvePersona(sessionId: string, personaAlvoId?: string | null): Promise<PersonaResolution> {
+    if (!nutritionists) {
+      if (personaAlvoId) {
+        return { success: false, reason: "PERSONA_INVALIDA" };
+      }
       const ownerId = await sessions.findSessionOwner(sessionId);
-      if (!ownerId) return UNAUTHORIZED;
+      if (!ownerId) return { success: false, reason: "UNAUTHORIZED" };
+      return { success: true, context: { modo: "normal", ownerId } };
+    }
+    return resolvePersonaContext({ sessions, nutritionists }, sessionId, personaAlvoId);
+  }
 
+  return {
+    async list(sessionId: string, personaAlvoId?: string | null): Promise<ListAppointmentsResult> {
+      const resolved = await resolvePersona(sessionId, personaAlvoId);
+      if (!resolved.success) return resolved;
+
+      const ownerId = resolved.context.modo === "persona" ? resolved.context.alvo.id : resolved.context.ownerId;
       const result = await appointments.listAppointments(ownerId);
       return { success: true, data: result };
     },
@@ -217,9 +240,13 @@ export function createAppointmentService({sessions, appointments, patients, lanc
       return { success: true, data: result, lancamento };
     },
 
-    async remove(sessionId: string, appointmentId: string): Promise<DeleteAppointmentResult> {
-      const ownerId = await sessions.findSessionOwner(sessionId);
-      if (!ownerId) return UNAUTHORIZED;
+    async remove(sessionId: string, appointmentId: string, personaAlvoId?: string | null): Promise<DeleteAppointmentResult> {
+      const resolved = await resolvePersona(sessionId, personaAlvoId);
+      if (!resolved.success) return resolved;
+
+      const context = resolved.context;
+      const emPersona = context.modo === "persona";
+      const ownerId = context.modo === "persona" ? context.alvo.id : context.ownerId;
 
       const existing = await appointments.findAppointment(ownerId, appointmentId);
       if (!existing) return { success: false, reason: "NOT_FOUND" };
@@ -228,18 +255,31 @@ export function createAppointmentService({sessions, appointments, patients, lanc
       // canceladas podem ser excluídas, para preservar o histórico. Uma
       // consulta ativa, concluída ou com falta continua existindo como
       // registro — primeiro ela é cancelada (PATCH), depois excluída.
-      if (existing.status !== "cancelada") return { success: false, reason: "NAO_CANCELADA" };
+      // Exceção (modo persona): o admin agindo em nome de um
+      // nutricionista pode excluir qualquer consulta, sem passar pelo
+      // cancelamento — a decisão e a auditoria estão em docs/decisoes.md.
+      if (!emPersona && existing.status !== "cancelada") return { success: false, reason: "NAO_CANCELADA" };
 
       const deleted = await appointments.deleteAppointment(ownerId, appointmentId);
       if (!deleted) return { success: false, reason: "NOT_FOUND" };
 
-      await audit?.record({
-        nutricionistaId: ownerId,
-        acao: "CONSULTA_EXCLUIDA",
-        entidade: "consulta",
-        entidadeId: appointmentId,
-        detalhes: detalheConsulta(existing),
-      });
+      if (context.modo === "persona") {
+        await audit?.record({
+          nutricionistaId: context.adminId,
+          acao: "CONSULTA_EXCLUIDA_EM_PERSONA",
+          entidade: "consulta",
+          entidadeId: appointmentId,
+          detalhes: `${detalheConsulta(existing)} — em modo persona, em nome de ${context.alvo.nome}`,
+        });
+      } else {
+        await audit?.record({
+          nutricionistaId: ownerId,
+          acao: "CONSULTA_EXCLUIDA",
+          entidade: "consulta",
+          entidadeId: appointmentId,
+          detalhes: detalheConsulta(existing),
+        });
+      }
       return { success: true };
     }
   };

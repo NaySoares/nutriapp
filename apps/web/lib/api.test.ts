@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { z } from "zod";
 import { api, apiRequest, ApiError, setSessionExpiredHandler } from "./api";
+import { usePersonaStore } from "../stores/persona-store";
 
 // Mock do axios: a instância criada por axios.create é controlada aqui,
 // assim como axios.post (usado no refresh) e axios.isAxiosError.
@@ -8,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   create: vi.fn(),
   request: vi.fn(),
   interceptorUse: vi.fn(),
+  requestInterceptorUse: vi.fn(),
   isAxiosError: vi.fn(),
   post: vi.fn(),
 }));
@@ -15,7 +17,10 @@ const mocks = vi.hoisted(() => ({
 vi.mock("axios", () => {
   const mockInstance = {
     request: mocks.request,
-    interceptors: { response: { use: mocks.interceptorUse } },
+    interceptors: {
+      response: { use: mocks.interceptorUse },
+      request: { use: mocks.requestInterceptorUse },
+    },
   };
   mocks.create.mockImplementation(() => mockInstance);
   return {
@@ -26,6 +31,24 @@ vi.mock("axios", () => {
     },
   };
 });
+
+// O handler do interceptor de requisição é registrado na importação do
+// módulo; captura aqui, antes de qualquer beforeEach limpar os mocks.
+const requestInterceptorHandler = mocks.requestInterceptorUse.mock.calls[0]?.[0] as
+  | ((config: {
+      url?: string;
+      headers: { set: (name: string, value: string) => void };
+    }) => {
+      url?: string;
+      headers: { set: (name: string, value: string) => void };
+    })
+  | undefined;
+
+const PERSONA_ALVO = {
+  nutricionistaId: "00000000-0000-4000-8000-000000000010",
+  nome: "Ana Souza",
+  email: "ana@example.com",
+};
 
 const okBody = { codigo: "ERRO_EXEMPLO", mensagem: "Algo deu errado." };
 
@@ -49,6 +72,46 @@ describe("api (instância axios)", () => {
   it("registra um interceptor de resposta", () => {
     expect(mocks.interceptorUse).toHaveBeenCalledTimes(1);
     expect(typeof mocks.interceptorUse.mock.calls[0]![1]).toBe("function");
+  });
+
+  it("registra um interceptor de requisição (persona)", () => {
+    expect(mocks.requestInterceptorUse).toHaveBeenCalledTimes(1);
+    expect(typeof requestInterceptorHandler).toBe("function");
+  });
+
+  it("anexa o header de persona nas requisições de agenda", () => {
+    usePersonaStore.setState({ persona: PERSONA_ALVO });
+    const set = vi.fn();
+    const config = {
+      url: "/appointments",
+      headers: { set },
+    };
+
+    expect(requestInterceptorHandler!(config)).toBe(config);
+    expect(set).toHaveBeenCalledWith(
+      "x-persona-nutricionista",
+      PERSONA_ALVO.nutricionistaId
+    );
+    usePersonaStore.setState({ persona: null });
+  });
+
+  it("não anexa o header de persona fora da agenda", () => {
+    usePersonaStore.setState({ persona: PERSONA_ALVO });
+    const set = vi.fn();
+    const config = { url: "/patients", headers: { set } };
+
+    requestInterceptorHandler!(config);
+    expect(set).not.toHaveBeenCalled();
+    usePersonaStore.setState({ persona: null });
+  });
+
+  it("não anexa o header de persona sem persona ativa", () => {
+    usePersonaStore.setState({ persona: null });
+    const set = vi.fn();
+    const config = { url: "/appointments", headers: { set } };
+
+    requestInterceptorHandler!(config);
+    expect(set).not.toHaveBeenCalled();
   });
 });
 

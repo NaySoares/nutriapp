@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
 import type {
   AdminMetricasResponse,
@@ -8,7 +8,16 @@ import type {
   User,
 } from "@salgaapp/shared";
 import { useAuthStore } from "../../../stores/auth-store";
+import { usePersonaStore } from "../../../stores/persona-store";
 import AdminPage from "./page";
+
+const { routerPushMock } = vi.hoisted(() => ({
+  routerPushMock: vi.fn(),
+}));
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: routerPushMock }),
+}));
 
 const { apiMock, FakeApiError } = vi.hoisted(() => {
   class FakeApiError extends Error {
@@ -157,12 +166,23 @@ function renderPage() {
 describe("AdminPage — admin", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    window.localStorage.clear();
     useAuthStore.setState({ user: adminUser, isAuthenticated: true });
+    usePersonaStore.setState({ persona: null });
     apiMock.apiRequest.mockImplementation(
       async (path: string, config?: { method?: string }) => {
         if (path === "/me") return { nutricionista: adminUser };
         if (path === "/admin/metricas") return metricasResponse;
         if (path === "/admin/usuarios") return usuariosResponse;
+        if (path === "/admin/persona") {
+          return {
+            persona: {
+              nutricionistaId: "nutri-1",
+              nome: "Ana Souza",
+              email: "ana@example.com",
+            },
+          };
+        }
         if (path.startsWith("/admin/usuarios/")) {
           return {
             usuario: {
@@ -402,6 +422,93 @@ describe("AdminPage — admin", () => {
     );
     expect(await screen.findByText("Ana Souza")).toBeInTheDocument();
     expect(screen.queryByText("Manutenção programada")).not.toBeInTheDocument();
+  });
+
+  it("mostra a seção de persona com os nutricionistas e entra no modo ao escolher um", async () => {
+    renderPage();
+
+    await screen.findByText("Ana Souza");
+    expect(screen.getByText("Modo persona")).toBeInTheDocument();
+
+    const select = screen.getByLabelText("Nutricionista");
+    expect(select).toBeInTheDocument();
+    // Só nutricionistas entram no select (o admin não é alvo de persona).
+    const opcoes = within(select).getAllByRole("option");
+    expect(opcoes.map((opcao) => opcao.textContent)).toEqual([
+      "Escolha um nutricionista",
+      "Ana Souza (ana@example.com)",
+      "Bruno (bruno@example.com)",
+    ]);
+
+    const entrar = screen.getByRole("button", { name: "Entrar no modo persona" });
+    expect(entrar).toBeDisabled();
+
+    fireEvent.change(select, { target: { value: "nutri-1" } });
+    expect(entrar).not.toBeDisabled();
+    fireEvent.click(entrar);
+
+    await waitFor(() =>
+      expect(apiMock.apiRequest).toHaveBeenCalledWith(
+        "/admin/persona",
+        expect.objectContaining({
+          method: "POST",
+          data: { nutricionistaId: "nutri-1" },
+        })
+      )
+    );
+    expect(
+      await screen.findByText(/Você está agindo como/)
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Ver agenda de Ana Souza" })
+    ).toBeInTheDocument();
+  });
+
+  it("sai do modo persona e volta para a seleção", async () => {
+    usePersonaStore.setState({
+      persona: {
+        nutricionistaId: "nutri-1",
+        nome: "Ana Souza",
+        email: "ana@example.com",
+      },
+    });
+    renderPage();
+
+    await screen.findByText(/Você está agindo como/);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Sair do modo persona" })
+    );
+
+    await waitFor(() =>
+      expect(apiMock.apiRequest).toHaveBeenCalledWith(
+        "/admin/persona",
+        expect.objectContaining({
+          method: "DELETE",
+          data: { nutricionistaId: "nutri-1" },
+        })
+      )
+    );
+    expect(
+      await screen.findByRole("button", { name: "Entrar no modo persona" })
+    ).toBeInTheDocument();
+  });
+
+  it("o botão da agenda leva para a agenda do nutricionista-alvo", async () => {
+    usePersonaStore.setState({
+      persona: {
+        nutricionistaId: "nutri-1",
+        nome: "Ana Souza",
+        email: "ana@example.com",
+      },
+    });
+    renderPage();
+
+    await screen.findByText(/Você está agindo como/);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Ver agenda de Ana Souza" })
+    );
+
+    expect(routerPushMock).toHaveBeenCalledWith("/app/agenda");
   });
 });
 

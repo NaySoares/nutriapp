@@ -16,10 +16,58 @@ import type { AppointmentRepository } from "../repositories/appointmentRepositor
 import type { PatientRepository } from "../repositories/patientRepository.js";
 import type { FinanceRepository } from "../repositories/financeRepository.js";
 import type { SettingsRepository } from "../repositories/settingsRepository.js";
+import type { NutritionistRepository } from "../repositories/nutritionistRepository.js";
 import { createAppointmentService } from "./appointmentService.js";
 
 const OWNER_ID = "owner-id";
 const SESSION_ID = "session-id";
+const ADMIN_ID = "admin-id";
+const ALVO_ID = "00000000-0000-4000-8000-000000000010";
+const OUTRO_ADMIN_ID = "00000000-0000-4000-8000-000000000011";
+
+function profileMock(
+  overrides: {
+    id?: string;
+    nome?: string;
+    email?: string;
+    papel?: "NUTRICIONISTA" | "ADMINISTRADOR";
+  } = {}
+) {
+  return {
+    id: overrides.id ?? ALVO_ID,
+    email: overrides.email ?? "ana@example.com",
+    nome: overrides.nome ?? "Ana Souza",
+    crn: "CRN-3 12345",
+    logoPath: null,
+    papel: overrides.papel ?? "NUTRICIONISTA",
+  };
+}
+
+function nutritionistsMock(
+  overrides: Partial<NutritionistRepository> = {}
+): NutritionistRepository {
+  return {
+    findProfile: async (id: string) => {
+      if (id === ADMIN_ID)
+        return profileMock({
+          id: ADMIN_ID,
+          nome: "Admin",
+          email: "admin@salgaapp.local",
+          papel: "ADMINISTRADOR",
+        });
+      if (id === OUTRO_ADMIN_ID)
+        return profileMock({
+          id: OUTRO_ADMIN_ID,
+          nome: "Outro Admin",
+          email: "outro-admin@salgaapp.local",
+          papel: "ADMINISTRADOR",
+        });
+      if (id === ALVO_ID) return profileMock();
+      return null;
+    },
+    ...overrides,
+  } as unknown as NutritionistRepository;
+}
 
 function appointmentRecord(
   overrides: Partial<AppointmentRecord> = {}
@@ -867,6 +915,208 @@ describe("appointmentService.remove", () => {
   );
 });
 
+describe("appointmentService.remove em modo persona", () => {
+  function serviceEmPersona(
+    overrides: {
+      appointments?: Partial<AppointmentRepository>;
+      sessionsOwner?: string | null;
+    } = {}
+  ) {
+    return createAppointmentService({
+      sessions: sessionsMock(overrides.sessionsOwner ?? ADMIN_ID),
+      appointments: appointmentsMock(overrides.appointments),
+      patients: patientsMock(),
+      lancamentos: lancamentosMock(),
+      settings: settingsMock(),
+      nutritionists: nutritionistsMock(),
+    });
+  }
+
+  it("admin em persona exclui consulta confirmada, sem passar pelo cancelamento", async () => {
+    const deleteAppointment = vi.fn(async () => true);
+    const service = serviceEmPersona({
+      appointments: {
+        findAppointment: async () =>
+          appointmentRecord({ status: "confirmada", nutricionistaId: ALVO_ID }),
+        deleteAppointment,
+      },
+    });
+
+    const result = await service.remove(SESSION_ID, "appointment-id", ALVO_ID);
+
+    expect(result).toEqual({ success: true });
+    expect(deleteAppointment).toHaveBeenCalledWith(ALVO_ID, "appointment-id");
+  });
+
+  it.each(["aguardando_confirmacao", "confirmada", "concluida", "falta"] as const)(
+    "admin em persona exclui consulta com status %s",
+    async (status) => {
+      const service = serviceEmPersona({
+        appointments: {
+          findAppointment: async () =>
+            appointmentRecord({ status, nutricionistaId: ALVO_ID }),
+        },
+      });
+
+      const result = await service.remove(SESSION_ID, "appointment-id", ALVO_ID);
+
+      expect(result).toEqual({ success: true });
+    }
+  );
+
+  it("rejeita persona quando quem chama não é administrador", async () => {
+    const deleteAppointment = vi.fn(async () => true);
+    const service = serviceEmPersona({
+      sessionsOwner: OWNER_ID,
+      appointments: {
+        findAppointment: async () =>
+          appointmentRecord({ status: "confirmada", nutricionistaId: ALVO_ID }),
+        deleteAppointment,
+      },
+    });
+
+    const result = await service.remove(SESSION_ID, "appointment-id", ALVO_ID);
+
+    expect(result).toEqual({ success: false, reason: "PERSONA_INVALIDA" });
+    expect(deleteAppointment).not.toHaveBeenCalled();
+  });
+
+  it("rejeita persona com alvo inexistente", async () => {
+    const deleteAppointment = vi.fn(async () => true);
+    const service = serviceEmPersona({
+      appointments: {
+        findAppointment: async () => appointmentRecord({ status: "confirmada" }),
+        deleteAppointment,
+      },
+    });
+
+    const result = await service.remove(
+      SESSION_ID,
+      "appointment-id",
+      "00000000-0000-4000-8000-000000000099"
+    );
+
+    expect(result).toEqual({ success: false, reason: "PERSONA_INVALIDA" });
+    expect(deleteAppointment).not.toHaveBeenCalled();
+  });
+
+  it("rejeita persona como si mesmo", async () => {
+    const deleteAppointment = vi.fn(async () => true);
+    const service = serviceEmPersona({
+      appointments: {
+        findAppointment: async () => appointmentRecord({ status: "confirmada" }),
+        deleteAppointment,
+      },
+    });
+
+    const result = await service.remove(SESSION_ID, "appointment-id", ADMIN_ID);
+
+    expect(result).toEqual({ success: false, reason: "PERSONA_INVALIDA" });
+    expect(deleteAppointment).not.toHaveBeenCalled();
+  });
+
+  it("rejeita persona com alvo administrador", async () => {
+    const deleteAppointment = vi.fn(async () => true);
+    const service = serviceEmPersona({
+      appointments: {
+        findAppointment: async () => appointmentRecord({ status: "confirmada" }),
+        deleteAppointment,
+      },
+    });
+
+    const result = await service.remove(
+      SESSION_ID,
+      "appointment-id",
+      OUTRO_ADMIN_ID
+    );
+
+    expect(result).toEqual({ success: false, reason: "PERSONA_INVALIDA" });
+    expect(deleteAppointment).not.toHaveBeenCalled();
+  });
+
+  it("rejeita persona com header inválido (não é UUID)", async () => {
+    const deleteAppointment = vi.fn(async () => true);
+    const service = serviceEmPersona({
+      appointments: {
+        findAppointment: async () => appointmentRecord({ status: "confirmada" }),
+        deleteAppointment,
+      },
+    });
+
+    const result = await service.remove(SESSION_ID, "appointment-id", "nao-um-uuid");
+
+    expect(result).toEqual({ success: false, reason: "PERSONA_INVALIDA" });
+    expect(deleteAppointment).not.toHaveBeenCalled();
+  });
+
+  it("sem o repositório de nutricionistas, a persona é rejeitada", async () => {
+    const deleteAppointment = vi.fn(async () => true);
+    const service = createAppointmentService({
+      sessions: sessionsMock(ADMIN_ID),
+      appointments: appointmentsMock({
+        findAppointment: async () => appointmentRecord({ status: "confirmada" }),
+        deleteAppointment,
+      }),
+      patients: patientsMock(),
+      lancamentos: lancamentosMock(),
+      settings: settingsMock(),
+    });
+
+    const result = await service.remove(SESSION_ID, "appointment-id", ALVO_ID);
+
+    expect(result).toEqual({ success: false, reason: "PERSONA_INVALIDA" });
+    expect(deleteAppointment).not.toHaveBeenCalled();
+  });
+
+  it("responde NOT_FOUND quando a consulta não é do nutricionista-alvo", async () => {
+    const service = serviceEmPersona({
+      appointments: {
+        findAppointment: async () => null,
+      },
+    });
+
+    const result = await service.remove(SESSION_ID, "appointment-id", ALVO_ID);
+
+    expect(result).toEqual({ success: false, reason: "NOT_FOUND" });
+  });
+});
+
+describe("appointmentService.list em modo persona", () => {
+  it("lista os agendamentos do nutricionista-alvo", async () => {
+    const listAppointments = vi.fn(async () => [appointmentRecord()]);
+    const service = createAppointmentService({
+      sessions: sessionsMock(ADMIN_ID),
+      appointments: appointmentsMock({ listAppointments }),
+      patients: patientsMock(),
+      lancamentos: lancamentosMock(),
+      settings: settingsMock(),
+      nutritionists: nutritionistsMock(),
+    });
+
+    const result = await service.list(SESSION_ID, ALVO_ID);
+
+    expect(result.success).toBe(true);
+    expect(listAppointments).toHaveBeenCalledWith(ALVO_ID);
+  });
+
+  it("rejeita a listagem quando a persona é inválida", async () => {
+    const listAppointments = vi.fn(async () => [appointmentRecord()]);
+    const service = createAppointmentService({
+      sessions: sessionsMock(OWNER_ID),
+      appointments: appointmentsMock({ listAppointments }),
+      patients: patientsMock(),
+      lancamentos: lancamentosMock(),
+      settings: settingsMock(),
+      nutritionists: nutritionistsMock(),
+    });
+
+    const result = await service.list(SESSION_ID, ALVO_ID);
+
+    expect(result).toEqual({ success: false, reason: "PERSONA_INVALIDA" });
+    expect(listAppointments).not.toHaveBeenCalled();
+  });
+});
+
 describe("appointmentService — auditoria", () => {
   function serviceWithAudit(overrides: {
     appointments?: Partial<AppointmentRepository>;
@@ -954,6 +1204,52 @@ describe("appointmentService — auditoria", () => {
 
     const result = await service.remove(SESSION_ID, "appointment-id");
     expect(result).toEqual({ success: false, reason: "NAO_CANCELADA" });
+    expect(record).not.toHaveBeenCalled();
+  });
+
+  it("registra a exclusão em persona com ator admin, alvo no detalhe e código próprio", async () => {
+    const record = vi.fn(async () => {});
+    const service = createAppointmentService({
+      sessions: sessionsMock(ADMIN_ID),
+      appointments: appointmentsMock({
+        findAppointment: async () =>
+          appointmentRecord({ status: "confirmada", nutricionistaId: ALVO_ID }),
+      }),
+      patients: patientsMock(),
+      lancamentos: lancamentosMock(),
+      settings: settingsMock(),
+      nutritionists: nutritionistsMock(),
+      audit: { record },
+    });
+
+    const result = await service.remove(SESSION_ID, "appointment-id", ALVO_ID);
+    expect(result).toEqual({ success: true });
+    expect(record).toHaveBeenCalledWith({
+      nutricionistaId: ADMIN_ID,
+      acao: "CONSULTA_EXCLUIDA_EM_PERSONA",
+      entidade: "consulta",
+      entidadeId: "appointment-id",
+      detalhes:
+        "Maria Silva — 10/12/2026 às 09:00 (Primeira consulta, Confirmada) — em modo persona, em nome de Ana Souza",
+    });
+  });
+
+  it("não registra auditoria quando a exclusão em persona é rejeitada", async () => {
+    const record = vi.fn(async () => {});
+    const service = createAppointmentService({
+      sessions: sessionsMock(OWNER_ID),
+      appointments: appointmentsMock({
+        findAppointment: async () => appointmentRecord({ status: "confirmada" }),
+      }),
+      patients: patientsMock(),
+      lancamentos: lancamentosMock(),
+      settings: settingsMock(),
+      nutritionists: nutritionistsMock(),
+      audit: { record },
+    });
+
+    const result = await service.remove(SESSION_ID, "appointment-id", ALVO_ID);
+    expect(result).toEqual({ success: false, reason: "PERSONA_INVALIDA" });
     expect(record).not.toHaveBeenCalled();
   });
 });
