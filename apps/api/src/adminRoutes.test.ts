@@ -27,12 +27,15 @@ type StubUser = {
   email: string;
   crn: string | null;
   papel: "NUTRICIONISTA" | "ADMINISTRADOR";
+  bloqueadoEm: Date | null;
+  bloqueioMotivo: string | null;
   criadoEm: Date;
   atualizadoEm: Date;
   assinatura: {
     planoId: string;
     status: "ativa" | "inadimplente" | "cancelada" | "teste";
     currentPeriodEnd: Date | null;
+    cancelamentoMotivo: string | null;
   } | null;
 };
 
@@ -44,6 +47,8 @@ function baseUsers(): StubUser[] {
       email: "admin@salgaapp.local",
       crn: null,
       papel: "ADMINISTRADOR",
+      bloqueadoEm: null,
+      bloqueioMotivo: null,
       criadoEm: new Date("2026-11-01T10:00:00.000Z"),
       atualizadoEm: new Date("2026-11-01T10:00:00.000Z"),
       assinatura: null,
@@ -54,12 +59,15 @@ function baseUsers(): StubUser[] {
       email: "ana@example.com",
       crn: "CRN-3 12345",
       papel: "NUTRICIONISTA",
+      bloqueadoEm: null,
+      bloqueioMotivo: null,
       criadoEm: new Date("2026-12-01T10:00:00.000Z"),
       atualizadoEm: new Date("2026-12-01T10:00:00.000Z"),
       assinatura: {
         planoId: "unico",
         status: "ativa",
         currentPeriodEnd: new Date("2027-01-01T00:00:00.000Z"),
+        cancelamentoMotivo: null,
       },
     },
   ];
@@ -85,11 +93,21 @@ function prismaStub(): PrismaClient {
           : stubUsers.length,
       update: async (args: {
         where: { id: string };
-        data: { papel: "NUTRICIONISTA" | "ADMINISTRADOR" };
+        data: {
+          papel?: "NUTRICIONISTA" | "ADMINISTRADOR";
+          bloqueadoEm?: Date | null;
+          bloqueioMotivo?: string | null;
+        };
       }) => {
         const user = stubUsers.find((item) => item.id === args.where.id);
         if (!user) throw new Error("registro não encontrado");
-        user.papel = args.data.papel;
+        if (args.data.papel !== undefined) user.papel = args.data.papel;
+        if (args.data.bloqueadoEm !== undefined) {
+          user.bloqueadoEm = args.data.bloqueadoEm;
+        }
+        if (args.data.bloqueioMotivo !== undefined) {
+          user.bloqueioMotivo = args.data.bloqueioMotivo;
+        }
         return user;
       },
     },
@@ -97,6 +115,41 @@ function prismaStub(): PrismaClient {
       create: async () => ({ id: SESSION_ID, nutricionistaId: ADMIN_ID }),
       findFirst: async () => null,
       findUnique: async () => ({ nutricionistaId: ADMIN_ID }),
+      updateMany: async () => ({ count: 1 }),
+    },
+    assinatura: {
+      findUnique: async (args: { where: { nutricionistaId: string } }) => {
+        const user = stubUsers.find(
+          (item) => item.id === args.where.nutricionistaId
+        );
+        return user?.assinatura ? { id: "assinatura-1" } : null;
+      },
+      update: async (args: {
+        where: { nutricionistaId: string };
+        data: {
+          status: "cancelada";
+          cancelAtPeriodEnd: boolean;
+          cancelamentoMotivo: string;
+        };
+      }) => {
+        const user = stubUsers.find(
+          (item) => item.id === args.where.nutricionistaId
+        );
+        if (!user?.assinatura) throw new Error("registro não encontrado");
+        user.assinatura.status = args.data.status;
+        user.assinatura.cancelamentoMotivo = args.data.cancelamentoMotivo;
+        return {
+          id: "assinatura-1",
+          nutricionistaId: user.id,
+          stripeCustomerId: null,
+          stripeSubscriptionId: null,
+          planoId: user.assinatura.planoId,
+          status: user.assinatura.status,
+          currentPeriodEnd: user.assinatura.currentPeriodEnd,
+          cancelAtPeriodEnd: args.data.cancelAtPeriodEnd,
+          cancelamentoMotivo: args.data.cancelamentoMotivo,
+        };
+      },
     },
     resetSenha: {
       findFirst: async () => null,
@@ -176,6 +229,9 @@ describe("GET /admin/usuarios", () => {
       planoId: null,
       planoNome: null,
       statusPagamento: "sem_plano",
+      bloqueado: false,
+      bloqueioMotivo: null,
+      cancelamentoMotivo: null,
     });
     expect(body.usuarios.items[1].statusPagamento).toBe("ativa");
     expect(body.usuarios.items[1].planoNome).toBe("Único");
@@ -470,6 +526,8 @@ describe("POST /admin/persona e DELETE /admin/persona", () => {
       email: "outro-admin@salgaapp.local",
       crn: null,
       papel: "ADMINISTRADOR",
+      bloqueadoEm: null,
+      bloqueioMotivo: null,
       criadoEm: new Date("2026-11-01T10:00:00.000Z"),
       atualizadoEm: new Date("2026-11-01T10:00:00.000Z"),
       assinatura: null,
@@ -523,5 +581,177 @@ describe("POST /admin/persona e DELETE /admin/persona", () => {
 
     expect(response.statusCode).toBe(401);
     expect(response.json().codigo).toBe("NAO_AUTENTICADO");
+  });
+});
+
+describe("POST /admin/usuarios/:id/assinatura/cancelar, /bloquear e /desbloquear", () => {
+  const previousSecret = process.env.SESSION_SECRET;
+  let app: FastifyInstance;
+
+  beforeAll(async () => {
+    process.env.SESSION_SECRET = TEST_SECRET;
+    app = await buildApp(prismaStub(), async () => undefined);
+    await app.ready();
+  });
+
+  afterAll(async () => {
+    await app.close();
+    if (previousSecret === undefined) delete process.env.SESSION_SECRET;
+    else process.env.SESSION_SECRET = previousSecret;
+  });
+
+  beforeEach(() => {
+    stubPapel = "ADMINISTRADOR";
+    stubUsers = baseUsers();
+    stubAuditoria = [];
+  });
+
+  it("cancela a assinatura com motivo e registra ASSINATURA_CANCELADA", async () => {
+    const response = await app.inject({
+      method: "POST",
+      url: `/admin/usuarios/${NUTRI_ID}/assinatura/cancelar`,
+      headers: authHeaders(),
+      payload: { observacoes: "Inadimplência reiterada." },
+    });
+
+    expect(response.statusCode).toBe(200);
+    const body = response.json();
+    expect(body.usuario.statusPagamento).toBe("cancelada");
+    expect(body.usuario.cancelamentoMotivo).toBe("Inadimplência reiterada.");
+    expect(body.usuario.bloqueado).toBe(false);
+    expect(stubAuditoria).toHaveLength(1);
+    expect(stubAuditoria[0]).toMatchObject({
+      nutricionistaId: ADMIN_ID,
+      acao: "ASSINATURA_CANCELADA",
+      entidade: "nutricionista",
+      entidadeId: NUTRI_ID,
+      detalhes: "Assinatura cancelada. Motivo: Inadimplência reiterada.",
+    });
+  });
+
+  it("bloqueia com motivo, revoga as sessões e registra USUARIO_BLOQUEADO", async () => {
+    const response = await app.inject({
+      method: "POST",
+      url: `/admin/usuarios/${NUTRI_ID}/bloquear`,
+      headers: authHeaders(),
+      payload: { observacoes: "Uso indevido da conta." },
+    });
+
+    expect(response.statusCode).toBe(200);
+    const body = response.json();
+    expect(body.usuario.bloqueado).toBe(true);
+    expect(body.usuario.bloqueioMotivo).toBe("Uso indevido da conta.");
+    // Bloquear não cancela a assinatura: ações independentes.
+    expect(body.usuario.statusPagamento).toBe("ativa");
+    expect(stubAuditoria).toHaveLength(1);
+    expect(stubAuditoria[0]).toMatchObject({
+      nutricionistaId: ADMIN_ID,
+      acao: "USUARIO_BLOQUEADO",
+      entidade: "nutricionista",
+      entidadeId: NUTRI_ID,
+      detalhes: "Usuário bloqueado. Motivo: Uso indevido da conta.",
+    });
+  });
+
+  it("desbloqueia com motivo e registra USUARIO_DESBLOQUEADO", async () => {
+    stubUsers[1]!.bloqueadoEm = new Date("2026-12-10T10:00:00.000Z");
+    stubUsers[1]!.bloqueioMotivo = "Uso indevido da conta.";
+
+    const response = await app.inject({
+      method: "POST",
+      url: `/admin/usuarios/${NUTRI_ID}/desbloquear`,
+      headers: authHeaders(),
+      payload: { observacoes: "Regularizado." },
+    });
+
+    expect(response.statusCode).toBe(200);
+    const body = response.json();
+    expect(body.usuario.bloqueado).toBe(false);
+    expect(body.usuario.bloqueioMotivo).toBeNull();
+    expect(stubAuditoria).toHaveLength(1);
+    expect(stubAuditoria[0]).toMatchObject({
+      acao: "USUARIO_DESBLOQUEADO",
+      detalhes: "Usuário desbloqueado. Motivo: Regularizado.",
+    });
+  });
+
+  it("responde 400 sem observações (motivo obrigatório)", async () => {
+    for (const rota of [
+      `/admin/usuarios/${NUTRI_ID}/assinatura/cancelar`,
+      `/admin/usuarios/${NUTRI_ID}/bloquear`,
+      `/admin/usuarios/${NUTRI_ID}/desbloquear`,
+    ]) {
+      const response = await app.inject({
+        method: "POST",
+        url: rota,
+        headers: authHeaders(),
+        payload: { observacoes: "" },
+      });
+      expect(response.statusCode).toBe(400);
+      expect(response.json().codigo).toBe("VALIDACAO_INVALIDA");
+    }
+    expect(stubAuditoria).toHaveLength(0);
+  });
+
+  it("responde 400 ao cancelar usuário sem assinatura", async () => {
+    const response = await app.inject({
+      method: "POST",
+      url: `/admin/usuarios/${ADMIN_ID}/assinatura/cancelar`,
+      headers: authHeaders(),
+      payload: { observacoes: "Sem motivo." },
+    });
+
+    // O admin não pode cancelar a própria assinatura (o alvo é ele
+    // mesmo); sem assinatura, a recusa seria a mesma.
+    expect(response.statusCode).toBe(400);
+    expect(stubAuditoria).toHaveLength(0);
+  });
+
+  it("responde 400 ao bloquear a si mesmo", async () => {
+    const response = await app.inject({
+      method: "POST",
+      url: `/admin/usuarios/${ADMIN_ID}/bloquear`,
+      headers: authHeaders(),
+      payload: { observacoes: "Teste." },
+    });
+
+    expect(response.statusCode).toBe(400);
+    expect(stubAuditoria).toHaveLength(0);
+  });
+
+  it("responde 404 para usuário inexistente", async () => {
+    const response = await app.inject({
+      method: "POST",
+      url: "/admin/usuarios/00000000-0000-4000-8000-000000000199/bloquear",
+      headers: authHeaders(),
+      payload: { observacoes: "Teste." },
+    });
+
+    expect(response.statusCode).toBe(404);
+    expect(response.json().codigo).toBe("NAO_ENCONTRADO");
+  });
+
+  it("responde 403 para nutricionista comum", async () => {
+    stubPapel = "NUTRICIONISTA";
+
+    const response = await app.inject({
+      method: "POST",
+      url: `/admin/usuarios/${NUTRI_ID}/bloquear`,
+      headers: authHeaders(),
+      payload: { observacoes: "Teste." },
+    });
+
+    expect(response.statusCode).toBe(403);
+    expect(stubAuditoria).toHaveLength(0);
+  });
+
+  it("responde 401 sem sessão", async () => {
+    const response = await app.inject({
+      method: "POST",
+      url: `/admin/usuarios/${NUTRI_ID}/bloquear`,
+      payload: { observacoes: "Teste." },
+    });
+
+    expect(response.statusCode).toBe(401);
   });
 });

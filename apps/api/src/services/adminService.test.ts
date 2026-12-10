@@ -6,6 +6,7 @@ import type {
   NutritionistRepository,
 } from "../repositories/nutritionistRepository.js";
 import type { AuditRecorder } from "./auditService.js";
+import type { SubscriptionRepository } from "../repositories/subscriptionRepository.js";
 
 const OWNER_ID = "00000000-0000-4000-8000-000000000001";
 const SESSION_ID = "session-id";
@@ -19,6 +20,8 @@ function adminRow(
     email: "ana@example.com",
     crn: "CRN-3 12345",
     papel: "NUTRICIONISTA",
+    bloqueadoEm: null,
+    bloqueioMotivo: null,
     criadoEm: new Date("2026-12-01T10:00:00.000Z"),
     atualizadoEm: new Date("2026-12-01T10:00:00.000Z"),
     assinatura: null,
@@ -75,8 +78,29 @@ function nutritionistsMock(
       id: string,
       papel: "NUTRICIONISTA" | "ADMINISTRADOR"
     ) => adminRow({ id, papel }),
+    bloquear: async (id: string, motivo: string) =>
+      adminRow({
+        id,
+        bloqueadoEm: new Date("2026-12-10T10:00:00.000Z"),
+        bloqueioMotivo: motivo,
+      }),
+    desbloquear: async (id: string) => adminRow({ id }),
     ...overrides,
   } as unknown as NutritionistRepository;
+}
+
+function subscriptionsMock(
+  overrides: Partial<SubscriptionRepository> = {}
+): SubscriptionRepository {
+  return {
+    findByNutritionistId: async () => null,
+    findByStripeSubscriptionId: async () => null,
+    upsertByNutritionistId: async () => {
+      throw new Error("upsert não mockado neste teste");
+    },
+    cancelar: async () => null,
+    ...overrides,
+  } as unknown as SubscriptionRepository;
 }
 
 describe("adminService.listUsers", () => {
@@ -87,6 +111,7 @@ describe("adminService.listUsers", () => {
           planoId: "unico",
           status: "ativa",
           currentPeriodEnd: new Date("2027-01-01T00:00:00.000Z"),
+          cancelamentoMotivo: null,
         },
       }),
       adminRow({
@@ -103,6 +128,7 @@ describe("adminService.listUsers", () => {
         listAllWithSubscription: async () => rows,
         countAllWithSubscription: async () => 2,
       }),
+      subscriptions: subscriptionsMock(),
       audit: { record: async () => undefined },
     });
 
@@ -124,6 +150,9 @@ describe("adminService.listUsers", () => {
       planoId: "unico",
       planoNome: "Único",
       statusPagamento: "ativa",
+      bloqueado: false,
+      bloqueioMotivo: null,
+      cancelamentoMotivo: null,
     });
     expect(result.data.usuarios.items[1]!.statusPagamento).toBe("sem_plano");
     expect(result.data.usuarios.items[1]!.planoId).toBeNull();
@@ -138,6 +167,7 @@ describe("adminService.listUsers", () => {
         listAllWithSubscription: listAll,
         countAllWithSubscription: countAll,
       }),
+      subscriptions: subscriptionsMock(),
       audit: { record: async () => undefined },
     });
 
@@ -165,6 +195,7 @@ describe("adminService.listUsers", () => {
     const service = createAdminService({
       sessions: sessionsMock(null),
       nutritionists: nutritionistsMock(),
+      subscriptions: subscriptionsMock(),
       audit: { record: async () => undefined },
     });
 
@@ -184,6 +215,7 @@ describe("adminService.updateRole", () => {
     const service = createAdminService({
       sessions: sessionsMock(OWNER_ID),
       nutritionists: nutritionistsMock(overrides),
+      subscriptions: subscriptionsMock(),
       audit,
     });
     return { service, record };
@@ -301,6 +333,7 @@ describe("adminService.updateRole", () => {
     const service = createAdminService({
       sessions: sessionsMock(null),
       nutritionists: nutritionistsMock(),
+      subscriptions: subscriptionsMock(),
       audit: { record: async () => undefined },
     });
 
@@ -321,6 +354,7 @@ describe("adminService persona", () => {
     const service = createAdminService({
       sessions: sessionsMock(OWNER_ID),
       nutritionists: nutritionistsMock(overrides),
+      subscriptions: subscriptionsMock(),
       audit,
     });
     return { service, record };
@@ -428,6 +462,7 @@ describe("adminService persona", () => {
       const service = createAdminService({
         sessions: sessionsMock(null),
         nutritionists: nutritionistsMock(),
+        subscriptions: subscriptionsMock(),
         audit: { record: async () => undefined },
       });
 
@@ -446,6 +481,7 @@ describe("calcularMetricasAdmin", () => {
           planoId: "unico",
           status: "ativa",
           currentPeriodEnd: new Date("2027-01-01T00:00:00.000Z"),
+          cancelamentoMotivo: null,
         },
       }),
       adminRow({
@@ -458,6 +494,7 @@ describe("calcularMetricasAdmin", () => {
           planoId: "unico",
           status: "inadimplente",
           currentPeriodEnd: new Date("2026-12-20T00:00:00.000Z"),
+          cancelamentoMotivo: null,
         },
       }),
       adminRow({
@@ -470,6 +507,7 @@ describe("calcularMetricasAdmin", () => {
           planoId: "unico",
           status: "cancelada",
           currentPeriodEnd: null,
+          cancelamentoMotivo: null,
         },
       }),
       adminRow({
@@ -528,6 +566,7 @@ describe("calcularMetricasAdmin", () => {
           planoId: "unico",
           status: "cancelada",
           currentPeriodEnd: null,
+          cancelamentoMotivo: null,
         },
       })
     );
@@ -551,6 +590,7 @@ describe("adminService.metrics", () => {
           planoId: "unico",
           status: "ativa",
           currentPeriodEnd: new Date("2027-01-01T00:00:00.000Z"),
+          cancelamentoMotivo: null,
         },
       }),
     ];
@@ -559,6 +599,7 @@ describe("adminService.metrics", () => {
       nutritionists: nutritionistsMock({
         findAllWithSubscription: async () => rows,
       }),
+      subscriptions: subscriptionsMock(),
       audit: { record: async () => undefined },
     });
 
@@ -574,11 +615,381 @@ describe("adminService.metrics", () => {
     const service = createAdminService({
       sessions: sessionsMock(null),
       nutritionists: nutritionistsMock(),
+      subscriptions: subscriptionsMock(),
       audit: { record: async () => undefined },
     });
 
     const result = await service.metrics(SESSION_ID);
 
     expect(result).toEqual({ success: false, reason: "UNAUTHORIZED" });
+  });
+});
+
+describe("adminService.cancelarAssinatura", () => {
+  const TARGET_ID = "00000000-0000-4000-8000-000000000101";
+  const MOTIVO = "Inadimplência reiterada.";
+
+  function setup(overrides: Partial<NutritionistRepository> = {}) {
+    const record = vi.fn(async () => undefined);
+    const audit: AuditRecorder = { record };
+    const cancelar = vi.fn(async () => null);
+    const service = createAdminService({
+      sessions: sessionsMock(OWNER_ID),
+      nutritionists: nutritionistsMock(overrides),
+      subscriptions: subscriptionsMock({ cancelar }),
+      audit,
+    });
+    return { service, record, cancelar };
+  }
+
+  function alvoComAssinatura(
+    overrides: Partial<AdminUserRow> = {}
+  ): AdminUserRow {
+    return adminRow({
+      id: TARGET_ID,
+      assinatura: {
+        planoId: "unico",
+        status: "ativa",
+        currentPeriodEnd: new Date("2027-01-01T00:00:00.000Z"),
+        cancelamentoMotivo: null,
+      },
+      ...overrides,
+    });
+  }
+
+  it("cancela a assinatura e registra ASSINATURA_CANCELADA com o motivo", async () => {
+    const alvo = alvoComAssinatura();
+    const cancelado = alvoComAssinatura({
+      assinatura: {
+        planoId: "unico",
+        status: "cancelada",
+        currentPeriodEnd: new Date("2027-01-01T00:00:00.000Z"),
+        cancelamentoMotivo: MOTIVO,
+      },
+    });
+    const { service, record, cancelar } = setup({
+      findWithSubscription: vi
+        .fn()
+        .mockResolvedValueOnce(alvo)
+        .mockResolvedValueOnce(cancelado),
+    });
+
+    const result = await service.cancelarAssinatura(SESSION_ID, TARGET_ID, {
+      observacoes: MOTIVO,
+    });
+
+    expect(result.success).toBe(true);
+    if (!result.success) return;
+    expect(result.data.usuario.statusPagamento).toBe("cancelada");
+    expect(result.data.usuario.cancelamentoMotivo).toBe(MOTIVO);
+    expect(cancelar).toHaveBeenCalledWith(TARGET_ID, MOTIVO);
+    expect(record).toHaveBeenCalledWith({
+      nutricionistaId: OWNER_ID,
+      acao: "ASSINATURA_CANCELADA",
+      entidade: "nutricionista",
+      entidadeId: TARGET_ID,
+      detalhes: `Assinatura cancelada. Motivo: ${MOTIVO}`,
+    });
+  });
+
+  it("recusa cancelar quando o usuário não tem assinatura", async () => {
+    const { service, record, cancelar } = setup({
+      findWithSubscription: async () => adminRow({ id: TARGET_ID }),
+    });
+
+    const result = await service.cancelarAssinatura(SESSION_ID, TARGET_ID, {
+      observacoes: MOTIVO,
+    });
+
+    expect(result).toEqual({
+      success: false,
+      reason: "INVALID_INPUT",
+      mensagem: "Este usuário não possui assinatura para cancelar.",
+    });
+    expect(cancelar).not.toHaveBeenCalled();
+    expect(record).not.toHaveBeenCalled();
+  });
+
+  it("recusa cancelar uma assinatura já cancelada", async () => {
+    const { service, record, cancelar } = setup({
+      findWithSubscription: async () =>
+        alvoComAssinatura({
+          assinatura: {
+            planoId: "unico",
+            status: "cancelada",
+            currentPeriodEnd: null,
+            cancelamentoMotivo: MOTIVO,
+          },
+        }),
+    });
+
+    const result = await service.cancelarAssinatura(SESSION_ID, TARGET_ID, {
+      observacoes: MOTIVO,
+    });
+
+    expect(result).toEqual({
+      success: false,
+      reason: "INVALID_INPUT",
+      mensagem: "A assinatura deste usuário já está cancelada.",
+    });
+    expect(cancelar).not.toHaveBeenCalled();
+    expect(record).not.toHaveBeenCalled();
+  });
+
+  it("recusa cancelar a própria assinatura", async () => {
+    const { service, record, cancelar } = setup({
+      findWithSubscription: async () =>
+        alvoComAssinatura({ id: OWNER_ID }),
+    });
+
+    const result = await service.cancelarAssinatura(SESSION_ID, OWNER_ID, {
+      observacoes: MOTIVO,
+    });
+
+    expect(result).toEqual({
+      success: false,
+      reason: "INVALID_INPUT",
+      mensagem: "Você não pode cancelar a própria assinatura.",
+    });
+    expect(cancelar).not.toHaveBeenCalled();
+    expect(record).not.toHaveBeenCalled();
+  });
+
+  it("responde NOT_FOUND para usuário inexistente", async () => {
+    const { service, record } = setup({
+      findWithSubscription: async () => null,
+    });
+
+    const result = await service.cancelarAssinatura(
+      SESSION_ID,
+      "00000000-0000-4000-8000-000000000199",
+      { observacoes: MOTIVO }
+    );
+
+    expect(result).toEqual({ success: false, reason: "NOT_FOUND" });
+    expect(record).not.toHaveBeenCalled();
+  });
+
+  it("recusa sem sessão", async () => {
+    const service = createAdminService({
+      sessions: sessionsMock(null),
+      nutritionists: nutritionistsMock(),
+      subscriptions: subscriptionsMock(),
+      audit: { record: async () => undefined },
+    });
+
+    const result = await service.cancelarAssinatura(SESSION_ID, TARGET_ID, {
+      observacoes: MOTIVO,
+    });
+
+    expect(result).toEqual({ success: false, reason: "UNAUTHORIZED" });
+  });
+});
+
+describe("adminService.bloquearUsuario e desbloquearUsuario", () => {
+  const TARGET_ID = "00000000-0000-4000-8000-000000000101";
+  const MOTIVO = "Uso indevido da conta.";
+
+  function setup(overrides: Partial<NutritionistRepository> = {}) {
+    const record = vi.fn(async () => undefined);
+    const audit: AuditRecorder = { record };
+    const revokeSessions = vi.fn(async () => 2);
+    const sessions = { ...sessionsMock(OWNER_ID), revokeSessions };
+    const service = createAdminService({
+      sessions,
+      nutritionists: nutritionistsMock(overrides),
+      subscriptions: subscriptionsMock(),
+      audit,
+    });
+    return { service, record, revokeSessions };
+  }
+
+  it("bloqueia, revoga as sessões e registra USUARIO_BLOQUEADO com o motivo", async () => {
+    const { service, record, revokeSessions } = setup({
+      findWithSubscription: async () => adminRow({ id: TARGET_ID }),
+    });
+
+    const result = await service.bloquearUsuario(
+      SESSION_ID,
+      TARGET_ID,
+      { observacoes: MOTIVO }
+    );
+
+    expect(result.success).toBe(true);
+    if (!result.success) return;
+    expect(result.data.usuario.bloqueado).toBe(true);
+    expect(result.data.usuario.bloqueioMotivo).toBe(MOTIVO);
+    expect(revokeSessions).toHaveBeenCalledWith(TARGET_ID);
+    expect(record).toHaveBeenCalledWith({
+      nutricionistaId: OWNER_ID,
+      acao: "USUARIO_BLOQUEADO",
+      entidade: "nutricionista",
+      entidadeId: TARGET_ID,
+      detalhes: `Usuário bloqueado. Motivo: ${MOTIVO}`,
+    });
+  });
+
+  it("recusa bloquear um usuário já bloqueado", async () => {
+    const { service, record, revokeSessions } = setup({
+      findWithSubscription: async () =>
+        adminRow({
+          id: TARGET_ID,
+          bloqueadoEm: new Date("2026-12-10T10:00:00.000Z"),
+          bloqueioMotivo: MOTIVO,
+        }),
+    });
+
+    const result = await service.bloquearUsuario(SESSION_ID, TARGET_ID, {
+      observacoes: MOTIVO,
+    });
+
+    expect(result).toEqual({
+      success: false,
+      reason: "INVALID_INPUT",
+      mensagem: "Este usuário já está bloqueado.",
+    });
+    expect(revokeSessions).not.toHaveBeenCalled();
+    expect(record).not.toHaveBeenCalled();
+  });
+
+  it("recusa bloquear a si mesmo", async () => {
+    const { service, record } = setup({
+      findWithSubscription: async () => adminRow({ id: OWNER_ID }),
+    });
+
+    const result = await service.bloquearUsuario(SESSION_ID, OWNER_ID, {
+      observacoes: MOTIVO,
+    });
+
+    expect(result).toEqual({
+      success: false,
+      reason: "INVALID_INPUT",
+      mensagem: "Você não pode bloquear a si mesmo.",
+    });
+    expect(record).not.toHaveBeenCalled();
+  });
+
+  it("recusa bloquear o último administrador", async () => {
+    const { service, record } = setup({
+      findWithSubscription: async () =>
+        adminRow({ id: TARGET_ID, papel: "ADMINISTRADOR" }),
+      countAdmins: async () => 1,
+    });
+
+    const result = await service.bloquearUsuario(SESSION_ID, TARGET_ID, {
+      observacoes: MOTIVO,
+    });
+
+    expect(result).toEqual({
+      success: false,
+      reason: "INVALID_INPUT",
+      mensagem: "Não é possível bloquear o último administrador do sistema.",
+    });
+    expect(record).not.toHaveBeenCalled();
+  });
+
+  it("desbloqueia e registra USUARIO_DESBLOQUEADO com o motivo", async () => {
+    const { service, record } = setup({
+      findWithSubscription: async () =>
+        adminRow({
+          id: TARGET_ID,
+          bloqueadoEm: new Date("2026-12-10T10:00:00.000Z"),
+          bloqueioMotivo: MOTIVO,
+        }),
+    });
+
+    const result = await service.desbloquearUsuario(SESSION_ID, TARGET_ID, {
+      observacoes: "Regularizado.",
+    });
+
+    expect(result.success).toBe(true);
+    if (!result.success) return;
+    expect(result.data.usuario.bloqueado).toBe(false);
+    expect(result.data.usuario.bloqueioMotivo).toBeNull();
+    expect(record).toHaveBeenCalledWith({
+      nutricionistaId: OWNER_ID,
+      acao: "USUARIO_DESBLOQUEADO",
+      entidade: "nutricionista",
+      entidadeId: TARGET_ID,
+      detalhes: "Usuário desbloqueado. Motivo: Regularizado.",
+    });
+  });
+
+  it("recusa desbloquear um usuário que não está bloqueado", async () => {
+    const { service, record } = setup({
+      findWithSubscription: async () => adminRow({ id: TARGET_ID }),
+    });
+
+    const result = await service.desbloquearUsuario(SESSION_ID, TARGET_ID, {
+      observacoes: "Regularizado.",
+    });
+
+    expect(result).toEqual({
+      success: false,
+      reason: "INVALID_INPUT",
+      mensagem: "Este usuário não está bloqueado.",
+    });
+    expect(record).not.toHaveBeenCalled();
+  });
+
+  it("cancelar e bloquear são independentes: cancelar não bloqueia e bloquear não cancela", async () => {
+    const alvo = adminRow({
+      id: TARGET_ID,
+      assinatura: {
+        planoId: "unico",
+        status: "ativa",
+        currentPeriodEnd: new Date("2027-01-01T00:00:00.000Z"),
+        cancelamentoMotivo: null,
+      },
+    });
+    const cancelado = adminRow({
+      id: TARGET_ID,
+      assinatura: {
+        planoId: "unico",
+        status: "cancelada",
+        currentPeriodEnd: new Date("2027-01-01T00:00:00.000Z"),
+        cancelamentoMotivo: MOTIVO,
+      },
+    });
+    const serviceCancelar = createAdminService({
+      sessions: sessionsMock(OWNER_ID),
+      nutritionists: nutritionistsMock({
+        findWithSubscription: vi
+          .fn()
+          .mockResolvedValueOnce(alvo)
+          .mockResolvedValueOnce(cancelado),
+      }),
+      subscriptions: subscriptionsMock({ cancelar: async () => null }),
+      audit: { record: async () => undefined },
+    });
+
+    const canceladoResult = await serviceCancelar.cancelarAssinatura(
+      SESSION_ID,
+      TARGET_ID,
+      { observacoes: MOTIVO }
+    );
+    expect(canceladoResult.success).toBe(true);
+    if (!canceladoResult.success) return;
+    expect(canceladoResult.data.usuario.bloqueado).toBe(false);
+    expect(canceladoResult.data.usuario.statusPagamento).toBe("cancelada");
+
+    const { service: serviceBloquear } = setup({
+      findWithSubscription: async () => alvo,
+      bloquear: async (_id: string, motivo: string) =>
+        adminRow({
+          ...alvo,
+          bloqueadoEm: new Date("2026-12-10T10:00:00.000Z"),
+          bloqueioMotivo: motivo,
+        }),
+    });
+    const bloqueadoResult = await serviceBloquear.bloquearUsuario(
+      SESSION_ID,
+      TARGET_ID,
+      { observacoes: MOTIVO }
+    );
+    expect(bloqueadoResult.success).toBe(true);
+    if (!bloqueadoResult.success) return;
+    expect(bloqueadoResult.data.usuario.bloqueado).toBe(true);
+    expect(bloqueadoResult.data.usuario.statusPagamento).toBe("ativa");
   });
 });

@@ -29,6 +29,9 @@ import {
   adminMetricasResponseSchema,
   adminUsuariosResponseSchema,
   atualizarPapelResponseSchema,
+  bloquearUsuarioResponseSchema,
+  cancelarAssinaturaResponseSchema,
+  desbloquearUsuarioResponseSchema,
   type AdminAviso,
   type AdminMetricasResponse,
   type AdminUsuario,
@@ -90,6 +93,17 @@ export default function AdminPage() {
   const [totalItems, setTotalItems] = useState(0);
   const [loading, setLoading] = useState(false);
   const [confirmingId, setConfirmingId] = useState<string | null>(null);
+
+  // Cancelar assinatura / bloquear / desbloquear (ver docs/decisoes.md):
+  // ações independentes, cada uma com o campo de observações (motivo)
+  // obrigatório, confirmado num modal próprio.
+  type AcaoUsuario = 'cancelar' | 'bloquear' | 'desbloquear';
+  const [acaoAlvo, setAcaoAlvo] = useState<{
+    usuario: AdminUsuario;
+    tipo: AcaoUsuario;
+  } | null>(null);
+  const [observacoes, setObservacoes] = useState('');
+  const [enviandoAcao, setEnviandoAcao] = useState(false);
 
   // Central de notificações (admin): aviso rápido + enviados + e-mail.
   const [avisos, setAvisos] = useState<AdminAviso[]>([]);
@@ -358,6 +372,86 @@ export default function AdminPage() {
           ? reason.message
           : 'Não foi possível alterar o papel.'
       );
+    }
+  }
+
+  const ACAO_CONFIG: Record<
+    AcaoUsuario,
+    {
+      titulo: string;
+      descricao: string;
+      confirmar: string;
+      sucesso: string;
+      erro: string;
+    }
+  > = {
+    cancelar: {
+      titulo: 'Cancelar assinatura',
+      descricao:
+        'A assinatura será cancelada no sistema e o usuário verá um aviso ao entrar, com um atalho para a tela de assinatura. A cobrança é demonstrativa — nada muda no Stripe.',
+      confirmar: 'Cancelar assinatura',
+      sucesso: 'Assinatura cancelada.',
+      erro: 'Não foi possível cancelar a assinatura.',
+    },
+    bloquear: {
+      titulo: 'Bloquear usuário',
+      descricao:
+        'O usuário não consegue mais usar o sistema enquanto bloqueado e as sessões dele são encerradas na hora. O desbloqueio é feito aqui mesmo, nesta tela.',
+      confirmar: 'Bloquear usuário',
+      sucesso: 'Usuário bloqueado.',
+      erro: 'Não foi possível bloquear o usuário.',
+    },
+    desbloquear: {
+      titulo: 'Desbloquear usuário',
+      descricao:
+        'O usuário volta a poder usar o sistema. As sessões encerradas no bloqueio não voltam — ele entra novamente com e-mail e senha.',
+      confirmar: 'Desbloquear usuário',
+      sucesso: 'Usuário desbloqueado.',
+      erro: 'Não foi possível desbloquear o usuário.',
+    },
+  };
+
+  async function confirmarAcao() {
+    if (!acaoAlvo || enviandoAcao) return;
+    const motivo = observacoes.trim();
+    if (!motivo) return;
+    setEnviandoAcao(true);
+    try {
+      const { usuario, tipo } = acaoAlvo;
+      const rota =
+        tipo === 'cancelar'
+          ? `/admin/usuarios/${usuario.id}/assinatura/cancelar`
+          : tipo === 'bloquear'
+            ? `/admin/usuarios/${usuario.id}/bloquear`
+            : `/admin/usuarios/${usuario.id}/desbloquear`;
+      const schema =
+        tipo === 'cancelar'
+          ? cancelarAssinaturaResponseSchema
+          : tipo === 'bloquear'
+            ? bloquearUsuarioResponseSchema
+            : desbloquearUsuarioResponseSchema;
+      const response = await apiRequest(rota, {
+        method: 'POST',
+        data: { observacoes: motivo },
+        schema,
+      });
+      setItems((current) =>
+        current.map((currentItem) =>
+          currentItem.id === usuario.id ? response.usuario : currentItem
+        )
+      );
+      toast.success(ACAO_CONFIG[tipo].sucesso);
+      setAcaoAlvo(null);
+      setObservacoes('');
+      void loadMetricas();
+    } catch (reason) {
+      toast.error(
+        reason instanceof Error
+          ? reason.message
+          : ACAO_CONFIG[acaoAlvo.tipo].erro
+      );
+    } finally {
+      setEnviandoAcao(false);
     }
   }
 
@@ -749,6 +843,16 @@ export default function AdminPage() {
                           <span className="mt-0.5 block text-[10px] text-[var(--muted)]">
                             {item.email}
                           </span>
+                          {item.bloqueado && item.bloqueioMotivo && (
+                            <span className="mt-0.5 block text-[10px] leading-4 text-[var(--red-text)]">
+                              Bloqueado: {item.bloqueioMotivo}
+                            </span>
+                          )}
+                          {item.cancelamentoMotivo && (
+                            <span className="mt-0.5 block text-[10px] leading-4 text-[var(--muted)]">
+                              Cancelamento: {item.cancelamentoMotivo}
+                            </span>
+                          )}
                         </td>
                         <td className="px-4 py-3.5">
                           <span
@@ -760,6 +864,11 @@ export default function AdminPage() {
                           >
                             {PAPEL_LABELS[item.papel]}
                           </span>
+                          {item.bloqueado && (
+                            <span className="pill ml-1 bg-[var(--red-soft)] text-[var(--red-text)]">
+                              Bloqueado
+                            </span>
+                          )}
                         </td>
                         <td className="px-4 py-3.5 text-[11px] text-[var(--muted)]">
                           {item.planoNome ?? '—'}
@@ -779,24 +888,73 @@ export default function AdminPage() {
                           {formatDate(item.criadoEm)}
                         </td>
                         <td className="px-4 py-3.5">
-                          <button
-                            onClick={() => void changeRole(item)}
-                            disabled={isSelf}
-                            title={
-                              isSelf
-                                ? 'Você não pode alterar o próprio papel.'
-                                : undefined
-                            }
-                            className="text-[11px] font-semibold text-[var(--green-text)] hover:text-[var(--green-dark)] disabled:cursor-not-allowed disabled:text-[var(--muted)]"
-                          >
-                            {isSelf
-                              ? 'Você'
-                              : confirming
-                                ? 'Confirmar?'
-                                : item.papel === 'ADMINISTRADOR'
-                                  ? 'Remover admin'
-                                  : 'Tornar admin'}
-                          </button>
+                          <div className="flex flex-col items-start gap-1">
+                            <button
+                              onClick={() => void changeRole(item)}
+                              disabled={isSelf}
+                              title={
+                                isSelf
+                                  ? 'Você não pode alterar o próprio papel.'
+                                  : undefined
+                              }
+                              className="text-[11px] font-semibold text-[var(--green-text)] hover:text-[var(--green-dark)] disabled:cursor-not-allowed disabled:text-[var(--muted)]"
+                            >
+                              {isSelf
+                                ? 'Você'
+                                : confirming
+                                  ? 'Confirmar?'
+                                  : item.papel === 'ADMINISTRADOR'
+                                    ? 'Remover admin'
+                                    : 'Tornar admin'}
+                            </button>
+                            {(item.statusPagamento === 'ativa' ||
+                              item.statusPagamento === 'teste' ||
+                              item.statusPagamento === 'inadimplente') && (
+                              <button
+                                onClick={() => {
+                                  setAcaoAlvo({ usuario: item, tipo: 'cancelar' });
+                                  setObservacoes('');
+                                }}
+                                disabled={isSelf}
+                                title={
+                                  isSelf
+                                    ? 'Você não pode cancelar a própria assinatura.'
+                                    : undefined
+                                }
+                                className="text-[11px] font-semibold text-[var(--green-text)] hover:text-[var(--green-dark)] disabled:cursor-not-allowed disabled:text-[var(--muted)]"
+                              >
+                                Cancelar assinatura
+                              </button>
+                            )}
+                            {item.bloqueado ? (
+                              <button
+                                onClick={() => {
+                                  setAcaoAlvo({ usuario: item, tipo: 'desbloquear' });
+                                  setObservacoes('');
+                                }}
+                                disabled={isSelf}
+                                className="text-[11px] font-semibold text-[var(--green-text)] hover:text-[var(--green-dark)] disabled:cursor-not-allowed disabled:text-[var(--muted)]"
+                              >
+                                Desbloquear
+                              </button>
+                            ) : (
+                              <button
+                                onClick={() => {
+                                  setAcaoAlvo({ usuario: item, tipo: 'bloquear' });
+                                  setObservacoes('');
+                                }}
+                                disabled={isSelf}
+                                title={
+                                  isSelf
+                                    ? 'Você não pode bloquear a si mesmo.'
+                                    : undefined
+                                }
+                                className="text-[11px] font-semibold text-[var(--red-text)] hover:underline disabled:cursor-not-allowed disabled:text-[var(--muted)]"
+                              >
+                                Bloquear
+                              </button>
+                            )}
+                          </div>
                         </td>
                       </tr>
                     );
@@ -837,6 +995,72 @@ export default function AdminPage() {
               onPageChange={(nextPage) => setPage(nextPage)}
             />
           </section>
+
+          {/* Modal de cancelar assinatura / bloquear / desbloquear: o
+              motivo é obrigatório e fica registrado em auditoria. */}
+          {acaoAlvo && (
+            <div className="fixed inset-0 z-40 flex items-center justify-center bg-[#17251d]/35 p-4">
+              <div
+                role="dialog"
+                aria-modal="true"
+                aria-label={ACAO_CONFIG[acaoAlvo.tipo].titulo}
+                className="panel w-full max-w-[420px] p-5"
+              >
+                <div className="mb-3 grid h-10 w-10 place-items-center rounded-xl bg-[var(--red-soft)] text-[var(--red-text)]">
+                  <ShieldAlert size={19} />
+                </div>
+                <h2 className="text-[16px] font-bold text-[var(--ink)]">
+                  {ACAO_CONFIG[acaoAlvo.tipo].titulo}
+                </h2>
+                <p className="mt-2 text-[12px] leading-5 text-[var(--muted)]">
+                  {acaoAlvo.usuario.nome} · {acaoAlvo.usuario.email}
+                </p>
+                <p className="mt-2 text-[12px] leading-5 text-[var(--muted)]">
+                  {ACAO_CONFIG[acaoAlvo.tipo].descricao}
+                </p>
+                <div className="mt-4">
+                  <label
+                    htmlFor="acao-observacoes"
+                    className="mb-1 block text-[11px] font-semibold text-[var(--ink)]"
+                  >
+                    Observações (motivo)
+                  </label>
+                  <textarea
+                    id="acao-observacoes"
+                    value={observacoes}
+                    onChange={(event) => setObservacoes(event.target.value)}
+                    required
+                    maxLength={500}
+                    rows={3}
+                    placeholder="Motivo da ação — fica registrado em auditoria e visível na listagem."
+                    className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2 text-[12px] text-[var(--ink)] outline-none focus:border-[var(--line-strong)]"
+                  />
+                </div>
+                <div className="mt-4 flex flex-wrap justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAcaoAlvo(null);
+                      setObservacoes('');
+                    }}
+                    className="btn-secondary"
+                  >
+                    Voltar
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void confirmarAcao()}
+                    disabled={!observacoes.trim() || enviandoAcao}
+                    className="btn-primary disabled:opacity-50"
+                  >
+                    {enviandoAcao
+                      ? 'Confirmando…'
+                      : ACAO_CONFIG[acaoAlvo.tipo].confirmar}
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
           </>
           )}
 

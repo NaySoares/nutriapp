@@ -32,8 +32,19 @@ export function createAuthController(service: AuthService) {
       const result = await service.login(input.data);
       if (!result) return reply.status(401).send({ codigo: "CREDENCIAIS_INVALIDAS", mensagem: "E-mail ou senha inválidos." });
 
+      // Conta bloqueada: sem sessão e sem redirecionar para dentro — o
+      // web mostra o modal do bloqueio com o motivo e volta para a
+      // página pública (ver docs/decisoes.md).
+      if ("bloqueado" in result) {
+        return reply.status(403).send({
+          codigo: "USUARIO_BLOQUEADO",
+          mensagem: "Sua conta está bloqueada. Entre em contato com o administrador do sistema.",
+          motivo: result.bloqueioMotivo,
+        });
+      }
+
       setAuthCookies(reply, result.session.id, result.session.refreshToken);
-      return reply.send({ nutricionista: result.nutricionista });
+      return reply.send({ nutricionista: result.nutricionista, acesso: result.acesso });
     },
 
     forgotPassword: async (request: FastifyRequest, reply: FastifyReply) => {

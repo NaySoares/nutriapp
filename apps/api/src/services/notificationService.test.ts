@@ -105,6 +105,8 @@ function adminUserRow(overrides: Partial<AdminUserRow> = {}): AdminUserRow {
     email: "ana@example.com",
     crn: "12345",
     papel: "NUTRICIONISTA",
+    bloqueadoEm: null,
+    bloqueioMotivo: null,
     criadoEm: new Date("2026-12-01T10:00:00.000Z"),
     atualizadoEm: new Date("2026-12-01T10:00:00.000Z"),
     assinatura: null,

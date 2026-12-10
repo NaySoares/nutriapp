@@ -1,12 +1,33 @@
 import { describe, expect, it } from "vitest";
 import {
   PERSONA_HEADER,
+  adminUsuarioResponseSchema,
+  adminUsuarioSchema,
+  bloquearUsuarioInputSchema,
+  cancelarAssinaturaInputSchema,
+  cancelarAssinaturaResponseSchema,
+  desbloquearUsuarioInputSchema,
   personaInputSchema,
   personaResponseSchema,
 } from "./schemas.js";
 import { AUDIT_ACTIONS } from "../audit/constants.js";
 
 const ALVO_ID = "00000000-0000-4000-8000-000000000010";
+
+const usuarioBase = {
+  id: ALVO_ID,
+  nome: "Ana Souza",
+  email: "ana@example.com",
+  crn: "CRN-3 12345",
+  papel: "NUTRICIONISTA",
+  criadoEm: "2026-12-01T10:00:00.000Z",
+  planoId: "unico",
+  planoNome: "Único",
+  statusPagamento: "ativa",
+  bloqueado: false,
+  bloqueioMotivo: null,
+  cancelamentoMotivo: null,
+};
 
 describe("persona — schemas", () => {
   it("aceita um alvo válido", () => {
@@ -45,5 +66,77 @@ describe("persona — códigos de auditoria", () => {
     expect(AUDIT_ACTIONS.CONSULTA_EXCLUIDA_EM_PERSONA).toBe(
       "Consulta excluída em modo persona"
     );
+  });
+});
+
+describe("admin — usuário com bloqueio e motivo de cancelamento", () => {
+  it("aceita um usuário sem bloqueio nem cancelamento", () => {
+    expect(adminUsuarioSchema.safeParse(usuarioBase).success).toBe(true);
+  });
+
+  it("aceita um usuário bloqueado com motivo e assinatura cancelada com motivo", () => {
+    const parsed = adminUsuarioSchema.safeParse({
+      ...usuarioBase,
+      statusPagamento: "cancelada",
+      bloqueado: true,
+      bloqueioMotivo: "Uso indevido da conta.",
+      cancelamentoMotivo: "Inadimplência reiterada.",
+    });
+    expect(parsed.success).toBe(true);
+    if (parsed.success) {
+      expect(parsed.data.bloqueado).toBe(true);
+      expect(parsed.data.bloqueioMotivo).toBe("Uso indevido da conta.");
+      expect(parsed.data.cancelamentoMotivo).toBe("Inadimplência reiterada.");
+    }
+  });
+
+  it("rejeita usuário sem os campos de bloqueio e cancelamento", () => {
+    const semNovos: Record<string, unknown> = { ...usuarioBase };
+    delete semNovos.bloqueado;
+    delete semNovos.bloqueioMotivo;
+    delete semNovos.cancelamentoMotivo;
+    expect(adminUsuarioSchema.safeParse(semNovos).success).toBe(false);
+  });
+});
+
+describe("admin — observações das ações (motivo obrigatório)", () => {
+  it("aceita observações com motivo nas três ações", () => {
+    const body = { observacoes: "Inadimplência reiterada." };
+    expect(cancelarAssinaturaInputSchema.safeParse(body).success).toBe(true);
+    expect(bloquearUsuarioInputSchema.safeParse(body).success).toBe(true);
+    expect(desbloquearUsuarioInputSchema.safeParse(body).success).toBe(true);
+  });
+
+  it("rejeita observações vazias ou só com espaços", () => {
+    for (const schema of [
+      cancelarAssinaturaInputSchema,
+      bloquearUsuarioInputSchema,
+      desbloquearUsuarioInputSchema,
+    ]) {
+      expect(schema.safeParse({ observacoes: "" }).success).toBe(false);
+      expect(schema.safeParse({ observacoes: "   " }).success).toBe(false);
+      expect(schema.safeParse({}).success).toBe(false);
+    }
+  });
+
+  it("rejeita observações com mais de 500 caracteres", () => {
+    const body = { observacoes: "x".repeat(501) };
+    expect(cancelarAssinaturaInputSchema.safeParse(body).success).toBe(false);
+  });
+
+  it("valida a resposta das três ações com o usuário atualizado", () => {
+    const body = { usuario: { ...usuarioBase, bloqueado: true, bloqueioMotivo: "Motivo." } };
+    expect(adminUsuarioResponseSchema.safeParse(body).success).toBe(true);
+    expect(cancelarAssinaturaResponseSchema.safeParse(body).success).toBe(
+      true
+    );
+  });
+});
+
+describe("admin — códigos de auditoria de assinatura e bloqueio", () => {
+  it("tem rótulos para cancelar, bloquear e desbloquear", () => {
+    expect(AUDIT_ACTIONS.ASSINATURA_CANCELADA).toBe("Assinatura cancelada");
+    expect(AUDIT_ACTIONS.USUARIO_BLOQUEADO).toBe("Usuário bloqueado");
+    expect(AUDIT_ACTIONS.USUARIO_DESBLOQUEADO).toBe("Usuário desbloqueado");
   });
 });

@@ -5,6 +5,9 @@ import {
   adminBroadcastListQuerySchema,
   adminUsuariosQuerySchema,
   atualizarPapelInputSchema,
+  bloquearUsuarioInputSchema,
+  cancelarAssinaturaInputSchema,
+  desbloquearUsuarioInputSchema,
   personaInputSchema,
   personaResponseSchema,
 } from "@salgaapp/shared";
@@ -71,6 +74,86 @@ export function createAdminController(deps: {
     metrics: async (request: FastifyRequest, reply: FastifyReply) => {
       const result = await service.metrics(requireSession(request));
       if (!result.success) return sendErrorReply(result, reply);
+      return reply.send(result.data);
+    },
+
+    // Cancelar assinatura: ação independente do bloqueio, com motivo
+    // obrigatório (ver docs/decisoes.md).
+    cancelarAssinatura: async (request: FastifyRequest, reply: FastifyReply) => {
+      const params = usuarioIdSchema.safeParse(request.params);
+      if (!params.success) {
+        return sendErrorReply({ success: false, reason: "NOT_FOUND" }, reply);
+      }
+      const input = cancelarAssinaturaInputSchema.safeParse(request.body);
+      if (!input.success) {
+        return validacaoInvalida(reply, input.error.flatten());
+      }
+
+      const result = await service.cancelarAssinatura(
+        requireSession(request),
+        params.data.id,
+        input.data
+      );
+      if (!result.success) {
+        return sendErrorReply(
+          result,
+          reply,
+          result.mensagem ? { erro: result.mensagem } : undefined
+        );
+      }
+      return reply.send(result.data);
+    },
+
+    // Bloquear usuário: ação independente do cancelamento, com motivo
+    // obrigatório (ver docs/decisoes.md).
+    bloquearUsuario: async (request: FastifyRequest, reply: FastifyReply) => {
+      const params = usuarioIdSchema.safeParse(request.params);
+      if (!params.success) {
+        return sendErrorReply({ success: false, reason: "NOT_FOUND" }, reply);
+      }
+      const input = bloquearUsuarioInputSchema.safeParse(request.body);
+      if (!input.success) {
+        return validacaoInvalida(reply, input.error.flatten());
+      }
+
+      const result = await service.bloquearUsuario(
+        requireSession(request),
+        params.data.id,
+        input.data
+      );
+      if (!result.success) {
+        return sendErrorReply(
+          result,
+          reply,
+          result.mensagem ? { erro: result.mensagem } : undefined
+        );
+      }
+      return reply.send(result.data);
+    },
+
+    // Desbloquear usuário: reverte o bloqueio, com motivo obrigatório.
+    desbloquearUsuario: async (request: FastifyRequest, reply: FastifyReply) => {
+      const params = usuarioIdSchema.safeParse(request.params);
+      if (!params.success) {
+        return sendErrorReply({ success: false, reason: "NOT_FOUND" }, reply);
+      }
+      const input = desbloquearUsuarioInputSchema.safeParse(request.body);
+      if (!input.success) {
+        return validacaoInvalida(reply, input.error.flatten());
+      }
+
+      const result = await service.desbloquearUsuario(
+        requireSession(request),
+        params.data.id,
+        input.data
+      );
+      if (!result.success) {
+        return sendErrorReply(
+          result,
+          reply,
+          result.mensagem ? { erro: result.mensagem } : undefined
+        );
+      }
       return reply.send(result.data);
     },
 

@@ -16,6 +16,11 @@ export const adminUsuarioSchema = z.object({
   planoId: z.enum(["unico"]).nullable(),
   planoNome: z.string().nullable(),
   statusPagamento: statusAssinaturaSchema,
+  /** Bloqueio aplicado por um administrador (ver docs/decisoes.md). */
+  bloqueado: z.boolean(),
+  bloqueioMotivo: z.string().nullable(),
+  /** Motivo do cancelamento da assinatura feito por um administrador. */
+  cancelamentoMotivo: z.string().nullable(),
 });
 
 export type AdminUsuario = z.infer<typeof adminUsuarioSchema>;
@@ -56,6 +61,66 @@ export const atualizarPapelResponseSchema = z.object({
 });
 
 export type AtualizarPapelResponse = z.infer<typeof atualizarPapelResponseSchema>;
+
+/**
+ * Observações de uma ação do admin sobre um usuário: o motivo é
+ * obrigatório — sem ele a auditoria não diz por que a ação aconteceu
+ * (ver docs/decisoes.md).
+ */
+export const observacoesAcaoAdminSchema = z.object({
+  observacoes: z.string().trim().min(1).max(500),
+});
+
+export type ObservacoesAcaoAdminInput = z.infer<
+  typeof observacoesAcaoAdminSchema
+>;
+
+/** Resposta das ações do admin sobre um usuário (cancelar, bloquear, desbloquear). */
+export const adminUsuarioResponseSchema = z.object({
+  usuario: adminUsuarioSchema,
+});
+
+export type AdminUsuarioResponse = z.infer<typeof adminUsuarioResponseSchema>;
+
+/** Corpo de POST /admin/usuarios/:id/assinatura/cancelar. */
+export const cancelarAssinaturaInputSchema = observacoesAcaoAdminSchema;
+
+export type CancelarAssinaturaInput = z.infer<
+  typeof cancelarAssinaturaInputSchema
+>;
+
+/** Resposta de POST /admin/usuarios/:id/assinatura/cancelar. */
+export const cancelarAssinaturaResponseSchema = adminUsuarioResponseSchema;
+
+export type CancelarAssinaturaResponse = z.infer<
+  typeof cancelarAssinaturaResponseSchema
+>;
+
+/** Corpo de POST /admin/usuarios/:id/bloquear. */
+export const bloquearUsuarioInputSchema = observacoesAcaoAdminSchema;
+
+export type BloquearUsuarioInput = z.infer<typeof bloquearUsuarioInputSchema>;
+
+/** Resposta de POST /admin/usuarios/:id/bloquear. */
+export const bloquearUsuarioResponseSchema = adminUsuarioResponseSchema;
+
+export type BloquearUsuarioResponse = z.infer<
+  typeof bloquearUsuarioResponseSchema
+>;
+
+/** Corpo de POST /admin/usuarios/:id/desbloquear. */
+export const desbloquearUsuarioInputSchema = observacoesAcaoAdminSchema;
+
+export type DesbloquearUsuarioInput = z.infer<
+  typeof desbloquearUsuarioInputSchema
+>;
+
+/** Resposta de POST /admin/usuarios/:id/desbloquear. */
+export const desbloquearUsuarioResponseSchema = adminUsuarioResponseSchema;
+
+export type DesbloquearUsuarioResponse = z.infer<
+  typeof desbloquearUsuarioResponseSchema
+>;
 
 /**
  * Header que carrega o modo persona nas requisições de agenda: o id do

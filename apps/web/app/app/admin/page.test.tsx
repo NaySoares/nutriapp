@@ -107,6 +107,9 @@ const usuariosResponse: AdminUsuariosResponse = {
         planoId: null,
         planoNome: null,
         statusPagamento: "sem_plano",
+        bloqueado: false,
+        bloqueioMotivo: null,
+        cancelamentoMotivo: null,
       },
       {
         id: "nutri-1",
@@ -118,6 +121,9 @@ const usuariosResponse: AdminUsuariosResponse = {
         planoId: "unico",
         planoNome: "Único",
         statusPagamento: "ativa",
+        bloqueado: false,
+        bloqueioMotivo: null,
+        cancelamentoMotivo: null,
       },
       {
         id: "nutri-2",
@@ -129,6 +135,9 @@ const usuariosResponse: AdminUsuariosResponse = {
         planoId: "unico",
         planoNome: "Único",
         statusPagamento: "inadimplente",
+        bloqueado: false,
+        bloqueioMotivo: null,
+        cancelamentoMotivo: null,
       },
     ],
     page: 1,
@@ -184,6 +193,33 @@ describe("AdminPage — admin", () => {
           };
         }
         if (path.startsWith("/admin/usuarios/")) {
+          if (path.endsWith("/assinatura/cancelar")) {
+            return {
+              usuario: {
+                ...usuariosResponse.usuarios.items[1],
+                statusPagamento: "cancelada",
+                cancelamentoMotivo: "Inadimplência reiterada.",
+              },
+            };
+          }
+          if (path.endsWith("/bloquear")) {
+            return {
+              usuario: {
+                ...usuariosResponse.usuarios.items[1],
+                bloqueado: true,
+                bloqueioMotivo: "Uso indevido da conta.",
+              },
+            };
+          }
+          if (path.endsWith("/desbloquear")) {
+            return {
+              usuario: {
+                ...usuariosResponse.usuarios.items[1],
+                bloqueado: false,
+                bloqueioMotivo: null,
+              },
+            };
+          }
           return {
             usuario: {
               ...usuariosResponse.usuarios.items[1],
@@ -535,6 +571,238 @@ describe("AdminPage — não admin", () => {
     );
     expect(apiMock.apiRequest).not.toHaveBeenCalledWith(
       "/admin/metricas",
+      expect.anything()
+    );
+  });
+});
+
+describe("AdminPage — cancelar assinatura e bloquear usuário", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    window.localStorage.clear();
+    useAuthStore.setState({ user: adminUser, isAuthenticated: true });
+    usePersonaStore.setState({ persona: null });
+    apiMock.apiRequest.mockImplementation(
+      async (path: string, config?: { method?: string }) => {
+        if (path === "/me") return { nutricionista: adminUser };
+        if (path === "/admin/metricas") return metricasResponse;
+        if (path === "/admin/usuarios") return usuariosResponse;
+        if (path.endsWith("/assinatura/cancelar")) {
+          return {
+            usuario: {
+              ...usuariosResponse.usuarios.items[1],
+              statusPagamento: "cancelada",
+              cancelamentoMotivo: "Inadimplência reiterada.",
+            },
+          };
+        }
+        if (path.endsWith("/bloquear")) {
+          return {
+            usuario: {
+              ...usuariosResponse.usuarios.items[1],
+              bloqueado: true,
+              bloqueioMotivo: "Uso indevido da conta.",
+            },
+          };
+        }
+        if (path.endsWith("/desbloquear")) {
+          return {
+            usuario: {
+              ...usuariosResponse.usuarios.items[1],
+              bloqueado: false,
+              bloqueioMotivo: null,
+            },
+          };
+        }
+        if (path === "/admin/notificacoes") return avisosResponse;
+        if (path === "/admin/email/status") return { configurado: false };
+        throw new Error(`rota não mockada: ${path}`);
+      }
+    );
+  });
+
+  async function abrirAcao(botao: string) {
+    renderPage();
+    await screen.findByText("Ana Souza");
+    // O primeiro botão com o texto pode ser o do próprio admin
+    // (desabilitado) — clica no primeiro habilitado (o da Ana).
+    const botoes = screen.getAllByText(botao);
+    const habilitado = botoes.find(
+      (elemento) =>
+        elemento.closest("button") &&
+        !(elemento.closest("button") as HTMLButtonElement).disabled
+    );
+    fireEvent.click(habilitado!);
+    return screen.getByRole("dialog");
+  }
+
+  it("cancela a assinatura com o motivo obrigatório", async () => {
+    const dialog = await abrirAcao("Cancelar assinatura");
+
+    expect(
+      within(dialog).getByText(/será cancelada no sistema/)
+    ).toBeInTheDocument();
+    const confirmar = within(dialog).getByRole("button", {
+      name: "Cancelar assinatura",
+    });
+    expect(confirmar).toBeDisabled();
+
+    fireEvent.change(within(dialog).getByLabelText("Observações (motivo)"), {
+      target: { value: "Inadimplência reiterada." },
+    });
+    expect(confirmar).not.toBeDisabled();
+    fireEvent.click(confirmar);
+
+    await waitFor(() =>
+      expect(apiMock.apiRequest).toHaveBeenCalledWith(
+        "/admin/usuarios/nutri-1/assinatura/cancelar",
+        expect.objectContaining({
+          method: "POST",
+          data: { observacoes: "Inadimplência reiterada." },
+        })
+      )
+    );
+    await waitFor(() =>
+      expect(
+        screen.getByText("Cancelamento: Inadimplência reiterada.")
+      ).toBeInTheDocument()
+    );
+    // "Cancelada" aparece na <option> do filtro e no selo da linha.
+    expect(screen.getAllByText("Cancelada")).toHaveLength(2);
+  });
+
+  it("bloqueia com o motivo obrigatório e mostra o motivo na linha", async () => {
+    const dialog = await abrirAcao("Bloquear");
+
+    expect(
+      within(dialog).getByText(/não consegue mais usar o sistema/)
+    ).toBeInTheDocument();
+    const confirmar = within(dialog).getByRole("button", {
+      name: "Bloquear usuário",
+    });
+    expect(confirmar).toBeDisabled();
+
+    fireEvent.change(within(dialog).getByLabelText("Observações (motivo)"), {
+      target: { value: "Uso indevido da conta." },
+    });
+    fireEvent.click(confirmar);
+
+    await waitFor(() =>
+      expect(apiMock.apiRequest).toHaveBeenCalledWith(
+        "/admin/usuarios/nutri-1/bloquear",
+        expect.objectContaining({
+          method: "POST",
+          data: { observacoes: "Uso indevido da conta." },
+        })
+      )
+    );
+    await waitFor(() =>
+      expect(
+        screen.getByText("Bloqueado: Uso indevido da conta.")
+      ).toBeInTheDocument()
+    );
+    expect(screen.getAllByText("Bloqueado").length).toBeGreaterThan(0);
+  });
+
+  it("cancelar e bloquear são independentes: cancelar não bloqueia", async () => {
+    const dialog = await abrirAcao("Cancelar assinatura");
+    fireEvent.change(within(dialog).getByLabelText("Observações (motivo)"), {
+      target: { value: "Inadimplência reiterada." },
+    });
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Cancelar assinatura" })
+    );
+
+    await waitFor(() =>
+      expect(
+        screen.getByText("Cancelamento: Inadimplência reiterada.")
+      ).toBeInTheDocument()
+    );
+    expect(screen.queryByText(/Bloqueado:/)).not.toBeInTheDocument();
+    expect(screen.getAllByText("Cancelada")).toHaveLength(2);
+  });
+
+  it("não mostra o botão de cancelar para quem não tem assinatura", async () => {
+    renderPage();
+    await screen.findByText("Ana Souza");
+
+    // Só Ana (ativa) e Bruno (inadimplente) têm assinatura cancelável;
+    // o admin (sem plano) não tem o botão.
+    expect(screen.getAllByText("Cancelar assinatura")).toHaveLength(2);
+  });
+
+  it("desbloqueia um usuário bloqueado", async () => {
+    apiMock.apiRequest.mockImplementation(async (path: string) => {
+      if (path === "/me") return { nutricionista: adminUser };
+      if (path === "/admin/metricas") return metricasResponse;
+      if (path === "/admin/usuarios") {
+        return {
+          usuarios: {
+            ...usuariosResponse.usuarios,
+            items: [
+              {
+                ...usuariosResponse.usuarios.items[1]!,
+                bloqueado: true,
+                bloqueioMotivo: "Uso indevido da conta.",
+              },
+            ],
+            total: 1,
+          },
+        };
+      }
+      if (path.endsWith("/desbloquear")) {
+        return {
+          usuario: {
+            ...usuariosResponse.usuarios.items[1],
+            bloqueado: false,
+            bloqueioMotivo: null,
+          },
+        };
+      }
+      if (path === "/admin/notificacoes") return avisosResponse;
+      if (path === "/admin/email/status") return { configurado: false };
+      throw new Error(`rota não mockada: ${path}`);
+    });
+
+    renderPage();
+    await screen.findByText("Bloqueado: Uso indevido da conta.");
+    expect(screen.getByText("Bloqueado")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByText("Desbloquear"));
+    const dialog = screen.getByRole("dialog");
+    fireEvent.change(within(dialog).getByLabelText("Observações (motivo)"), {
+      target: { value: "Regularizado." },
+    });
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Desbloquear usuário" })
+    );
+
+    await waitFor(() =>
+      expect(apiMock.apiRequest).toHaveBeenCalledWith(
+        "/admin/usuarios/nutri-1/desbloquear",
+        expect.objectContaining({
+          method: "POST",
+          data: { observacoes: "Regularizado." },
+        })
+      )
+    );
+    await waitFor(() =>
+      expect(
+        screen.queryByText("Bloqueado: Uso indevido da conta.")
+      ).not.toBeInTheDocument()
+    );
+  });
+
+  it("Voltar no modal não chama a API", async () => {
+    const dialog = await abrirAcao("Bloquear");
+    fireEvent.change(within(dialog).getByLabelText("Observações (motivo)"), {
+      target: { value: "Uso indevido da conta." },
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Voltar" }));
+
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(apiMock.apiRequest).not.toHaveBeenCalledWith(
+      expect.stringContaining("/bloquear"),
       expect.anything()
     );
   });

@@ -12,7 +12,26 @@ export function createProfileController(service: ProfileService) {
       const profile = await service.getProfile(sessionId);
       if (!profile) return reply.status(404).send({ codigo: "NAO_ENCONTRADO", mensagem: "Perfil não encontrado." });
 
-      return reply.send({ nutricionista: profile });
+      const acesso = await service.getAcesso(sessionId);
+      // Bloqueio com sessão ainda válida (corrida ou sessão antiga):
+      // o /me é o segundo portão — recusa com o motivo para o web
+      // mostrar o modal e voltar para a página pública.
+      if (acesso?.bloqueado) {
+        return reply.status(403).send({
+          codigo: "USUARIO_BLOQUEADO",
+          mensagem: "Sua conta está bloqueada. Entre em contato com o administrador do sistema.",
+          motivo: acesso.bloqueioMotivo,
+        });
+      }
+
+      return reply.send({
+        nutricionista: profile,
+        acesso: acesso ?? {
+          bloqueado: false,
+          bloqueioMotivo: null,
+          assinaturaCancelada: false,
+        },
+      });
     },
 
     update: async (request: FastifyRequest, reply: FastifyReply) => {
