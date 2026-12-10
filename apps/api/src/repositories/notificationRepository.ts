@@ -1,0 +1,229 @@
+import { Prisma, type PrismaClient } from "@prisma/client";
+import {
+  notificationActionSchema,
+  type NotificationAction,
+  type NotificationCreateInput,
+  type NotificationKind,
+  type NotificationRecord,
+} from "@salgaapp/shared";
+
+type NotificationRow = {
+  id: string;
+  nutricionistaId: string;
+  tipo: NotificationKind;
+  titulo: string;
+  mensagem: string;
+  lida: boolean;
+  link: string | null;
+  agendamentoId: string | null;
+  pacienteId: string | null;
+  acoes: Prisma.JsonValue | null;
+  remetenteId: string | null;
+  loteId: string | null;
+  criadoEm: Date;
+  atualizadoEm: Date;
+};
+
+export type NotificationListFilters = {
+  lida?: boolean;
+  tipo?: NotificationKind;
+  page: number;
+  pageSize: number;
+};
+
+export type NotificationRepository = ReturnType<
+  typeof createNotificationRepository
+>;
+
+/** `acoes` é JSON no banco; inválido ou ausente vira lista vazia. */
+function parseAcoes(value: Prisma.JsonValue | null): NotificationAction[] {
+  if (!Array.isArray(value)) return [];
+  const parsed = notificationActionSchema.array().safeParse(value);
+  return parsed.success ? parsed.data : [];
+}
+
+function toRecord(row: NotificationRow): NotificationRecord {
+  return {
+    id: row.id,
+    nutricionistaId: row.nutricionistaId,
+    tipo: row.tipo,
+    titulo: row.titulo,
+    mensagem: row.mensagem,
+    lida: row.lida,
+    link: row.link,
+    agendamentoId: row.agendamentoId,
+    pacienteId: row.pacienteId,
+    acoes: parseAcoes(row.acoes),
+    remetenteId: row.remetenteId,
+    loteId: row.loteId,
+    criadoEm: row.criadoEm.toISOString(),
+    atualizadoEm: row.atualizadoEm.toISOString(),
+  };
+}
+
+const notificationSelect = {
+  id: true,
+  nutricionistaId: true,
+  tipo: true,
+  titulo: true,
+  mensagem: true,
+  lida: true,
+  link: true,
+  agendamentoId: true,
+  pacienteId: true,
+  acoes: true,
+  remetenteId: true,
+  loteId: true,
+  criadoEm: true,
+  atualizadoEm: true,
+} satisfies Prisma.NotificacaoSelect;
+
+export function createNotificationRepository(
+  db: Pick<PrismaClient, "notificacao">
+) {
+  function toCreateData(input: NotificationCreateInput): Prisma.NotificacaoCreateInput {
+    return {
+      tipo: input.tipo,
+      titulo: input.titulo,
+      mensagem: input.mensagem,
+      link: input.link ?? null,
+      acoes: input.acoes ? (input.acoes as unknown as Prisma.InputJsonValue) : undefined,
+      remetenteId: input.remetenteId ?? null,
+      loteId: input.loteId ?? null,
+      chave: input.chave,
+      // O `CreateInput` (checado) não aceita as chaves estrangeiras como
+      // escalares — só o `UncheckedCreateInput`. Liga pelas relações.
+      nutricionista: { connect: { id: input.nutricionistaId } },
+      ...(input.agendamentoId
+        ? { agendamento: { connect: { id: input.agendamentoId } } }
+        : {}),
+      ...(input.pacienteId
+        ? { paciente: { connect: { id: input.pacienteId } } }
+        : {}),
+    };
+  }
+
+  return {
+    // Idempotente pela `chave`: a mesma chave nunca gera duas linhas.
+    // O upsert sem alteração devolve a linha existente (sem tocar
+    // `atualizadoEm`, pois o update é vazio).
+    async criarSeNaoExiste(
+      input: NotificationCreateInput
+    ): Promise<NotificationRecord> {
+      const row = await db.notificacao.upsert({
+        where: { chave: input.chave },
+        create: toCreateData(input),
+        update: {},
+        select: notificationSelect,
+      });
+      return toRecord(row);
+    },
+
+    // Como `criarSeNaoExiste`, mas atualiza título/mensagem/link/ações
+    // quando a linha já existe. Usado pelas regras de estado (ex.: dados
+    // faltando), cujo conteúdo muda conforme os dados do paciente.
+    // Não toca em `lida`: ler ou não a notificação é decisão do usuário.
+    async sincronizar(
+      input: NotificationCreateInput
+    ): Promise<NotificationRecord> {
+      const row = await db.notificacao.upsert({
+        where: { chave: input.chave },
+        create: toCreateData(input),
+        update: {
+          titulo: input.titulo,
+          mensagem: input.mensagem,
+          link: input.link ?? null,
+          agendamentoId: input.agendamentoId ?? null,
+          pacienteId: input.pacienteId ?? null,
+          acoes: input.acoes
+            ? (input.acoes as unknown as Prisma.InputJsonValue)
+            : Prisma.JsonNull,
+        },
+        select: notificationSelect,
+      });
+      return toRecord(row);
+    },
+
+    async removerPorChave(
+      nutricionistaId: string,
+      chave: string
+    ): Promise<boolean> {
+      const { count } = await db.notificacao.deleteMany({
+        where: { nutricionistaId, chave },
+      });
+      return count > 0;
+    },
+
+    async list(
+      nutricionistaId: string,
+      filters: NotificationListFilters
+    ): Promise<{ items: NotificationRecord[]; total: number }> {
+      const where = {
+        nutricionistaId,
+        ...(filters.lida !== undefined ? { lida: filters.lida } : {}),
+        ...(filters.tipo !== undefined ? { tipo: filters.tipo } : {}),
+      };
+      const [rows, total] = await Promise.all([
+        db.notificacao.findMany({
+          where,
+          orderBy: { criadoEm: "desc" },
+          skip: (filters.page - 1) * filters.pageSize,
+          take: filters.pageSize,
+          select: notificationSelect,
+        }),
+        db.notificacao.count({ where }),
+      ]);
+      return { items: rows.map(toRecord), total };
+    },
+
+    /** Avisos enviados por um admin (para a listagem da central do admin). */
+    async listByRemetente(
+      remetenteId: string
+    ): Promise<NotificationRecord[]> {
+      const rows = await db.notificacao.findMany({
+        where: { remetenteId, tipo: "aviso" },
+        orderBy: { criadoEm: "desc" },
+        take: 500,
+        select: notificationSelect,
+      });
+      return rows.map(toRecord);
+    },
+
+    async countUnread(nutricionistaId: string): Promise<number> {
+      return db.notificacao.count({
+        where: { nutricionistaId, lida: false },
+      });
+    },
+
+    async markAsRead(
+      nutricionistaId: string,
+      id: string
+    ): Promise<NotificationRecord | null> {
+      const { count } = await db.notificacao.updateMany({
+        where: { id, nutricionistaId },
+        data: { lida: true },
+      });
+      if (count === 0) return null;
+      const row = await db.notificacao.findFirst({
+        where: { id, nutricionistaId },
+        select: notificationSelect,
+      });
+      return row ? toRecord(row) : null;
+    },
+
+    async markAllAsRead(nutricionistaId: string): Promise<number> {
+      const { count } = await db.notificacao.updateMany({
+        where: { nutricionistaId, lida: false },
+        data: { lida: true },
+      });
+      return count;
+    },
+
+    async remove(nutricionistaId: string, id: string): Promise<boolean> {
+      const { count } = await db.notificacao.deleteMany({
+        where: { id, nutricionistaId },
+      });
+      return count > 0;
+    },
+  };
+}

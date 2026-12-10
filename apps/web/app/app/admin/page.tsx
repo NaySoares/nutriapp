@@ -2,8 +2,10 @@
 
 import {
   AlertTriangle,
+  BellRing,
   CheckCircle2,
   CreditCard,
+  Mail,
   RotateCcw,
   Search,
   ShieldAlert,
@@ -18,9 +20,13 @@ import { useAuthStore } from '../../../stores/auth-store';
 import { ApiError, apiRequest } from '../../../lib/api';
 import { toast } from 'sonner';
 import {
+  adminBroadcastCreateResponseSchema,
+  adminBroadcastListResponseSchema,
+  adminEmailStatusResponseSchema,
   adminMetricasResponseSchema,
   adminUsuariosResponseSchema,
   atualizarPapelResponseSchema,
+  type AdminAviso,
   type AdminMetricasResponse,
   type AdminUsuario,
   type User,
@@ -77,6 +83,17 @@ export default function AdminPage() {
   const [loading, setLoading] = useState(false);
   const [confirmingId, setConfirmingId] = useState<string | null>(null);
 
+  // Central de notificações (admin): aviso rápido + enviados + e-mail.
+  const [avisos, setAvisos] = useState<AdminAviso[]>([]);
+  const [carregandoAvisos, setCarregandoAvisos] = useState(false);
+  const [tituloAviso, setTituloAviso] = useState('');
+  const [mensagemAviso, setMensagemAviso] = useState('');
+  const [destinoAviso, setDestinoAviso] = useState('');
+  const [enviandoAviso, setEnviandoAviso] = useState(false);
+  const [emailConfigurado, setEmailConfigurado] = useState<boolean | null>(null);
+  const [assuntoEmail, setAssuntoEmail] = useState('');
+  const [textoEmail, setTextoEmail] = useState('');
+
   const setConfig = useHeaderStore((state) => state.setConfig);
   const reset = useHeaderStore((state) => state.reset);
   const storeUser = useAuthStore((state) => state.user);
@@ -128,8 +145,72 @@ export default function AdminPage() {
   useEffect(() => {
     if (!isAdmin || loadingUser) return;
     void loadMetricas();
+    void loadAvisos();
+    void loadEmailStatus();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isAdmin, loadingUser]);
+
+  async function loadAvisos() {
+    setCarregandoAvisos(true);
+    try {
+      const response = await apiRequest('/admin/notificacoes', {
+        schema: adminBroadcastListResponseSchema,
+      });
+      setAvisos(response.avisos.items);
+    } catch {
+      // A lista de avisos é secundária: falha silenciosa, sem bloquear a tela.
+    } finally {
+      setCarregandoAvisos(false);
+    }
+  }
+
+  async function loadEmailStatus() {
+    try {
+      const response = await apiRequest('/admin/email/status', {
+        schema: adminEmailStatusResponseSchema,
+      });
+      setEmailConfigurado(response.configurado);
+    } catch {
+      setEmailConfigurado(null);
+    }
+  }
+
+  async function criarAviso(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (enviandoAviso) return;
+    setEnviandoAviso(true);
+    try {
+      const response = await apiRequest('/admin/notificacoes', {
+        method: 'POST',
+        data: {
+          titulo: tituloAviso,
+          mensagem: mensagemAviso,
+          destino:
+            destinoAviso === ''
+              ? { tipo: 'todos' }
+              : { tipo: 'nutricionista', nutricionistaId: destinoAviso },
+        },
+        schema: adminBroadcastCreateResponseSchema,
+      });
+      toast.success(
+        `Aviso enviado para ${response.aviso.total} ${
+          response.aviso.total === 1 ? 'nutricionista' : 'nutricionistas'
+        }.`
+      );
+      setTituloAviso('');
+      setMensagemAviso('');
+      setDestinoAviso('');
+      void loadAvisos();
+    } catch (reason) {
+      toast.error(
+        reason instanceof Error
+          ? reason.message
+          : 'Não foi possível enviar o aviso.'
+      );
+    } finally {
+      setEnviandoAviso(false);
+    }
+  }
 
   useEffect(() => {
     if (!isAdmin || loadingUser) return;
@@ -614,6 +695,200 @@ export default function AdminPage() {
               pagination={{ page, pageSize, totalItems }}
               onPageChange={(nextPage) => setPage(nextPage)}
             />
+          </section>
+
+          {/* Central de notificações: aviso rápido para os nutricionistas. */}
+          <section className="rounded-2xl border border-[var(--line)] bg-[var(--panel)]">
+            <div className="flex items-center gap-3 border-b border-[var(--line)] px-5 py-4">
+              <div className="grid h-10 w-10 place-items-center rounded-xl bg-[var(--blue-soft)] text-[var(--blue-text)]">
+                <BellRing size={18} />
+              </div>
+              <div>
+                <h2 className="text-[15px] font-bold text-[var(--ink)]">
+                  Notificações
+                </h2>
+                <p className="text-[12px] text-[var(--muted)]">
+                  Envie um aviso que aparece no sino dos nutricionistas.
+                </p>
+              </div>
+            </div>
+
+            <form onSubmit={criarAviso} className="space-y-3 px-5 py-4">
+              <div>
+                <label
+                  htmlFor="aviso-titulo"
+                  className="mb-1 block text-[12px] font-semibold text-[var(--ink)]"
+                >
+                  Título
+                </label>
+                <input
+                  id="aviso-titulo"
+                  value={tituloAviso}
+                  onChange={(event) => setTituloAviso(event.target.value)}
+                  required
+                  maxLength={120}
+                  placeholder="Ex.: Manutenção programada neste sábado"
+                  className="form-control w-full"
+                />
+              </div>
+              <div>
+                <label
+                  htmlFor="aviso-mensagem"
+                  className="mb-1 block text-[12px] font-semibold text-[var(--ink)]"
+                >
+                  Mensagem
+                </label>
+                <textarea
+                  id="aviso-mensagem"
+                  value={mensagemAviso}
+                  onChange={(event) => setMensagemAviso(event.target.value)}
+                  required
+                  maxLength={500}
+                  rows={3}
+                  placeholder="O que os nutricionistas precisam saber?"
+                  className="form-control w-full"
+                />
+              </div>
+              <div>
+                <label
+                  htmlFor="aviso-destino"
+                  className="mb-1 block text-[12px] font-semibold text-[var(--ink)]"
+                >
+                  Destinatários
+                </label>
+                <select
+                  id="aviso-destino"
+                  value={destinoAviso}
+                  onChange={(event) => setDestinoAviso(event.target.value)}
+                  className="form-control w-full"
+                >
+                  <option value="">Todos os nutricionistas</option>
+                  {items.map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.nome} ({item.email})
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <button
+                type="submit"
+                disabled={enviandoAviso}
+                className="rounded-lg bg-[var(--green)] px-4 py-2 text-[13px] font-semibold text-[var(--on-green)] disabled:opacity-50"
+              >
+                {enviandoAviso ? 'Enviando…' : 'Enviar aviso'}
+              </button>
+            </form>
+
+            <div className="border-t border-[var(--line)] px-5 py-4">
+              <h3 className="text-[13px] font-bold text-[var(--ink)]">
+                Avisos enviados
+              </h3>
+              {carregandoAvisos && (
+                <p className="mt-2 text-[12px] text-[var(--muted)]">
+                  Carregando avisos…
+                </p>
+              )}
+              {!carregandoAvisos && avisos.length === 0 && (
+                <p className="mt-2 text-[12px] text-[var(--muted)]">
+                  Nenhum aviso enviado ainda.
+                </p>
+              )}
+              <ul className="mt-2 space-y-3">
+                {avisos.map((aviso) => (
+                  <li
+                    key={aviso.loteId}
+                    className="rounded-xl border border-[var(--line)] bg-[var(--panel-soft)] px-4 py-3"
+                  >
+                    <p className="text-[13px] font-semibold text-[var(--ink)]">
+                      {aviso.titulo}
+                    </p>
+                    <p className="mt-0.5 text-[12px] leading-5 text-[var(--ink-soft)]">
+                      {aviso.mensagem}
+                    </p>
+                    <p className="mt-1 text-[11px] text-[var(--muted)]">
+                      {formatDate(aviso.criadoEm)} · {aviso.total}{' '}
+                      {aviso.total === 1
+                        ? 'destinatário'
+                        : 'destinatários'}{' '}
+                      · {aviso.lidas}{' '}
+                      {aviso.lidas === 1 ? 'leu' : 'leram'}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </section>
+
+          {/* E-mail do admin: formulário preparado, envio ainda bloqueado. */}
+          <section className="rounded-2xl border border-[var(--line)] bg-[var(--panel)]">
+            <div className="flex items-center gap-3 border-b border-[var(--line)] px-5 py-4">
+              <div className="grid h-10 w-10 place-items-center rounded-xl bg-[var(--amber-soft)] text-[var(--amber-text)]">
+                <Mail size={18} />
+              </div>
+              <div>
+                <h2 className="text-[15px] font-bold text-[var(--ink)]">
+                  E-mail
+                </h2>
+                <p className="text-[12px] text-[var(--muted)]">
+                  Envie um e-mail para os nutricionistas.
+                </p>
+              </div>
+            </div>
+
+            <div className="space-y-3 px-5 py-4">
+              <div className="flex gap-2 rounded-xl bg-[var(--amber-soft)] px-3 py-2.5 text-[12px] leading-5 text-[var(--amber-text)]">
+                <AlertTriangle size={16} className="mt-0.5 shrink-0" />
+                <span>
+                  {emailConfigurado === null &&
+                    'Não foi possível verificar a configuração do envio de e-mail.'}
+                  {emailConfigurado === false &&
+                    'O sistema de envio de e-mail ainda não está configurado. Para liberar o envio é preciso configurar o SES (conta AWS, remetente verificado e saída do sandbox) — item 6 do roadmap.'}
+                  {emailConfigurado === true &&
+                    'As variáveis de envio foram encontradas, mas o disparo de e-mail ainda não foi implementado. Por enquanto, o envio segue bloqueado.'}
+                </span>
+              </div>
+              <div>
+                <label
+                  htmlFor="email-assunto"
+                  className="mb-1 block text-[12px] font-semibold text-[var(--ink)]"
+                >
+                  Assunto
+                </label>
+                <input
+                  id="email-assunto"
+                  value={assuntoEmail}
+                  onChange={(event) => setAssuntoEmail(event.target.value)}
+                  disabled
+                  placeholder="Assunto do e-mail"
+                  className="form-control w-full"
+                />
+              </div>
+              <div>
+                <label
+                  htmlFor="email-texto"
+                  className="mb-1 block text-[12px] font-semibold text-[var(--ink)]"
+                >
+                  Texto
+                </label>
+                <textarea
+                  id="email-texto"
+                  value={textoEmail}
+                  onChange={(event) => setTextoEmail(event.target.value)}
+                  disabled
+                  rows={3}
+                  placeholder="Texto do e-mail"
+                  className="form-control w-full"
+                />
+              </div>
+              <button
+                type="button"
+                disabled
+                title="Envio por e-mail em breve"
+                className="rounded-lg bg-[var(--green)] px-4 py-2 text-[13px] font-semibold text-[var(--on-green)] disabled:opacity-50"
+              >
+                Enviar e-mail (em breve)
+              </button>
+            </div>
           </section>
         </div>
       </main>

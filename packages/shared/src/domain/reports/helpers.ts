@@ -1,3 +1,5 @@
+import type { PacienteEmRisco } from "./types.js";
+
 /** Data no formato AAAA-MM-DD interpretada em UTC (sem fuso local). */
 function parseDataUTC(data: string): Date {
   return new Date(`${data}T00:00:00.000Z`);
@@ -135,4 +137,48 @@ export function calcularEvolucaoClinica(
     variacaoMediaPesoKg: media(variacoesPeso),
     variacaoMediaImc: media(variacoesImc),
   };
+}
+
+/**
+ * Pacientes em risco (mesma regra dos Relatórios): paciente ativo sem
+ * retorno agendado E (nunca atendido OU última consulta concluída há mais
+ * dias que o intervalo padrão de retorno). O limite usa o intervalo das
+ * Configurações, não um número fixo. Ordenados: nunca atendidos primeiro,
+ * depois mais dias sem consulta.
+ */
+export function calcularPacientesEmRisco(
+  pacientes: { id: string; nome: string; contato: string }[],
+  atividade: Map<
+    string,
+    { ultimaConcluida: string | null; proximoAgendamento: string | null }
+  >,
+  intervaloRetornoDias: number,
+  hoje: string,
+): PacienteEmRisco[] {
+  const emRisco: PacienteEmRisco[] = [];
+  for (const paciente of pacientes) {
+    const info = atividade.get(paciente.id);
+    const ultimaConsulta = info?.ultimaConcluida ?? null;
+    const diasSemConsulta =
+      ultimaConsulta === null ? null : diasEntre(ultimaConsulta, hoje);
+    const semRetornoAgendado = !info?.proximoAgendamento;
+    const retornoAtrasado =
+      ultimaConsulta === null || (diasSemConsulta ?? 0) > intervaloRetornoDias;
+    if (!semRetornoAgendado || !retornoAtrasado) continue;
+    emRisco.push({
+      id: paciente.id,
+      nome: paciente.nome,
+      contato: paciente.contato,
+      ultimaConsulta,
+      diasSemConsulta,
+      motivo: ultimaConsulta === null ? "nunca_atendido" : "sem_retorno",
+    });
+  }
+  emRisco.sort((a, b) => {
+    if (a.diasSemConsulta === null && b.diasSemConsulta === null) return 0;
+    if (a.diasSemConsulta === null) return -1;
+    if (b.diasSemConsulta === null) return 1;
+    return b.diasSemConsulta - a.diasSemConsulta;
+  });
+  return emRisco;
 }

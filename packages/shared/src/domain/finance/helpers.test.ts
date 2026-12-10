@@ -3,6 +3,7 @@ import {
   dataVencimentoRecorrencia,
   derivarStatusLancamento,
   hojeNoFuso,
+  horaNoFuso,
   intervaloDoMes,
   listarMeses,
   mesAnterior,
@@ -105,5 +106,21 @@ describe("mesAnterior e listarMeses", () => {
       "2026-01",
     ]);
     expect(listarMeses("2026-12", 1)).toEqual(["2026-12"]);
+  });
+});
+
+describe("horaNoFuso", () => {
+  it("devolve HH:MM no fuso informado", () => {
+    // 2026-12-09T15:30:00Z = 12:30 em America/Sao_Paulo (UTC-3).
+    expect(horaNoFuso("America/Sao_Paulo", new Date("2026-12-09T15:30:00Z"))).toBe(
+      "12:30"
+    );
+    expect(horaNoFuso("UTC", new Date("2026-12-09T15:30:00Z"))).toBe("15:30");
+  });
+
+  it("usa America/Sao_Paulo como padrão", () => {
+    expect(horaNoFuso(undefined, new Date("2026-12-09T15:30:00Z"))).toBe(
+      "12:30"
+    );
   });
 });

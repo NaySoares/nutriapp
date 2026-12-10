@@ -30,7 +30,7 @@ vi.mock("../../../lib/api", () => ({
 }));
 
 vi.mock("sonner", () => ({
-  toast: { error: vi.fn(), info: vi.fn() },
+  toast: { error: vi.fn(), info: vi.fn(), success: vi.fn() },
 }));
 
 const adminUser: User = {
@@ -128,6 +128,28 @@ const usuariosResponse: AdminUsuariosResponse = {
   },
 };
 
+const avisosResponse = {
+  avisos: {
+    items: [
+      {
+        loteId: "lote-1",
+        titulo: "Manutenção programada",
+        mensagem: "Sistema fora do ar no sábado.",
+        criadoEm: "2026-12-09T12:00:00.000Z",
+        total: 2,
+        lidas: 1,
+        destinatarios: [
+          { nutricionistaId: "nutri-1", nome: "Ana Souza", lida: true },
+          { nutricionistaId: "nutri-2", nome: "Bruno", lida: false },
+        ],
+      },
+    ],
+    page: 1,
+    pageSize: 20,
+    total: 1,
+  },
+};
+
 function renderPage() {
   return render(<AdminPage />);
 }
@@ -136,20 +158,36 @@ describe("AdminPage — admin", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     useAuthStore.setState({ user: adminUser, isAuthenticated: true });
-    apiMock.apiRequest.mockImplementation(async (path: string) => {
-      if (path === "/me") return { nutricionista: adminUser };
-      if (path === "/admin/metricas") return metricasResponse;
-      if (path === "/admin/usuarios") return usuariosResponse;
-      if (path.startsWith("/admin/usuarios/")) {
-        return {
-          usuario: {
-            ...usuariosResponse.usuarios.items[1],
-            papel: "ADMINISTRADOR",
-          },
-        };
+    apiMock.apiRequest.mockImplementation(
+      async (path: string, config?: { method?: string }) => {
+        if (path === "/me") return { nutricionista: adminUser };
+        if (path === "/admin/metricas") return metricasResponse;
+        if (path === "/admin/usuarios") return usuariosResponse;
+        if (path.startsWith("/admin/usuarios/")) {
+          return {
+            usuario: {
+              ...usuariosResponse.usuarios.items[1],
+              papel: "ADMINISTRADOR",
+            },
+          };
+        }
+        if (path === "/admin/notificacoes") {
+          if (config?.method === "POST") {
+            return {
+              aviso: {
+                loteId: "lote-2",
+                titulo: "Manutenção programada",
+                mensagem: "Sistema fora do ar no sábado.",
+                total: 2,
+              },
+            };
+          }
+          return avisosResponse;
+        }
+        if (path === "/admin/email/status") return { configurado: false };
+        throw new Error(`rota não mockada: ${path}`);
       }
-      throw new Error(`rota não mockada: ${path}`);
-    });
+    );
   });
 
   it("exibe as métricas e a tabela de usuários", async () => {
@@ -232,6 +270,68 @@ describe("AdminPage — admin", () => {
 
     const selfButton = screen.getByText("Você");
     expect(selfButton).toBeDisabled();
+  });
+
+  it("exibe a central de notificações com os avisos enviados", async () => {
+    renderPage();
+
+    expect(
+      await screen.findByText("Manutenção programada")
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("Sistema fora do ar no sábado.")
+    ).toBeInTheDocument();
+    expect(screen.getByText(/09\/12\/2026/)).toBeInTheDocument();
+    expect(screen.getByText(/2 destinatários/)).toBeInTheDocument();
+    expect(screen.getByText(/1 leu/)).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Enviar aviso" })
+    ).toBeInTheDocument();
+  });
+
+  it("envia um aviso para todos os nutricionistas", async () => {
+    const { toast } = await import("sonner");
+    renderPage();
+
+    await screen.findByText("Manutenção programada");
+    fireEvent.change(screen.getByLabelText("Título"), {
+      target: { value: "Manutenção programada" },
+    });
+    fireEvent.change(screen.getByLabelText("Mensagem"), {
+      target: { value: "Sistema fora do ar no sábado." },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Enviar aviso" }));
+
+    await waitFor(() =>
+      expect(apiMock.apiRequest).toHaveBeenCalledWith(
+        "/admin/notificacoes",
+        expect.objectContaining({
+          method: "POST",
+          data: {
+            titulo: "Manutenção programada",
+            mensagem: "Sistema fora do ar no sábado.",
+            destino: { tipo: "todos" },
+          },
+        })
+      )
+    );
+    expect(toast.success).toHaveBeenCalledWith(
+      "Aviso enviado para 2 nutricionistas."
+    );
+  });
+
+  it("exibe o aviso de e-mail não configurado com o formulário bloqueado", async () => {
+    renderPage();
+
+    await screen.findByText("Manutenção programada");
+    expect(
+      screen.getByText(/ainda não está configurado/)
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText("Assunto")).toBeDisabled();
+    expect(screen.getByLabelText("Texto")).toBeDisabled();
+    expect(
+      screen.getByRole("button", { name: "Enviar e-mail (em breve)" })
+    ).toBeDisabled();
   });
 });
 

@@ -570,6 +570,12 @@ function dateStringOffset(days: number): string {
   return dateOffset(days).toISOString().slice(0, 10);
 }
 
+/** dd/mm/aaaa a partir de AAAA-MM-DD (texto das notificações do seed). */
+function formatarDataBR(data: string): string {
+  const [ano, mes, dia] = data.split("-");
+  return `${dia}/${mes}/${ano}`;
+}
+
 function round(value: number): number {
   return Math.round(value * 100) / 100;
 }
@@ -1435,6 +1441,47 @@ async function seed() {
         where: { id },
         create: { id, nutricionistaId: nutritionist.id, ...data },
         update: { nutricionistaId: nutritionist.id, ...data },
+      });
+    }
+
+    // Notificação de exemplo para o sino do header não abrir vazio:
+    // o pagamento pendente da Beatriz, derivado dos dados já semeados.
+    // A chave é a mesma do evento real, então não duplica se o evento
+    // acontecer de novo. "Consulta amanhã" e "retorno vencendo" não
+    // entram aqui: são geradas na leitura a partir dos agendamentos do
+    // dia seguinte (ver docs/decisoes.md). Não há notificação de falta
+    // no seed: ela não é mais gerada (ver docs/decisoes.md).
+    const seedNotifications = [
+      {
+        id: "60000000-0000-4000-8000-000000000002",
+        tipo: "pagamento" as const,
+        titulo: "Pagamento pendente de Beatriz Oliveira",
+        mensagem: `Consulta de ${formatarDataBR(dateStringOffset(-20))} — R$ 150,00 ainda não foi paga.`,
+        lida: false,
+        link: "/app/financeiro",
+        agendamentoId: null,
+        pacienteId: patients[2]!.id,
+        chave: "seed-pagamento-beatriz",
+        criadoEm: new Date(dateOffset(-20).getTime() + 10 * 60 * 60 * 1000),
+      },
+    ];
+
+    for (const notification of seedNotifications) {
+      const { id, ...data } = notification;
+      await tx.notificacao.upsert({
+        where: { id },
+        create: { id, nutricionistaId: nutritionist.id, ...data },
+        update: {
+          nutricionistaId: nutritionist.id,
+          tipo: data.tipo,
+          titulo: data.titulo,
+          mensagem: data.mensagem,
+          lida: data.lida,
+          link: data.link,
+          agendamentoId: data.agendamentoId,
+          pacienteId: data.pacienteId,
+          chave: data.chave,
+        },
       });
     }
   });

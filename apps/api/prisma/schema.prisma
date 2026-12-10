@@ -63,6 +63,18 @@ enum StatusAgendamento {
   cancelada
 }
 
+enum TipoNotificacao {
+  falta
+  retorno
+  consulta
+  pagamento
+  consulta_vencida
+  dados_faltando
+  pagamento_vencido
+  retorno_vencido
+  aviso
+}
+
 enum Atendimentos {
   particular
   hospitalar
@@ -131,6 +143,7 @@ model Nutricionista {
   despesasRecorrentes    DespesaRecorrente[]
   medicoesRegistradas    Medicao[]
   planosModelo           Plano[]
+  notificacoes           Notificacao[]
 
   @@map("nutricionistas")
 }
@@ -185,6 +198,7 @@ model Paciente {
   medicoes        Medicao[]
   planos          Plano[]
   agendamentos    Agendamento[]
+  notificacoes    Notificacao[]
   lancamentosFinanceiros LancamentoFinanceiro[]
 
   @@unique([nutricionistaId, cpf])
@@ -493,6 +507,7 @@ model Agendamento {
   paciente      Paciente?         @relation(fields: [pacienteId], references: [id])
   lancamentoFinanceiro LancamentoFinanceiro?
   medicoes      Medicao[]
+  notificacoes  Notificacao[]
 
   @@index([nutricionistaId, data])
   @@index([pacienteId])
@@ -621,4 +636,41 @@ model DespesaRecorrente {
 
   @@index([nutricionistaId])
   @@map("despesas_recorrentes")
+}
+
+/**
+ * Notificação dentro do sistema (sino do header). Cada nutricionista vê
+ * só as suas. `chave` é a idempotência: a mesma chave nunca gera duas
+ * linhas (ver docs/decisoes.md). `acoes` guarda os botões do painel
+ * (JSON validado em shared). `remetenteId`/`loteId` só existem nos avisos
+ * enviados pelo admin (sem relação Prisma: só filtro da listagem do
+ * admin); nas geradas pelo sistema são null.
+ */
+model Notificacao {
+  id              String          @id @default(uuid()) @db.Uuid
+  nutricionistaId String          @map("nutricionista_id") @db.Uuid
+  tipo            TipoNotificacao
+  titulo          String
+  mensagem        String
+  lida            Boolean         @default(false)
+  link            String?
+  agendamentoId   String?         @map("agendamento_id") @db.Uuid
+  pacienteId      String?         @map("paciente_id") @db.Uuid
+  acoes           Json?
+  remetenteId     String?         @map("remetente_id") @db.Uuid
+  loteId          String?         @map("lote_id")
+  // Chave de idempotência (ex.: "consulta-vencida:<agendamentoId>:<data>"):
+  // a mesma chave nunca gera duas linhas, nem na criação por evento nem
+  // na derivação de leitura (ver docs/decisoes.md).
+  chave           String          @unique
+  criadoEm        DateTime        @default(now()) @map("criado_em")
+  atualizadoEm    DateTime        @updatedAt @map("atualizado_em")
+
+  nutricionista Nutricionista @relation(fields: [nutricionistaId], references: [id], onDelete: Cascade)
+  agendamento   Agendamento?  @relation(fields: [agendamentoId], references: [id], onDelete: SetNull)
+  paciente      Paciente?     @relation(fields: [pacienteId], references: [id], onDelete: SetNull)
+
+  @@index([nutricionistaId, criadoEm])
+  @@index([remetenteId])
+  @@map("notificacoes")
 }

@@ -230,6 +230,22 @@ export function createAdminService({
         data: { metricas: calcularMetricasAdmin(rows) },
       };
     },
+
+    // Status do envio de e-mail do admin: só diz se o SES está
+    // configurado (remetente + região). O envio em si ainda não existe —
+    // depende do item 6 do roadmap (conta AWS, remetente verificado,
+    // saída do sandbox); a seção de e-mail fica bloqueada até lá.
+    async emailStatus(
+      sessionId: string
+    ): Promise<AdminServiceResult<{ configurado: boolean }>> {
+      const ownerId = await sessions.findSessionOwner(sessionId);
+      if (!ownerId) return { success: false, reason: "UNAUTHORIZED" };
+      const configurado = Boolean(
+        process.env.SES_FROM &&
+          (process.env.SES_REGION ?? process.env.AWS_DEFAULT_REGION)
+      );
+      return { success: true, data: { configurado } };
+    },
   };
 }
 

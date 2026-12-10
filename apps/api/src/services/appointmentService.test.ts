@@ -544,6 +544,103 @@ describe("appointmentService.update", () => {
     expect(sent.agendamentoId).toBe("appointment-id");
   });
 
+  it("cria notificação de pagamento pendente ao concluir com lançamento pendente", async () => {
+    const criadas: Array<unknown> = [];
+    const service = createAppointmentService({
+      sessions: sessionsMock(OWNER_ID),
+      appointments: appointmentsMock({
+        updateAppointment: async () =>
+          appointmentRecord({ status: "concluida" }),
+      }),
+      patients: patientsMock({
+        findPatientOwner: async () => ({
+          id: "patient-id",
+          nome: "Maria Silva",
+          contato: "maria@example.com",
+          dataNascimento: "1990-05-20",
+          sexo: "F",
+          status: "ativo",
+        }),
+      }),
+      lancamentos: lancamentosMock({
+        createLancamento: async () =>
+          lancamentoRecord({ status: "pendente" }),
+      }),
+      settings: settingsMock(),
+      notificacoes: {
+        criar: async (input: unknown) => {
+          criadas.push(input);
+        },
+      },
+    });
+
+    const result = await service.update(SESSION_ID, "appointment-id", {
+      status: "concluida",
+      financeiro: { valor: 220, formaPagamento: "pix", status: "pendente" },
+    });
+
+    expect(result.success).toBe(true);
+    expect(criadas).toHaveLength(1);
+    expect(criadas[0]).toMatchObject({
+      tipo: "pagamento",
+      titulo: "Pagamento pendente de Maria Silva",
+      chave: "pagamento:appointment-id",
+    });
+  });
+
+  it("não cria notificação ao concluir com lançamento pago nem ao marcar falta", async () => {
+    const criadas: Array<unknown> = [];
+    const base = {
+      sessions: sessionsMock(OWNER_ID),
+      patients: patientsMock({
+        findPatientOwner: async () => ({
+          id: "patient-id",
+          nome: "Maria Silva",
+          contato: "maria@example.com",
+          dataNascimento: "1990-05-20",
+          sexo: "F",
+          status: "ativo",
+        }),
+      }),
+      lancamentos: lancamentosMock({
+        createLancamento: async () => lancamentoRecord({ status: "pago" }),
+      }),
+      settings: settingsMock(),
+      notificacoes: {
+        criar: async (input: unknown) => {
+          criadas.push(input);
+        },
+      },
+    };
+
+    const pago = createAppointmentService({
+      ...base,
+      appointments: appointmentsMock({
+        updateAppointment: async () =>
+          appointmentRecord({ status: "concluida" }),
+      }),
+    });
+    await pago.update(SESSION_ID, "appointment-id", {
+      status: "concluida",
+      financeiro: { valor: 220, formaPagamento: "pix", status: "pago" },
+    });
+
+    const falta = createAppointmentService({
+      ...base,
+      appointments: appointmentsMock({
+        updateAppointment: async () =>
+          appointmentRecord({ status: "falta" }),
+      }),
+    });
+    const resultadoFalta = await falta.update(SESSION_ID, "appointment-id", {
+      status: "falta",
+    });
+    expect(resultadoFalta.success).toBe(true);
+    // Marcar a falta é uma ação do nutricionista, não um evento para
+    // avisá-lo: nenhuma notificação é criada (ver docs/decisoes.md).
+    expect(criadas).toHaveLength(0);
+  });
+
   it("usa a categoria Retorno para consulta de retorno", async () => {
     const created: Array<unknown> = [];
     const service = createAppointmentService({

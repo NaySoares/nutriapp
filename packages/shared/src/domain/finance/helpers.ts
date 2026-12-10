@@ -24,6 +24,19 @@ export function hojeNoFuso(
   );
 }
 
+/** Hora atual (HH:MM) no fuso do consultório. */
+export function horaNoFuso(
+  fusoHorario = "America/Sao_Paulo",
+  agora: Date = new Date(),
+): string {
+  return new Intl.DateTimeFormat("en-GB", {
+    timeZone: fusoHorario,
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).format(agora);
+}
+
 /** Mês atual (AAAA-MM) no fuso do consultório. */
 export function mesAtual(
   fusoHorario = "America/Sao_Paulo",
