@@ -236,11 +236,98 @@ describe("PatientDetailPage — aba Resumo", () => {
     expect(
       screen.getByText(/GET da última medição, 08\/12\/2026/),
     ).toBeInTheDocument();
-    expect(screen.getByText("0,47")).toBeInTheDocument();
+    // Os KPIs do Resumo seguem a ordem da Antropometria: Peso, IMC,
+    // relação cintura/quadril e gasto energético — com os mesmos valores.
+    expect(screen.getByText("Relação cintura/quadril")).toBeInTheDocument();
+    expect(screen.getByText("0,76")).toBeInTheDocument();
+    expect(
+      screen.queryByText("Relação cintura/altura"),
+    ).not.toBeInTheDocument();
+    expect(
+      screen
+        .getByText("Relação cintura/quadril")
+        .compareDocumentPosition(
+          screen.getByText("Gasto energético estimado"),
+        ) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
     expect(
       screen.getByText(/-2,0 kg desde a última avaliação/),
     ).toBeInTheDocument();
     expect(screen.getByText(/72,0/)).toBeInTheDocument();
+  });
+
+  it("o Resumo reflete a medição salva na Antropometria sem recarregar a página", async () => {
+    // A lista é a mesma fonte das duas abas: o POST da Antropometria
+    // entra na lista que o Resumo lê.
+    const medicoes: MeasurementRecord[] = [
+      medicaoExemplo(),
+      medicaoExemplo({
+        id: "77777777-7777-4777-8777-000000000002",
+        data: "2026-12-01",
+        pesoKg: 72,
+        getKcal: 2200,
+        tmbKcal: 1420,
+        imc: 26.45,
+      }),
+    ];
+    apiMock.apiRequest.mockImplementation(
+      async (url: string, config?: { method?: string; data?: unknown }) => {
+        if (url === `/patients/${PACIENTE_ID}`) {
+          return { paciente: pacienteExemplo() };
+        }
+        if (url === `/patients/${PACIENTE_ID}/measurements`) {
+          if (config?.method === "POST") {
+            const criada = medicaoExemplo({
+              id: "77777777-7777-4777-8777-000000000099",
+              ...(config.data as Record<string, unknown>),
+              imc: 25.34,
+              getKcal: 2150,
+              tmbKcal: 1390,
+            });
+            medicoes.unshift(criada);
+            return { medicao: criada };
+          }
+          return { medicoes: [...medicoes] };
+        }
+        if (url === `/patients/${PACIENTE_ID}/plans`) {
+          return {
+            planos: { items: [planoExemplo()], total: 1, page: 1, pageSize: 50 },
+          };
+        }
+        if (url === `/patients/${PACIENTE_ID}/prontuario`) {
+          return { prontuario: null };
+        }
+        if (url === `/patients/${PACIENTE_ID}/lembretes`) {
+          return { lembretes: [] };
+        }
+        if (url === "/appointments") {
+          return { agendamentos: [agendamentoExemplo()] };
+        }
+        throw new Error(`URL não mockada: ${url}`);
+      },
+    );
+
+    render(<PatientDetailPage />);
+    await screen.findAllByText("Maria Silva");
+    expect(screen.getAllByText(/70,0/)).toHaveLength(2);
+
+    fireEvent.click(screen.getByRole("button", { name: "Antropometria" }));
+    await screen.findByRole("button", { name: "Nova medição" });
+    fireEvent.click(screen.getByRole("button", { name: "Nova medição" }));
+    fireEvent.change(screen.getByLabelText("Data"), {
+      target: { value: "2026-12-15" },
+    });
+    fireEvent.change(screen.getByLabelText(/Peso/), {
+      target: { value: "69" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Salvar medição" }));
+    await screen.findByText("Último: 69,0 kg");
+
+    fireEvent.click(screen.getByRole("button", { name: "Resumo" }));
+    await waitFor(() => {
+      expect(screen.getAllByText(/69,0/)).toHaveLength(2);
+    });
+    expect(screen.queryByText(/70,0/)).not.toBeInTheDocument();
   });
 
   it("mostra o plano vigente, as metas de macros e a próxima consulta reais", async () => {

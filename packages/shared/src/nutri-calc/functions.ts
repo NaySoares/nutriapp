@@ -144,14 +144,23 @@ export function calculatePercentualGordura(input: {
 /**
  * Progresso da meta de peso: do peso inicial (primeira medição) até a
  * meta, com o peso atual no meio. Funciona para perder e para ganhar
- * peso. Devolve o progresso em % (0–100) e o quanto falta em kg.
+ * peso. Devolve o progresso em % (0–100), o quanto falta em kg e se a
+ * meta foi atingida. A comparação usa os valores exatos, sem
+ * arredondar, e respeita a direção da meta: para perder peso, a meta
+ * é atingida quando o peso atual está na meta ou abaixo dela; para
+ * ganhar peso, quando está na meta ou acima dela. Ultrapassar a meta
+ * na direção certa conta como atingida e não deixa "falta" restante.
  * Sem peso inicial ou sem meta, o progresso é null.
  */
 export function calcularProgressoMeta(
   pesoInicialKg: number | null | undefined,
   pesoAtualKg: number | null | undefined,
   metaPesoKg: number | null | undefined,
-): { progressoPct: number; restanteKg: number } | null {
+): {
+  progressoPct: number;
+  restanteKg: number;
+  atingida: boolean;
+} | null {
   if (
     pesoInicialKg === null
     || pesoInicialKg === undefined
@@ -163,12 +172,25 @@ export function calcularProgressoMeta(
     return null;
   }
   const total = metaPesoKg - pesoInicialKg;
-  if (total === 0) return { progressoPct: 100, restanteKg: 0 };
+  const atingida =
+    total === 0
+      ? pesoAtualKg === metaPesoKg
+      : total < 0
+        ? pesoAtualKg <= metaPesoKg
+        : pesoAtualKg >= metaPesoKg;
+  if (total === 0) {
+    return {
+      progressoPct: atingida ? 100 : 0,
+      restanteKg: atingida ? 0 : Math.abs(metaPesoKg - pesoAtualKg),
+      atingida,
+    };
+  }
   const avancado = pesoAtualKg - pesoInicialKg;
   const progresso = (avancado / total) * 100;
   return {
     progressoPct: Math.min(100, Math.max(0, progresso)),
-    restanteKg: Math.abs(metaPesoKg - pesoAtualKg),
+    restanteKg: atingida ? 0 : Math.abs(metaPesoKg - pesoAtualKg),
+    atingida,
   };
 }
 

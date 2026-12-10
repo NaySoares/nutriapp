@@ -405,9 +405,6 @@ function PatientDetailPageContent() {
   const distribuicao =
     ultimoPlano?.distribuicaoMacros ?? { ...DISTRIBUICAO_MACROS_PADRAO };
   const metas = alvoKcal !== null ? metasMacros(alvoKcal, distribuicao) : null;
-  const cinturaCm = ultimaMedicao?.circunferencias?.cintura;
-  const relacaoCinturaAltura =
-    ultimaMedicao && cinturaCm ? cinturaCm / ultimaMedicao.alturaCm : null;
   const variacaoPeso =
     ultimaMedicao && medicaoAnterior
       ? ultimaMedicao.pesoKg - medicaoAnterior.pesoKg
@@ -851,6 +848,23 @@ function PatientDetailPageContent() {
                   trend="neutral"
                 />
                 <Metric
+                  icon={HeartPulse}
+                  label="Relação cintura/quadril"
+                  value={
+                    ultimaMedicao?.rcq === null ||
+                    ultimaMedicao?.rcq === undefined
+                      ? '—'
+                      : fmt(ultimaMedicao.rcq, 2)
+                  }
+                  detail={
+                    ultimaMedicao?.rcq === null ||
+                    ultimaMedicao?.rcq === undefined
+                      ? 'Informe cintura e quadril'
+                      : 'Indicador de triagem, não diagnóstico'
+                  }
+                  trend="neutral"
+                />
+                <Metric
                   icon={Flame}
                   label="Gasto energético estimado"
                   value={ultimaMedicao ? `${fmt(ultimaMedicao.getKcal)} kcal` : '—'}
@@ -860,25 +874,6 @@ function PatientDetailPageContent() {
                       : 'Registre uma medição na aba Antropometria'
                   }
                   trend="neutral"
-                />
-                <Metric
-                  icon={HeartPulse}
-                  label="Relação cintura/altura"
-                  value={relacaoCinturaAltura !== null ? fmt(relacaoCinturaAltura, 2) : '—'}
-                  detail={
-                    relacaoCinturaAltura !== null
-                      ? relacaoCinturaAltura < 0.5
-                        ? 'Abaixo do ponto de atenção de 0,50'
-                        : 'Requer avaliação contextual'
-                      : 'Sem medida de cintura registrada'
-                  }
-                  trend={
-                    relacaoCinturaAltura !== null
-                      ? relacaoCinturaAltura < 0.5
-                        ? 'good'
-                        : 'warning'
-                      : 'neutral'
-                  }
                 />
               </div>
               <div className="grid grid-cols-1 gap-5 xl:grid-cols-[1.15fr_.85fr]">
@@ -1433,7 +1428,10 @@ function PatientDetailPageContent() {
           )}
 
           {tab === 'Antropometria' && (
-            <MedicoesTab pacienteId={patientId ?? ''} />
+            <MedicoesTab
+              pacienteId={patientId ?? ''}
+              onMedicoesChange={setMedicoes}
+            />
           )}
 
           {tab === 'Plano alimentar' && (
