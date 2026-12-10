@@ -814,7 +814,10 @@ describe("appointmentService.remove", () => {
   it("responde NOT_FOUND quando nada foi apagado", async () => {
     const service = createAppointmentService({
       sessions: sessionsMock(OWNER_ID),
-      appointments: appointmentsMock({ deleteAppointment: async () => false }),
+      appointments: appointmentsMock({
+        findAppointment: async () => appointmentRecord({ status: "cancelada" }),
+        deleteAppointment: async () => false,
+      }),
       patients: patientsMock(),
       lancamentos: lancamentosMock(),
       settings: settingsMock(),
@@ -825,10 +828,12 @@ describe("appointmentService.remove", () => {
     expect(result).toEqual({ success: false, reason: "NOT_FOUND" });
   });
 
-  it("apaga o agendamento e responde sucesso", async () => {
+  it("apaga o agendamento cancelado e responde sucesso", async () => {
     const service = createAppointmentService({
       sessions: sessionsMock(OWNER_ID),
-      appointments: appointmentsMock(),
+      appointments: appointmentsMock({
+        findAppointment: async () => appointmentRecord({ status: "cancelada" }),
+      }),
       patients: patientsMock(),
       lancamentos: lancamentosMock(),
       settings: settingsMock(),
@@ -838,6 +843,28 @@ describe("appointmentService.remove", () => {
 
     expect(result).toEqual({ success: true });
   });
+
+  it.each(["aguardando_confirmacao", "confirmada", "concluida", "falta"] as const)(
+    "rejeita a exclusão de consulta com status %s",
+    async (status) => {
+      const deleteAppointment = vi.fn(async () => true);
+      const service = createAppointmentService({
+        sessions: sessionsMock(OWNER_ID),
+        appointments: appointmentsMock({
+          findAppointment: async () => appointmentRecord({ status }),
+          deleteAppointment,
+        }),
+        patients: patientsMock(),
+        lancamentos: lancamentosMock(),
+        settings: settingsMock(),
+      });
+
+      const result = await service.remove(SESSION_ID, "appointment-id");
+
+      expect(result).toEqual({ success: false, reason: "NAO_CANCELADA" });
+      expect(deleteAppointment).not.toHaveBeenCalled();
+    }
+  );
 });
 
 describe("appointmentService — auditoria", () => {
@@ -905,8 +932,12 @@ describe("appointmentService — auditoria", () => {
     });
   });
 
-  it("registra a exclusão da consulta", async () => {
-    const { service, record } = serviceWithAudit();
+  it("registra a exclusão da consulta cancelada", async () => {
+    const { service, record } = serviceWithAudit({
+      appointments: {
+        findAppointment: async () => appointmentRecord({ status: "cancelada" }),
+      },
+    });
 
     await service.remove(SESSION_ID, "appointment-id");
     expect(record).toHaveBeenCalledWith({
@@ -914,7 +945,15 @@ describe("appointmentService — auditoria", () => {
       acao: "CONSULTA_EXCLUIDA",
       entidade: "consulta",
       entidadeId: "appointment-id",
-      detalhes: detalhe,
+      detalhes: "Maria Silva — 10/12/2026 às 09:00 (Primeira consulta, Cancelada)",
     });
+  });
+
+  it("não registra auditoria quando a exclusão é rejeitada", async () => {
+    const { service, record } = serviceWithAudit();
+
+    const result = await service.remove(SESSION_ID, "appointment-id");
+    expect(result).toEqual({ success: false, reason: "NAO_CANCELADA" });
+    expect(record).not.toHaveBeenCalled();
   });
 });

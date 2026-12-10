@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
+import { toast } from "sonner";
 import {
   DEFAULT_SETTINGS,
   type AppointmentRecord,
@@ -83,6 +84,14 @@ function agendamentosExemplo(): AppointmentRecord[] {
       status: "falta",
       data: semana[2]!,
       horario: "11:00",
+    }),
+    agendamento({
+      id: "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+      pacienteNome: "Daniela Cancelada",
+      atendimento: "particular",
+      status: "cancelada",
+      data: semana[3]!,
+      horario: "12:00",
     }),
   ];
 }
@@ -180,5 +189,134 @@ describe("AgendaPage — filtros do calendário", () => {
     fireEvent.click(screen.getByRole("button", { name: /Limpar/ }));
     expect(screen.getByText("Ana Confirmada")).toBeInTheDocument();
     expect(screen.getByText("Bruno Falta")).toBeInTheDocument();
+  });
+});
+
+describe("AgendaPage — excluir consulta cancelada", () => {
+  async function abrirDetalhe(nome: string) {
+    await renderAgenda();
+    fireEvent.click(screen.getByText(nome));
+    await waitFor(() => {
+      expect(
+        screen.getByRole("dialog", { name: nome }),
+      ).toBeInTheDocument();
+    });
+  }
+
+  it("mostra o botão de excluir só no detalhe da consulta cancelada", async () => {
+    await renderAgenda();
+    fireEvent.click(screen.getByText("Daniela Cancelada"));
+    await waitFor(() => {
+      expect(
+        screen.getByRole("dialog", { name: "Daniela Cancelada" }),
+      ).toBeInTheDocument();
+    });
+    expect(
+      screen.getByRole("button", { name: "Excluir consulta" }),
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Fechar" }));
+    await waitFor(() => {
+      expect(
+        screen.queryByRole("dialog", { name: "Daniela Cancelada" }),
+      ).not.toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByText("Ana Confirmada"));
+    await waitFor(() => {
+      expect(
+        screen.getByRole("dialog", { name: "Ana Confirmada" }),
+      ).toBeInTheDocument();
+    });
+    expect(
+      screen.queryByRole("button", { name: "Excluir consulta" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("exclui a consulta cancelada após confirmar no diálogo", async () => {
+    apiMock.apiRequest.mockImplementation(async (url: string, config?: { method?: string }) => {
+      if (url === "/appointments") {
+        return { agendamentos: agendamentosExemplo() };
+      }
+      if (url === "/me/settings") {
+        return {
+          configuracoes: { ...DEFAULT_SETTINGS, primeiroDiaSemana: "domingo" },
+        };
+      }
+      if (config?.method === "DELETE") {
+        return { status: "ok" };
+      }
+      throw new Error(`URL não mockada: ${url}`);
+    });
+
+    await abrirDetalhe("Daniela Cancelada");
+    fireEvent.click(screen.getByRole("button", { name: "Excluir consulta" }));
+
+    const dialogo = screen.getByRole("dialog", {
+      name: "Excluir consulta cancelada?",
+    });
+    expect(dialogo).toBeInTheDocument();
+    fireEvent.click(
+      within(dialogo).getByRole("button", { name: "Excluir consulta" }),
+    );
+
+    await waitFor(() => {
+      expect(apiMock.apiRequest).toHaveBeenCalledWith(
+        "/appointments/dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+        { method: "DELETE" },
+      );
+    });
+    expect(screen.queryByText("Daniela Cancelada")).not.toBeInTheDocument();
+    expect(toast.success).toHaveBeenCalledWith("Consulta excluída.");
+  });
+
+  it("voltar no diálogo de confirmação não exclui", async () => {
+    await abrirDetalhe("Daniela Cancelada");
+    fireEvent.click(screen.getByRole("button", { name: "Excluir consulta" }));
+
+    const dialogo = screen.getByRole("dialog", {
+      name: "Excluir consulta cancelada?",
+    });
+    fireEvent.click(within(dialogo).getByRole("button", { name: "Voltar" }));
+
+    expect(apiMock.apiRequest).not.toHaveBeenCalledWith(
+      expect.stringContaining("/appointments/dddddddd"),
+      expect.objectContaining({ method: "DELETE" }),
+    );
+    // O detalhe continua aberto (nome no título do modal e no cartão).
+    expect(screen.getAllByText("Daniela Cancelada").length).toBeGreaterThan(0);
+  });
+
+  it("mostra erro quando a exclusão falha e mantém a consulta", async () => {
+    apiMock.apiRequest.mockImplementation(async (url: string, config?: { method?: string }) => {
+      if (url === "/appointments") {
+        return { agendamentos: agendamentosExemplo() };
+      }
+      if (url === "/me/settings") {
+        return {
+          configuracoes: { ...DEFAULT_SETTINGS, primeiroDiaSemana: "domingo" },
+        };
+      }
+      if (config?.method === "DELETE") {
+        throw new Error("Somente consultas canceladas podem ser excluídas.");
+      }
+      throw new Error(`URL não mockada: ${url}`);
+    });
+
+    await abrirDetalhe("Daniela Cancelada");
+    fireEvent.click(screen.getByRole("button", { name: "Excluir consulta" }));
+
+    const dialogo = screen.getByRole("dialog", {
+      name: "Excluir consulta cancelada?",
+    });
+    fireEvent.click(
+      within(dialogo).getByRole("button", { name: "Excluir consulta" }),
+    );
+
+    await waitFor(() => {
+      expect(toast.error).toHaveBeenCalledWith(
+        "Somente consultas canceladas podem ser excluídas.",
+      );
+    });
+    expect(screen.getByText("Daniela Cancelada")).toBeInTheDocument();
   });
 });

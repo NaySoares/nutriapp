@@ -224,6 +224,12 @@ export function createAppointmentService({sessions, appointments, patients, lanc
       const existing = await appointments.findAppointment(ownerId, appointmentId);
       if (!existing) return { success: false, reason: "NOT_FOUND" };
 
+      // Trava decidida pelo usuário (ver docs/decisoes.md): só consultas
+      // canceladas podem ser excluídas, para preservar o histórico. Uma
+      // consulta ativa, concluída ou com falta continua existindo como
+      // registro — primeiro ela é cancelada (PATCH), depois excluída.
+      if (existing.status !== "cancelada") return { success: false, reason: "NAO_CANCELADA" };
+
       const deleted = await appointments.deleteAppointment(ownerId, appointmentId);
       if (!deleted) return { success: false, reason: "NOT_FOUND" };
 

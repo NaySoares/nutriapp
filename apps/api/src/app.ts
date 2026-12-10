@@ -325,6 +325,7 @@ export async function buildApp(
     privateApp.get("/appointments", appointments.list);
     privateApp.post("/appointments", appointments.create);
     privateApp.patch("/appointments/:id", appointments.update);
+    privateApp.delete("/appointments/:id", appointments.remove);
 
     privateApp.get("/notifications", notifications.list);
     privateApp.patch("/notifications/:id/read", notifications.markAsRead);
