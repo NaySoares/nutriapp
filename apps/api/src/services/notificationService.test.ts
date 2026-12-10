@@ -292,6 +292,7 @@ function patientsMock(patients: PatientRecord[]): PatientRepository {
     listPatients: async () => ({ items: patients, total: patients.length, page: 1, pageSize: 100 }),
     updatePatient: async () => patientRecord(),
     archivePatient: async () => true,
+    restorePatient: async () => patientRecord(),
   } as unknown as PatientRepository;
 }
 

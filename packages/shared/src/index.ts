@@ -65,6 +65,7 @@ export type {
   GetPatientResult,
   UpdatePatientResult,
   ArchivePatientResult,
+  RestorePatientResult,
 } from "./domain/patient/index.js";
 export {
   patientIdSchema,

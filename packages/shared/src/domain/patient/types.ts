@@ -114,3 +114,8 @@ export type ArchivePatientResult =
   | { success: true; consultasCanceladas: number }
   | { success: false; reason: "UNAUTHORIZED" }
   | { success: false; reason: "NOT_FOUND" };
+
+export type RestorePatientResult =
+  | { success: true; data: PatientRecord }
+  | { success: false; reason: "UNAUTHORIZED" }
+  | { success: false; reason: "NOT_FOUND" };

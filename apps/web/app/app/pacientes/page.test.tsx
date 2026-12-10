@@ -1,11 +1,14 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
+import type { ReactElement } from "react";
 import type {
   AppointmentRecord,
   PatientListRecord,
 } from "@salgaapp/shared";
+import { toExtensiveDate } from "../../../utils/date";
+import { useModalStore } from "../../../stores/modal-store";
 import PatientsPage from "./page";
 
 const { apiMock, toastMock } = vi.hoisted(() => ({
@@ -75,15 +78,17 @@ function agendamento(
 let pacientesMock: PatientListRecord[];
 let agendamentosMock: AppointmentRecord[];
 let archiveRejects: Error | null;
+let restoreRejects: Error | null;
 
 beforeEach(() => {
   vi.clearAllMocks();
   pacientesMock = [paciente()];
   agendamentosMock = [agendamento()];
   archiveRejects = null;
+  restoreRejects = null;
   apiMock.apiRequest.mockImplementation(
     async (url: string, config?: { method?: string }) => {
-      if (url === "/patients") {
+      if (url === "/patients" || url.startsWith("/patients?")) {
         return {
           pacientes: {
             items: pacientesMock,
@@ -95,6 +100,13 @@ beforeEach(() => {
       }
       if (url === "/appointments") {
         return { agendamentos: agendamentosMock };
+      }
+      if (url.endsWith("/restore") && config?.method === "POST") {
+        if (restoreRejects) throw restoreRejects;
+        const id = url.split("/")[2];
+        const found = pacientesMock.find((item) => item.id === id);
+        if (!found) throw new Error("Paciente não encontrado.");
+        return { paciente: { ...found, arquivadoEm: null } };
       }
       if (url === "/patients/patient-1/archive" && config?.method === "POST") {
         if (archiveRejects) throw archiveRejects;
@@ -218,5 +230,229 @@ describe("PatientsPage — arquivamento", () => {
     expect(
       screen.getByRole("button", { name: "Arquivar paciente Maria Silva" }),
     ).toBeInTheDocument();
+  });
+});
+
+describe("PatientsPage — detalhes com dados reais", () => {
+  async function abrirDetalhes() {
+    render(<PatientsPage />);
+    await screen.findByRole("button", {
+      name: "Ver detalhes de Maria Silva",
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: "Ver detalhes de Maria Silva" }),
+    );
+    return screen.getByRole("dialog");
+  }
+
+  it("mostra atendimento, status, nascimento, sexo e consultas do paciente selecionado", async () => {
+    const amanha = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
+    const ontem = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
+    pacientesMock = [
+      paciente({
+        agendamentos: {
+          proximo: agendamento({ data: amanha }),
+          ultimo: agendamento({
+            id: "appointment-2",
+            data: ontem,
+            status: "concluida",
+          }),
+        },
+      }),
+    ];
+
+    const dialog = await abrirDetalhes();
+    const conteudo = within(dialog);
+
+    expect(conteudo.getByText("Particular")).toBeInTheDocument();
+    expect(conteudo.getByText("Ativo")).toBeInTheDocument();
+    expect(conteudo.getByText(/20\/05\/1990/)).toBeInTheDocument();
+    expect(conteudo.getByText("Feminino")).toBeInTheDocument();
+    expect(conteudo.getByText(toExtensiveDate(ontem))).toBeInTheDocument();
+    expect(conteudo.getByText(toExtensiveDate(amanha))).toBeInTheDocument();
+    expect(
+      conteudo.queryByText("Tipo de atendimento não informado"),
+    ).not.toBeInTheDocument();
+    expect(
+      conteudo.queryByText("Classificação registrada"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("mostra e-mail e telefone separados, sem repetir o contato nas duas linhas", async () => {
+    pacientesMock = [
+      paciente({ email: "maria@example.com", telefone: "91988887777" }),
+    ];
+
+    const dialog = await abrirDetalhes();
+    const conteudo = within(dialog);
+
+    expect(conteudo.getByText("maria@example.com")).toBeInTheDocument();
+    expect(conteudo.getByText("91988887777")).toBeInTheDocument();
+    expect(
+      conteudo.queryByText("Telefone não informado"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("sem próxima consulta, mostra os textos de ausência reais", async () => {
+    const dialog = await abrirDetalhes();
+    const conteudo = within(dialog);
+
+    expect(
+      conteudo.getByText("Tipo de atendimento não informado"),
+    ).toBeInTheDocument();
+    expect(conteudo.getByText("Sem consulta")).toBeInTheDocument();
+    expect(conteudo.getByText("Não agendado")).toBeInTheDocument();
+  });
+});
+
+describe("PatientsPage — edição", () => {
+  it("botão Editar abre o formulário com os dados do paciente", async () => {
+    const openModalSpy = vi.spyOn(useModalStore.getState(), "openModal");
+    render(<PatientsPage />);
+    await screen.findByRole("button", {
+      name: "Editar paciente Maria Silva",
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: "Editar paciente Maria Silva" }),
+    );
+
+    expect(openModalSpy).toHaveBeenCalledTimes(1);
+    const content = openModalSpy.mock.calls[0]?.[0] as ReactElement<{
+      data: PatientListRecord;
+    }>;
+    expect(content.props.data.id).toBe("patient-1");
+    expect(openModalSpy.mock.calls[0]?.[1]).toBe("side");
+    openModalSpy.mockRestore();
+  });
+});
+
+describe("PatientsPage — filtro de arquivados e restore", () => {
+  function arquivado(): PatientListRecord {
+    return paciente({
+      id: "patient-2",
+      nome: "João Arquivado",
+      contato: "joao@example.com",
+      email: "joao@example.com",
+      arquivadoEm: new Date("2026-12-09T10:00:00.000Z"),
+    });
+  }
+
+  it("por padrão, arquivados ficam fora da lista e o total conta todos", async () => {
+    pacientesMock = [paciente(), arquivado()];
+    render(<PatientsPage />);
+
+    await screen.findByText("Maria Silva");
+    expect(screen.queryByText("João Arquivado")).not.toBeInTheDocument();
+    expect(screen.getByText("1 de 2 resultados")).toBeInTheDocument();
+  });
+
+  it("filtro Arquivados mostra só os arquivados, com selo e botão Restaurar", async () => {
+    pacientesMock = [paciente(), arquivado()];
+    render(<PatientsPage />);
+    await screen.findByText("Maria Silva");
+
+    fireEvent.change(screen.getByLabelText("Filtrar por arquivamento"), {
+      target: { value: "arquivados" },
+    });
+
+    expect(screen.getByText("João Arquivado")).toBeInTheDocument();
+    expect(screen.queryByText("Maria Silva")).not.toBeInTheDocument();
+    expect(screen.getAllByText("Arquivado")).toHaveLength(1);
+    expect(
+      screen.getByRole("button", {
+        name: "Restaurar paciente João Arquivado",
+      }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", {
+        name: "Arquivar paciente João Arquivado",
+      }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("filtro Todos mostra ativos e arquivados juntos", async () => {
+    pacientesMock = [paciente(), arquivado()];
+    render(<PatientsPage />);
+    await screen.findByText("Maria Silva");
+
+    fireEvent.change(screen.getByLabelText("Filtrar por arquivamento"), {
+      target: { value: "todos" },
+    });
+
+    expect(screen.getByText("Maria Silva")).toBeInTheDocument();
+    expect(screen.getByText("João Arquivado")).toBeInTheDocument();
+    expect(screen.getByText("2 de 2 resultados")).toBeInTheDocument();
+  });
+
+  it("restaurar chama o POST, mostra toast e tira o paciente da vista de arquivados", async () => {
+    pacientesMock = [paciente(), arquivado()];
+    render(<PatientsPage />);
+    await screen.findByText("Maria Silva");
+    fireEvent.change(screen.getByLabelText("Filtrar por arquivamento"), {
+      target: { value: "arquivados" },
+    });
+
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Restaurar paciente João Arquivado",
+      }),
+    );
+
+    await waitFor(() => {
+      expect(apiMock.apiRequest).toHaveBeenCalledWith(
+        "/patients/patient-2/restore",
+        { method: "POST" },
+      );
+    });
+    expect(toastMock.success).toHaveBeenCalledWith(
+      "Paciente João Arquivado restaurado.",
+    );
+    expect(screen.queryByText("João Arquivado")).not.toBeInTheDocument();
+  });
+
+  it("erro da API no restore mostra toast de erro e mantém o paciente", async () => {
+    restoreRejects = new Error("Falha ao restaurar.");
+    pacientesMock = [paciente(), arquivado()];
+    render(<PatientsPage />);
+    await screen.findByText("Maria Silva");
+    fireEvent.change(screen.getByLabelText("Filtrar por arquivamento"), {
+      target: { value: "arquivados" },
+    });
+
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Restaurar paciente João Arquivado",
+      }),
+    );
+
+    await waitFor(() => {
+      expect(toastMock.error).toHaveBeenCalledWith("Falha ao restaurar.");
+    });
+    expect(screen.getByText("João Arquivado")).toBeInTheDocument();
+  });
+
+  it("modal do paciente arquivado mostra o selo e o botão Restaurar no lugar de Agendar", async () => {
+    pacientesMock = [paciente(), arquivado()];
+    render(<PatientsPage />);
+    await screen.findByText("Maria Silva");
+    fireEvent.change(screen.getByLabelText("Filtrar por arquivamento"), {
+      target: { value: "arquivados" },
+    });
+
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Ver detalhes de João Arquivado",
+      }),
+    );
+
+    const dialog = await screen.findByRole("dialog");
+    const conteudo = within(dialog);
+    expect(conteudo.getByText("Arquivado")).toBeInTheDocument();
+    expect(
+      conteudo.getByRole("button", { name: "Restaurar" }),
+    ).toBeInTheDocument();
+    expect(
+      conteudo.queryByRole("button", { name: "Agendar" }),
+    ).not.toBeInTheDocument();
   });
 });

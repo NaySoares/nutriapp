@@ -1,4 +1,4 @@
-import { UPCOMING_STATUSES, type AppointmentRecord } from "@salgaapp/shared";
+import { UPCOMING_STATUSES, type AppointmentRecord, type PatientRecord } from "@salgaapp/shared";
 import { apiRequest } from "./api";
 
 export type ArchivePatientResponse = {
@@ -70,4 +70,14 @@ export function archiveSuccessMessage(consultasCanceladas: number): string {
   if (consultasCanceladas === 1)
     return "Paciente arquivado. 1 consulta futura foi cancelada.";
   return `Paciente arquivado. ${consultasCanceladas} consultas futuras foram canceladas.`;
+}
+
+/** Des-arquiva o paciente (POST /patients/:id/restore); devolve o registro atualizado, com `arquivadoEm` nulo. */
+export function restorePatient(
+  patientId: string,
+): Promise<{ paciente: PatientRecord }> {
+  return apiRequest<{ paciente: PatientRecord }>(
+    `/patients/${patientId}/restore`,
+    { method: "POST" },
+  );
 }
