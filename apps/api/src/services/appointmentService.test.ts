@@ -296,7 +296,10 @@ describe("appointmentService.findUpcomingByPatient", () => {
     });
   }
 
-  const donoDoPaciente = {
+  // Tipado como Partial<PatientRepository> para que "F"/"ativo" sejam
+  // conferidos contra os enums do Prisma (Sexo/StatusPaciente): sem a
+  // anotação, o objeto infere sexo/status como string e não é atribuível.
+  const donoDoPaciente: Partial<PatientRepository> = {
     findPatientOwner: async () => ({
       id: "patient-id",
       nome: "Maria Silva",
@@ -724,7 +727,26 @@ describe("appointmentService.update", () => {
     const service = createAppointmentService({
       sessions: sessionsMock(OWNER_ID),
       appointments: appointmentsMock({
-        findConflicts: async () => [appointmentRecord()],
+        // findConflicts devolve a linha bruta do Prisma (data: Date,
+        // observacao), não AppointmentRecord (data: string, note).
+        findConflicts: async () => [
+          {
+            id: "other-id",
+            nutricionistaId: OWNER_ID,
+            pacienteId: null,
+            pacienteNome: "Outro",
+            data: new Date("2026-12-11T00:00:00.000Z"),
+            horario: "09:00",
+            duracao: 60,
+            atendimento: "particular",
+            tipoConsulta: "primeira_consulta",
+            local: "consultorio",
+            observacao: null,
+            status: "confirmada",
+            criadoEm: new Date(),
+            atualizadoEm: new Date(),
+          },
+        ],
         updateAppointment: async () => {
           updateCalled = true;
           return appointmentRecord();
@@ -758,8 +780,29 @@ describe("appointmentService.update", () => {
       sessions: sessionsMock(OWNER_ID),
       appointments: appointmentsMock({
         // Sem o id excluído, a própria consulta contaria como conflito.
+        // findConflicts devolve a linha bruta do Prisma (data: Date,
+        // observacao), não AppointmentRecord (data: string, note).
         findConflicts: async (_ownerId, _slot, excludeAppointmentId) =>
-          excludeAppointmentId ? [] : [appointmentRecord()],
+          excludeAppointmentId
+            ? []
+            : [
+                {
+                  id: "other-id",
+                  nutricionistaId: OWNER_ID,
+                  pacienteId: null,
+                  pacienteNome: "Outro",
+                  data: new Date("2026-12-10T00:00:00.000Z"),
+                  horario: "09:00",
+                  duracao: 60,
+                  atendimento: "particular",
+                  tipoConsulta: "primeira_consulta",
+                  local: "consultorio",
+                  observacao: null,
+                  status: "confirmada",
+                  criadoEm: new Date(),
+                  atualizadoEm: new Date(),
+                },
+              ],
       }),
       patients: patientsMock({
         findPatientOwner: async () => ({

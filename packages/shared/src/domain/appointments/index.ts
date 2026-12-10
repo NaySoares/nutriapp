@@ -22,6 +22,7 @@ export type {
   AppointmentUpdate,
   AppointmentUpdateInput,
   CreateAppointmentResult,
+  FindUpcomingAppointmentResult,
   ListAppointmentsResult,
   UpdateAppointmentResult,
   DeleteAppointmentResult,
