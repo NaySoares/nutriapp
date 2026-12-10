@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { readFileSync } from "node:fs";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
 import type { ReactElement } from "react";
 import type {
@@ -17,11 +17,12 @@ import { useHeaderStore } from "../../../stores/header-store";
 import { InputSex } from "../../../components/ui/input";
 import { calculateAgeByDate } from "../../../utils/date";
 
-const { apiMock, searchParamsState } = vi.hoisted(() => ({
+const { apiMock, searchParamsState, routerPush } = vi.hoisted(() => ({
   apiMock: { apiRequest: vi.fn() },
   // URL sem `id=` simula a navegação sem paciente (caso da Agenda antes
   // da correção): a ficha não pode pedir GET /patients/null.
   searchParamsState: { value: "" },
+  routerPush: vi.fn(),
 }));
 
 vi.mock("../../../lib/api", () => ({
@@ -36,7 +37,7 @@ const PACIENTE_ID = "33333333-3333-4333-8333-333333333333";
 
 vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(searchParamsState.value),
-  useRouter: () => ({ push: vi.fn() }),
+  useRouter: () => ({ push: routerPush }),
 }));
 
 function pacienteExemplo(): PatientRecord {
@@ -214,6 +215,9 @@ beforeEach(() => {
     }
     if (url === "/appointments") {
       return { agendamentos: [agendamentoExemplo()] };
+    }
+    if (url === `/patients/${PACIENTE_ID}/archive`) {
+      return { status: "ok", consultasCanceladas: 1 };
     }
     throw new Error(`URL não mockada: ${url}`);
   });
@@ -751,5 +755,47 @@ describe("PatientDetailPage — lembretes (B1)", () => {
         screen.queryByText("Ligar para a paciente"),
       ).not.toBeInTheDocument(),
     );
+  });
+});
+
+describe("PatientDetailPage — arquivamento", () => {
+  it("o botão do header abre o diálogo com as consultas futuras e confirma o arquivamento", async () => {
+    render(<PatientDetailPage />);
+    await screen.findAllByText("Maria Silva");
+
+    // O botão "Arquivar paciente" vive no header (useHeaderStore), fora do
+    // DOM da página: renderiza as ações do header e clica nele.
+    const actions = useHeaderStore.getState().config.actions as ReactElement;
+    const header = render(actions);
+    fireEvent.click(
+      header.getByRole("button", { name: "Arquivar paciente" }),
+    );
+
+    expect(
+      await screen.findByRole("heading", {
+        name: "Arquivar Maria Silva?",
+      }),
+    ).toBeInTheDocument();
+    // A consulta futura mockada (15/01/2027, confirmada) aparece no aviso.
+    const dialog = screen.getByRole("dialog");
+    expect(
+      within(dialog).getByText("1 consulta futura será cancelada:"),
+    ).toBeInTheDocument();
+    expect(within(dialog).getByText(/09:00/)).toBeInTheDocument();
+
+    fireEvent.click(
+      within(screen.getByRole("dialog")).getByRole("button", {
+        name: "Arquivar paciente",
+      }),
+    );
+
+    await waitFor(() => {
+      expect(apiMock.apiRequest).toHaveBeenCalledWith(
+        `/patients/${PACIENTE_ID}/archive`,
+        { method: "POST" },
+      );
+    });
+    expect(routerPush).toHaveBeenCalledWith("/app/pacientes");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 });

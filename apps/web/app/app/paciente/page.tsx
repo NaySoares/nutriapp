@@ -3,6 +3,7 @@
 import {
   Activity,
   AlertTriangle,
+  Archive,
   ArrowDownRight,
   CalendarDays,
   Check,
@@ -43,7 +44,7 @@ import { apiRequest } from '../../../lib/api';
 import { useAuthStore } from '../../../stores/auth-store';
 import { getInitials } from '../../../utils/name';
 import { usePatientStore } from '../../../stores/patient-store';
-import { useSearchParams } from 'next/navigation';
+import { useSearchParams, useRouter } from 'next/navigation';
 import {
   AppointmentRecord,
   CLASSIFICACAO_IMC_LABELS,
@@ -63,7 +64,6 @@ import {
   ProntuarioRecord,
   ProntuarioUpsertInput,
   Sex,
-  UPCOMING_STATUSES,
 } from '@salgaapp/shared';
 import {
   calculateAgeByDate,
@@ -73,6 +73,12 @@ import {
 import { InputSex } from '../../../components/ui/input';
 import MedicoesTab from '../../../components/paciente/medicoes';
 import { PlanosPacienteTab } from '../../../components/paciente/planos-paciente';
+import { ArchivePatientDialog } from '../../../components/pacientes/archive-patient-dialog';
+import {
+  archivePatient,
+  archiveSuccessMessage,
+  filterFutureAppointments,
+} from '../../../lib/archive-patient';
 
 type Tab = 'Resumo' | 'Anamnese' | 'Antropometria' | 'Plano alimentar';
 const tabs: Tab[] =[
@@ -176,6 +182,12 @@ function PatientDetailPageContent() {
   const [planos, setPlanos] = useState<PlanoPacienteRecord[]>([]);
   const [proximaConsulta, setProximaConsulta] =
     useState<AppointmentRecord | null>(null);
+  // Consultas futuras do paciente (confirmadas ou aguardando): alimentam
+  // o aviso do diálogo de arquivamento; a próxima é a primeira da lista.
+  const [consultasFuturas, setConsultasFuturas] = useState<AppointmentRecord[]>([]);
+  // Arquivamento: abre o diálogo de confirmação da ficha.
+  const [archiveOpen, setArchiveOpen] = useState(false);
+  const [archiving, setArchiving] = useState(false);
   const [lembretes, setLembretes] = useState<LembreteRecord[]>([]);
   const [mostrarFormLembrete, setMostrarFormLembrete] = useState(false);
   const [novoLembreteTitulo, setNovoLembreteTitulo] = useState('');
@@ -238,6 +250,24 @@ function PatientDetailPageContent() {
   const user = useAuthStore((state) => state.user);
 
   const patientId = useSearchParams()?.get('id');
+  const router = useRouter();
+
+  async function confirmArchive() {
+    if (!patient || archiving) return;
+    setArchiving(true);
+    try {
+      const response = await archivePatient(patient.id);
+      toast.success(archiveSuccessMessage(response.consultasCanceladas));
+      router.push('/app/pacientes');
+    } catch (reason) {
+      toast.error(
+        reason instanceof Error ? reason.message : 'Erro ao arquivar paciente.',
+      );
+    } finally {
+      setArchiving(false);
+      setArchiveOpen(false);
+    }
+  }
 
   useEffect(() => {
     setConfig({
@@ -262,6 +292,15 @@ function PatientDetailPageContent() {
             <Printer size={15} />
             Imprimir plano
           </button>
+          <button
+            onClick={() => {
+              if (patient) setArchiveOpen(true);
+            }}
+            className="btn-secondary"
+          >
+            <Archive size={14} />
+            Arquivar paciente
+          </button>
         </div>
       )
     });
@@ -270,8 +309,11 @@ function PatientDetailPageContent() {
   // `editing` precisa estar nas dependências: sem ele, o `onClick`
   // guardava o `editing` da primeira renderização (sempre `false`) e o
   // botão nunca voltava para "Editar cadastro" nem desligava a edição.
+  // `patient` pelo mesmo motivo: sem ele, o botão "Arquivar paciente"
+  // guardava o `patient` da primeira renderização (ainda `undefined`) e
+  // nunca abria o diálogo.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [setConfig, reset, editing]);
+  }, [setConfig, reset, editing, patient]);
 
   useEffect(() => {
     // Sem id na URL não há ficha para buscar: antes, a página pedia
@@ -315,24 +357,17 @@ function PatientDetailPageContent() {
         .catch(() => setPlanos([]));
       apiRequest<{ agendamentos: AppointmentRecord[] }>("/appointments")
         .then((response) => {
-          const hoje = new Date().toISOString().slice(0, 10);
-          const proximas = response.agendamentos
-            .filter(
-              (agendamento) =>
-                agendamento.pacienteId === patientId &&
-                (UPCOMING_STATUSES as readonly string[]).includes(
-                  agendamento.status,
-                ) &&
-                agendamento.data >= hoje,
-            )
-            .sort((a, b) =>
-              a.data === b.data
-                ? a.horario.localeCompare(b.horario)
-                : a.data.localeCompare(b.data),
-            );
+          const proximas = filterFutureAppointments(
+            response.agendamentos,
+            patientId,
+          );
+          setConsultasFuturas(proximas);
           setProximaConsulta(proximas[0] ?? null);
         })
-        .catch(() => setProximaConsulta(null));
+        .catch(() => {
+          setConsultasFuturas([]);
+          setProximaConsulta(null);
+        });
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -1334,6 +1369,17 @@ function PatientDetailPageContent() {
             <X size={14} />
           </button>
         </div>
+      )}
+      {archiveOpen && patient && (
+        <ArchivePatientDialog
+          patientNome={patient.nome}
+          appointments={consultasFuturas}
+          confirming={archiving}
+          onClose={() => {
+            if (!archiving) setArchiveOpen(false);
+          }}
+          onConfirm={() => void confirmArchive()}
+        />
       )}
       <style jsx global>{`
         @media print {

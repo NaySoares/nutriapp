@@ -81,6 +81,7 @@ function appointmentsMock(
     findAppointment: async () => appointmentRecord(),
     updateAppointment: async () => appointmentRecord(),
     deleteAppointment: async () => true,
+    cancelUpcomingByPatient: async () => 0,
     findConflicts: async () => [],
     findSummaryByPatientIds: async () => new Map(),
     ...overrides,

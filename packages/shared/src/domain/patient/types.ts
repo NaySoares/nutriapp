@@ -111,6 +111,6 @@ export type UpdatePatientResult =
   | { success: false; reason: "NOT_FOUND" };
 
 export type ArchivePatientResult =
-  | { success: true }
+  | { success: true; consultasCanceladas: number }
   | { success: false; reason: "UNAUTHORIZED" }
   | { success: false; reason: "NOT_FOUND" };
