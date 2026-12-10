@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Plus } from "lucide-react";
 import { apiRequest } from "../../lib/api";
-import { ATENDIMENTOS, TIPOS_CONSULTA, LOCAIS, Sex, ATENDIMENTOS_LABELS, TIPOS_CONSULTA_LABELS, LOCAIS_LABELS, AppointmentCreateInput, PatientRecord, PatientPage, DURATION_APPOINTMENT_LABELS, DURATION_APPOINTMENT, AppointmentRecord, Atendimentos, DEFAULT_SETTINGS, isForaDoExpediente } from "@salgaapp/shared";
+import { ATENDIMENTOS, TIPOS_CONSULTA, LOCAIS, Sex, ATENDIMENTOS_LABELS, TIPOS_CONSULTA_LABELS, LOCAIS_LABELS, STATUS_AGENDAMENTO_LABELS, AppointmentCreateInput, PatientRecord, PatientPage, DURATION_APPOINTMENT_LABELS, DURATION_APPOINTMENT, AppointmentRecord, Atendimentos, DEFAULT_SETTINGS, isForaDoExpediente } from "@salgaapp/shared";
 import { isDateInPast, toISODate } from "../../utils/date";
 import { useAppointmentContext } from "../../stores/appointment-store";
 import { useSettingsStore } from "../../stores/settings-store";
@@ -29,11 +29,15 @@ type NewAppointmentPayload = {
 
 type FormsNewAppointmentProps = {
   data?: AppointmentCreateInput;
+  /** Edição: a consulta a editar (pré-preenche o formulário e o envio vira PATCH). */
+  appointment?: AppointmentRecord;
   onClose: () => void;
   onCreated?: (appointment: AppointmentRecord) => void;
+  onUpdated?: (appointment: AppointmentRecord) => void;
 };
 
-export function FormsNewAppointment( { data, onClose, onCreated }: FormsNewAppointmentProps) {
+export function FormsNewAppointment( { data, appointment, onClose, onCreated, onUpdated }: FormsNewAppointmentProps) {
+  const isEditing = Boolean(appointment);
   const [newName, setNewName] = useState<string>('');
   const [patientId, setPatientId] = useState<string>('');
   const [newDate, setNewDate] = useState(''); // YYYY-MM-DD
@@ -48,12 +52,14 @@ export function FormsNewAppointment( { data, onClose, onCreated }: FormsNewAppoi
   }, [loadSettings]);
 
   // A duração padrão vem das configurações; só aplica antes de o usuário
-  // tocar no campo, para não desfazer uma escolha dele.
+  // tocar no campo, para não desfazer uma escolha dele. Na edição não
+  // aplica nunca: a duração pré-preenchida é a da consulta.
   useEffect(() => {
+    if (isEditing) return;
     if (settings && !durationTouched.current) {
       setNewDuration(String(settings.duracaoConsultaPadraoMin));
     }
-  }, [settings]);
+  }, [settings, isEditing]);
   const [newType, setNewType] = useState<Atendimentos>(ATENDIMENTOS.PARTICULAR);
   const [newKind, setNewKind] = useState<TipoConsulta>('consulta_de_retorno');
   const [newLocation, setNewLocation] = useState<Local>('consultorio');
@@ -70,7 +76,13 @@ export function FormsNewAppointment( { data, onClose, onCreated }: FormsNewAppoi
   }, []);
   const [newSex, setNewSex] = useState<Sex>('M');
   const [newContact, setNewContact] = useState<string>('');
+  const [newNote, setNewNote] = useState<string>('');
   const [loading, setLoading] = useState(false);
+  // Próxima consulta futura válida do paciente selecionado (só no
+  // agendamento, não na edição): avisa sem bloquear — o usuário escolhe
+  // remarcar para aquela data ou manter os dois agendamentos.
+  const [upcoming, setUpcoming] = useState<AppointmentRecord | null>(null);
+  const [upcomingDismissed, setUpcomingDismissed] = useState(false);
 
   const [selectedPatient, setSelectedPatient] =
   useState<PatientRecord | null>(null);
@@ -105,8 +117,59 @@ export function FormsNewAppointment( { data, onClose, onCreated }: FormsNewAppoi
     setNewDate(data.data);
   }, [data]);
 
+  // Edição: pré-preenche todos os campos da consulta. Nascimento, sexo e
+  // contato vêm do cadastro do paciente (GET /patients/:id) quando há
+  // vínculo; sem vínculo, só o nome é pré-preenchido (texto livre) e o
+  // contato fica em branco — o registro da consulta não guarda contato
+  // sem paciente vinculado para exibir aqui.
   useEffect(() => {
-    if (!patientAppointment) return;
+    if (!appointment) return;
+    setNewName(appointment.pacienteNome);
+    setPatientId(appointment.pacienteId ?? "");
+    setNewDate(appointment.data);
+    setNewTime(appointment.horario);
+    setNewDuration(String(appointment.duracao));
+    setNewType(appointment.atendimento);
+    setNewKind(appointment.tipoConsulta);
+    setNewLocation(appointment.local);
+    setNewNote(appointment.note ?? "");
+    if (!appointment.pacienteId) return;
+    let cancelled = false;
+    apiRequest<{ paciente: PatientRecord }>(`/patients/${appointment.pacienteId}`)
+      .then((response) => {
+        if (!cancelled) handlePatientSelect(response.paciente);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [appointment]);
+
+  // Aviso de consulta futura (só no agendamento): ao selecionar um
+  // paciente com vínculo, busca a próxima consulta válida dele. A falha
+  // da busca não bloqueia o agendamento — o aviso só não aparece.
+  useEffect(() => {
+    if (isEditing || !patientId) {
+      setUpcoming(null);
+      return;
+    }
+    let cancelled = false;
+    setUpcomingDismissed(false);
+    apiRequest<{ proximo: AppointmentRecord | null }>(
+      `/appointments/paciente/${patientId}/proximos`,
+    )
+      .then((response) => {
+        if (!cancelled) setUpcoming(response.proximo);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [patientId, isEditing]);
+
+  useEffect(() => {
+    if (!patientAppointment || isEditing) return;
 
     setNewName(patientAppointment.nome);
     setPatientId(patientAppointment.id);
@@ -116,7 +179,7 @@ export function FormsNewAppointment( { data, onClose, onCreated }: FormsNewAppoi
     setNewBirthDate(patientAppointment.dataNascimento);
     setNewSex(patientAppointment.sexo);
     setNewContact(patientAppointment.contato || "");
-  }, [patientAppointment]);
+  }, [patientAppointment, isEditing]);
 
   const fetchPatients = useCallback(
     async (query: string, signal: AbortSignal) => {
@@ -134,7 +197,13 @@ export function FormsNewAppointment( { data, onClose, onCreated }: FormsNewAppoi
     e.preventDefault();
     if (!newName.trim() || loading) return;
 
-    if (isDateInPast(newDate, newTime)) {
+    // Na edição, manter a data/hora originais não é "agendar no passado":
+    // o bloqueio só vale quando a data/hora nova está no passado.
+    const dataHoraMudou =
+      !appointment ||
+      newDate !== appointment.data ||
+      newTime !== appointment.horario;
+    if (dataHoraMudou && isDateInPast(newDate, newTime)) {
       toast.error("Só são permitidos agendamentos para datas futuras.");
       return;
     }
@@ -167,10 +236,41 @@ export function FormsNewAppointment( { data, onClose, onCreated }: FormsNewAppoi
       dataNascimento: newBirthDate,
       sexo: newSex,
       contato: newContact?.trim() || undefined,
+      ...(newNote.trim() ? { note: newNote.trim() } : {}),
     };
 
     setLoading(true);
     try {
+      if (appointment) {
+        // Edição: PATCH com os campos editáveis. `pacienteNome`/`contato`
+        // acompanham o nome digitado; com paciente vinculado, a API usa o
+        // cadastro dele (nome e contato de lá). `note: null` limpa as
+        // observações quando o campo fica vazio.
+        const response = await apiRequest<{ agendamento: AppointmentRecord }>(
+          `/appointments/${appointment.id}`,
+          {
+            method: "PATCH",
+            data: {
+              ...(patientId ? { pacienteId: patientId } : {}),
+              pacienteNome: newName.trim(),
+              data: newDate,
+              horario: newTime,
+              duracao: Number(newDuration),
+              atendimento: newType,
+              tipoConsulta: newKind,
+              local: newLocation,
+              note: newNote.trim() ? newNote.trim() : null,
+              contato: newContact?.trim() || undefined,
+            },
+          },
+        );
+
+        onUpdated?.(response.agendamento!);
+        toast.success("Consulta atualizada com sucesso.");
+        onClose();
+        return;
+      }
+
       const response = await apiRequest<{ agendamento: AppointmentRecord }>("/appointments", { method: "POST", data: payload });
 
       onCreated?.(response.agendamento!);
@@ -179,7 +279,11 @@ export function FormsNewAppointment( { data, onClose, onCreated }: FormsNewAppoi
       onClose();
     } catch (reason) {
       toast.error(
-        reason instanceof Error ? reason.message : "Não foi possível criar o agendamento."
+        reason instanceof Error
+          ? reason.message
+          : isEditing
+            ? "Não foi possível atualizar a consulta."
+            : "Não foi possível criar o agendamento."
       );
     } finally {
       setLoading(false);
@@ -214,10 +318,12 @@ export function FormsNewAppointment( { data, onClose, onCreated }: FormsNewAppoi
             id="new-appointment-title"
             className="text-[20px] font-bold tracking-[-.5px] text-[var(--ink)]"
           >
-            Novo Atendimento
+            {isEditing ? "Editar atendimento" : "Novo Atendimento"}
           </h2>
           <p className="mt-1 text-[11px] text-[var(--muted)]">
-            Crie um horário na sua agenda.
+            {isEditing
+              ? "Altere os dados da consulta."
+              : "Crie um horário na sua agenda."}
           </p>
         </div>
       </div>
@@ -274,7 +380,11 @@ export function FormsNewAppointment( { data, onClose, onCreated }: FormsNewAppoi
         <InputText
           id="appointment-contact-input"
           label="Contato Principal"
-          required
+          // Na edição o contato não é obrigatório: a consulta sem paciente
+          // vinculado não guarda contato para pré-preencher, e exigir
+          // digitá-lo de novo para salvar qualquer alteração travaria a
+          // edição (a validação do formulário bloqueia o submit).
+          required={!isEditing}
           disabled={!isEditable}
           value={newContact}
           onChange={(value) => setNewContact(value)}
@@ -352,6 +462,56 @@ export function FormsNewAppointment( { data, onClose, onCreated }: FormsNewAppoi
             label: LOCAIS_LABELS[local],
           }))}
         />
+        <label className="block">
+          <span className="mb-1.5 block text-[11px] font-semibold text-[var(--ink-soft)]">
+            Observações
+          </span>
+          <textarea
+            id="appointment-note-input"
+            value={newNote}
+            onChange={(event) => setNewNote(event.target.value)}
+            rows={2}
+            maxLength={500}
+            placeholder="Ex.: trazer exames recentes"
+            className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2 text-[12px] text-[var(--ink)] outline-none placeholder:text-[var(--muted)] focus:border-[var(--line-strong)]"
+          />
+        </label>
+        {upcoming && !upcomingDismissed && (
+          <div
+            role="alert"
+            className="rounded-xl border border-[var(--line)] bg-[var(--amber-soft)] p-3"
+          >
+            <p className="text-[11px] font-semibold text-[var(--amber-text)]">
+              Este paciente já tem uma consulta futura
+            </p>
+            <p className="mt-1 text-[11px] leading-5 text-[var(--amber-text)]">
+              {new Date(`${upcoming.data}T12:00:00`).toLocaleDateString("pt-BR")} às {upcoming.horario} ·{" "}
+              {STATUS_AGENDAMENTO_LABELS[upcoming.status]} ·{" "}
+              {TIPOS_CONSULTA_LABELS[upcoming.tipoConsulta]}. Você pode
+              remarcar para essa data ou manter os dois agendamentos.
+            </p>
+            <div className="mt-2 flex gap-2">
+              <button
+                type="button"
+                className="btn-primary"
+                onClick={() => {
+                  setNewDate(upcoming.data);
+                  setOutOfHoursWarning(null);
+                  setUpcomingDismissed(true);
+                }}
+              >
+                Remarcar para essa data
+              </button>
+              <button
+                type="button"
+                className="rounded-lg border border-[var(--line)] px-3 py-1.5 text-[11px] font-semibold text-[var(--amber-text)]"
+                onClick={() => setUpcomingDismissed(true)}
+              >
+                Manter os dois
+              </button>
+            </div>
+          </div>
+        )}
         {outOfHoursWarning && (
           <div
             role="alert"
@@ -380,9 +540,11 @@ export function FormsNewAppointment( { data, onClose, onCreated }: FormsNewAppoi
             </div>
           </div>
         )}
-        <p className="rounded-lg bg-[var(--panel-soft)] p-3 text-[10px] leading-4 text-[var(--muted)]">
-          A consulta ficará como “Aguardando confirmação”. É necessário confirmar a consulta antes do início do atendimento.
-        </p>
+        {!isEditing && (
+          <p className="rounded-lg bg-[var(--panel-soft)] p-3 text-[10px] leading-4 text-[var(--muted)]">
+            A consulta ficará como “Aguardando confirmação”. É necessário confirmar a consulta antes do início do atendimento.
+          </p>
+        )}
         <div className="flex justify-end gap-2 border-t border-[var(--line)] pt-4">
           <button
             type="button"
@@ -394,7 +556,11 @@ export function FormsNewAppointment( { data, onClose, onCreated }: FormsNewAppoi
           </button>
           <button type="submit" className="agenda-primary" disabled={loading}>
             <Plus size={14} />
-            {loading ? "Salvando..." : "Adicionar à agenda"}
+            {loading
+              ? "Salvando..."
+              : isEditing
+                ? "Salvar alterações"
+                : "Adicionar à agenda"}
           </button>
         </div>
       </form>

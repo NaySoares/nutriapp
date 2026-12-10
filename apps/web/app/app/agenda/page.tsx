@@ -18,6 +18,7 @@ import {
   SlidersHorizontal,
   RotateCcw,
   FileText,
+  Pencil,
   Trash2,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState, Suspense } from 'react';
@@ -121,17 +122,27 @@ function AgendaPageContent() {
 
   // Recarrega quando a persona muda (entrar/sair no admin ou no
   // banner): sem o header a lista é a do dono da sessão; com ele, a
-  // do nutricionista-alvo.
-  useEffect(() => {
+  // do nutricionista-alvo. Também reconcilia a lista após excluir: a
+  // remoção local é otimista e o refetch garante que a tela reflete o
+  // servidor (se a exclusão não persistiu, a consulta volta à lista em
+  // vez de sumir em silêncio).
+  const loadAppointments = useCallback(async (silent = false) => {
     setLoading(true);
-    apiRequest<{agendamentos: AppointmentRecord[]}>("/appointments").then((response) => {
+    try {
+      const response = await apiRequest<{agendamentos: AppointmentRecord[]}>("/appointments");
       setAppointments(response.agendamentos);
-    }).catch((reason) => {
-      toast.error(reason instanceof Error ? reason.message : "Erro ao buscar dados.");
-    }).finally(() => {
+    } catch (reason) {
+      if (!silent) {
+        toast.error(reason instanceof Error ? reason.message : "Erro ao buscar dados.");
+      }
+    } finally {
       setLoading(false);
-    });
-  }, [persona?.nutricionistaId]);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadAppointments();
+  }, [persona?.nutricionistaId, loadAppointments]);
 
   useEffect(() => {
     // Em modo persona não há "Novo atendimento": a agenda é só leitura
@@ -252,6 +263,11 @@ function AgendaPageContent() {
   async function doUpdateStatus(appointment: AppointmentRecord, status: AppointmentStatus, financeiro?: ConclusaoFinanceira) {
     setPendingCancel(null);
     setPendingComplete(null);
+    // Atualização otimista do status: se o PATCH falhar, reverte — sem
+    // isto a tela mostrava o status novo enquanto o servidor mantinha o
+    // antigo, e o botão Excluir aparecia para uma consulta que a API
+    // recusa excluir (422 CONSULTA_NAO_CANCELADA).
+    const previousStatus = appointment.status;
     setAppointments((current) =>
       current.map((item) =>
         item.id === appointment.id ? { ...item, status } : item,
@@ -269,6 +285,11 @@ function AgendaPageContent() {
           : "Status atualizado com sucesso."
       );
     } catch (reason) {
+      setAppointments((current) =>
+        current.map((item) =>
+          item.id === appointment.id ? { ...item, status: previousStatus } : item,
+        ),
+      );
       toast.error(
         reason instanceof Error ? reason.message : "Não foi possível editar o status do atendimento."
       );
@@ -291,6 +312,9 @@ function AgendaPageContent() {
         current.filter((item) => item.id !== appointment.id),
       );
       toast.success("Consulta excluída.");
+      // Reconcilia com o servidor (silencioso: a exclusão já foi
+      // confirmada; uma falha aqui não desfaz o sucesso nem mostra erro).
+      await loadAppointments(true);
     } catch (reason) {
       toast.error(
         reason instanceof Error ? reason.message : "Não foi possível excluir a consulta."
@@ -835,6 +859,35 @@ function AgendaPageContent() {
                 >
                   <Trash2 size={13} />
                   Excluir consulta
+                </button>
+              )}
+              {/* Editar abre o mesmo formulário de agendamento, pré-preenchido
+                  com os dados da consulta (PATCH). Em modo persona a agenda
+                  é só leitura e exclusão, então o botão não aparece. */}
+              {!persona && (
+                <button
+                  onClick={() =>
+                    openModal(
+                      <FormsNewAppointment
+                        appointment={selectedAppointment}
+                        onClose={() => {
+                          closeModal();
+                        }}
+                        onUpdated={(updated) => {
+                          setAppointments((current) =>
+                            current.map((item) =>
+                              item.id === updated.id ? updated : item,
+                            ),
+                          );
+                          setSelectedAppointment(updated);
+                        }}
+                      />,
+                    )
+                  }
+                  className="flex items-center gap-1.5 rounded-lg border border-[var(--line)] px-3 py-2 text-[11px] font-semibold text-[var(--ink-soft)] hover:bg-[var(--panel-soft)]"
+                >
+                  <Pencil size={13} />
+                  Editar
                 </button>
               )}
               <Button

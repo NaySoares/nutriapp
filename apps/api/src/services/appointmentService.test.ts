@@ -131,6 +131,7 @@ function appointmentsMock(
     deleteAppointment: async () => true,
     cancelUpcomingByPatient: async () => 0,
     findConflicts: async () => [],
+    findUpcomingByPatient: async () => null,
     findSummaryByPatientIds: async () => new Map(),
     ...overrides,
   };
@@ -277,6 +278,95 @@ describe("appointmentService.list", () => {
     if (!result.success) return;
     expect(result.data).toHaveLength(1);
     expect(result.data[0]?.pacienteNome).toBe("Maria Silva");
+  });
+});
+
+describe("appointmentService.findUpcomingByPatient", () => {
+  function serviceWith(
+    appointments: Partial<AppointmentRepository>,
+    patients: Partial<PatientRepository>,
+    ownerId: string | null = OWNER_ID,
+  ) {
+    return createAppointmentService({
+      sessions: sessionsMock(ownerId),
+      appointments: appointmentsMock(appointments),
+      patients: patientsMock(patients),
+      lancamentos: lancamentosMock(),
+      settings: settingsMock(),
+    });
+  }
+
+  const donoDoPaciente = {
+    findPatientOwner: async () => ({
+      id: "patient-id",
+      nome: "Maria Silva",
+      contato: "maria@example.com",
+      dataNascimento: "1990-05-20",
+      sexo: "F",
+      status: "ativo",
+    }),
+  };
+
+  it("responde UNAUTHORIZED quando a sessão não tem dono", async () => {
+    const service = serviceWith({}, {}, null);
+
+    const result = await service.findUpcomingByPatient(SESSION_ID, "patient-id");
+
+    expect(result).toEqual({ success: false, reason: "UNAUTHORIZED" });
+  });
+
+  it("responde NOT_FOUND quando o paciente não pertence ao nutricionista", async () => {
+    const service = serviceWith({}, { findPatientOwner: async () => null });
+
+    const result = await service.findUpcomingByPatient(SESSION_ID, "patient-id");
+
+    expect(result).toEqual({ success: false, reason: "NOT_FOUND" });
+  });
+
+  it("devolve a próxima consulta futura do paciente", async () => {
+    const proxima = appointmentRecord({ data: "2026-12-15", horario: "10:00" });
+    const service = serviceWith(
+      { findUpcomingByPatient: async () => proxima },
+      donoDoPaciente,
+    );
+
+    const result = await service.findUpcomingByPatient(SESSION_ID, "patient-id");
+
+    expect(result).toEqual({ success: true, data: proxima });
+  });
+
+  it("devolve null quando não há consulta futura", async () => {
+    const service = serviceWith(
+      { findUpcomingByPatient: async () => null },
+      donoDoPaciente,
+    );
+
+    const result = await service.findUpcomingByPatient(SESSION_ID, "patient-id");
+
+    expect(result).toEqual({ success: true, data: null });
+  });
+
+  it("consulta o repositório com o nutricionista e o paciente da sessão", async () => {
+    const chamadas: Array<unknown> = [];
+    const service = serviceWith(
+      {
+        findUpcomingByPatient: async (...args: unknown[]) => {
+          chamadas.push(args);
+          return null;
+        },
+      },
+      donoDoPaciente,
+    );
+
+    await service.findUpcomingByPatient(SESSION_ID, "patient-id");
+
+    expect(chamadas).toHaveLength(1);
+    const args = chamadas[0] as Array<unknown>;
+    expect(args[0]).toBe(OWNER_ID);
+    expect(args[1]).toBe("patient-id");
+    // Data e hora de referência no formato AAAA-MM-DD / HH:mm.
+    expect(args[2]).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    expect(args[3]).toMatch(/^\d{2}:\d{2}$/);
   });
 });
 
@@ -510,6 +600,186 @@ describe("appointmentService.update", () => {
     const sent = updated[0]?.data as { horario: string; data: string };
     expect(sent.horario).toBe("10:00");
     expect(sent.data).toBe("2026-12-10");
+  });
+
+  it("limpa as observações quando a edição envia note null", async () => {
+    const updated: Array<{ data: unknown }> = [];
+    const service = createAppointmentService({
+      sessions: sessionsMock(OWNER_ID),
+      appointments: appointmentsMock({
+        findAppointment: async () =>
+          appointmentRecord({ note: "trazer exames recentes" }),
+        updateAppointment: async (_ownerId, _id, data) => {
+          updated.push({ data });
+          return appointmentRecord({ note: null });
+        },
+      }),
+      patients: patientsMock({
+        findPatientOwner: async () => ({
+          id: "patient-id",
+          nome: "Maria Silva",
+          contato: "maria@example.com",
+          dataNascimento: "1990-05-20",
+          sexo: "F",
+          status: "ativo",
+        }),
+      }),
+      lancamentos: lancamentosMock(),
+      settings: settingsMock(),
+    });
+
+    const result = await service.update(SESSION_ID, "appointment-id", {
+      note: null,
+    });
+
+    expect(result.success).toBe(true);
+    const sent = updated[0]?.data as { note: string | null };
+    expect(sent.note).toBeNull();
+  });
+
+  it("troca o paciente e usa o nome e o contato do cadastro do paciente novo", async () => {
+    const updated: Array<{ data: unknown }> = [];
+    const novoPacienteId = "123e4567-e89b-12d3-a456-426614174002";
+    const service = createAppointmentService({
+      sessions: sessionsMock(OWNER_ID),
+      appointments: appointmentsMock({
+        updateAppointment: async (_ownerId, _id, data) => {
+          updated.push({ data });
+          return appointmentRecord({
+            pacienteId: novoPacienteId,
+            pacienteNome: "Ana Souza",
+          });
+        },
+      }),
+      patients: patientsMock({
+        findPatientOwner: async (_ownerId, patientId) =>
+          patientId === novoPacienteId
+            ? {
+                id: novoPacienteId,
+                nome: "Ana Souza",
+                contato: "ana@example.com",
+                dataNascimento: "1985-03-10",
+                sexo: "F",
+                status: "ativo",
+              }
+            : {
+                id: "patient-id",
+                nome: "Maria Silva",
+                contato: "maria@example.com",
+                dataNascimento: "1990-05-20",
+                sexo: "F",
+                status: "ativo",
+              },
+      }),
+      lancamentos: lancamentosMock(),
+      settings: settingsMock(),
+    });
+
+    const result = await service.update(SESSION_ID, "appointment-id", {
+      pacienteId: novoPacienteId,
+    });
+
+    expect(result.success).toBe(true);
+    const sent = updated[0]?.data as {
+      pacienteId: string;
+      pacienteNome: string;
+      contato: string;
+    };
+    expect(sent.pacienteId).toBe(novoPacienteId);
+    expect(sent.pacienteNome).toBe("Ana Souza");
+    expect(sent.contato).toBe("ana@example.com");
+  });
+
+  it("edita o nome livre de agendamento sem paciente vinculado", async () => {
+    const updated: Array<{ data: unknown }> = [];
+    const service = createAppointmentService({
+      sessions: sessionsMock(OWNER_ID),
+      appointments: appointmentsMock({
+        findAppointment: async () =>
+          appointmentRecord({ pacienteId: null }),
+        updateAppointment: async (_ownerId, _id, data) => {
+          updated.push({ data });
+          return appointmentRecord({
+            pacienteId: null,
+            pacienteNome: "Novo Nome",
+          });
+        },
+      }),
+      patients: patientsMock(),
+      lancamentos: lancamentosMock(),
+      settings: settingsMock(),
+    });
+
+    const result = await service.update(SESSION_ID, "appointment-id", {
+      pacienteNome: "Novo Nome",
+    });
+
+    expect(result.success).toBe(true);
+    const sent = updated[0]?.data as { pacienteNome: string };
+    expect(sent.pacienteNome).toBe("Novo Nome");
+  });
+
+  it("rejeita a edição para horário em conflito com outra consulta", async () => {
+    let updateCalled = false;
+    const service = createAppointmentService({
+      sessions: sessionsMock(OWNER_ID),
+      appointments: appointmentsMock({
+        findConflicts: async () => [appointmentRecord()],
+        updateAppointment: async () => {
+          updateCalled = true;
+          return appointmentRecord();
+        },
+      }),
+      patients: patientsMock({
+        findPatientOwner: async () => ({
+          id: "patient-id",
+          nome: "Maria Silva",
+          contato: "maria@example.com",
+          dataNascimento: "1990-05-20",
+          sexo: "F",
+          status: "ativo",
+        }),
+      }),
+      lancamentos: lancamentosMock(),
+      settings: settingsMock(),
+    });
+
+    const result = await service.update(SESSION_ID, "appointment-id", {
+      data: "2026-12-11",
+      horario: "09:00",
+    });
+
+    expect(result).toEqual({ success: false, reason: "SCHEDULE_CONFLICT" });
+    expect(updateCalled).toBe(false);
+  });
+
+  it("não conflita ao salvar sem mudar data e hora (a própria consulta fica fora)", async () => {
+    const service = createAppointmentService({
+      sessions: sessionsMock(OWNER_ID),
+      appointments: appointmentsMock({
+        // Sem o id excluído, a própria consulta contaria como conflito.
+        findConflicts: async (_ownerId, _slot, excludeAppointmentId) =>
+          excludeAppointmentId ? [] : [appointmentRecord()],
+      }),
+      patients: patientsMock({
+        findPatientOwner: async () => ({
+          id: "patient-id",
+          nome: "Maria Silva",
+          contato: "maria@example.com",
+          dataNascimento: "1990-05-20",
+          sexo: "F",
+          status: "ativo",
+        }),
+      }),
+      lancamentos: lancamentosMock(),
+      settings: settingsMock(),
+    });
+
+    const result = await service.update(SESSION_ID, "appointment-id", {
+      tipoConsulta: "acompanhamento",
+    });
+
+    expect(result.success).toBe(true);
   });
 
   it("responde NOT_FOUND quando a atualização não encontra o agendamento", async () => {

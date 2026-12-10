@@ -109,6 +109,7 @@ function appointmentsMock(
     deleteAppointment: async () => false,
     cancelUpcomingByPatient: async () => 0,
     findConflicts: async () => [],
+    findUpcomingByPatient: async () => null,
     findSummaryByPatientIds: async () => new Map(),
     ...overrides,
   };

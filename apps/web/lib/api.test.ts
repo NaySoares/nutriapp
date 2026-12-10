@@ -195,7 +195,7 @@ describe("apiRequest", () => {
     );
     const error = (await apiRequest("/patients").catch((e) => e)) as ApiError;
     expect(error).toBeInstanceOf(ApiError);
-    expect(error.message).toBe("Não foi possível carregar dos dados.");
+    expect(error.message).toBe("Não foi possível carregar os dados.");
     expect(error.status).toBe(500);
     expect(error.payload).toEqual({ erro: "x" });
   });

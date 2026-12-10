@@ -22,6 +22,9 @@ const OUTRO_NUTRI_ID = "00000000-0000-4000-8000-000000000003";
 const ALVO_INEXISTENTE_ID = "00000000-0000-4000-8000-000000000099";
 
 const AGENDAMENTO_CANCELADO_ID = "10000000-0000-4000-8000-000000000001";
+const PACIENTE_ID = "20000000-0000-4000-8000-000000000001";
+const PACIENTE_SEM_CONSULTAS_ID = "20000000-0000-4000-8000-000000000002";
+const PACIENTE_INEXISTENTE_ID = "20000000-0000-4000-8000-000000000099";
 const AGENDAMENTO_CONFIRMADO_ID = "10000000-0000-4000-8000-000000000002";
 const AGENDAMENTO_CONCLUIDO_ID = "10000000-0000-4000-8000-000000000003";
 const AGENDAMENTO_OUTRO_NUTRI_ID = "10000000-0000-4000-8000-000000000004";
@@ -111,16 +114,49 @@ function prismaStub(): PrismaClient {
         stubAgendamentos.find(
           (row) => row.id === args.where.id && row.nutricionistaId === args.where.nutricionistaId,
         ) ?? null,
-      findMany: async (args: { where: { nutricionistaId: string } }) =>
-        stubAgendamentos.filter(
+      findMany: async (args: {
+        where: {
+          nutricionistaId: string;
+          pacienteId?: string;
+          status?: { in?: string[] };
+        };
+        take?: number;
+      }) => {
+        let rows = stubAgendamentos.filter(
           (row) => row.nutricionistaId === args.where.nutricionistaId,
-        ),
+        );
+        if (args.where.pacienteId) {
+          rows = rows.filter((row) => row.pacienteId === args.where.pacienteId);
+        }
+        const statusIn = args.where.status?.in;
+        if (statusIn) {
+          rows = rows.filter((row) => statusIn.includes(row.status));
+        }
+        if (typeof args.take === "number") rows = rows.slice(0, args.take);
+        return rows;
+      },
       deleteMany: async (args: { where: { id: string; nutricionistaId: string } }) => {
         const antes = stubAgendamentos.length;
         stubAgendamentos = stubAgendamentos.filter(
           (row) => !(row.id === args.where.id && row.nutricionistaId === args.where.nutricionistaId),
         );
         return { count: antes - stubAgendamentos.length };
+      },
+    },
+    paciente: {
+      findFirst: async (args: { where: { id: string; nutricionistaId: string } }) => {
+        const conhecido =
+          args.where.id === PACIENTE_ID ||
+          args.where.id === PACIENTE_SEM_CONSULTAS_ID;
+        if (!conhecido || args.where.nutricionistaId !== NUTRI_ID) return null;
+        return {
+          id: args.where.id,
+          nome: "Maria Silva",
+          contato: "maria@example.com",
+          dataNascimento: new Date("1990-05-20T00:00:00.000Z"),
+          sexo: "F",
+          status: "ativo",
+        };
       },
     },
     auditoriaAcesso: {
@@ -416,5 +452,120 @@ describe("modo persona nas rotas de agendamentos", () => {
       ])
     );
     expect(ids).not.toContain(AGENDAMENTO_OUTRO_NUTRI_ID);
+  });
+});
+
+describe("GET /appointments/paciente/:pacienteId/proximos", () => {
+  const previousSecret = process.env.SESSION_SECRET;
+  let app: FastifyInstance;
+
+  beforeAll(async () => {
+    process.env.SESSION_SECRET = TEST_SECRET;
+    app = await buildApp(prismaStub(), async () => undefined);
+    await app.ready();
+  });
+
+  afterAll(async () => {
+    await app.close();
+    if (previousSecret === undefined) delete process.env.SESSION_SECRET;
+    else process.env.SESSION_SECRET = previousSecret;
+  });
+
+  beforeEach(() => {
+    stubAgendamentos = baseAgendamentos();
+    stubAuditoria = [];
+  });
+
+  it("devolve a próxima consulta futura válida do paciente", async () => {
+    const response = await app.inject({
+      method: "GET",
+      url: `/appointments/paciente/${PACIENTE_ID}/proximos`,
+      headers: authHeaders(),
+    });
+
+    expect(response.statusCode).toBe(200);
+    const body = response.json() as { proximo: { id: string; status: string } | null };
+    // Das consultas do paciente, só a confirmada é futura válida
+    // (a cancelada e a concluída ficam fora).
+    expect(body.proximo?.id).toBe(AGENDAMENTO_CONFIRMADO_ID);
+    expect(body.proximo?.status).toBe("confirmada");
+  });
+
+  it("devolve proximo null quando o paciente não tem consulta futura", async () => {
+    const response = await app.inject({
+      method: "GET",
+      url: `/appointments/paciente/${PACIENTE_SEM_CONSULTAS_ID}/proximos`,
+      headers: authHeaders(),
+    });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual({ proximo: null });
+  });
+
+  it("responde 404 para paciente de outro nutricionista", async () => {
+    const response = await app.inject({
+      method: "GET",
+      url: `/appointments/paciente/${PACIENTE_INEXISTENTE_ID}/proximos`,
+      headers: authHeaders(),
+    });
+
+    expect(response.statusCode).toBe(404);
+    expect(response.json().codigo).toBe("NAO_ENCONTRADO");
+  });
+
+  it("responde 404 para pacienteId inválido (não-UUID)", async () => {
+    const response = await app.inject({
+      method: "GET",
+      url: "/appointments/paciente/nao-uuid/proximos",
+      headers: authHeaders(),
+    });
+
+    expect(response.statusCode).toBe(404);
+    expect(response.json().codigo).toBe("NAO_ENCONTRADO");
+  });
+
+  it("responde 401 sem sessão", async () => {
+    const response = await app.inject({
+      method: "GET",
+      url: `/appointments/paciente/${PACIENTE_ID}/proximos`,
+    });
+
+    expect(response.statusCode).toBe(401);
+    expect(response.json().codigo).toBe("NAO_AUTENTICADO");
+  });
+});
+
+describe("rotas desconhecidas", () => {
+  const previousSecret = process.env.SESSION_SECRET;
+  let app: FastifyInstance;
+
+  beforeAll(async () => {
+    process.env.SESSION_SECRET = TEST_SECRET;
+    app = await buildApp(prismaStub(), async () => undefined);
+    await app.ready();
+  });
+
+  afterAll(async () => {
+    await app.close();
+    if (previousSecret === undefined) delete process.env.SESSION_SECRET;
+    else process.env.SESSION_SECRET = previousSecret;
+  });
+
+  it("responde 404 no envelope { codigo, mensagem } em vez do corpo padrão do Fastify", async () => {
+    // Regressão do item 4: sem setNotFoundHandler, uma rota inexistente
+    // (ex.: API desatualizada sem o DELETE) devolvia
+    // { statusCode, error, message } e o front mostrava o genérico
+    // "Não foi possível carregar os dados." sem explicar nada.
+    const response = await app.inject({
+      method: "GET",
+      url: "/rota-que-nao-existe",
+      headers: authHeaders(),
+    });
+
+    expect(response.statusCode).toBe(404);
+    expect(response.json()).toEqual({
+      codigo: "NAO_ENCONTRADO",
+      mensagem: "Rota não encontrada.",
+    });
   });
 });

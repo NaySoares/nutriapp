@@ -244,6 +244,38 @@ export function createAppointmentRepository(db: Db) {
         })
       ).count === 1,
 
+    // Próxima consulta futura válida de um paciente: confirmada ou
+    // aguardando confirmação, em data posterior à referência, ou hoje em
+    // horário posterior. Canceladas, concluídas e faltas nunca voltam —
+    // é o mesmo critério de "futuro" de findSummaryByPatientIds e
+    // cancelUpcomingByPatient. Devolve só a mais próxima (o aviso de
+    // agendamento duplicado mostra uma).
+    findUpcomingByPatient: async (
+      nutritionistId: string,
+      patientId: string,
+      referenceDate: string,
+      referenceTime: string
+    ): Promise<AppointmentRecord | null> => {
+      const [next] = await db.agendamento.findMany({
+        where: {
+          nutricionistaId: nutritionistId,
+          pacienteId: patientId,
+          status: { in: [...UPCOMING_STATUSES] },
+          OR: [
+            { data: { gt: new Date(`${referenceDate}T00:00:00.000Z`) } },
+            {
+              data: new Date(`${referenceDate}T00:00:00.000Z`),
+              horario: { gt: referenceTime },
+            },
+          ],
+        },
+        orderBy: [{ data: "asc" }, { horario: "asc" }],
+        take: 1,
+        select: appointmentSelect,
+      });
+      return next ? toRecord(next) : null;
+    },
+
     findConflicts: async (nutritionistId: string, slot: AppointmentSlot, excludeAppointmentId?: string) => {
       const sameDay = await db.agendamento.findMany({
         where: {
