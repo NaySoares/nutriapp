@@ -4,11 +4,12 @@
   "private": true,
   "scripts": {
     "build": "tsc -p tsconfig.json",
-    "prebuild": "prisma generate",
+    "prebuild": "prisma generate && pnpm --filter @salgaapp/shared build",
     "dev": "tsx watch src/server.ts",
     "lint": "eslint .",
     "seed": "tsx prisma/seed.ts",
     "start": "node dist/server.js",
+    "predev": "pnpm --filter @salgaapp/shared build",
     "pretest": "pnpm --filter @salgaapp/shared build",
     "test": "vitest run --passWithNoTests",
     "typecheck": "tsc -p tsconfig.json --noEmit"

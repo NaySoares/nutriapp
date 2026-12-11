@@ -153,13 +153,15 @@ describe("apiRequest", () => {
     });
   });
 
-  it("lança o erro do zod quando a resposta não passa no schema", async () => {
+  it("lança ApiError genérico (sem o JSON cru do zod) quando a resposta não passa no schema", async () => {
     const schema = z.object({ nome: z.string() });
     mocks.request.mockResolvedValue({ data: { nome: 123 } });
-    await expect(apiRequest("/patients/1", { schema })).rejects.toThrow();
-    await expect(apiRequest("/patients/1", { schema })).rejects.not.toBeInstanceOf(
-      ApiError,
-    );
+    const error = (await apiRequest("/patients/1", { schema }).catch(
+      (e) => e,
+    )) as ApiError;
+    expect(error).toBeInstanceOf(ApiError);
+    expect(error.message).toBe("Resposta inválida do servidor. Tente novamente.");
+    expect(error.message).not.toContain("invalid_type");
   });
 
   it("lança ApiError de conexão quando não há resposta", async () => {
