@@ -88,7 +88,9 @@ export default function AuditoriaPage() {
     }
     let ignore = false;
     setLoadingUser(true);
-    apiRequest<{ nutricionista: User }>('/me')
+    // Identidade de quem está logado (não do alvo em persona): a tela
+    // só abre para administradores (ver lib/api.ts).
+    apiRequest<{ nutricionista: User }>('/me', { skipPersona: true })
       .then(({ nutricionista }) => {
         if (ignore) return;
         setStoreUser(nutricionista);

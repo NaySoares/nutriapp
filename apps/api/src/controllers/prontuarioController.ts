@@ -2,6 +2,7 @@ import type { FastifyReply, FastifyRequest } from "fastify";
 import { patientIdSchema, prontuarioUpsertSchema } from "@salgaapp/shared";
 import type { ProntuarioService } from "../services/prontuarioService.js";
 import { requireSession } from "../middleware/authenticate.js";
+import { personaAlvoId } from "../utils/personaHeader.js";
 import { sendErrorReply } from "../utils/errorReply.js";
 
 export function createProntuarioController(service: ProntuarioService) {
@@ -15,7 +16,7 @@ export function createProntuarioController(service: ProntuarioService) {
       if (!patient.success)
         return sendErrorReply({ success: false, reason: "INVALID_INPUT" }, reply, patient.error.flatten());
 
-      const result = await service.get(sessionId, patient.data);
+      const result = await service.get(sessionId, patient.data, personaAlvoId(request));
       if (!result.success) return sendErrorReply(result, reply);
       return reply.send({ prontuario: result.data });
     },
@@ -32,7 +33,7 @@ export function createProntuarioController(service: ProntuarioService) {
       if (!input.success)
         return sendErrorReply({ success: false, reason: "INVALID_INPUT" }, reply, input.error.flatten());
 
-      const result = await service.upsert(sessionId, patient.data, input.data);
+      const result = await service.upsert(sessionId, patient.data, input.data, personaAlvoId(request));
       if (!result.success) return sendErrorReply(result, reply);
       return reply.send({ prontuario: result.data });
     },

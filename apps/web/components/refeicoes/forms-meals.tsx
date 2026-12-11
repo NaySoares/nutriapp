@@ -1,6 +1,7 @@
 import { useCallback, useState, useEffect } from "react";
 import { toast } from "sonner";
 import { apiRequest } from "../../lib/api";
+import { confirmarAcaoEmPersona } from "../../lib/persona";
 import { Layers3, X, Utensils, Check, Plus, Calculator } from "lucide-react";
 import { MealRecord, TypeMeal, TYPE_MEAL, MealUpdate, MealCreate, FoodRecord, ItemsMealListData, calculateMacronutrients, FoodPage, MealListData } from "@salgaapp/shared";
 import { InputNumber, InputText, LabelInput } from "../ui/input";
@@ -191,6 +192,16 @@ export function FormsNewMeal({data, onClose, onCreated }: FormsNewMealProps) {
     }
 
     setLoading(true);
+    if (
+      !(await confirmarAcaoEmPersona(
+        editing
+          ? "Esta alteração muda os dados desse nutricionista"
+          : "Esta receita altera os dados desse nutricionista",
+      ))
+    ) {
+      setLoading(false);
+      return;
+    }
     if(editing && data) {
       try {
         const response = await apiRequest<{ refeicoes?: MealRecord }>(`/meals/${data.id}`, { method: 'PATCH', data: payload });

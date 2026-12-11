@@ -17,6 +17,7 @@ import type {
   NotificationKind,
 } from "@salgaapp/shared";
 import { apiRequest } from "../../lib/api";
+import { usePersonaStore } from "../../stores/persona-store";
 
 export type { NotificationKind };
 
@@ -75,6 +76,11 @@ const INTERVALO_ATUALIZACAO_MS = 60_000;
 
 export function NotificationsBell() {
   const router = useRouter();
+  // Modo persona: o sino mostra as notificações do nutricionista-alvo
+  // (a API resolve o dono pelos dados do header de persona). Marcar
+  // como lida / limpar lidas não pede confirmação dupla: é estado
+  // efêmero de leitura, sem auditoria nem dado clínico/financeiro.
+  const persona = usePersonaStore((state) => state.persona);
   const [open, setOpen] = useState(false);
   const [items, setItems] = useState<NotificationItem[] | null>(null);
   const [loading, setLoading] = useState(false);
@@ -121,14 +127,14 @@ export function NotificationsBell() {
 
   // Carrega ao montar (para o contador do sino) e ao abrir o card; depois
   // atualiza sozinho a cada minuto, para os avisos do agendador aparecerem
-  // sem precisar recarregar a página.
+  // sem precisar recarregar a página. Trocar de persona recarrega.
   useEffect(() => {
     void carregar();
     const timer = setInterval(() => {
       void carregar();
     }, INTERVALO_ATUALIZACAO_MS);
     return () => clearInterval(timer);
-  }, [carregar]);
+  }, [carregar, persona?.nutricionistaId]);
 
   useEffect(() => {
     if (open) void carregar();

@@ -25,6 +25,8 @@ import { useSearchParams } from 'next/navigation';
 import { useHeaderStore } from '../../../stores/header-store';
 import { useAuthStore } from '../../../stores/auth-store';
 import { useSettingsStore } from '../../../stores/settings-store';
+import { usePersonaStore } from '../../../stores/persona-store';
+import { confirmarAcaoEmPersona } from '../../../lib/persona';
 import { ApiError, apiRequest } from '../../../lib/api';
 import { toast } from 'sonner';
 import {
@@ -180,6 +182,12 @@ function SettingsPageContent() {
   const updateStoreUser = useAuthStore((state) => state.updateUser);
   const setStoreSettings = useSettingsStore((state) => state.setSettings);
 
+  // Modo persona: a conta e as configurações são as do
+  // nutricionista-alvo. Senha, logo e cobrança são identidade/dinheiro
+  // do próprio nutricionista e ficam bloqueados em persona (a API
+  // também recusa essas rotas com o header de persona).
+  const persona = usePersonaStore((state) => state.persona);
+
   const isAdmin = user?.role === 'ADMINISTRADOR';
   const validRows = csvRows.filter((r) => r.valid);
   const invalidRows = csvRows.filter((r) => !r.valid);
@@ -196,15 +204,20 @@ function SettingsPageContent() {
   useEffect(() => {
     let ignore = false;
     setLoading(true);
-    Promise.all([
-      storeUser
-        ? Promise.resolve(storeUser)
-        : apiRequest<{ nutricionista: User }>('/me').then(
+    // Em persona, o perfil é o do alvo (GET /me espelhado) e a
+    // identidade do admin na auth-store não pode ser sobrescrita.
+    // Fora de persona, o usuário da store evita um GET desnecessário.
+    const carregarPerfil =
+      persona || !storeUser
+        ? apiRequest<{ nutricionista: User }>('/me').then(
             ({ nutricionista }) => {
-              if (!ignore) setStoreUser(nutricionista);
+              if (!ignore && !persona) setStoreUser(nutricionista);
               return nutricionista;
             },
-          ),
+          )
+        : Promise.resolve(storeUser);
+    Promise.all([
+      carregarPerfil,
       apiRequest<{ configuracoes: Settings }>('/me/settings', {
         schema: settingsResponseSchema,
       }).then(({ configuracoes }) => configuracoes),
@@ -235,7 +248,7 @@ function SettingsPageContent() {
       ignore = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [persona?.nutricionistaId]);
 
   // Plano ativo e catálogo de planos (aba Plano).
   useEffect(() => {
@@ -259,7 +272,7 @@ function SettingsPageContent() {
     return () => {
       ignore = true;
     };
-  }, []);
+  }, [persona?.nutricionistaId]);
 
   /** Abre o checkout do Stripe para assinar ou trocar de plano. */
   async function handleCheckout(planoId: PlanoAssinatura['id']) {
@@ -424,6 +437,13 @@ function SettingsPageContent() {
   }, [abaParam]);
 
   async function saveSettings() {
+    if (
+      !(await confirmarAcaoEmPersona(
+        "Estas configurações mudam os dados desse nutricionista",
+      ))
+    ) {
+      return;
+    }
     setSaving(true);
     try {
       const response = await apiRequest<{ configuracoes: Settings }>(
@@ -450,6 +470,13 @@ function SettingsPageContent() {
       toast.error('Informe o seu nome.');
       return;
     }
+    if (
+      !(await confirmarAcaoEmPersona(
+        "Estes dados mudam os dados desse nutricionista",
+      ))
+    ) {
+      return;
+    }
     setSaving(true);
     try {
       const response = await apiRequest<{ nutricionista: User }>('/me', {
@@ -457,10 +484,14 @@ function SettingsPageContent() {
         data: { nome: nome.trim(), crn: crn.trim() || null },
       });
       setUser(response.nutricionista);
-      updateStoreUser({
-        nome: response.nutricionista.nome,
-        crn: response.nutricionista.crn,
-      });
+      // Em persona, o perfil salvo é o do alvo: a identidade do admin
+      // na auth-store não muda.
+      if (!persona) {
+        updateStoreUser({
+          nome: response.nutricionista.nome,
+          crn: response.nutricionista.crn,
+        });
+      }
       setSavedNome(response.nutricionista.nome);
       setSavedCrn(somenteDigitos(response.nutricionista.crn ?? ''));
       toast.success('Dados da conta atualizados.');
@@ -1227,38 +1258,42 @@ function SettingsPageContent() {
                               Sem logo
                             </span>
                           )}
-                          <label className="cursor-pointer rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2.5 text-[11px] font-semibold text-[var(--ink-soft)]">
-                            Escolher arquivo
-                            <input
-                              type="file"
-                              accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp"
-                              className="hidden"
-                              onChange={(e) => {
-                                selectLogoFile(e.target.files?.[0] ?? null);
-                                e.target.value = '';
-                              }}
-                            />
-                          </label>
-                          {logoFile && (
-                            <button
-                              type="button"
-                              className="btn-primary disabled:cursor-not-allowed disabled:opacity-50"
-                              onClick={uploadLogo}
-                              disabled={uploadingLogo}
-                            >
-                              <UploadCloud size={14} />
-                              {uploadingLogo ? 'Enviando...' : 'Enviar logo'}
-                            </button>
-                          )}
-                          {user?.logoPath && !logoFile && (
-                            <button
-                              type="button"
-                              className="rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2.5 text-[11px] font-semibold text-[var(--ink-soft)] disabled:cursor-not-allowed disabled:opacity-50"
-                              onClick={removeLogo}
-                              disabled={removingLogo}
-                            >
-                              {removingLogo ? 'Removendo...' : 'Remover'}
-                            </button>
+                          {!persona && (
+                            <>
+                              <label className="cursor-pointer rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2.5 text-[11px] font-semibold text-[var(--ink-soft)]">
+                                Escolher arquivo
+                                <input
+                                  type="file"
+                                  accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp"
+                                  className="hidden"
+                                  onChange={(e) => {
+                                    selectLogoFile(e.target.files?.[0] ?? null);
+                                    e.target.value = '';
+                                  }}
+                                />
+                              </label>
+                              {logoFile && (
+                                <button
+                                  type="button"
+                                  className="btn-primary disabled:cursor-not-allowed disabled:opacity-50"
+                                  onClick={uploadLogo}
+                                  disabled={uploadingLogo}
+                                >
+                                  <UploadCloud size={14} />
+                                  {uploadingLogo ? 'Enviando...' : 'Enviar logo'}
+                                </button>
+                              )}
+                              {user?.logoPath && !logoFile && (
+                                <button
+                                  type="button"
+                                  className="rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2.5 text-[11px] font-semibold text-[var(--ink-soft)] disabled:cursor-not-allowed disabled:opacity-50"
+                                  onClick={removeLogo}
+                                  disabled={removingLogo}
+                                >
+                                  {removingLogo ? 'Removendo...' : 'Remover'}
+                                </button>
+                              )}
+                            </>
                           )}
                         </div>
                       </div>
@@ -1272,6 +1307,7 @@ function SettingsPageContent() {
                           {saving ? 'Salvando...' : 'Salvar dados da conta'}
                         </button>
                       </div>
+                      {!persona && (
                       <div className="py-5">
                         <div className="text-[12px] font-semibold text-[var(--ink)]">
                           Trocar senha
@@ -1330,6 +1366,7 @@ function SettingsPageContent() {
                           </button>
                         </div>
                       </div>
+                      )}
                     </div>
                   </>
                 )}
@@ -1409,7 +1446,8 @@ function SettingsPageContent() {
                             </div>
                           )}
                           {assinatura.stripeConfigurado &&
-                            assinatura.status !== 'sem_plano' && (
+                            assinatura.status !== 'sem_plano' &&
+                            !persona && (
                               <div className="flex flex-col gap-3 py-5 sm:flex-row sm:items-center sm:justify-between">
                                 <div>
                                   <div className="text-[12px] font-semibold text-[var(--ink)]">
@@ -1479,6 +1517,7 @@ function SettingsPageContent() {
                                         </li>
                                       ))}
                                     </ul>
+                                    {!persona && (
                                     <button
                                       type="button"
                                       className="mt-4 w-full rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2.5 text-[11px] font-semibold text-[var(--ink-soft)] disabled:cursor-not-allowed disabled:opacity-50"
@@ -1498,6 +1537,7 @@ function SettingsPageContent() {
                                           ? 'Plano atual'
                                           : 'Assinar plano'}
                                     </button>
+                                    )}
                                   </div>
                                 );
                               })}

@@ -20,14 +20,50 @@ export const api = axios.create({
   timeout: 15_000,
 });
 
-// Modo persona: o header com o nutricionista-alvo só vai nas
-// requisições de agenda — a única superfície da persona nesta PR (ver
-// docs/decisoes.md). Outras rotas não leem o header, então o admin
-// continua vendo os próprios dados nelas. A API revalida o header a
-// cada requisição (admin + alvo existente); um alvo inválido vira 422.
+// Modo persona: o header com o nutricionista-alvo vai em todas as
+// requisições de dados do nutricionista (pacientes, agenda, financeiro,
+// relatórios, planos, alimentos, configurações, notificações...), para
+// o admin ver e operar os dados do alvo em todas as telas (ver
+// docs/decisoes.md). A API revalida o header a cada requisição (admin
+// + alvo existente); um alvo inválido vira 422.
+const ROTAS_SEM_PERSONA = ["/auth", "/admin", "/webhooks"];
+
+// Ações bloqueadas em persona na API (ver docs/decisoes.md): o header
+// não vai nelas — a API responde 403 se ele chegar por outro caminho.
+// São as ações que mexem na identidade (senha, logo) ou no dinheiro
+// (checkout e portal da assinatura) do nutricionista-alvo.
+const ACOES_BLOQUEADAS_EM_PERSONA: { method: string; url: string }[] = [
+  { method: "post", url: "/me/password" },
+  { method: "post", url: "/me/logo" },
+  { method: "delete", url: "/me/logo" },
+  { method: "post", url: "/me/subscription/checkout" },
+  { method: "post", url: "/me/subscription/portal" },
+];
+
+type PersonaRequestConfig = InternalAxiosRequestConfig & {
+  skipPersona?: boolean;
+};
+
+function levaHeaderPersona(config: PersonaRequestConfig): boolean {
+  const url = config.url ?? "";
+  if (config.skipPersona) return false;
+  if (ROTAS_SEM_PERSONA.some((prefixo) => url.startsWith(prefixo))) {
+    return false;
+  }
+  const method = (config.method ?? "get").toLowerCase();
+  if (
+    ACOES_BLOQUEADAS_EM_PERSONA.some(
+      (acao) => acao.method === method && acao.url === url,
+    )
+  ) {
+    return false;
+  }
+  return true;
+}
+
 api.interceptors.request.use((config) => {
   const persona = usePersonaStore.getState().persona;
-  if (persona && config.url?.startsWith("/appointments")) {
+  if (persona && levaHeaderPersona(config as PersonaRequestConfig)) {
     config.headers.set(PERSONA_HEADER, persona.nutricionistaId);
   }
   return config;
@@ -36,14 +72,22 @@ api.interceptors.request.use((config) => {
 type ApiRequestConfig<T> = Omit<AxiosRequestConfig, "url"> & {
   // Schema zod opcional para validar a resposta em runtime
   schema?: ZodType<T>;
+  // Não envia o header de persona nesta requisição: para as leituras de
+  // identidade do próprio admin (AuthBoundary, Administração e
+  // Auditoria leem /me para saber quem está logado, não o alvo).
+  skipPersona?: boolean;
 };
 
 export async function apiRequest<T>(
   path: string,
-  { schema, ...config }: ApiRequestConfig<T> = {}
+  { schema, skipPersona, ...config }: ApiRequestConfig<T> = {}
 ): Promise<T> {
   try {
-    const { data } = await api.request<unknown>({ url: path, ...config });
+    const { data } = await api.request<unknown>({
+      url: path,
+      ...config,
+      ...(skipPersona ? { skipPersona: true } : {}),
+    } as AxiosRequestConfig);
     return schema ? schema.parse(data) : (data as T);
   } catch (error) {
     if (axios.isAxiosError(error)) {

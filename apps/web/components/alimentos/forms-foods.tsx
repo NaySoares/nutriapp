@@ -10,6 +10,7 @@ import {
   type FoodRecord,
 } from "@salgaapp/shared";
 import { apiRequest } from "../../lib/api";
+import { confirmarAcaoEmPersona } from "../../lib/persona";
 import { InputNumber, InputSelect, InputText } from "../ui/input";
 
 const blankFood = {
@@ -111,6 +112,16 @@ export function FormsNewFood({ data, onClose, onCreated }: FormsNewFoodProps) {
       outros: isEditing ? data?.outros! : {},
       atualizadoEm: new Date(),
     };
+
+    if (
+      !(await confirmarAcaoEmPersona(
+        isEditing
+          ? "Esta alteração muda os dados desse nutricionista"
+          : "Este alimento altera os dados desse nutricionista",
+      ))
+    ) {
+      return;
+    }
 
     if (isEditing) {
       try {

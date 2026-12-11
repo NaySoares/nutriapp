@@ -25,7 +25,7 @@ export function PersonaBanner() {
   return (
     <div
       role="status"
-      className="flex flex-wrap items-center gap-2 bg-[var(--amber-soft)] px-4 py-2.5 text-[12px] leading-5 text-[var(--amber-text)] sm:px-6"
+      className="persona-banner flex flex-wrap items-center gap-2 bg-[var(--amber-soft)] px-4 py-2.5 text-[12px] leading-5 text-[var(--amber-text)] sm:px-6"
     >
       <UserCog size={16} className="shrink-0" />
       <p>

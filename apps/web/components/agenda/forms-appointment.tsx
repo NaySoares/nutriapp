@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Plus } from "lucide-react";
 import { apiRequest } from "../../lib/api";
+import { confirmarAcaoEmPersona } from "../../lib/persona";
 import { ATENDIMENTOS, TIPOS_CONSULTA, LOCAIS, Sex, ATENDIMENTOS_LABELS, TIPOS_CONSULTA_LABELS, LOCAIS_LABELS, STATUS_AGENDAMENTO_LABELS, AppointmentCreateInput, PatientRecord, PatientPage, DURATION_APPOINTMENT_LABELS, DURATION_APPOINTMENT, AppointmentRecord, Atendimentos, DEFAULT_SETTINGS, isForaDoExpediente } from "@salgaapp/shared";
 import { isDateInPast, toISODate } from "../../utils/date";
 import { useAppointmentContext } from "../../stores/appointment-store";
@@ -241,6 +242,15 @@ export function FormsNewAppointment( { data, appointment, onClose, onCreated, on
 
     setLoading(true);
     try {
+      // Confirmação dupla em persona (vale para criar e editar: o
+      // formulário é o mesmo nos dois casos).
+      if (
+        !(await confirmarAcaoEmPersona(
+          "Esta alteração muda os dados desse nutricionista",
+        ))
+      ) {
+        return;
+      }
       if (appointment) {
         // Edição: PATCH com os campos editáveis. `pacienteNome`/`contato`
         // acompanham o nome digitado; com paciente vinculado, a API usa o

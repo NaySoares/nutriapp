@@ -7,6 +7,7 @@ import {
   aplicarModeloSchema,
 } from "@salgaapp/shared";
 import { requireSession } from "../middleware/authenticate.js";
+import { personaAlvoId } from "../utils/personaHeader.js";
 import type { PlanService } from "../services/planService.js";
 import type { PlanoModeloFilters } from "../repositories/planRepository.js";
 import { sendErrorReply } from "../utils/errorReply.js";
@@ -17,7 +18,7 @@ export function createPlanController(service: PlanService) {
       const sessionId = requireSession(request);
 
       const filters = toFilter(request.query);
-      const result = await service.list(sessionId, filters);
+      const result = await service.list(sessionId, filters, personaAlvoId(request));
 
       if (!result.success) return sendErrorReply(result, reply);
       return reply.send({ modelos: result.data });
@@ -29,7 +30,7 @@ export function createPlanController(service: PlanService) {
 
       if (!id.success) return sendErrorReply({ success: false, reason: "NOT_FOUND" }, reply);
 
-      const result = await service.get(sessionId, id.data);
+      const result = await service.get(sessionId, id.data, personaAlvoId(request));
       if (!result.success) return sendErrorReply(result, reply);
 
       return reply.send({ modelo: result.data });
@@ -41,7 +42,7 @@ export function createPlanController(service: PlanService) {
 
       if (!input.success) return sendErrorReply({ success: false, reason: "INVALID_INPUT" }, reply, input.error.flatten());
 
-      const result = await service.create(sessionId, input.data);
+      const result = await service.create(sessionId, input.data, personaAlvoId(request));
       if (!result.success) return sendErrorReply(result, reply);
 
       return reply.status(201).send({ modelo: result.data });
@@ -55,7 +56,7 @@ export function createPlanController(service: PlanService) {
       if (!id.success) return sendErrorReply({ success: false, reason: "NOT_FOUND" }, reply);
       if (!input.success) return sendErrorReply({ success: false, reason: "INVALID_INPUT" }, reply, input.error.flatten());
 
-      const result = await service.update(sessionId, id.data, input.data);
+      const result = await service.update(sessionId, id.data, input.data, personaAlvoId(request));
       if (!result.success) return sendErrorReply(result, reply);
 
       return reply.send({ modelo: result.data });
@@ -67,7 +68,7 @@ export function createPlanController(service: PlanService) {
 
       if (!id.success) return sendErrorReply({ success: false, reason: "NOT_FOUND" }, reply);
 
-      const result = await service.remove(sessionId, id.data);
+      const result = await service.remove(sessionId, id.data, personaAlvoId(request));
       if (!result.success) return sendErrorReply(result, reply);
 
       return reply.send({ status: "ok" });
@@ -79,7 +80,7 @@ export function createPlanController(service: PlanService) {
 
       if (!id.success) return sendErrorReply({ success: false, reason: "NOT_FOUND" }, reply);
 
-      const result = await service.duplicate(sessionId, id.data);
+      const result = await service.duplicate(sessionId, id.data, personaAlvoId(request));
       if (!result.success) return sendErrorReply(result, reply);
 
       return reply.status(201).send({ modelo: result.data });
@@ -93,7 +94,7 @@ export function createPlanController(service: PlanService) {
       if (!id.success) return sendErrorReply({ success: false, reason: "NOT_FOUND" }, reply);
       if (!input.success) return sendErrorReply({ success: false, reason: "INVALID_INPUT" }, reply, input.error.flatten());
 
-      const result = await service.aplicar(sessionId, id.data, input.data.pacienteId, input.data.refeicaoIds);
+      const result = await service.aplicar(sessionId, id.data, input.data.pacienteId, input.data.refeicaoIds, personaAlvoId(request));
       if (!result.success) return sendErrorReply(result, reply);
 
       return reply.status(201).send({ plano: result.data });

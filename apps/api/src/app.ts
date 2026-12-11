@@ -119,6 +119,7 @@ export async function buildApp(
     patients: repositories.patients,
     appointments: repositories.appointments,
     settings: repositories.settings,
+    nutritionists: repositories.nutritionists,
     audit: auditService,
   }));
 
@@ -128,6 +129,7 @@ export async function buildApp(
     patients: repositories.patients,
     settings: repositories.settings,
     appointments: repositories.appointments,
+    nutritionists: repositories.nutritionists,
     audit: auditService,
   }));
 
@@ -149,6 +151,7 @@ export async function buildApp(
     sessions: repositories.sessions,
     patients: repositories.patients,
     prontuarios: repositories.prontuarios,
+    nutritionists: repositories.nutritionists,
     audit: auditService,
   }));
 
@@ -156,6 +159,7 @@ export async function buildApp(
     sessions: repositories.sessions,
     patients: repositories.patients,
     lembretes: repositories.lembretes,
+    nutritionists: repositories.nutritionists,
     audit: auditService,
   }));
 
@@ -175,6 +179,7 @@ export async function buildApp(
     lancamentos: repositories.lancamentos,
     patients: repositories.patients,
     settings: repositories.settings,
+    nutritionists: repositories.nutritionists,
     audit: auditService,
   }));
 
@@ -185,6 +190,7 @@ export async function buildApp(
     settings: repositories.settings,
     reports: repositories.reports,
     patients: repositories.patients,
+    nutritionists: repositories.nutritionists,
   }));
 
   const foods = createFoodController(createFoodService({
@@ -220,6 +226,7 @@ export async function buildApp(
     patientPlans: repositories.patientPlans,
     patients: repositories.patients,
     measurements: repositories.measurements,
+    nutritionists: repositories.nutritionists,
     audit: auditService,
   }));
 
@@ -227,6 +234,7 @@ export async function buildApp(
     sessions: repositories.sessions,
     subscriptions: repositories.subscriptions,
     gateway: createStripeHttpGateway(),
+    nutritionists: repositories.nutritionists,
   }));
 
   const admin = createAdminController({

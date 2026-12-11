@@ -30,6 +30,7 @@ import type { ReportRepository } from "../repositories/reportRepository.js";
 import type { SessionRepository } from "../repositories/sessionRepository.js";
 import type { SettingsRepository } from "../repositories/settingsRepository.js";
 import type { AuditRecorder } from "./auditService.js";
+import { resolvePersonaOwner } from "./personaService.js";
 
 export type NotificationServiceDependencies = {
   sessions: SessionRepository;
@@ -394,10 +395,12 @@ export function createNotificationService({
   return {
     async list(
       sessionId: string,
-      query: NotificationListQuery
+      query: NotificationListQuery,
+      personaAlvoId?: string | null
     ): Promise<ListNotificationsResult> {
-      const ownerId = await sessions.findSessionOwner(sessionId);
-      if (!ownerId) return { success: false, reason: "UNAUTHORIZED" };
+      const dono = await resolvePersonaOwner({ sessions, nutritionists }, sessionId, personaAlvoId);
+      if (!dono.success) return dono;
+      const ownerId = dono.ownerId;
       try {
         // Rede de segurança: gera os avisos de janelas perdidas enquanto
         // o sistema estava desligado. Se falhar, a listagem segue com as
@@ -416,20 +419,24 @@ export function createNotificationService({
 
     async markAsRead(
       sessionId: string,
-      id: string
+      id: string,
+      personaAlvoId?: string | null
     ): Promise<MarkNotificationReadResult> {
-      const ownerId = await sessions.findSessionOwner(sessionId);
-      if (!ownerId) return { success: false, reason: "UNAUTHORIZED" };
+      const dono = await resolvePersonaOwner({ sessions, nutritionists }, sessionId, personaAlvoId);
+      if (!dono.success) return dono;
+      const ownerId = dono.ownerId;
       const record = await notificacoes.markAsRead(ownerId, id);
       if (!record) return { success: false, reason: "NOT_FOUND" };
       return { success: true, data: record };
     },
 
     async markAllAsRead(
-      sessionId: string
+      sessionId: string,
+      personaAlvoId?: string | null
     ): Promise<MarkAllNotificationsReadResult> {
-      const ownerId = await sessions.findSessionOwner(sessionId);
-      if (!ownerId) return { success: false, reason: "UNAUTHORIZED" };
+      const dono = await resolvePersonaOwner({ sessions, nutritionists }, sessionId, personaAlvoId);
+      if (!dono.success) return dono;
+      const ownerId = dono.ownerId;
       const atualizadas = await notificacoes.markAllAsRead(ownerId);
       return { success: true, data: { atualizadas } };
     },
@@ -442,10 +449,12 @@ export function createNotificationService({
     // falhar — nesse caso nada é apagado e o usuário vê o erro.
     async remove(
       sessionId: string,
-      id: string
+      id: string,
+      personaAlvoId?: string | null
     ): Promise<DeleteNotificationResult> {
-      const ownerId = await sessions.findSessionOwner(sessionId);
-      if (!ownerId) return { success: false, reason: "UNAUTHORIZED" };
+      const dono = await resolvePersonaOwner({ sessions, nutritionists }, sessionId, personaAlvoId);
+      if (!dono.success) return dono;
+      const ownerId = dono.ownerId;
       const alvo = await notificacoes.buscarParaDispensa(ownerId, id);
       if (!alvo) return { success: false, reason: "NOT_FOUND" };
       await notificacoes.registrarDispensa({
@@ -474,10 +483,12 @@ export function createNotificationService({
     // para o conteúdo exato: se a condição mudar, a notificação é
     // recriada normalmente.
     async limparLidas(
-      sessionId: string
+      sessionId: string,
+      personaAlvoId?: string | null
     ): Promise<ClearReadNotificationsResult> {
-      const ownerId = await sessions.findSessionOwner(sessionId);
-      if (!ownerId) return { success: false, reason: "UNAUTHORIZED" };
+      const dono = await resolvePersonaOwner({ sessions, nutritionists }, sessionId, personaAlvoId);
+      if (!dono.success) return dono;
+      const ownerId = dono.ownerId;
       const lidas = await notificacoes.listarLidasParaDispensa(ownerId);
       for (const item of lidas) {
         await notificacoes.registrarDispensa({

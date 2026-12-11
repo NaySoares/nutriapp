@@ -5,6 +5,7 @@ import type { FoodFilters, FoodRepository } from "../repositories/foodRepository
 import type { NutritionistRepository } from "../repositories/nutritionistRepository.js";
 import { FonteAlimento } from "@prisma/client";
 import type { AuditRecorder } from "./auditService.js";
+import { resolvePersonaOwner, comDetalhesPersona } from "./personaService.js";
 
 type FoodServiceDependencies = {
   sessions: SessionRepository;
@@ -68,34 +69,35 @@ export function createFoodService({
   };
 
   return {
-    async list(sessionId: string, filters: FoodFilters): Promise<ListFoodResult> {
-      const ownerId = await sessions.findSessionOwner(sessionId);
-      if (!ownerId) return { success: false, reason: "UNAUTHORIZED" };
+    async list(sessionId: string, filters: FoodFilters, personaAlvoId?: string | null): Promise<ListFoodResult> {
+      const dono = await resolvePersonaOwner({ sessions, nutritionists }, sessionId, personaAlvoId);
+      if (!dono.success) return dono;
 
       const result = await foods.list(filters);
       return { success: true, data: result };
 
     },
 
-    async listGrupos(sessionId: string): Promise<ListFoodGroupsResult> {
-      const ownerId = await sessions.findSessionOwner(sessionId);
-      if (!ownerId) return { success: false, reason: "UNAUTHORIZED" };
+    async listGrupos(sessionId: string, personaAlvoId?: string | null): Promise<ListFoodGroupsResult> {
+      const dono = await resolvePersonaOwner({ sessions, nutritionists }, sessionId, personaAlvoId);
+      if (!dono.success) return dono;
 
       const grupos = await foods.listGrupos();
       return { success: true, data: grupos };
     },
 
-    async listByIds(sessionId: string, ids: string[]): Promise<ListFoodByIdsResult> {
-      const ownerId = await sessions.findSessionOwner(sessionId);
-      if (!ownerId) return { success: false, reason: "UNAUTHORIZED" };
+    async listByIds(sessionId: string, ids: string[], personaAlvoId?: string | null): Promise<ListFoodByIdsResult> {
+      const dono = await resolvePersonaOwner({ sessions, nutritionists }, sessionId, personaAlvoId);
+      if (!dono.success) return dono;
 
       const result = await foods.listByIds(ids);
       return { success: true, data: result };
     },
 
-    async create(sessionId: string, input: FoodCreateInput): Promise<CreateFoodResult> {
-      const ownerId = await sessions.findSessionOwner(sessionId);
-      if (!ownerId) return { success: false, reason: "UNAUTHORIZED" };
+    async create(sessionId: string, input: FoodCreateInput, personaAlvoId?: string | null): Promise<CreateFoodResult> {
+      const dono = await resolvePersonaOwner({ sessions, nutritionists }, sessionId, personaAlvoId);
+      if (!dono.success) return dono;
+      const ownerId = dono.ownerId;
 
       // eslint-disable-next-line @typescript-eslint/no-unused-vars
       const { medidaId: _medidaId, planoId: _planoId, ...foodData } = input;
@@ -110,11 +112,11 @@ export function createFoodService({
       }, ownerId);
 
       await audit?.record({
-        nutricionistaId: ownerId,
+        nutricionistaId: dono.auditId,
         acao: "ALIMENTO_CRIADO",
         entidade: "alimento",
         entidadeId: result.id,
-        detalhes: result.nome,
+        detalhes: comDetalhesPersona(dono, result.nome),
       });
 
       // Aviso de duplicado (não bloqueia): alimentos parecidos já no catálogo.
@@ -129,10 +131,12 @@ export function createFoodService({
     async update(
       sessionId: string,
       foodId: string,
-      input: FoodUpdateInput
+      input: FoodUpdateInput,
+      personaAlvoId?: string | null
     ): Promise<UpdateFoodResult> {
-      const ownerId = await sessions.findSessionOwner(sessionId);
-      if (!ownerId) return { success: false, reason: "UNAUTHORIZED" };
+      const dono = await resolvePersonaOwner({ sessions, nutritionists }, sessionId, personaAlvoId);
+      if (!dono.success) return dono;
+      const ownerId = dono.ownerId;
 
       const existing = await foods.find(foodId);
       if (!existing) return { success: false, reason: "NOT_FOUND" };
@@ -146,18 +150,19 @@ export function createFoodService({
         fonte: foodData.fonte! as string as FonteAlimento, // FonteAlimento é obrigatória no update
       });
       await audit?.record({
-        nutricionistaId: ownerId,
+        nutricionistaId: dono.auditId,
         acao: "ALIMENTO_ATUALIZADO",
         entidade: "alimento",
         entidadeId: result.id,
-        detalhes: result.nome,
+        detalhes: comDetalhesPersona(dono, result.nome),
       });
       return { success: true, data: result };
     },
 
-    async remove(sessionId: string, foodId: string): Promise<DeleteFoodResult> {
-      const ownerId = await sessions.findSessionOwner(sessionId);
-      if (!ownerId) return { success: false, reason: "UNAUTHORIZED" };
+    async remove(sessionId: string, foodId: string, personaAlvoId?: string | null): Promise<DeleteFoodResult> {
+      const dono = await resolvePersonaOwner({ sessions, nutritionists }, sessionId, personaAlvoId);
+      if (!dono.success) return dono;
+      const ownerId = dono.ownerId;
 
       const existing = await foods.find(foodId);
       if (!existing) return { success: false, reason: "NOT_FOUND" };
@@ -170,19 +175,20 @@ export function createFoodService({
 
       await foods.remove(foodId);
       await audit?.record({
-        nutricionistaId: ownerId,
+        nutricionistaId: dono.auditId,
         acao: "ALIMENTO_EXCLUIDO",
         entidade: "alimento",
         entidadeId: foodId,
-        detalhes: existing.nome,
+        detalhes: comDetalhesPersona(dono, existing.nome),
       });
       return { success: true };
     },
 
     /** Arquiva em vez de excluir: some da busca/criação, segue nas receitas e planos. */
-    async archive(sessionId: string, foodId: string): Promise<ArchiveFoodResult> {
-      const ownerId = await sessions.findSessionOwner(sessionId);
-      if (!ownerId) return { success: false, reason: "UNAUTHORIZED" };
+    async archive(sessionId: string, foodId: string, personaAlvoId?: string | null): Promise<ArchiveFoodResult> {
+      const dono = await resolvePersonaOwner({ sessions, nutritionists }, sessionId, personaAlvoId);
+      if (!dono.success) return dono;
+      const ownerId = dono.ownerId;
 
       const existing = await foods.find(foodId);
       if (!existing) return { success: false, reason: "NOT_FOUND" };
@@ -190,18 +196,19 @@ export function createFoodService({
 
       const result = await foods.archive(foodId);
       await audit?.record({
-        nutricionistaId: ownerId,
+        nutricionistaId: dono.auditId,
         acao: "ALIMENTO_ARQUIVADO",
         entidade: "alimento",
         entidadeId: result.id,
-        detalhes: result.nome,
+        detalhes: comDetalhesPersona(dono, result.nome),
       });
       return { success: true, data: result };
     },
 
-    async restore(sessionId: string, foodId: string): Promise<ArchiveFoodResult> {
-      const ownerId = await sessions.findSessionOwner(sessionId);
-      if (!ownerId) return { success: false, reason: "UNAUTHORIZED" };
+    async restore(sessionId: string, foodId: string, personaAlvoId?: string | null): Promise<ArchiveFoodResult> {
+      const dono = await resolvePersonaOwner({ sessions, nutritionists }, sessionId, personaAlvoId);
+      if (!dono.success) return dono;
+      const ownerId = dono.ownerId;
 
       const existing = await foods.find(foodId);
       if (!existing) return { success: false, reason: "NOT_FOUND" };
@@ -209,11 +216,11 @@ export function createFoodService({
 
       const result = await foods.restore(foodId);
       await audit?.record({
-        nutricionistaId: ownerId,
+        nutricionistaId: dono.auditId,
         acao: "ALIMENTO_RESTAURADO",
         entidade: "alimento",
         entidadeId: result.id,
-        detalhes: result.nome,
+        detalhes: comDetalhesPersona(dono, result.nome),
       });
       return { success: true, data: result };
     },
@@ -223,9 +230,10 @@ export function createFoodService({
      * reatribui receitas, itens de plano e medidas caseiras e arquiva o
      * duplicado. O canônico precisa existir e não estar arquivado.
      */
-    async merge(sessionId: string, duplicadoId: string, canonicoId: string): Promise<MergeFoodsResult> {
-      const ownerId = await sessions.findSessionOwner(sessionId);
-      if (!ownerId) return { success: false, reason: "UNAUTHORIZED" };
+    async merge(sessionId: string, duplicadoId: string, canonicoId: string, personaAlvoId?: string | null): Promise<MergeFoodsResult> {
+      const dono = await resolvePersonaOwner({ sessions, nutritionists }, sessionId, personaAlvoId);
+      if (!dono.success) return dono;
+      const ownerId = dono.ownerId;
       if (!(await isAdmin(ownerId))) return { success: false, reason: "FORBIDDEN" };
 
       if (duplicadoId === canonicoId) {
@@ -243,11 +251,11 @@ export function createFoodService({
 
       const resumo = await foods.mergeInto(duplicadoId, canonicoId);
       await audit?.record({
-        nutricionistaId: ownerId,
+        nutricionistaId: dono.auditId,
         acao: "ALIMENTO_MESCLADO",
         entidade: "alimento",
         entidadeId: canonicoId,
-        detalhes: `“${duplicado.nome}” mesclado em “${canonico.nome}” — ${resumo.receitasAtualizadas} receitas, ${resumo.itensPlanoAtualizados} itens de plano e ${resumo.medidasAtualizadas} medidas atualizados`,
+        detalhes: comDetalhesPersona(dono, `“${duplicado.nome}” mesclado em “${canonico.nome}” — ${resumo.receitasAtualizadas} receitas, ${resumo.itensPlanoAtualizados} itens de plano e ${resumo.medidasAtualizadas} medidas atualizados`),
       });
       return {
         success: true,
@@ -270,9 +278,11 @@ export function createFoodService({
     async importFoods(
       sessionId: string,
       input: { csvText: string; sobrescrever: boolean },
+      personaAlvoId?: string | null,
     ): Promise<ImportFoodsResult> {
-      const ownerId = await sessions.findSessionOwner(sessionId);
-      if (!ownerId) return { success: false, reason: "UNAUTHORIZED" };
+      const dono = await resolvePersonaOwner({ sessions, nutritionists }, sessionId, personaAlvoId);
+      if (!dono.success) return dono;
+      const ownerId = dono.ownerId;
 
       const rows = parseFoodCsv(input.csvText);
       const erros: FoodImportError[] = [];
@@ -333,10 +343,10 @@ export function createFoodService({
       }
 
       await audit?.record({
-        nutricionistaId: ownerId,
+        nutricionistaId: dono.auditId,
         acao: "ALIMENTOS_IMPORTADOS",
         entidade: "alimento",
-        detalhes: `${importados} importados, ${atualizados} atualizados, ${ignorados} ignorados`,
+        detalhes: comDetalhesPersona(dono, `${importados} importados, ${atualizados} atualizados, ${ignorados} ignorados`),
       });
       return {
         success: true,

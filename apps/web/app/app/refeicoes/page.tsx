@@ -22,6 +22,8 @@ import { useAuthStore } from '../../../stores/auth-store';
 import { ShortcutLabel } from '../../../components/ui/label';
 import { toast } from 'sonner';
 import { ApiError, apiRequest } from '../../../lib/api';
+import { usePersonaStore } from '../../../stores/persona-store';
+import { confirmarAcaoEmPersona } from '../../../lib/persona';
 import { useKeyboardShortcut } from '../../../hooks/use-keyboard-shortcut';
 import { FormsNewMeal } from '../../../components/refeicoes/forms-meals';
 import { MealListData, MealListPage, MealRecord, TYPE_MEAL, TYPE_MEAL_LABELS } from '@salgaapp/shared';
@@ -31,6 +33,10 @@ import { ModalDelete, ModalEmUso } from '../../../components/ui/modal';
 
 
 export default function MealsPage() {
+  // Modo persona: as receitas são o catálogo compartilhado, mas a
+  // criação e a edição atribuem ao nutricionista-alvo (a API resolve o
+  // dono pelos dados do header de persona).
+  const persona = usePersonaStore((state) => state.persona);
   const [meals, setMeals] = useState<MealListData[]>([]);
   const [query, setQuery] = useState('');
   const [typeFilter, setTypeFilter] = useState('Todos os tipos');
@@ -111,7 +117,7 @@ export default function MealsPage() {
       setLoading(false);
     });
 // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [incluirArquivados]);
+  }, [incluirArquivados, persona?.nutricionistaId]);
 
   const filtered = useMemo(
     () =>
@@ -137,6 +143,13 @@ export default function MealsPage() {
     }
 
   async function removeMeal(meal: MealRecord) {
+    if (
+      !(await confirmarAcaoEmPersona(
+        "Esta exclusão altera os dados desse nutricionista",
+      ))
+    ) {
+      return;
+    }
     try {
       await apiRequest<{ status: string }>(`/meals/${meal.id}`, { method: "DELETE" });
     } catch (error) {
@@ -163,6 +176,13 @@ export default function MealsPage() {
   }
 
   async function archiveMeal(meal: MealRecord) {
+    if (
+      !(await confirmarAcaoEmPersona(
+        "Este arquivamento altera os dados desse nutricionista",
+      ))
+    ) {
+      return;
+    }
     try {
       const response = await apiRequest<{ refeicoes: MealRecord }>(`/meals/${meal.id}/archive`, { method: "POST" });
       setMeals((current) => current.map((m) => m.id === meal.id ? { ...m, ...response.refeicoes, itens: m.itens, usos: m.usos } : m));
@@ -174,6 +194,13 @@ export default function MealsPage() {
   }
 
   async function restoreMeal(meal: MealRecord) {
+    if (
+      !(await confirmarAcaoEmPersona(
+        "Esta restauração altera os dados desse nutricionista",
+      ))
+    ) {
+      return;
+    }
     try {
       const response = await apiRequest<{ refeicoes: MealRecord }>(`/meals/${meal.id}/restore`, { method: "POST" });
       setMeals((current) => current.map((m) => m.id === meal.id ? { ...m, ...response.refeicoes, itens: m.itens, usos: m.usos } : m));
@@ -184,6 +211,13 @@ export default function MealsPage() {
   }
 
   async function duplicateMeal(meal: MealListData) {
+    if (
+      !(await confirmarAcaoEmPersona(
+        "Esta cópia altera os dados desse nutricionista",
+      ))
+    ) {
+      return;
+    }
     try {
       const response = await apiRequest<{ refeicoes: MealRecord }>(`/meals/${meal.id}/duplicate`, { method: "POST" });
       const copy: MealListData = {

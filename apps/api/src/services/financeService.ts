@@ -30,6 +30,8 @@ import type {
 import type { PatientRepository } from "../repositories/patientRepository.js";
 import type { SettingsRepository } from "../repositories/settingsRepository.js";
 import type { AuditRecorder } from "./auditService.js";
+import type { NutritionistRepository } from "../repositories/nutritionistRepository.js";
+import { resolvePersonaOwner, comDetalhesPersona } from "./personaService.js";
 import { formatarReais } from "./auditDetails.js";
 
 type FinanceServiceDependencies = {
@@ -37,6 +39,9 @@ type FinanceServiceDependencies = {
   lancamentos: FinanceRepository;
   patients: PatientRepository;
   settings: SettingsRepository;
+  // Opcional: sem ele não dá para validar a persona — um header de
+  // persona é rejeitado com PERSONA_INVALIDA (ver personaService.ts).
+  nutritionists?: NutritionistRepository;
   // Opcional: sem ele o serviço funciona, só não registra auditoria.
   audit?: AuditRecorder;
 };
@@ -50,6 +55,7 @@ const somarValores = (
 
 export function createFinanceService({
   sessions,
+  nutritionists,
   lancamentos,
   patients,
   settings,
@@ -92,9 +98,10 @@ export function createFinanceService({
     async list(
       sessionId: string,
       query: LancamentoFinanceiroListQuery,
-    ): Promise<ListLancamentosResult> {
-      const ownerId = await sessions.findSessionOwner(sessionId);
-      if (!ownerId) return UNAUTHORIZED;
+      personaAlvoId?: string | null): Promise<ListLancamentosResult> {
+      const dono = await resolvePersonaOwner({ sessions, nutritionists }, sessionId, personaAlvoId);
+      if (!dono.success) return dono;
+      const ownerId = dono.ownerId;
 
       const fuso = await resolveFuso(ownerId);
       const hoje = hojeNoFuso(fuso);
@@ -106,9 +113,10 @@ export function createFinanceService({
     async create(
       sessionId: string,
       input: LancamentoFinanceiroCreate,
-    ): Promise<CreateLancamentoResult> {
-      const ownerId = await sessions.findSessionOwner(sessionId);
-      if (!ownerId) return UNAUTHORIZED;
+      personaAlvoId?: string | null): Promise<CreateLancamentoResult> {
+      const dono = await resolvePersonaOwner({ sessions, nutritionists }, sessionId, personaAlvoId);
+      if (!dono.success) return dono;
+      const ownerId = dono.ownerId;
 
       let pacienteNome: string | null = null;
       if (input.pacienteId) {
@@ -133,11 +141,11 @@ export function createFinanceService({
         hoje,
       );
       await audit?.record({
-        nutricionistaId: ownerId,
+        nutricionistaId: dono.auditId,
         acao: "LANCAMENTO_CRIADO",
         entidade: "lancamento",
         entidadeId: data.id,
-        detalhes: detalheLancamento(data),
+        detalhes: comDetalhesPersona(dono, detalheLancamento(data)),
       });
       return { success: true, data };
     },
@@ -146,9 +154,10 @@ export function createFinanceService({
       sessionId: string,
       lancamentoId: string,
       input: LancamentoFinanceiroUpdate,
-    ): Promise<UpdateLancamentoResult> {
-      const ownerId = await sessions.findSessionOwner(sessionId);
-      if (!ownerId) return UNAUTHORIZED;
+      personaAlvoId?: string | null): Promise<UpdateLancamentoResult> {
+      const dono = await resolvePersonaOwner({ sessions, nutritionists }, sessionId, personaAlvoId);
+      if (!dono.success) return dono;
+      const ownerId = dono.ownerId;
 
       const hoje = hojeNoFuso(await resolveFuso(ownerId));
       const existing = await lancamentos.findLancamento(
@@ -180,11 +189,11 @@ export function createFinanceService({
       );
       if (!updated) return { success: false, reason: "NOT_FOUND" };
       await audit?.record({
-        nutricionistaId: ownerId,
+        nutricionistaId: dono.auditId,
         acao: "LANCAMENTO_ATUALIZADO",
         entidade: "lancamento",
         entidadeId: updated.id,
-        detalhes: detalheLancamento(updated),
+        detalhes: comDetalhesPersona(dono, detalheLancamento(updated)),
       });
       return { success: true, data: updated };
     },
@@ -192,9 +201,10 @@ export function createFinanceService({
     async remove(
       sessionId: string,
       lancamentoId: string,
-    ): Promise<DeleteLancamentoResult> {
-      const ownerId = await sessions.findSessionOwner(sessionId);
-      if (!ownerId) return UNAUTHORIZED;
+      personaAlvoId?: string | null): Promise<DeleteLancamentoResult> {
+      const dono = await resolvePersonaOwner({ sessions, nutritionists }, sessionId, personaAlvoId);
+      if (!dono.success) return dono;
+      const ownerId = dono.ownerId;
 
       const hoje = hojeNoFuso(await resolveFuso(ownerId));
       const existing = await lancamentos.findLancamento(
@@ -210,11 +220,11 @@ export function createFinanceService({
       );
       if (!deleted) return { success: false, reason: "NOT_FOUND" };
       await audit?.record({
-        nutricionistaId: ownerId,
+        nutricionistaId: dono.auditId,
         acao: "LANCAMENTO_EXCLUIDO",
         entidade: "lancamento",
         entidadeId: lancamentoId,
-        detalhes: detalheLancamento(existing),
+        detalhes: comDetalhesPersona(dono, detalheLancamento(existing)),
       });
       return { success: true };
     },
@@ -222,9 +232,10 @@ export function createFinanceService({
     async summary(
       sessionId: string,
       mes?: string,
-    ): Promise<ResumoFinanceiroResult> {
-      const ownerId = await sessions.findSessionOwner(sessionId);
-      if (!ownerId) return UNAUTHORIZED;
+      personaAlvoId?: string | null): Promise<ResumoFinanceiroResult> {
+      const dono = await resolvePersonaOwner({ sessions, nutritionists }, sessionId, personaAlvoId);
+      if (!dono.success) return dono;
+      const ownerId = dono.ownerId;
 
       const fuso = await resolveFuso(ownerId);
       const hoje = hojeNoFuso(fuso);
@@ -270,9 +281,10 @@ export function createFinanceService({
     async evolution(
       sessionId: string,
       meses: number,
-    ): Promise<EvolucaoFinanceiraResult> {
-      const ownerId = await sessions.findSessionOwner(sessionId);
-      if (!ownerId) return UNAUTHORIZED;
+      personaAlvoId?: string | null): Promise<EvolucaoFinanceiraResult> {
+      const dono = await resolvePersonaOwner({ sessions, nutritionists }, sessionId, personaAlvoId);
+      if (!dono.success) return dono;
+      const ownerId = dono.ownerId;
 
       const fuso = await resolveFuso(ownerId);
       const hoje = hojeNoFuso(fuso);
@@ -304,9 +316,10 @@ export function createFinanceService({
 
     async listRecurring(
       sessionId: string,
-    ): Promise<ListRecorrenciasResult> {
-      const ownerId = await sessions.findSessionOwner(sessionId);
-      if (!ownerId) return UNAUTHORIZED;
+      personaAlvoId?: string | null): Promise<ListRecorrenciasResult> {
+      const dono = await resolvePersonaOwner({ sessions, nutritionists }, sessionId, personaAlvoId);
+      if (!dono.success) return dono;
+      const ownerId = dono.ownerId;
 
       const data = await lancamentos.listRecorrencias(ownerId);
       return { success: true, data };
@@ -315,17 +328,18 @@ export function createFinanceService({
     async createRecurring(
       sessionId: string,
       input: DespesaRecorrenteCreate,
-    ): Promise<CreateRecorrenciaResult> {
-      const ownerId = await sessions.findSessionOwner(sessionId);
-      if (!ownerId) return UNAUTHORIZED;
+      personaAlvoId?: string | null): Promise<CreateRecorrenciaResult> {
+      const dono = await resolvePersonaOwner({ sessions, nutritionists }, sessionId, personaAlvoId);
+      if (!dono.success) return dono;
+      const ownerId = dono.ownerId;
 
       const data = await lancamentos.createRecorrencia(ownerId, input);
       await audit?.record({
-        nutricionistaId: ownerId,
+        nutricionistaId: dono.auditId,
         acao: "DESPESA_RECORRENTE_CRIADA",
         entidade: "despesa_recorrente",
         entidadeId: data.id,
-        detalhes: detalheRecorrencia(data),
+        detalhes: comDetalhesPersona(dono, detalheRecorrencia(data)),
       });
       return { success: true, data };
     },
@@ -334,9 +348,10 @@ export function createFinanceService({
       sessionId: string,
       recorrenciaId: string,
       input: DespesaRecorrenteUpdate,
-    ): Promise<UpdateRecorrenciaResult> {
-      const ownerId = await sessions.findSessionOwner(sessionId);
-      if (!ownerId) return UNAUTHORIZED;
+      personaAlvoId?: string | null): Promise<UpdateRecorrenciaResult> {
+      const dono = await resolvePersonaOwner({ sessions, nutritionists }, sessionId, personaAlvoId);
+      if (!dono.success) return dono;
+      const ownerId = dono.ownerId;
 
       const updated = await lancamentos.updateRecorrencia(
         ownerId,
@@ -345,11 +360,11 @@ export function createFinanceService({
       );
       if (!updated) return { success: false, reason: "NOT_FOUND" };
       await audit?.record({
-        nutricionistaId: ownerId,
+        nutricionistaId: dono.auditId,
         acao: "DESPESA_RECORRENTE_ATUALIZADA",
         entidade: "despesa_recorrente",
         entidadeId: updated.id,
-        detalhes: detalheRecorrencia(updated),
+        detalhes: comDetalhesPersona(dono, detalheRecorrencia(updated)),
       });
       return { success: true, data: updated };
     },
@@ -357,9 +372,10 @@ export function createFinanceService({
     async removeRecurring(
       sessionId: string,
       recorrenciaId: string,
-    ): Promise<DeleteRecorrenciaResult> {
-      const ownerId = await sessions.findSessionOwner(sessionId);
-      if (!ownerId) return UNAUTHORIZED;
+      personaAlvoId?: string | null): Promise<DeleteRecorrenciaResult> {
+      const dono = await resolvePersonaOwner({ sessions, nutritionists }, sessionId, personaAlvoId);
+      if (!dono.success) return dono;
+      const ownerId = dono.ownerId;
 
       const existing = await lancamentos.findRecorrencia(
         ownerId,
@@ -373,11 +389,11 @@ export function createFinanceService({
       );
       if (!deleted) return { success: false, reason: "NOT_FOUND" };
       await audit?.record({
-        nutricionistaId: ownerId,
+        nutricionistaId: dono.auditId,
         acao: "DESPESA_RECORRENTE_EXCLUIDA",
         entidade: "despesa_recorrente",
         entidadeId: recorrenciaId,
-        detalhes: detalheRecorrencia(existing),
+        detalhes: comDetalhesPersona(dono, detalheRecorrencia(existing)),
       });
       return { success: true };
     },
@@ -404,4 +420,3 @@ function detalheRecorrencia(recorrencia: {
 
 export type FinanceService = ReturnType<typeof createFinanceService>;
 
-const UNAUTHORIZED = { success: false, reason: "UNAUTHORIZED" } as const;

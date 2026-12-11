@@ -1,6 +1,7 @@
 import type { FastifyReply, FastifyRequest } from "fastify";
 import { mealIdSchema , TYPE_MEAL, TypeMeal, MealCreateSchema, MealUpdateSchema } from "@salgaapp/shared";
 import { requireSession } from "../middleware/authenticate.js";
+import { personaAlvoId } from "../utils/personaHeader.js";
 import { MealService, MealFilters } from "../services/mealService.js";
 import { sendErrorReply } from "../utils/errorReply.js";
 
@@ -10,7 +11,7 @@ export function createMealController(service: MealService) {
       const sessionId = requireSession(request);
 
       const filters = toFilter(request.query)
-      const result = await service.list(sessionId, filters);
+      const result = await service.list(sessionId, filters, personaAlvoId(request));
 
       if (!result.success) return sendErrorReply(result, reply);
 
@@ -24,7 +25,7 @@ export function createMealController(service: MealService) {
 
       if (!input.success) return sendErrorReply({ success: false, reason: "INVALID_INPUT" }, reply, input.error.flatten());
 
-      const result = await service.create(sessionId, input.data);
+      const result = await service.create(sessionId, input.data, personaAlvoId(request));
 
       if (!result.success) return sendErrorReply(result, reply);
 
@@ -39,7 +40,7 @@ export function createMealController(service: MealService) {
       if (!id.success) return sendErrorReply({success: false, reason: "NOT_FOUND"}, reply);
       if (!input.success) return sendErrorReply({ success: false, reason: "INVALID_INPUT" }, reply, input.error.flatten());
 
-      const result = await service.update(sessionId, id.data, input.data);
+      const result = await service.update(sessionId, id.data, input.data, personaAlvoId(request));
       if (!result.success) return sendErrorReply(result, reply);
 
       return reply.send({ refeicoes: result.data });
@@ -51,7 +52,7 @@ export function createMealController(service: MealService) {
 
       if (!id.success) return sendErrorReply({success: false, reason: "NOT_FOUND"}, reply);
 
-      const result = await service.remove(sessionId, id.data);
+      const result = await service.remove(sessionId, id.data, personaAlvoId(request));
       if (!result.success) return sendErrorReply(result, reply);
 
       return reply.send({ status: "ok" });
@@ -63,7 +64,7 @@ export function createMealController(service: MealService) {
 
       if (!id.success) return sendErrorReply({ success: false, reason: "NOT_FOUND" }, reply);
 
-      const result = await service.archive(sessionId, id.data);
+      const result = await service.archive(sessionId, id.data, personaAlvoId(request));
       if (!result.success) return sendErrorReply(result, reply);
 
       return reply.send({ refeicoes: result.data });
@@ -75,7 +76,7 @@ export function createMealController(service: MealService) {
 
       if (!id.success) return sendErrorReply({ success: false, reason: "NOT_FOUND" }, reply);
 
-      const result = await service.restore(sessionId, id.data);
+      const result = await service.restore(sessionId, id.data, personaAlvoId(request));
       if (!result.success) return sendErrorReply(result, reply);
 
       return reply.send({ refeicoes: result.data });
@@ -87,7 +88,7 @@ export function createMealController(service: MealService) {
 
       if (!id.success) return sendErrorReply({ success: false, reason: "NOT_FOUND" }, reply);
 
-      const result = await service.duplicate(sessionId, id.data);
+      const result = await service.duplicate(sessionId, id.data, personaAlvoId(request));
       if (!result.success) return sendErrorReply(result, reply);
 
       return reply.status(201).send({ refeicoes: result.data });

@@ -565,3 +565,117 @@ describe("measurementService — auditoria", () => {
     });
   });
 });
+
+describe("measurementService em modo persona", () => {
+  const ADMIN_ID = "admin-id";
+  const ALVO_ID = "00000000-0000-4000-8000-000000000010";
+
+  function nutritionistsMock() {
+    return {
+      findProfile: async (id: string) => {
+        if (id === ADMIN_ID)
+          return {
+            id: ADMIN_ID,
+            email: "admin@salgaapp.local",
+            nome: "Admin",
+            crn: null,
+            logoPath: null,
+            papel: "ADMINISTRADOR" as const,
+          };
+        if (id === ALVO_ID)
+          return {
+            id: ALVO_ID,
+            email: "ana@example.com",
+            nome: "Ana Souza",
+            crn: "CRN-3 12345",
+            logoPath: null,
+            papel: "NUTRICIONISTA" as const,
+          };
+        return null;
+      },
+    };
+  }
+
+  // O paciente pertence ao alvo em persona (o mock padrão só conhece OWNER_ID).
+  const patientsDoAlvo = () =>
+    ({
+      findPatientOwner: async (nutritionistId: string, patientId: string) =>
+        nutritionistId === ALVO_ID && patientId === PATIENT_ID
+          ? { id: PATIENT_ID, nome: "Maria Silva", dataNascimento: "1992-04-18", sexo: "F" as const }
+          : null,
+    }) as unknown as PatientRepository;
+
+  function serviceEmPersona(
+    record = vi.fn(async () => {}),
+    sessionsOwner: string | null = ADMIN_ID,
+  ) {
+    // O mock padrão de medições só lista para OWNER_ID; em persona o
+    // dono é o alvo, então a listagem aceita o alvo.
+    const measurements = measurementsMock();
+    const measurementsDoAlvo = {
+      ...measurements,
+      listMeasurements: async (nutritionistId: string, patientId: string) =>
+        nutritionistId === ALVO_ID && patientId === PATIENT_ID
+          ? [...measurements.rows].sort((a, b) => b.data.getTime() - a.data.getTime())
+          : [],
+    };
+    const service = createMeasurementService({
+      sessions: sessionsMock(sessionsOwner),
+      measurements: measurementsDoAlvo,
+      patients: patientsDoAlvo(),
+      settings: settingsMock(),
+      appointments: appointmentsMock(),
+      nutritionists: nutritionistsMock() as never,
+      audit: { record },
+    });
+    return { service, record };
+  }
+
+  it("cria a medição do paciente do alvo e audita no id do admin", async () => {
+    const { service, record } = serviceEmPersona();
+
+    const result = await service.create(SESSION_ID, PATIENT_ID, createInput, ALVO_ID);
+
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data.pacienteId).toBe(PATIENT_ID);
+    }
+    expect(record).toHaveBeenCalledWith({
+      nutricionistaId: ADMIN_ID,
+      acao: "MEDICAO_CRIADA",
+      entidade: "medicao",
+      entidadeId: expect.any(String),
+      detalhes:
+        "Maria Silva — 08/12/2026, 70 kg (IMC 25,7) — em modo persona, em nome de Ana Souza",
+    });
+  });
+
+  it("lista as medições do paciente do alvo", async () => {
+    const { service } = serviceEmPersona();
+
+    const created = await service.create(SESSION_ID, PATIENT_ID, createInput, ALVO_ID);
+    expect(created.success).toBe(true);
+    const listed = await service.list(SESSION_ID, PATIENT_ID, ALVO_ID);
+    expect(listed.success).toBe(true);
+    if (listed.success) {
+      expect(listed.data).toHaveLength(1);
+    }
+  });
+
+  it("não vê o paciente do alvo fora de persona", async () => {
+    // Sem o header de persona, o admin não é dono do paciente do alvo.
+    const { service } = serviceEmPersona();
+
+    const result = await service.list(SESSION_ID, PATIENT_ID);
+
+    expect(result).toEqual({ success: false, reason: "PATIENT_NOT_FOUND" });
+  });
+
+  it("rejeita persona quando quem chama não é administrador", async () => {
+    const { service } = serviceEmPersona(vi.fn(async () => {}), OWNER_ID);
+
+    const result = await service.create(SESSION_ID, PATIENT_ID, createInput, ALVO_ID);
+
+    expect(result).toEqual({ success: false, reason: "PERSONA_INVALIDA" });
+  });
+});

@@ -1396,6 +1396,81 @@ describe("appointmentService.remove em modo persona", () => {
   });
 });
 
+describe("appointmentService.create/update em modo persona", () => {
+  function serviceEmPersona(
+    overrides: {
+      appointments?: Partial<AppointmentRepository>;
+      sessionsOwner?: string | null;
+    } = {},
+  ) {
+    return createAppointmentService({
+      sessions: sessionsMock(overrides.sessionsOwner ?? ADMIN_ID),
+      appointments: appointmentsMock(overrides.appointments),
+      patients: patientsMock(),
+      lancamentos: lancamentosMock(),
+      settings: settingsMock(),
+      nutritionists: nutritionistsMock(),
+    });
+  }
+
+  it("cria a consulta em nome do alvo", async () => {
+    const createAppointment = vi.fn(async () =>
+      appointmentRecord({ nutricionistaId: ALVO_ID }),
+    );
+    const service = serviceEmPersona({
+      appointments: { createAppointment },
+    });
+
+    const result = await service.create(SESSION_ID, createInput(), ALVO_ID);
+
+    expect(result.success).toBe(true);
+    expect(createAppointment).toHaveBeenCalledWith(
+      ALVO_ID,
+      null,
+      expect.objectContaining({ pacienteNome: "Maria Silva" }),
+    );
+  });
+
+  it("atualiza o status da consulta do alvo", async () => {
+    const updateAppointment = vi.fn(async () =>
+      appointmentRecord({ nutricionistaId: ALVO_ID, status: "concluida" }),
+    );
+    const service = serviceEmPersona({
+      appointments: {
+        findAppointment: async () =>
+          appointmentRecord({
+            nutricionistaId: ALVO_ID,
+            status: "confirmada",
+            pacienteId: null,
+          }),
+        updateAppointment,
+      },
+    });
+
+    const result = await service.update(
+      SESSION_ID,
+      "appointment-id",
+      { status: "concluida" },
+      ALVO_ID,
+    );
+
+    expect(result.success).toBe(true);
+    expect(updateAppointment).toHaveBeenCalledWith(
+      ALVO_ID,
+      "appointment-id",
+      expect.objectContaining({ status: "concluida" }),
+    );
+  });
+
+  it("rejeita a criação quando quem chama não é administrador", async () => {
+    const service = serviceEmPersona({ sessionsOwner: OWNER_ID });
+
+    const result = await service.create(SESSION_ID, createInput(), ALVO_ID);
+
+    expect(result).toEqual({ success: false, reason: "PERSONA_INVALIDA" });
+  });
+});
+
 describe("appointmentService.list em modo persona", () => {
   it("lista os agendamentos do nutricionista-alvo", async () => {
     const listAppointments = vi.fn(async () => [appointmentRecord()]);

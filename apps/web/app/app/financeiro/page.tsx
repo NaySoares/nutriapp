@@ -27,6 +27,8 @@ import {
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useHeaderStore } from '../../../stores/header-store';
 import { apiRequest } from '../../../lib/api';
+import { usePersonaStore } from '../../../stores/persona-store';
+import { confirmarAcaoEmPersona } from '../../../lib/persona';
 import { toast } from 'sonner';
 import type {
   DespesaRecorrenteRecord,
@@ -186,6 +188,10 @@ export default function FinancePage() {
   const setConfig = useHeaderStore((state) => state.setConfig);
   const reset = useHeaderStore((state) => state.reset);
 
+  // Modo persona: os lançamentos são os do nutricionista-alvo (a API
+  // resolve o dono pelos dados do header de persona).
+  const persona = usePersonaStore((state) => state.persona);
+
   // Mês corrente e opções só no cliente (a página é exportada estática:
   // avaliar `new Date()` no render gravaria o mês do build).
   useEffect(() => {
@@ -204,7 +210,7 @@ export default function FinancePage() {
         ),
       )
       .catch(() => undefined);
-  }, []);
+  }, [persona?.nutricionistaId]);
 
   useEffect(() => {
     setConfig({
@@ -257,7 +263,7 @@ export default function FinancePage() {
       .finally(() => {
         setLoading(false);
       });
-  }, [month, refreshKey]);
+  }, [month, refreshKey, persona?.nutricionistaId]);
 
   useEffect(() => {
     apiRequest<{ recorrencias: DespesaRecorrenteRecord[] }>(
@@ -265,7 +271,7 @@ export default function FinancePage() {
     )
       .then((response) => setRecurring(response.recorrencias))
       .catch(() => undefined);
-  }, [recurringRefreshKey]);
+  }, [recurringRefreshKey, persona?.nutricionistaId]);
 
   const filteredEntries = useMemo(
     () =>
@@ -367,6 +373,13 @@ export default function FinancePage() {
     };
     setSaving(true);
     try {
+      if (
+        !(await confirmarAcaoEmPersona(
+          "Este lançamento altera os dados desse nutricionista",
+        ))
+      ) {
+        return;
+      }
       if (editing) {
         await apiRequest(`/finance/entries/${editing.id}`, {
           method: 'PATCH',
@@ -395,6 +408,13 @@ export default function FinancePage() {
   }
 
   async function markPaid(entry: LancamentoFinanceiroRecord) {
+    if (
+      !(await confirmarAcaoEmPersona(
+        "Esta baixa altera os dados desse nutricionista",
+      ))
+    ) {
+      return;
+    }
     try {
       await apiRequest(`/finance/entries/${entry.id}`, {
         method: 'PATCH',
@@ -412,6 +432,13 @@ export default function FinancePage() {
   }
 
   async function deleteEntry(entry: LancamentoFinanceiroRecord) {
+    if (
+      !(await confirmarAcaoEmPersona(
+        "Esta exclusão altera os dados desse nutricionista",
+      ))
+    ) {
+      return;
+    }
     try {
       await apiRequest(`/finance/entries/${entry.id}`, {
         method: 'DELETE',
@@ -505,6 +532,13 @@ export default function FinancePage() {
     };
     setSavingRecurring(true);
     try {
+      if (
+        !(await confirmarAcaoEmPersona(
+          "Esta despesa recorrente altera os dados desse nutricionista",
+        ))
+      ) {
+        return;
+      }
       if (editingRecurring) {
         await apiRequest(`/finance/recurring/${editingRecurring.id}`, {
           method: 'PATCH',
@@ -533,6 +567,13 @@ export default function FinancePage() {
   }
 
   async function toggleRecurring(recorrencia: DespesaRecorrenteRecord) {
+    if (
+      !(await confirmarAcaoEmPersona(
+        "Esta alteração muda os dados desse nutricionista",
+      ))
+    ) {
+      return;
+    }
     try {
       await apiRequest(`/finance/recurring/${recorrencia.id}`, {
         method: 'PATCH',
@@ -554,6 +595,13 @@ export default function FinancePage() {
   }
 
   async function deleteRecurring(recorrencia: DespesaRecorrenteRecord) {
+    if (
+      !(await confirmarAcaoEmPersona(
+        "Esta exclusão altera os dados desse nutricionista",
+      ))
+    ) {
+      return;
+    }
     try {
       await apiRequest(`/finance/recurring/${recorrencia.id}`, {
         method: 'DELETE',

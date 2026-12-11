@@ -17,14 +17,16 @@ export type MeasurementRecord = z.infer<typeof measurementRecordSchema>;
 
 export type ListMeasurementsResult =
   | { success: true; data: MeasurementRecord[] }
-  | { success: false; reason: "UNAUTHORIZED" | "PATIENT_NOT_FOUND" };
+  | { success: false; reason: "UNAUTHORIZED" | "PATIENT_NOT_FOUND" }
+  | { success: false; reason: "PERSONA_INVALIDA" };
 
 export type CreateMeasurementResult =
   | { success: true; data: MeasurementRecord }
   | {
       success: false;
       reason: "UNAUTHORIZED" | "PATIENT_NOT_FOUND" | "CONSULTA_NOT_FOUND";
-    };
+    }
+  | { success: false; reason: "PERSONA_INVALIDA" };
 
 export type UpdateMeasurementResult =
   | { success: true; data: MeasurementRecord }
@@ -34,8 +36,10 @@ export type UpdateMeasurementResult =
         | "UNAUTHORIZED"
         | "MEASUREMENT_NOT_FOUND"
         | "CONSULTA_NOT_FOUND";
-    };
+    }
+  | { success: false; reason: "PERSONA_INVALIDA" };
 
 export type DeleteMeasurementResult =
   | { success: true }
-  | { success: false; reason: "UNAUTHORIZED" | "MEASUREMENT_NOT_FOUND" };
+  | { success: false; reason: "UNAUTHORIZED" | "MEASUREMENT_NOT_FOUND" }
+  | { success: false; reason: "PERSONA_INVALIDA" };

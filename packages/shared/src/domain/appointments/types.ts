@@ -37,7 +37,8 @@ export type CreateAppointmentResult =
   | { success: true; data: AppointmentRecord }
   | { success: false; reason: "UNAUTHORIZED" }
   | { success: false; reason: "SCHEDULE_CONFLICT" }
-  | { success: false; reason: "PATIENT_NOT_FOUND" };
+  | { success: false; reason: "PATIENT_NOT_FOUND" }
+  | { success: false; reason: "PERSONA_INVALIDA" };
 
 export type ListAppointmentsResult =
   | { success: true; data: AppointmentRecord[] }
@@ -53,7 +54,8 @@ export type ListAppointmentsResult =
 export type FindUpcomingAppointmentResult =
   | { success: true; data: AppointmentRecord | null }
   | { success: false; reason: "UNAUTHORIZED" }
-  | { success: false; reason: "NOT_FOUND" };
+  | { success: false; reason: "NOT_FOUND" }
+  | { success: false; reason: "PERSONA_INVALIDA" };
 
 export type UpdateAppointmentResult =
   | {
@@ -65,6 +67,7 @@ export type UpdateAppointmentResult =
   | { success: false; reason: "UNAUTHORIZED" }
   | { success: false; reason: "NOT_FOUND" }
   | { success: false; reason: "PATIENT_NOT_FOUND" }
+  | { success: false; reason: "PERSONA_INVALIDA" }
   | { success: false; reason: "SCHEDULE_CONFLICT" };
 
 export type DeleteAppointmentResult =

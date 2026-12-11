@@ -39,6 +39,7 @@ import {
   formatarDataBr,
   hojeLocal,
   listarMedicoes,
+  PersonaConfirmacaoRecusada,
   rotuloClassificacaoImc,
   type NivelAtividade,
 } from '../../lib/medicoes';
@@ -334,6 +335,8 @@ export default function MedicoesTab({
       fecharForm();
       await carregar();
     } catch (reason) {
+      // Recusa da confirmação dupla em persona: nada foi feito, sem erro.
+      if (reason instanceof PersonaConfirmacaoRecusada) return;
       toast.error(
         reason instanceof Error ? reason.message : 'Erro ao salvar medição.',
       );
@@ -356,6 +359,7 @@ export default function MedicoesTab({
       );
       await carregar();
     } catch (reason) {
+      if (reason instanceof PersonaConfirmacaoRecusada) return;
       toast.error(
         reason instanceof Error ? reason.message : 'Erro ao excluir medição.',
       );
@@ -378,6 +382,7 @@ export default function MedicoesTab({
       setMostrarMetaForm(false);
       toast.success('Meta de peso salva.');
     } catch (reason) {
+      if (reason instanceof PersonaConfirmacaoRecusada) return;
       toast.error(
         reason instanceof Error ? reason.message : 'Erro ao salvar a meta.',
       );

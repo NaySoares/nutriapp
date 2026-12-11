@@ -47,39 +47,46 @@ export type PlanoModeloPage = {
 
 export type ListPlanosModeloResult =
   | { success: true; data: PlanoModeloPage }
-  | { success: false; reason: "UNAUTHORIZED" };
+  | { success: false; reason: "UNAUTHORIZED" }
+  | { success: false; reason: "PERSONA_INVALIDA" };
 
 export type GetPlanoModeloResult =
   | { success: true; data: PlanoModeloRecord }
   | { success: false; reason: "UNAUTHORIZED" }
-  | { success: false; reason: "NOT_FOUND" };
+  | { success: false; reason: "NOT_FOUND" }
+  | { success: false; reason: "PERSONA_INVALIDA" };
 
 export type CreatePlanoModeloResult =
   | { success: true; data: PlanoModeloRecord }
   | { success: false; reason: "UNAUTHORIZED" }
-  | { success: false; reason: "INVALID_INPUT"; mensagem: string };
+  | { success: false; reason: "INVALID_INPUT"; mensagem: string }
+  | { success: false; reason: "PERSONA_INVALIDA" };
 
 export type UpdatePlanoModeloResult =
   | { success: true; data: PlanoModeloRecord }
   | { success: false; reason: "UNAUTHORIZED" }
   | { success: false; reason: "NOT_FOUND" }
   | { success: false; reason: "FORBIDDEN" }
-  | { success: false; reason: "INVALID_INPUT"; mensagem: string };
+  | { success: false; reason: "INVALID_INPUT"; mensagem: string }
+  | { success: false; reason: "PERSONA_INVALIDA" };
 
 export type DeletePlanoModeloResult =
   | { success: true }
   | { success: false; reason: "UNAUTHORIZED" }
   | { success: false; reason: "NOT_FOUND" }
-  | { success: false; reason: "FORBIDDEN" };
+  | { success: false; reason: "FORBIDDEN" }
+  | { success: false; reason: "PERSONA_INVALIDA" };
 
 export type DuplicatePlanoModeloResult =
   | { success: true; data: PlanoModeloRecord }
   | { success: false; reason: "UNAUTHORIZED" }
-  | { success: false; reason: "NOT_FOUND" };
+  | { success: false; reason: "NOT_FOUND" }
+  | { success: false; reason: "PERSONA_INVALIDA" };
 
 export type AplicarModeloResult =
   | { success: true; data: { planoId: string; nome: string } }
   | { success: false; reason: "UNAUTHORIZED" }
   | { success: false; reason: "NOT_FOUND" }
   | { success: false; reason: "PATIENT_NOT_FOUND" }
+  | { success: false; reason: "PERSONA_INVALIDA" }
   | { success: false; reason: "INVALID_INPUT"; mensagem: string };

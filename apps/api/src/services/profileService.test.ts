@@ -874,3 +874,131 @@ describe("profileService.getAcesso", () => {
     });
   });
 });
+
+describe("profileService em modo persona", () => {
+  const ADMIN_ID = "admin-id";
+  const ALVO_ID = "00000000-0000-4000-8000-000000000010";
+
+  function nutritionistsEmPersona(
+    overrides: Partial<NutritionistRepository> = {},
+  ) {
+    return nutritionistsMock({
+      findProfile: async (id: string) => {
+        if (id === ADMIN_ID)
+          return {
+            id: ADMIN_ID,
+            email: "admin@salgaapp.local",
+            nome: "Admin",
+            crn: null,
+            logoPath: null,
+            papel: "ADMINISTRADOR" as const,
+          };
+        if (id === ALVO_ID)
+          return {
+            id: ALVO_ID,
+            email: "ana@example.com",
+            nome: "Ana Souza",
+            crn: "CRN-3 12345",
+            logoPath: null,
+            papel: "NUTRICIONISTA" as const,
+          };
+        return null;
+      },
+      ...overrides,
+    });
+  }
+
+  function serviceEmPersona(
+    record = vi.fn(async () => {}),
+    sessionsOwner: string | null = ADMIN_ID,
+  ) {
+    return {
+      service: createProfileService({
+        sessions: sessionsMock(sessionsOwner),
+        nutritionists: nutritionistsEmPersona(),
+        settings: settingsMock(),
+        storage: storageMock(),
+        audit: { record },
+      }),
+      record,
+    };
+  }
+
+  it("getProfile devolve o perfil do alvo", async () => {
+    const { service } = serviceEmPersona();
+
+    const result = await service.getProfile(SESSION_ID, ALVO_ID);
+
+    expect(result).toEqual({
+      id: ALVO_ID,
+      email: "ana@example.com",
+      nome: "Ana Souza",
+      crn: "CRN-3 12345",
+      role: "NUTRICIONISTA",
+      logoPath: null,
+    });
+  });
+
+  it("updateProfile atualiza o alvo e audita no id do admin", async () => {
+    const { record } = serviceEmPersona();
+    const updateProfile = vi.fn(async (_id: string, data: { nome?: string }) => ({
+      id: ALVO_ID,
+      email: "ana@example.com",
+      nome: data.nome ?? "Ana Souza",
+      crn: "CRN-3 12345",
+      logoPath: null,
+      papel: "NUTRICIONISTA" as const,
+    }));
+    const serviceComUpdate = createProfileService({
+      sessions: sessionsMock(ADMIN_ID),
+      nutritionists: nutritionistsEmPersona({
+        updateProfile,
+      } as never),
+      settings: settingsMock(),
+      storage: storageMock(),
+      audit: { record },
+    });
+
+    const result = await serviceComUpdate.updateProfile(
+      SESSION_ID,
+      { nome: "Ana Souza Lima" },
+      ALVO_ID,
+    );
+
+    expect(result?.nome).toBe("Ana Souza Lima");
+    expect(updateProfile).toHaveBeenCalledWith(ALVO_ID, {
+      nome: "Ana Souza Lima",
+    });
+    expect(record).toHaveBeenCalledWith({
+      nutricionistaId: ADMIN_ID,
+      acao: "PERFIL_ATUALIZADO",
+      entidade: "perfil",
+      entidadeId: ALVO_ID,
+      detalhes: "Ana Souza Lima — em modo persona, em nome de Ana Souza",
+    });
+  });
+
+  it("getSettings devolve as configurações do alvo", async () => {
+    const findSettings = vi.fn(async () => ({
+      ...DEFAULT_SETTINGS,
+      valorConsultaBase: 250,
+    }));
+    const service = createProfileService({
+      sessions: sessionsMock(ADMIN_ID),
+      nutritionists: nutritionistsEmPersona(),
+      settings: settingsMock({ findSettings }),
+      storage: storageMock(),
+    });
+
+    const result = await service.getSettings(SESSION_ID, ALVO_ID);
+
+    expect(findSettings).toHaveBeenCalledWith(ALVO_ID);
+    expect(result?.valorConsultaBase).toBe(250);
+  });
+
+  it("rejeita persona quando quem chama não é administrador", async () => {
+    const { service } = serviceEmPersona(vi.fn(async () => {}), OWNER_ID);
+
+    await expect(service.getProfile(SESSION_ID, ALVO_ID)).resolves.toBeNull();
+  });
+});
