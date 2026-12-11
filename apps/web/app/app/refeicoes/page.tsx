@@ -47,9 +47,15 @@ export default function MealsPage() {
 
   const user = useAuthStore((state) => state.user);
   const isAdmin = user?.role === "ADMINISTRADOR";
-  /** Editar/apagar/arquivar: quem criou ou o admin. Sem criador (base), só o admin. */
+  /**
+   * Editar/apagar/arquivar: quem criou ou o admin. Sem criador (base), só o admin.
+   * Em modo persona o usuário atuante é o nutricionista-alvo, não o admin
+   * logado: o privilégio de admin não vale e só vale `criadoPor === alvo`.
+   */
+  const donoEfetivoId = persona?.nutricionistaId ?? user?.id;
   const podeGerenciar = (meal: MealListData) =>
-    isAdmin || (meal.criadoPor != null && meal.criadoPor === user?.id);
+    (!persona && isAdmin) ||
+    (meal.criadoPor != null && meal.criadoPor === donoEfetivoId);
 
   const setConfig = useHeaderStore((state) => state.setConfig);
   const reset = useHeaderStore((state) => state.reset);
@@ -233,7 +239,7 @@ export default function MealsPage() {
     }
   }
 
-  function ModalMealDetail({ meal, onClosed }: {meal: MealListData, onClosed: () => void}) {
+  function ModalMealDetail({ meal, podeGerenciar, onClosed }: {meal: MealListData, podeGerenciar: boolean, onClosed: () => void}) {
     return (
       <div className="w-full min-w-[400px] px-4">
         <div className="flex items-start justify-between">
@@ -309,15 +315,17 @@ export default function MealsPage() {
           >
             Fechar
           </button>
-          <button
-            className="btn-primary"
-            onClick={() => {
-              openEdit(meal);
-            }}
-          >
-            <Pencil size={14} />
-            Editar
-          </button>
+          {podeGerenciar && (
+            <button
+              className="btn-primary"
+              onClick={() => {
+                openEdit(meal);
+              }}
+            >
+              <Pencil size={14} />
+              Editar
+            </button>
+          )}
         </div>
       </div>
     )
@@ -464,7 +472,7 @@ export default function MealsPage() {
                         <button
                           className="text-left"
                           onClick={() => openModal(
-                            <ModalMealDetail meal={m} onClosed={() => { closeModal(); }}/>,
+                            <ModalMealDetail meal={m} podeGerenciar={podeGerenciar(m)} onClosed={() => { closeModal(); }}/>,
                             'default'
                           )}
                         >

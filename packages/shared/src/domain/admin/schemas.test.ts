@@ -9,6 +9,9 @@ import {
   desbloquearUsuarioInputSchema,
   personaInputSchema,
   personaResponseSchema,
+  resetarSenhaResponseSchema,
+  senhaPadraoResponseSchema,
+  senhaPadraoUpdateSchema,
 } from "./schemas.js";
 import { AUDIT_ACTIONS, AUDIT_ENTIDADES } from "../audit/constants.js";
 
@@ -27,6 +30,7 @@ const usuarioBase = {
   bloqueado: false,
   bloqueioMotivo: null,
   cancelamentoMotivo: null,
+  deveTrocarSenha: false,
 };
 
 describe("persona — schemas", () => {
@@ -145,5 +149,38 @@ describe("admin — código de auditoria de exclusão de aviso", () => {
   it("tem rótulo para o aviso excluído e entidade de notificação", () => {
     expect(AUDIT_ACTIONS.AVISO_EXCLUIDO).toBe("Aviso excluído");
     expect(AUDIT_ENTIDADES.notificacao).toBe("Notificação");
+  });
+});
+
+describe("admin — senha padrão do reset", () => {
+  it("aceita senha padrão com ao menos 12 caracteres", () => {
+    expect(
+      senhaPadraoUpdateSchema.safeParse({ senhaPadrao: "senha-padrao-123" })
+        .success
+    ).toBe(true);
+    expect(
+      senhaPadraoResponseSchema.safeParse({ senhaPadrao: "senha-padrao-123" })
+        .success
+    ).toBe(true);
+  });
+
+  it("aceita resposta sem senha padrão definida (null)", () => {
+    expect(
+      senhaPadraoResponseSchema.safeParse({ senhaPadrao: null }).success
+    ).toBe(true);
+  });
+
+  it("rejeita senha padrão curta", () => {
+    expect(
+      senhaPadraoUpdateSchema.safeParse({ senhaPadrao: "curta" }).success
+    ).toBe(false);
+  });
+
+  it("a resposta do reset é a do usuário, sem a senha", () => {
+    expect(
+      resetarSenhaResponseSchema.safeParse({
+        usuario: { ...usuarioBase, deveTrocarSenha: true },
+      }).success
+    ).toBe(true);
   });
 });

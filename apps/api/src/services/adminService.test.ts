@@ -1,3 +1,4 @@
+import argon2 from "argon2";
 import { describe, expect, it, vi } from "vitest";
 import { createAdminService, calcularMetricasAdmin } from "./adminService.js";
 import type { SessionRepository } from "../repositories/sessionRepository.js";
@@ -22,6 +23,7 @@ function adminRow(
     papel: "NUTRICIONISTA",
     bloqueadoEm: null,
     bloqueioMotivo: null,
+    deveTrocarSenhaEm: null,
     criadoEm: new Date("2026-12-01T10:00:00.000Z"),
     atualizadoEm: new Date("2026-12-01T10:00:00.000Z"),
     assinatura: null,
@@ -103,6 +105,25 @@ function subscriptionsMock(
   } as unknown as SubscriptionRepository;
 }
 
+function configuracoesSistemaMock(
+  overrides: {
+    senhaPadrao?: string | null;
+    updateSenhaPadrao?: (senha: string) => Promise<string>;
+  } = {}
+) {
+  let senhaPadrao =
+    "senhaPadrao" in overrides
+      ? (overrides.senhaPadrao ?? null)
+      : "senha-padrao-123";
+  return {
+    getSenhaPadrao: async () => senhaPadrao,
+    updateSenhaPadrao: overrides.updateSenhaPadrao ?? (async (senha: string) => {
+      senhaPadrao = senha;
+      return senhaPadrao;
+    }),
+  };
+}
+
 describe("adminService.listUsers", () => {
   it("devolve usuários mapeados com paginação", async () => {
     const rows = [
@@ -129,6 +150,7 @@ describe("adminService.listUsers", () => {
         countAllWithSubscription: async () => 2,
       }),
       subscriptions: subscriptionsMock(),
+      configuracoesSistema: configuracoesSistemaMock(),
       audit: { record: async () => undefined },
     });
 
@@ -153,6 +175,7 @@ describe("adminService.listUsers", () => {
       bloqueado: false,
       bloqueioMotivo: null,
       cancelamentoMotivo: null,
+      deveTrocarSenha: false,
     });
     expect(result.data.usuarios.items[1]!.statusPagamento).toBe("sem_plano");
     expect(result.data.usuarios.items[1]!.planoId).toBeNull();
@@ -168,6 +191,7 @@ describe("adminService.listUsers", () => {
         countAllWithSubscription: countAll,
       }),
       subscriptions: subscriptionsMock(),
+      configuracoesSistema: configuracoesSistemaMock(),
       audit: { record: async () => undefined },
     });
 
@@ -196,6 +220,7 @@ describe("adminService.listUsers", () => {
       sessions: sessionsMock(null),
       nutritionists: nutritionistsMock(),
       subscriptions: subscriptionsMock(),
+      configuracoesSistema: configuracoesSistemaMock(),
       audit: { record: async () => undefined },
     });
 
@@ -216,6 +241,7 @@ describe("adminService.updateRole", () => {
       sessions: sessionsMock(OWNER_ID),
       nutritionists: nutritionistsMock(overrides),
       subscriptions: subscriptionsMock(),
+      configuracoesSistema: configuracoesSistemaMock(),
       audit,
     });
     return { service, record };
@@ -334,6 +360,7 @@ describe("adminService.updateRole", () => {
       sessions: sessionsMock(null),
       nutritionists: nutritionistsMock(),
       subscriptions: subscriptionsMock(),
+      configuracoesSistema: configuracoesSistemaMock(),
       audit: { record: async () => undefined },
     });
 
@@ -355,6 +382,7 @@ describe("adminService persona", () => {
       sessions: sessionsMock(OWNER_ID),
       nutritionists: nutritionistsMock(overrides),
       subscriptions: subscriptionsMock(),
+      configuracoesSistema: configuracoesSistemaMock(),
       audit,
     });
     return { service, record };
@@ -463,6 +491,7 @@ describe("adminService persona", () => {
         sessions: sessionsMock(null),
         nutritionists: nutritionistsMock(),
         subscriptions: subscriptionsMock(),
+        configuracoesSistema: configuracoesSistemaMock(),
         audit: { record: async () => undefined },
       });
 
@@ -600,6 +629,7 @@ describe("adminService.metrics", () => {
         findAllWithSubscription: async () => rows,
       }),
       subscriptions: subscriptionsMock(),
+      configuracoesSistema: configuracoesSistemaMock(),
       audit: { record: async () => undefined },
     });
 
@@ -616,6 +646,7 @@ describe("adminService.metrics", () => {
       sessions: sessionsMock(null),
       nutritionists: nutritionistsMock(),
       subscriptions: subscriptionsMock(),
+      configuracoesSistema: configuracoesSistemaMock(),
       audit: { record: async () => undefined },
     });
 
@@ -637,6 +668,7 @@ describe("adminService.cancelarAssinatura", () => {
       sessions: sessionsMock(OWNER_ID),
       nutritionists: nutritionistsMock(overrides),
       subscriptions: subscriptionsMock({ cancelar }),
+      configuracoesSistema: configuracoesSistemaMock(),
       audit,
     });
     return { service, record, cancelar };
@@ -775,6 +807,7 @@ describe("adminService.cancelarAssinatura", () => {
       sessions: sessionsMock(null),
       nutritionists: nutritionistsMock(),
       subscriptions: subscriptionsMock(),
+      configuracoesSistema: configuracoesSistemaMock(),
       audit: { record: async () => undefined },
     });
 
@@ -799,6 +832,7 @@ describe("adminService.bloquearUsuario e desbloquearUsuario", () => {
       sessions,
       nutritionists: nutritionistsMock(overrides),
       subscriptions: subscriptionsMock(),
+      configuracoesSistema: configuracoesSistemaMock(),
       audit,
     });
     return { service, record, revokeSessions };
@@ -960,6 +994,7 @@ describe("adminService.bloquearUsuario e desbloquearUsuario", () => {
           .mockResolvedValueOnce(cancelado),
       }),
       subscriptions: subscriptionsMock({ cancelar: async () => null }),
+      configuracoesSistema: configuracoesSistemaMock(),
       audit: { record: async () => undefined },
     });
 
@@ -991,5 +1026,187 @@ describe("adminService.bloquearUsuario e desbloquearUsuario", () => {
     if (!bloqueadoResult.success) return;
     expect(bloqueadoResult.data.usuario.bloqueado).toBe(true);
     expect(bloqueadoResult.data.usuario.statusPagamento).toBe("ativa");
+  });
+});
+
+describe("adminService senha padrão", () => {
+  function setup(senhaPadrao: string | null = "senha-padrao-123") {
+    const record = vi.fn(async () => undefined);
+    const audit: AuditRecorder = { record };
+    const configuracoes = configuracoesSistemaMock({ senhaPadrao });
+    const service = createAdminService({
+      sessions: sessionsMock(OWNER_ID),
+      nutritionists: nutritionistsMock(),
+      subscriptions: subscriptionsMock(),
+      configuracoesSistema: configuracoes,
+      audit,
+    });
+    return { service, record, configuracoes };
+  }
+
+  it("devolve a senha padrão atual", async () => {
+    const { service } = setup("minha-senha-padrao");
+    const result = await service.getSenhaPadrao(SESSION_ID);
+    expect(result).toEqual({
+      success: true,
+      data: { senhaPadrao: "minha-senha-padrao" },
+    });
+  });
+
+  it("devolve null sem senha padrão definida", async () => {
+    const { service } = setup(null);
+    const result = await service.getSenhaPadrao(SESSION_ID);
+    expect(result).toEqual({
+      success: true,
+      data: { senhaPadrao: null },
+    });
+  });
+
+  it("responde UNAUTHORIZED sem sessão", async () => {
+    const service = createAdminService({
+      sessions: sessionsMock(null),
+      nutritionists: nutritionistsMock(),
+      subscriptions: subscriptionsMock(),
+      configuracoesSistema: configuracoesSistemaMock(),
+      audit: { record: async () => undefined },
+    });
+    await expect(service.getSenhaPadrao(SESSION_ID)).resolves.toEqual({
+      success: false,
+      reason: "UNAUTHORIZED",
+    });
+    await expect(
+      service.atualizarSenhaPadrao(SESSION_ID, {
+        senhaPadrao: "nova-senha-padrao",
+      })
+    ).resolves.toEqual({ success: false, reason: "UNAUTHORIZED" });
+  });
+
+  it("altera a senha padrão e registra SENHA_PADRAO_ALTERADA", async () => {
+    const { service, record } = setup("senha-padrao-123");
+    const result = await service.atualizarSenhaPadrao(SESSION_ID, {
+      senhaPadrao: "outra-senha-padrao",
+    });
+    expect(result).toEqual({
+      success: true,
+      data: { senhaPadrao: "outra-senha-padrao" },
+    });
+    expect(record).toHaveBeenCalledWith({
+      nutricionistaId: OWNER_ID,
+      acao: "SENHA_PADRAO_ALTERADA",
+      entidade: "configuracoes",
+      entidadeId: null,
+      detalhes: "Senha padrão do reset alterada.",
+    });
+    await expect(service.getSenhaPadrao(SESSION_ID)).resolves.toEqual({
+      success: true,
+      data: { senhaPadrao: "outra-senha-padrao" },
+    });
+  });
+});
+
+describe("adminService.resetarSenha", () => {
+  const TARGET_ID = "00000000-0000-4000-8000-000000000101";
+  const SENHA_PADRAO = "senha-padrao-123";
+
+  function setup(overrides: {
+    senhaPadrao?: string | null;
+    alvo?: ReturnType<typeof adminRow> | null;
+  } = {}) {
+    const record = vi.fn(async () => undefined);
+    const audit: AuditRecorder = { record };
+    const revokeSessions = vi.fn(async () => 2);
+    const sessions = { ...sessionsMock(OWNER_ID), revokeSessions };
+    const resetPasswordToDefault = vi.fn<
+      (id: string, senhaHash: string) => Promise<AdminUserRow>
+    >(
+      async (id: string) =>
+        adminRow({
+          id,
+          deveTrocarSenhaEm: new Date("2026-12-11T10:00:00.000Z"),
+        })
+    );
+    const service = createAdminService({
+      sessions,
+      nutritionists: nutritionistsMock({
+        findWithSubscription: async () =>
+          overrides.alvo === undefined
+            ? adminRow({ id: TARGET_ID })
+            : overrides.alvo,
+        resetPasswordToDefault,
+      }),
+      subscriptions: subscriptionsMock(),
+      configuracoesSistema: configuracoesSistemaMock({
+        senhaPadrao:
+          "senhaPadrao" in overrides
+            ? (overrides.senhaPadrao ?? null)
+            : SENHA_PADRAO,
+      }),
+      audit,
+    });
+    return { service, record, revokeSessions, resetPasswordToDefault };
+  }
+
+  it("responde UNAUTHORIZED sem sessão", async () => {
+    const service = createAdminService({
+      sessions: sessionsMock(null),
+      nutritionists: nutritionistsMock(),
+      subscriptions: subscriptionsMock(),
+      configuracoesSistema: configuracoesSistemaMock(),
+      audit: { record: async () => undefined },
+    });
+    await expect(service.resetarSenha(SESSION_ID, TARGET_ID)).resolves.toEqual({
+      success: false,
+      reason: "UNAUTHORIZED",
+    });
+  });
+
+  it("responde NOT_FOUND para alvo inexistente", async () => {
+    const { service } = setup({ alvo: null });
+    await expect(service.resetarSenha(SESSION_ID, TARGET_ID)).resolves.toEqual({
+      success: false,
+      reason: "NOT_FOUND",
+    });
+  });
+
+  it("recusa resetar a própria senha", async () => {
+    const { service } = setup({
+      alvo: adminRow({ id: OWNER_ID, papel: "ADMINISTRADOR" }),
+    });
+    const result = await service.resetarSenha(SESSION_ID, OWNER_ID);
+    expect(result.success).toBe(false);
+    if (result.success) return;
+    expect(result.reason).toBe("INVALID_INPUT");
+    expect(result.mensagem).toMatch(/própria senha/);
+  });
+
+  it("recusa resetar sem senha padrão definida", async () => {
+    const { service, resetPasswordToDefault } = setup({ senhaPadrao: null });
+    const result = await service.resetarSenha(SESSION_ID, TARGET_ID);
+    expect(result.success).toBe(false);
+    if (result.success) return;
+    expect(result.reason).toBe("INVALID_INPUT");
+    expect(result.mensagem).toMatch(/senha padrão/);
+    expect(resetPasswordToDefault).not.toHaveBeenCalled();
+  });
+
+  it("reseta para a senha padrão, marca a troca, revoga sessões e audita", async () => {
+    const { service, record, revokeSessions, resetPasswordToDefault } =
+      setup();
+    const result = await service.resetarSenha(SESSION_ID, TARGET_ID);
+    expect(result.success).toBe(true);
+    if (!result.success) return;
+    expect(result.data.usuario.deveTrocarSenha).toBe(true);
+    expect(resetPasswordToDefault).toHaveBeenCalledTimes(1);
+    const hash = resetPasswordToDefault.mock.calls[0]![1]!;
+    expect(await argon2.verify(hash, SENHA_PADRAO)).toBe(true);
+    expect(revokeSessions).toHaveBeenCalledWith(TARGET_ID);
+    expect(record).toHaveBeenCalledWith({
+      nutricionistaId: OWNER_ID,
+      acao: "SENHA_RESETADA_PELO_ADMIN",
+      entidade: "nutricionista",
+      entidadeId: TARGET_ID,
+      detalhes:
+        "Senha de Ana Souza redefinida para a senha padrão. Troca obrigatória no próximo login.",
+    });
   });
 });

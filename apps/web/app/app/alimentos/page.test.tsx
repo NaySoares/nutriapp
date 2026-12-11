@@ -2,8 +2,10 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
-import type { FoodPage, FoodRecord } from "@salgaapp/shared";
+import type { FoodPage, FoodRecord, User } from "@salgaapp/shared";
+import { useAuthStore } from "../../../stores/auth-store";
 import { useHeaderStore } from "../../../stores/header-store";
+import { usePersonaStore } from "../../../stores/persona-store";
 import FoodsPage from "./page";
 
 const { apiMock } = vi.hoisted(() => ({
@@ -191,4 +193,56 @@ describe("FoodsPage — filtros", () => {
     );
     expect(chamadasFoods().at(-1)).toBe("/foods?page=1&pageSize=50");
   }, 20000);
+});
+
+describe("FoodsPage — modo persona", () => {
+  it("admin em persona como Y não vê editar/apagar em alimento TACO nem em alimento de X", async () => {
+    const admin: User = {
+      id: "admin-1",
+      nome: "Admin",
+      email: "admin@example.com",
+      role: "ADMINISTRADOR",
+      crn: null,
+      avatarUrl: null,
+      logoPath: null,
+    };
+    useAuthStore.getState().setUser(admin);
+    usePersonaStore.setState({
+      persona: {
+        nutricionistaId: "nutri-y",
+        nome: "Nutri Y",
+        email: "y@example.com",
+      },
+    });
+    apiMock.apiRequest.mockImplementation(async (url: string) => {
+      if (url === "/foods/grupos") return { grupos: GRUPOS };
+      if (url.startsWith("/foods?")) {
+        const items = [
+          foodRecord({ id: "food-taco", nome: "Arroz branco", criadoPor: null }),
+          foodRecord({ id: "food-x", nome: "Pão de X", criadoPor: "nutri-x" }),
+          foodRecord({ id: "food-y", nome: "Salada de Y", criadoPor: "nutri-y" }),
+        ];
+        const page: FoodPage = { items, total: items.length, page: 1, pageSize: 50 };
+        return page;
+      }
+      throw new Error(`URL não mockada: ${url}`);
+    });
+
+    render(<FoodsPage />);
+    await screen.findByText("Arroz branco");
+    await screen.findByText("Pão de X");
+    await screen.findByText("Salada de Y");
+
+    // Em persona o usuário atuante é o alvo Y (não-admin): TACO (sem
+    // criador) e alimento de outro nutricionista não mostram as ações.
+    expect(screen.queryByLabelText("Editar Arroz branco")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Remover Arroz branco")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Editar Pão de X")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Remover Pão de X")).not.toBeInTheDocument();
+    // O alimento do próprio alvo continua gerenciável.
+    expect(screen.getByLabelText("Editar Salada de Y")).toBeInTheDocument();
+    expect(screen.getByLabelText("Remover Salada de Y")).toBeInTheDocument();
+
+    usePersonaStore.setState({ persona: null });
+  });
 });

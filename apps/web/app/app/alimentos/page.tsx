@@ -156,9 +156,17 @@ export default function FoodsPage() {
 
   const user = useAuthStore((state) => state.user);
   const isAdmin = user?.role === "ADMINISTRADOR";
-  /** Editar/apagar/arquivar: quem criou ou o admin. Sem criador (TACO/base), só o admin. */
+  /**
+   * Editar/apagar/arquivar: quem criou ou o admin. Sem criador (TACO/base), só o admin.
+   * Em modo persona o usuário atuante é o nutricionista-alvo, não o admin
+   * logado: o privilégio de admin não vale e só vale `criadoPor === alvo`.
+   * Sem isso os botões apareciam para alimentos da TACO e de outro
+   * nutricionista e o salvar falhava no backend (que já bloqueia com 403).
+   */
+  const donoEfetivoId = persona?.nutricionistaId ?? user?.id;
   const podeGerenciar = (food: FoodRecord) =>
-    isAdmin || (food.criadoPor != null && food.criadoPor === user?.id);
+    (!persona && isAdmin) ||
+    (food.criadoPor != null && food.criadoPor === donoEfetivoId);
 
   const setConfig = useHeaderStore((state) => state.setConfig);
   const reset = useHeaderStore((state) => state.reset);

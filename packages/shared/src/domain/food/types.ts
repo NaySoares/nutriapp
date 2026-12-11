@@ -72,14 +72,14 @@ export type UpdateFoodResult =
   | { success: true; data: FoodRecord }
   | { success: false; reason: "UNAUTHORIZED" }
   | { success: false; reason: "NOT_FOUND" }
-  | { success: false; reason: "FORBIDDEN" }
+  | { success: false; reason: "FORBIDDEN"; mensagem: string }
   | { success: false; reason: "PERSONA_INVALIDA" };
 
 export type DeleteFoodResult =
   | { success: true }
   | { success: false; reason: "UNAUTHORIZED" }
   | { success: false; reason: "NOT_FOUND" }
-  | { success: false; reason: "FORBIDDEN" }
+  | { success: false; reason: "FORBIDDEN"; mensagem: string }
   | { success: false; reason: "EM_USO"; uso: FoodUsage; mensagem: string }
   | { success: false; reason: "PERSONA_INVALIDA" };
 
@@ -87,7 +87,7 @@ export type ArchiveFoodResult =
   | { success: true; data: FoodRecord }
   | { success: false; reason: "UNAUTHORIZED" }
   | { success: false; reason: "NOT_FOUND" }
-  | { success: false; reason: "FORBIDDEN" }
+  | { success: false; reason: "FORBIDDEN"; mensagem: string }
   | { success: false; reason: "PERSONA_INVALIDA" };
 
 export type MergeFoodsResult =

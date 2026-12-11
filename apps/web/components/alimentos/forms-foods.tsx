@@ -132,7 +132,12 @@ export function FormsNewFood({ data, onClose, onCreated }: FormsNewFoodProps) {
         onClose();
         return;
       } catch (error) {
-        toast.error("Erro ao atualizar alimento.");
+        // A mensagem vem da API (ex.: sem permissão para editar o
+        // alimento de outro nutricionista) — o texto genérico escondia
+        // o motivo, como já faz o formulário de refeições.
+        toast.error(
+          error instanceof Error ? error.message : "Erro ao atualizar alimento."
+        );
       }
     }
 
@@ -154,7 +159,9 @@ export function FormsNewFood({ data, onClose, onCreated }: FormsNewFoodProps) {
         onClose();
         return;
       } catch (error) {
-        toast.error("Erro ao salvar alimento.");
+        toast.error(
+          error instanceof Error ? error.message : "Erro ao salvar alimento."
+        );
       }
     }
   }

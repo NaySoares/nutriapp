@@ -44,9 +44,24 @@ function nutritionistsMock(
       papel: "NUTRICIONISTA",
       bloqueadoEm: null,
       bloqueioMotivo: null,
+      deveTrocarSenhaEm: null,
       criadoEm: new Date(),
       atualizadoEm: new Date(),
     }),
+    resetPasswordToDefault: async () => ({
+      id: OWNER_ID,
+      nome: "Maria",
+      email: EMAIL,
+      crn: null,
+      papel: "NUTRICIONISTA" as const,
+      bloqueadoEm: null,
+      bloqueioMotivo: null,
+      deveTrocarSenhaEm: new Date(),
+      criadoEm: new Date(),
+      atualizadoEm: new Date(),
+      assinatura: null,
+    }),
+    clearDeveTrocarSenha: async () => ({ id: OWNER_ID }),
     findProfile: async () => ({
       id: OWNER_ID,
       email: EMAIL,
@@ -87,6 +102,7 @@ function nutritionistsMock(
       papel,
       bloqueadoEm: null,
       bloqueioMotivo: null,
+      deveTrocarSenhaEm: null,
       criadoEm: new Date(),
       atualizadoEm: new Date(),
       assinatura: null,
@@ -99,6 +115,7 @@ function nutritionistsMock(
       papel: "NUTRICIONISTA" as const,
       bloqueadoEm: new Date(),
       bloqueioMotivo: motivo,
+      deveTrocarSenhaEm: null,
       criadoEm: new Date(),
       atualizadoEm: new Date(),
       assinatura: null,
@@ -111,6 +128,7 @@ function nutritionistsMock(
       papel: "NUTRICIONISTA" as const,
       bloqueadoEm: null,
       bloqueioMotivo: null,
+      deveTrocarSenhaEm: null,
       criadoEm: new Date(),
       atualizadoEm: new Date(),
       assinatura: null,
@@ -535,6 +553,28 @@ describe("profileService.changePassword", () => {
       id: { not: SESSION_ID },
     });
   });
+
+  it("limpa a troca obrigatória do reset do admin ao trocar a senha", async () => {
+    const senhaHash = await hashAtual();
+    const clearDeveTrocarSenha = vi.fn(async (id: string) => ({ id }));
+    const service = createProfileService({
+      sessions: sessionsMock(OWNER_ID),
+      nutritionists: nutritionistsMock({
+        findSenhaHash: async () => ({ id: OWNER_ID, senhaHash }),
+        clearDeveTrocarSenha: clearDeveTrocarSenha as never,
+      }),
+      settings: settingsMock(),
+      storage: storageMock(),
+    });
+
+    await expect(
+      service.changePassword(SESSION_ID, {
+        senhaAtual: SENHA_ATUAL,
+        senhaNova: "senha-nova-12345",
+      }),
+    ).resolves.toBe(true);
+    expect(clearDeveTrocarSenha).toHaveBeenCalledWith(OWNER_ID);
+  });
 });
 
 describe("createS3LogoStorage", () => {
@@ -786,6 +826,7 @@ describe("profileService.getAcesso", () => {
       papel: "NUTRICIONISTA" | "ADMINISTRADOR";
       bloqueadoEm: Date | null;
       bloqueioMotivo: string | null;
+      deveTrocarSenhaEm: Date | null;
       criadoEm: Date;
       atualizadoEm: Date;
       assinatura: {
@@ -814,6 +855,7 @@ describe("profileService.getAcesso", () => {
     papel: "NUTRICIONISTA" as const,
     bloqueadoEm: null,
     bloqueioMotivo: null,
+    deveTrocarSenhaEm: null,
     criadoEm: new Date(),
     atualizadoEm: new Date(),
     assinatura: {
@@ -841,6 +883,7 @@ describe("profileService.getAcesso", () => {
     await expect(service.getAcesso(SESSION_ID)).resolves.toEqual({
       bloqueado: false,
       assinaturaCancelada: false,
+      deveTrocarSenha: false,
     });
   });
 
@@ -849,11 +892,13 @@ describe("profileService.getAcesso", () => {
       ...baseRow,
       bloqueadoEm: new Date("2026-12-10T10:00:00.000Z"),
       bloqueioMotivo: "Uso indevido da conta.",
+      deveTrocarSenhaEm: null,
     });
 
     await expect(service.getAcesso(SESSION_ID)).resolves.toEqual({
       bloqueado: true,
       assinaturaCancelada: false,
+      deveTrocarSenha: false,
     });
   });
 
@@ -871,6 +916,20 @@ describe("profileService.getAcesso", () => {
     await expect(service.getAcesso(SESSION_ID)).resolves.toEqual({
       bloqueado: false,
       assinaturaCancelada: true,
+      deveTrocarSenha: false,
+    });
+  });
+
+  it("devolve deveTrocarSenha quando a senha foi resetada pelo admin", async () => {
+    const service = serviceWithRow({
+      ...baseRow,
+      deveTrocarSenhaEm: new Date("2026-12-11T10:00:00.000Z"),
+    });
+
+    await expect(service.getAcesso(SESSION_ID)).resolves.toEqual({
+      bloqueado: false,
+      assinaturaCancelada: false,
+      deveTrocarSenha: true,
     });
   });
 });

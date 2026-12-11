@@ -29,6 +29,7 @@ export function createProfileController(service: ProfileService) {
         acesso: acesso ?? {
           bloqueado: false,
           assinaturaCancelada: false,
+          deveTrocarSenha: false,
         },
       });
     },

@@ -29,6 +29,7 @@ type StubUser = {
   papel: "NUTRICIONISTA" | "ADMINISTRADOR";
   bloqueadoEm: Date | null;
   bloqueioMotivo: string | null;
+  deveTrocarSenhaEm: Date | null;
   criadoEm: Date;
   atualizadoEm: Date;
   assinatura: {
@@ -49,6 +50,7 @@ function baseUsers(): StubUser[] {
       papel: "ADMINISTRADOR",
       bloqueadoEm: null,
       bloqueioMotivo: null,
+      deveTrocarSenhaEm: null,
       criadoEm: new Date("2026-11-01T10:00:00.000Z"),
       atualizadoEm: new Date("2026-11-01T10:00:00.000Z"),
       assinatura: null,
@@ -61,6 +63,7 @@ function baseUsers(): StubUser[] {
       papel: "NUTRICIONISTA",
       bloqueadoEm: null,
       bloqueioMotivo: null,
+      deveTrocarSenhaEm: null,
       criadoEm: new Date("2026-12-01T10:00:00.000Z"),
       atualizadoEm: new Date("2026-12-01T10:00:00.000Z"),
       assinatura: {
@@ -75,6 +78,8 @@ function baseUsers(): StubUser[] {
 
 let stubUsers: StubUser[] = baseUsers();
 let stubAuditoria: Array<Record<string, unknown>> = [];
+// Senha padrão atual do stub de `configuracoes_sistema` (null = sem nenhuma definida).
+let stubSenhaPadrao: string | null = "senha-padrao-123";
 
 function prismaStub(): PrismaClient {
   return {
@@ -97,6 +102,8 @@ function prismaStub(): PrismaClient {
           papel?: "NUTRICIONISTA" | "ADMINISTRADOR";
           bloqueadoEm?: Date | null;
           bloqueioMotivo?: string | null;
+          senhaHash?: string;
+          deveTrocarSenhaEm?: Date | null;
         };
       }) => {
         const user = stubUsers.find((item) => item.id === args.where.id);
@@ -107,6 +114,9 @@ function prismaStub(): PrismaClient {
         }
         if (args.data.bloqueioMotivo !== undefined) {
           user.bloqueioMotivo = args.data.bloqueioMotivo;
+        }
+        if (args.data.deveTrocarSenhaEm !== undefined) {
+          user.deveTrocarSenhaEm = args.data.deveTrocarSenhaEm;
         }
         return user;
       },
@@ -153,6 +163,13 @@ function prismaStub(): PrismaClient {
     },
     resetSenha: {
       findFirst: async () => null,
+    },
+    configuracaoSistema: {
+      findUnique: async () => ({ senhaPadrao: stubSenhaPadrao }),
+      upsert: async (args: { create: { senhaPadrao: string }; update: { senhaPadrao: string } }) => {
+        stubSenhaPadrao = args.update.senhaPadrao;
+        return { senhaPadrao: stubSenhaPadrao };
+      },
     },
     auditoriaAcesso: {
       findMany: async () => [],
@@ -231,6 +248,7 @@ describe("GET /admin/usuarios", () => {
       statusPagamento: "sem_plano",
       bloqueado: false,
       bloqueioMotivo: null,
+      deveTrocarSenha: false,
       cancelamentoMotivo: null,
     });
     expect(body.usuarios.items[1].statusPagamento).toBe("ativa");
@@ -528,6 +546,7 @@ describe("POST /admin/persona e DELETE /admin/persona", () => {
       papel: "ADMINISTRADOR",
       bloqueadoEm: null,
       bloqueioMotivo: null,
+      deveTrocarSenhaEm: null,
       criadoEm: new Date("2026-11-01T10:00:00.000Z"),
       atualizadoEm: new Date("2026-11-01T10:00:00.000Z"),
       assinatura: null,
@@ -752,6 +771,128 @@ describe("POST /admin/usuarios/:id/assinatura/cancelar, /bloquear e /desbloquear
       payload: { observacoes: "Teste." },
     });
 
+    expect(response.statusCode).toBe(401);
+  });
+});
+
+describe("GET/PATCH /admin/configuracoes/senha-padrao e POST /admin/usuarios/:id/senha/reset", () => {
+  const previousSecret = process.env.SESSION_SECRET;
+  let app: FastifyInstance;
+
+  beforeAll(async () => {
+    process.env.SESSION_SECRET = TEST_SECRET;
+    app = await buildApp(prismaStub(), async () => undefined);
+    await app.ready();
+  });
+
+  afterAll(async () => {
+    await app.close();
+    if (previousSecret === undefined) delete process.env.SESSION_SECRET;
+    else process.env.SESSION_SECRET = previousSecret;
+  });
+
+  beforeEach(() => {
+    stubPapel = "ADMINISTRADOR";
+    stubUsers = baseUsers();
+    stubAuditoria = [];
+    stubSenhaPadrao = "senha-padrao-123";
+  });
+
+  it("devolve a senha padrão atual", async () => {
+    const response = await app.inject({
+      method: "GET",
+      url: "/admin/configuracoes/senha-padrao",
+      headers: authHeaders(),
+    });
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual({ senhaPadrao: "senha-padrao-123" });
+  });
+
+  it("altera a senha padrão e registra SENHA_PADRAO_ALTERADA", async () => {
+    const response = await app.inject({
+      method: "PATCH",
+      url: "/admin/configuracoes/senha-padrao",
+      headers: authHeaders(),
+      payload: { senhaPadrao: "nova-senha-padrao" },
+    });
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual({ senhaPadrao: "nova-senha-padrao" });
+    expect(stubSenhaPadrao).toBe("nova-senha-padrao");
+    expect(stubAuditoria).toHaveLength(1);
+    expect(stubAuditoria[0]).toMatchObject({
+      acao: "SENHA_PADRAO_ALTERADA",
+      entidade: "configuracoes",
+    });
+  });
+
+  it("responde 400 para senha padrão curta", async () => {
+    const response = await app.inject({
+      method: "PATCH",
+      url: "/admin/configuracoes/senha-padrao",
+      headers: authHeaders(),
+      payload: { senhaPadrao: "curta" },
+    });
+    expect(response.statusCode).toBe(400);
+    expect(response.json().codigo).toBe("VALIDACAO_INVALIDA");
+  });
+
+  it("reseta a senha, marca a troca obrigatória e registra SENHA_RESETADA_PELO_ADMIN", async () => {
+    const response = await app.inject({
+      method: "POST",
+      url: `/admin/usuarios/${NUTRI_ID}/senha/reset`,
+      headers: authHeaders(),
+    });
+    expect(response.statusCode).toBe(200);
+    const body = response.json();
+    expect(body.usuario.deveTrocarSenha).toBe(true);
+    expect(body.usuario).not.toHaveProperty("senhaPadrao");
+    expect(stubUsers[1]!.deveTrocarSenhaEm).not.toBeNull();
+    expect(stubAuditoria).toHaveLength(1);
+    expect(stubAuditoria[0]).toMatchObject({
+      nutricionistaId: ADMIN_ID,
+      acao: "SENHA_RESETADA_PELO_ADMIN",
+      entidade: "nutricionista",
+      entidadeId: NUTRI_ID,
+    });
+  });
+
+  it("responde 400 ao resetar sem senha padrão definida", async () => {
+    stubSenhaPadrao = null;
+    const response = await app.inject({
+      method: "POST",
+      url: `/admin/usuarios/${NUTRI_ID}/senha/reset`,
+      headers: authHeaders(),
+    });
+    expect(response.statusCode).toBe(400);
+    expect(stubUsers[1]!.deveTrocarSenhaEm).toBeNull();
+    expect(stubAuditoria).toHaveLength(0);
+  });
+
+  it("responde 400 ao resetar a própria senha", async () => {
+    const response = await app.inject({
+      method: "POST",
+      url: `/admin/usuarios/${ADMIN_ID}/senha/reset`,
+      headers: authHeaders(),
+    });
+    expect(response.statusCode).toBe(400);
+    expect(stubAuditoria).toHaveLength(0);
+  });
+
+  it("responde 403 para nutricionista comum", async () => {
+    stubPapel = "NUTRICIONISTA";
+    const response = await app.inject({
+      method: "GET",
+      url: "/admin/configuracoes/senha-padrao",
+      headers: authHeaders(),
+    });
+    expect(response.statusCode).toBe(403);
+  });
+
+  it("responde 401 sem sessão", async () => {
+    const response = await app.inject({
+      method: "GET",
+      url: "/admin/configuracoes/senha-padrao",
+    });
     expect(response.statusCode).toBe(401);
   });
 });

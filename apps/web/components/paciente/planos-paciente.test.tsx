@@ -9,6 +9,7 @@ import "@testing-library/jest-dom/vitest";
 configure({ asyncUtilTimeout: 5000 });
 import type {
   FoodRecord,
+  MealListData,
   MeasurementRecord,
   PatientRecord,
   PlanoModeloRecord,
@@ -313,6 +314,66 @@ function alimentoExemplo(
     outros: null,
     criadoEm: new Date("2026-12-01T10:00:00.000Z"),
     atualizadoEm: new Date("2026-12-01T10:00:00.000Z"),
+    ...overrides,
+  };
+}
+
+function receitaExemplo(
+  overrides: Partial<MealListData> = {},
+): MealListData {
+  return {
+    id: "meal-1",
+    nome: "Omelete com queijo",
+    descricao: "Omelete simples com queijo minas.",
+    tipo: "composta",
+    porcaoGramas: 150,
+    energiaKcal: 220,
+    proteinaG: 16,
+    lipidiosG: 15,
+    carboidratoG: 2,
+    fibraG: 0,
+    sodioMg: 300,
+    criadoEm: new Date("2026-12-01T10:00:00.000Z"),
+    atualizadoEm: new Date("2026-12-01T10:00:00.000Z"),
+    itens: [
+      {
+        id: "ritem-1",
+        alimentoId: "food-2",
+        nome: "Ovo",
+        gramas: 100,
+        medidaId: null,
+        quantidadeMedida: null,
+        ordem: 0,
+        alimento: {
+          porcaoReferencia: 100,
+          energiaKcal: 150,
+          proteinaG: 12,
+          carboidratoG: 1,
+          lipidiosG: 10,
+          fibraG: 0,
+          sodioMg: 140,
+        },
+      },
+      {
+        id: "ritem-2",
+        alimentoId: "food-4",
+        nome: "Queijo minas",
+        gramas: 50,
+        medidaId: null,
+        quantidadeMedida: null,
+        ordem: 1,
+        alimento: {
+          porcaoReferencia: 100,
+          energiaKcal: 140,
+          proteinaG: 8,
+          carboidratoG: 1,
+          lipidiosG: 11,
+          fibraG: 0,
+          sodioMg: 320,
+        },
+      },
+    ],
+    usos: 1,
     ...overrides,
   };
 }
@@ -1172,6 +1233,179 @@ describe("PlanosPacienteTab — rodada 2 (ficha/plano alimentar)", () => {
 
     await waitFor(() => {
       expect(dadosAplicar).toEqual({ pacienteId: PACIENTE_ID });
+    });
+  });
+});
+
+describe("PlanosPacienteTab — rodada 3 (ficha/plano alimentar)", () => {
+  function mockPadraoComPlano(
+    plano: PlanoPacienteRecord,
+    extra?: (url: string, config?: { method?: string; data?: unknown }) => unknown,
+  ) {
+    apiMock.apiRequest.mockImplementation(
+      async (url: string, config?: { method?: string; data?: unknown }) => {
+        if (extra) {
+          const resultado = extra(url, config);
+          if (resultado !== undefined) return resultado as never;
+        }
+        if (url === `/patients/${PACIENTE_ID}`) {
+          return { paciente: pacienteExemplo() };
+        }
+        if (url === `/patients/${PACIENTE_ID}/measurements`) {
+          return { medicoes: [medicaoExemplo()] };
+        }
+        if (url.startsWith("/patients/") && url.endsWith("/plans")) {
+          return {
+            planos: { items: [plano], total: 1, page: 1, pageSize: 50 },
+          };
+        }
+        if (url === "/plans/plan-1/summary") {
+          return { resumo: resumoExemplo };
+        }
+        throw new Error(`URL não mockada: ${url}`);
+      },
+    );
+  }
+
+  function sliders() {
+    return {
+      carbs: screen.getByLabelText(
+        "Distribuição de Carboidratos",
+      ) as HTMLInputElement,
+      proteins: screen.getByLabelText(
+        "Distribuição de Proteínas",
+      ) as HTMLInputElement,
+      fats: screen.getByLabelText(
+        "Distribuição de Lipídios",
+      ) as HTMLInputElement,
+    };
+  }
+
+  it("diminuir um slider não move os outros: 20/30/20 fica parcial", async () => {
+    mockPadraoComPlano(planoExemplo());
+    render(<PlanosPacienteTab pacienteId={PACIENTE_ID} />);
+    await screen.findByText("Arroz branco");
+
+    const { carbs, proteins, fats } = sliders();
+    expect(carbs).toHaveValue("50");
+    fireEvent.change(carbs, { target: { value: "20" } });
+    expect(carbs).toHaveValue("20");
+    expect(proteins).toHaveValue("30");
+    expect(fats).toHaveValue("20");
+    expect(screen.getByText(/70% · parcial/)).toBeInTheDocument();
+  });
+
+  it("aumentar um slider sem estourar 100% também não move os outros", async () => {
+    mockPadraoComPlano(planoExemplo());
+    render(<PlanosPacienteTab pacienteId={PACIENTE_ID} />);
+    await screen.findByText("Arroz branco");
+
+    const { carbs, proteins, fats } = sliders();
+    fireEvent.change(carbs, { target: { value: "20" } });
+    fireEvent.change(fats, { target: { value: "30" } });
+    expect(carbs).toHaveValue("20");
+    expect(proteins).toHaveValue("30");
+    expect(fats).toHaveValue("30");
+    expect(screen.getByText(/80% · parcial/)).toBeInTheDocument();
+  });
+
+  it("só quando a soma estouraria 100% os outros encolhem: 20/20/70 vira 15/15/70", async () => {
+    mockPadraoComPlano(planoExemplo());
+    render(<PlanosPacienteTab pacienteId={PACIENTE_ID} />);
+    await screen.findByText("Arroz branco");
+
+    const { carbs, proteins, fats } = sliders();
+    fireEvent.change(carbs, { target: { value: "20" } });
+    fireEvent.change(proteins, { target: { value: "20" } });
+    // 20/20/20: gordura para 70 somaria 110 — os outros encolhem
+    // proporcionalmente (20/20 → 15/15) e a soma volta a 100.
+    fireEvent.change(fats, { target: { value: "70" } });
+    expect(carbs).toHaveValue("15");
+    expect(proteins).toHaveValue("15");
+    expect(fats).toHaveValue("70");
+    expect(screen.getByText(/100% · equilibrado/)).toBeInTheDocument();
+  });
+
+  it("adicionar refeição cadastrada: busca, escolhe categoria e salva vinculada à receita", async () => {
+    mockPadraoComPlano(planoExemplo(), (url) => {
+      if (url.startsWith("/meals?")) {
+        return {
+          refeicoes: { items: [receitaExemplo()], total: 1, page: 1, pageSize: 20 },
+        };
+      }
+      if (url === "/plans/plan-1/meals") {
+        return { plano: planoExemplo() };
+      }
+      return undefined;
+    });
+
+    render(<PlanosPacienteTab pacienteId={PACIENTE_ID} />);
+    await screen.findByText("Arroz branco");
+
+    fireEvent.click(screen.getByRole("button", { name: "Adicionar refeição" }));
+    expect(
+      await screen.findByRole("heading", { name: "Adicionar refeição" }),
+    ).toBeInTheDocument();
+    fireEvent.change(screen.getByPlaceholderText("Buscar refeição..."), {
+      target: { value: "omelete" },
+    });
+    expect(await screen.findByText("Omelete com queijo")).toBeInTheDocument();
+    fireEvent.click(screen.getByText("Omelete com queijo"));
+    fireEvent.click(screen.getByRole("button", { name: "Adicionar ao plano" }));
+
+    // A refeição entra no plano com o selo de receita e os itens da
+    // receita copiados (totais locais: 336 + 150 + 70 = 556 kcal).
+    expect(await screen.findByText("Receita")).toBeInTheDocument();
+    expect(screen.getAllByText(/556/)).toHaveLength(2);
+
+    // O autosave envia a refeição vinculada à receita, na categoria
+    // escolhida (padrão: almoço), com os itens copiados.
+    await waitFor(
+      () => {
+        expect(apiMock.apiRequest).toHaveBeenCalledWith(
+          "/plans/plan-1/meals",
+          expect.objectContaining({
+            method: "PUT",
+            data: expect.objectContaining({
+              refeicoes: expect.arrayContaining([
+                expect.objectContaining({
+                  refeicaoId: "meal-1",
+                  nome: "Omelete com queijo",
+                  categoria: "almoco",
+                  itens: expect.arrayContaining([
+                    expect.objectContaining({
+                      alimentoNome: "Ovo",
+                      gramas: 100,
+                    }),
+                    expect.objectContaining({
+                      alimentoNome: "Queijo minas",
+                      gramas: 50,
+                    }),
+                  ]),
+                }),
+              ]),
+            }),
+          }),
+        );
+      },
+      { timeout: 4000 },
+    );
+  }, 10000);
+
+  it("ESC fecha o modal de adicionar refeição", async () => {
+    mockPadraoComPlano(planoExemplo());
+    render(<PlanosPacienteTab pacienteId={PACIENTE_ID} />);
+    await screen.findByText("Arroz branco");
+
+    fireEvent.click(screen.getByRole("button", { name: "Adicionar refeição" }));
+    expect(
+      await screen.findByRole("heading", { name: "Adicionar refeição" }),
+    ).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: "Escape" });
+    await waitFor(() => {
+      expect(
+        screen.queryByRole("heading", { name: "Adicionar refeição" }),
+      ).not.toBeInTheDocument();
     });
   });
 });

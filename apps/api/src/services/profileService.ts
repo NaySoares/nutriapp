@@ -127,6 +127,7 @@ export function createProfileService({
     async getAcesso(sessionId: string, personaAlvoId?: string | null): Promise<{
       bloqueado: boolean;
       assinaturaCancelada: boolean;
+      deveTrocarSenha: boolean;
     } | null> {
       const dono = await resolvePersonaOwner({ sessions, nutritionists }, sessionId, personaAlvoId);
       if (!dono.success) return null;
@@ -136,6 +137,7 @@ export function createProfileService({
       return {
         bloqueado: row.bloqueadoEm !== null,
         assinaturaCancelada: row.assinatura?.status === "cancelada",
+        deveTrocarSenha: row.deveTrocarSenhaEm !== null,
       };
     },
 
@@ -180,6 +182,9 @@ export function createProfileService({
         type: argon2.argon2id,
       });
       await nutritionists.updatePassword(nutritionistId, senhaHash);
+      // Troca bem-sucedida limpa a troca obrigatória de um eventual
+      // reset do admin — só aqui a flag é limpa (ver docs/decisoes.md).
+      await nutritionists.clearDeveTrocarSenha(nutritionistId);
       await sessions.revokeSession({
         nutricionistaId: nutritionistId,
         id: { not: sessionId },

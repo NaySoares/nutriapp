@@ -79,6 +79,10 @@ export function createAuthService({ nutritionists, sessions, passwordResets, aud
         acesso: {
           bloqueado: false,
           assinaturaCancelada: nutricionista.assinatura?.status === "cancelada",
+          // Reset pelo admin: o web mostra o modal de troca obrigatória
+          // e o usuário só usa o sistema depois de criar uma senha
+          // própria (ver docs/decisoes.md).
+          deveTrocarSenha: nutricionista.deveTrocarSenhaEm !== null,
         },
       };
     },
@@ -117,6 +121,9 @@ export function createAuthService({ nutritionists, sessions, passwordResets, aud
       if (await passwordResets.claimPasswordReset(reset.id, hash, new Date()) !== 1) return false;
       const senhaHash = await argon2.hash(novaSenha, { type: argon2.argon2id });
       await nutritionists.updatePassword(reset.nutricionistaId, senhaHash);
+      // Redefinição por token é uma senha escolhida pelo próprio usuário:
+      // limpa a troca obrigatória de um eventual reset do admin.
+      await nutritionists.clearDeveTrocarSenha(reset.nutricionistaId);
       await sessions.revokeSessions(reset.nutricionistaId);
       await audit?.record({
         nutricionistaId: reset.nutricionistaId,
