@@ -55,8 +55,7 @@ export function linhasExtrato(
 
 /**
  * Extrato financeiro do mês no layout padrão dos PDFs: resumo em cartão
- * e lançamentos em tabela. O conteúdo é o mesmo do gerador antigo em
- * jsPDF — só a apresentação mudou.
+ * e lançamentos em tabela.
  */
 export function DocumentoExtrato({
   mes,

@@ -95,8 +95,7 @@ function linhaEvolucao(
 /**
  * Relatório do paciente no layout padrão dos PDFs: dados do paciente em
  * cartão, consultas e medições em tabelas e a evolução no período em
- * tabela de primeira → última medição. O conteúdo é o mesmo do gerador
- * antigo em jsPDF — só a apresentação mudou.
+ * tabela de primeira → última medição.
  *
  * Planos alimentares não entram: o relatório da API
  * (`GET /reports/patients/:id`) não os inclui no contrato atual.

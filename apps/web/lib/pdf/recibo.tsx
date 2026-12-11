@@ -31,8 +31,7 @@ export function linhasCorpoRecibo(
 
 /**
  * Recibo de uma receita paga no layout padrão dos PDFs: dados em cartão,
- * texto da declaração e bloco de assinatura. O conteúdo é o mesmo do
- * gerador antigo em jsPDF — só a apresentação mudou.
+ * texto da declaração e bloco de assinatura.
  */
 export function DocumentoRecibo({
   entry,
