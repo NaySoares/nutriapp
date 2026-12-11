@@ -38,7 +38,12 @@ type FormsNewAppointmentProps = {
 };
 
 export function FormsNewAppointment( { data, appointment, onClose, onCreated, onUpdated }: FormsNewAppointmentProps) {
-  const isEditing = Boolean(appointment);
+  // Edição do agendamento futuro (aviso de consulta futura): ao escolher
+  // "Editar agendamento já existente", o formulário vira a edição desse
+  // agendamento — salvar faz PATCH nele, sem criar um novo.
+  const [editingUpcoming, setEditingUpcoming] = useState<AppointmentRecord | null>(null);
+  const effectiveAppointment = appointment ?? editingUpcoming;
+  const isEditing = Boolean(effectiveAppointment);
   const [newName, setNewName] = useState<string>('');
   const [patientId, setPatientId] = useState<string>('');
   const [newDate, setNewDate] = useState(''); // YYYY-MM-DD
@@ -81,7 +86,7 @@ export function FormsNewAppointment( { data, appointment, onClose, onCreated, on
   const [loading, setLoading] = useState(false);
   // Próxima consulta futura válida do paciente selecionado (só no
   // agendamento, não na edição): avisa sem bloquear — o usuário escolhe
-  // remarcar para aquela data ou manter os dois agendamentos.
+  // editar o agendamento já existente ou manter os dois agendamentos.
   const [upcoming, setUpcoming] = useState<AppointmentRecord | null>(null);
   const [upcomingDismissed, setUpcomingDismissed] = useState(false);
 
@@ -122,21 +127,22 @@ export function FormsNewAppointment( { data, appointment, onClose, onCreated, on
   // contato vêm do cadastro do paciente (GET /patients/:id) quando há
   // vínculo; sem vínculo, só o nome é pré-preenchido (texto livre) e o
   // contato fica em branco — o registro da consulta não guarda contato
-  // sem paciente vinculado para exibir aqui.
+  // sem paciente vinculado para exibir aqui. Vale também para a edição
+  // do agendamento futuro (effectiveAppointment), não só para o prop.
   useEffect(() => {
-    if (!appointment) return;
-    setNewName(appointment.pacienteNome);
-    setPatientId(appointment.pacienteId ?? "");
-    setNewDate(appointment.data);
-    setNewTime(appointment.horario);
-    setNewDuration(String(appointment.duracao));
-    setNewType(appointment.atendimento);
-    setNewKind(appointment.tipoConsulta);
-    setNewLocation(appointment.local);
-    setNewNote(appointment.note ?? "");
-    if (!appointment.pacienteId) return;
+    if (!effectiveAppointment) return;
+    setNewName(effectiveAppointment.pacienteNome);
+    setPatientId(effectiveAppointment.pacienteId ?? "");
+    setNewDate(effectiveAppointment.data);
+    setNewTime(effectiveAppointment.horario);
+    setNewDuration(String(effectiveAppointment.duracao));
+    setNewType(effectiveAppointment.atendimento);
+    setNewKind(effectiveAppointment.tipoConsulta);
+    setNewLocation(effectiveAppointment.local);
+    setNewNote(effectiveAppointment.note ?? "");
+    if (!effectiveAppointment.pacienteId) return;
     let cancelled = false;
-    apiRequest<{ paciente: PatientRecord }>(`/patients/${appointment.pacienteId}`)
+    apiRequest<{ paciente: PatientRecord }>(`/patients/${effectiveAppointment.pacienteId}`)
       .then((response) => {
         if (!cancelled) handlePatientSelect(response.paciente);
       })
@@ -145,7 +151,7 @@ export function FormsNewAppointment( { data, appointment, onClose, onCreated, on
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [appointment]);
+  }, [effectiveAppointment]);
 
   // Aviso de consulta futura (só no agendamento): ao selecionar um
   // paciente com vínculo, busca a próxima consulta válida dele. A falha
@@ -201,9 +207,9 @@ export function FormsNewAppointment( { data, appointment, onClose, onCreated, on
     // Na edição, manter a data/hora originais não é "agendar no passado":
     // o bloqueio só vale quando a data/hora nova está no passado.
     const dataHoraMudou =
-      !appointment ||
-      newDate !== appointment.data ||
-      newTime !== appointment.horario;
+      !effectiveAppointment ||
+      newDate !== effectiveAppointment.data ||
+      newTime !== effectiveAppointment.horario;
     if (dataHoraMudou && isDateInPast(newDate, newTime)) {
       toast.error("Só são permitidos agendamentos para datas futuras.");
       return;
@@ -251,13 +257,15 @@ export function FormsNewAppointment( { data, appointment, onClose, onCreated, on
       ) {
         return;
       }
-      if (appointment) {
+      if (effectiveAppointment) {
         // Edição: PATCH com os campos editáveis. `pacienteNome`/`contato`
         // acompanham o nome digitado; com paciente vinculado, a API usa o
         // cadastro dele (nome e contato de lá). `note: null` limpa as
-        // observações quando o campo fica vazio.
+        // observações quando o campo fica vazio. Vale também para a edição
+        // do agendamento futuro: o PATCH vai para o id dele, sem criar
+        // um novo agendamento.
         const response = await apiRequest<{ agendamento: AppointmentRecord }>(
-          `/appointments/${appointment.id}`,
+          `/appointments/${effectiveAppointment.id}`,
           {
             method: "PATCH",
             data: {
@@ -498,19 +506,19 @@ export function FormsNewAppointment( { data, appointment, onClose, onCreated, on
               {new Date(`${upcoming.data}T12:00:00`).toLocaleDateString("pt-BR")} às {upcoming.horario} ·{" "}
               {STATUS_AGENDAMENTO_LABELS[upcoming.status]} ·{" "}
               {TIPOS_CONSULTA_LABELS[upcoming.tipoConsulta]}. Você pode
-              remarcar para essa data ou manter os dois agendamentos.
+              editar o agendamento já existente ou manter os dois agendamentos.
             </p>
             <div className="mt-2 flex gap-2">
               <button
                 type="button"
                 className="btn-primary"
                 onClick={() => {
-                  setNewDate(upcoming.data);
+                  setEditingUpcoming(upcoming);
                   setOutOfHoursWarning(null);
                   setUpcomingDismissed(true);
                 }}
               >
-                Remarcar para essa data
+                Editar agendamento já existente
               </button>
               <button
                 type="button"
@@ -520,6 +528,22 @@ export function FormsNewAppointment( { data, appointment, onClose, onCreated, on
                 Manter os dois
               </button>
             </div>
+          </div>
+        )}
+        {editingUpcoming && (
+          <div
+            role="alert"
+            className="rounded-xl border border-[var(--line)] bg-[var(--amber-soft)] p-3"
+          >
+            <p className="text-[11px] font-semibold text-[var(--amber-text)]">
+              Editando o agendamento já existente
+            </p>
+            <p className="mt-1 text-[11px] leading-5 text-[var(--amber-text)]">
+              Os dados foram alterados para os do agendamento futuro de{" "}
+              {new Date(`${editingUpcoming.data}T12:00:00`).toLocaleDateString("pt-BR")}{" "}
+              às {editingUpcoming.horario}. Revise os dados e salve para
+              atualizar esse agendamento — nenhum novo agendamento será criado.
+            </p>
           </div>
         )}
         {outOfHoursWarning && (

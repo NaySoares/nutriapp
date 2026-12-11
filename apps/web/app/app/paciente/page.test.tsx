@@ -240,10 +240,11 @@ describe("PatientDetailPage — aba Resumo", () => {
     expect(screen.getByText("Sobrepeso")).toBeInTheDocument();
     expect(screen.getByText("2.170 kcal")).toBeInTheDocument();
     expect(
-      screen.getByText(/GET da última medição, 08\/12\/2026/),
+      screen.getByText(/TMB 1\.400 kcal · Moderado/),
     ).toBeInTheDocument();
-    // Os KPIs do Resumo seguem a ordem da Antropometria: Peso, IMC,
-    // relação cintura/quadril e gasto energético — com os mesmos valores.
+    // Os KPIs do Resumo seguem a ordem da Antropometria: Peso atual, IMC,
+    // relação cintura/quadril e gasto energético — com os mesmos valores,
+    // rótulos e detalhes, da última medição.
     expect(screen.getByText("Relação cintura/quadril")).toBeInTheDocument();
     expect(screen.getByText("0,76")).toBeInTheDocument();
     expect(
@@ -257,7 +258,7 @@ describe("PatientDetailPage — aba Resumo", () => {
         ) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
     expect(
-      screen.getByText(/-2,0 kg desde a última avaliação/),
+      screen.getByText(/Última medição em 08\/12\/2026 · -2,0 kg desde a anterior/),
     ).toBeInTheDocument();
     expect(screen.getByText(/72,0/)).toBeInTheDocument();
   });

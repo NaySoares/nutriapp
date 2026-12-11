@@ -6,8 +6,10 @@ const decimalSchema = z.number().finite().nonnegative();
 
 /**
  * Distribuição de macros do plano, em % das calorias-alvo. Os três
- * percentuais somam 100. Sem distribuição, o alvo de macros usa o
- * padrão 50/30/20 só para exibição (nunca gravado).
+ * percentuais somam no máximo 100 — a soma pode ficar abaixo (ex.:
+ * 20/20/20), e só os sliders a ajustam sozinhos quando ela passaria de
+ * 100 (ver `ajustarDistribuicaoMacros`). Sem distribuição, o alvo de
+ * macros usa o padrão 50/30/20 só para exibição (nunca gravado).
  */
 export const distribuicaoMacrosSchema = z
   .object({
@@ -17,8 +19,8 @@ export const distribuicaoMacrosSchema = z
   })
   .refine(
     (value) =>
-      value.carboidratoPct + value.proteinaPct + value.gorduraPct === 100,
-    { message: "A distribuição de macros deve somar 100%." },
+      value.carboidratoPct + value.proteinaPct + value.gorduraPct <= 100,
+    { message: "A distribuição de macros não pode passar de 100%." },
   );
 
 export const planoPacienteCreateSchema = z.object({

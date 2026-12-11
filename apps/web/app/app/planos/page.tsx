@@ -55,9 +55,6 @@ export default function PlansPage() {
   const router = useRouter();
   const user = useAuthStore((state) => state.user);
   const isAdmin = user?.role === 'ADMINISTRADOR';
-  /** Editar/apagar: quem criou ou o admin. Duplicar e usar pode qualquer um. */
-  const podeGerenciar = (modelo: PlanoModeloRecord) =>
-    isAdmin || (modelo.criadoPor != null && modelo.criadoPor === user?.id);
 
   const setConfig = useHeaderStore((state) => state.setConfig);
   const reset = useHeaderStore((state) => state.reset);
@@ -68,6 +65,16 @@ export default function PlansPage() {
   // e a edição atribuem ao nutricionista-alvo (a API resolve o dono
   // pelos dados do header de persona).
   const persona = usePersonaStore((state) => state.persona);
+
+  /**
+   * Editar/apagar: quem criou ou o admin. Duplicar e usar pode qualquer um.
+   * Em modo persona o usuário atuante é o nutricionista-alvo, não o admin
+   * logado: o privilégio de admin não vale e só vale `criadoPor === alvo`.
+   */
+  const donoEfetivoId = persona?.nutricionistaId ?? user?.id;
+  const podeGerenciar = (modelo: PlanoModeloRecord) =>
+    (!persona && isAdmin) ||
+    (modelo.criadoPor != null && modelo.criadoPor === donoEfetivoId);
 
   const loadModelos = useCallback(
     async (page: number) => {

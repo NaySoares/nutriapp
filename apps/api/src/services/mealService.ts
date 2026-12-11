@@ -111,7 +111,13 @@ export function createMealService({
 
       const existing = await meals.find(mealId);
       if (!existing) return { success: false, reason: "NOT_FOUND" };
-      if (!(await podeGerenciar(existing, ownerId))) return { success: false, reason: "FORBIDDEN" };
+      if (!(await podeGerenciar(existing, ownerId)))
+        return {
+          success: false,
+          reason: "FORBIDDEN",
+          mensagem:
+            "Apenas o nutricionista que criou ou um administrador pode editar essa refeição.",
+        };
 
       const result = await meals.update(mealId, input);
       await audit?.record({
@@ -131,7 +137,13 @@ export function createMealService({
 
       const existing = await meals.find(mealId);
       if (!existing) return { success: false, reason: "NOT_FOUND" };
-      if (!(await podeGerenciar(existing, ownerId))) return { success: false, reason: "FORBIDDEN" };
+      if (!(await podeGerenciar(existing, ownerId)))
+        return {
+          success: false,
+          reason: "FORBIDDEN",
+          mensagem:
+            "Apenas o nutricionista que criou ou um administrador pode excluir essa refeição.",
+        };
 
       // Planos de paciente não bloqueiam: eles guardam um snapshot da
       // receita, então apagar a receita não os quebra. Só planos modelo contam.
@@ -159,7 +171,13 @@ export function createMealService({
 
       const existing = await meals.find(mealId);
       if (!existing) return { success: false, reason: "NOT_FOUND" };
-      if (!(await podeGerenciar(existing, ownerId))) return { success: false, reason: "FORBIDDEN" };
+      if (!(await podeGerenciar(existing, ownerId)))
+        return {
+          success: false,
+          reason: "FORBIDDEN",
+          mensagem:
+            "Apenas o nutricionista que criou ou um administrador pode arquivar essa refeição.",
+        };
 
       const result = await meals.archive(mealId);
       await audit?.record({
@@ -179,7 +197,13 @@ export function createMealService({
 
       const existing = await meals.find(mealId);
       if (!existing) return { success: false, reason: "NOT_FOUND" };
-      if (!(await podeGerenciar(existing, ownerId))) return { success: false, reason: "FORBIDDEN" };
+      if (!(await podeGerenciar(existing, ownerId)))
+        return {
+          success: false,
+          reason: "FORBIDDEN",
+          mensagem:
+            "Apenas o nutricionista que criou ou um administrador pode restaurar essa refeição.",
+        };
 
       const result = await meals.restore(mealId);
       await audit?.record({

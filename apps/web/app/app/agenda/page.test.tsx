@@ -664,7 +664,7 @@ describe("AgendaPage — editar consulta", () => {
     ).toBeInTheDocument();
   }, 15000);
 
-  it("não mostra o botão Editar em modo persona", async () => {
+  it("mostra o botão Editar em modo persona", async () => {
     usePersonaStore.setState({
       persona: {
         nutricionistaId: "00000000-0000-4000-8000-000000000010",
@@ -679,9 +679,11 @@ describe("AgendaPage — editar consulta", () => {
         screen.getByRole("dialog", { name: "Ana Confirmada" }),
       ).toBeInTheDocument();
     });
+    // Em persona todas as ações de agenda existem (a edição abre o mesmo
+    // formulário, que pede a confirmação dupla no submit).
     expect(
-      screen.queryByRole("button", { name: "Editar" }),
-    ).not.toBeInTheDocument();
+      screen.getByRole("button", { name: "Editar" }),
+    ).toBeInTheDocument();
   });
 });
 
