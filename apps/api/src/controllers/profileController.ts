@@ -14,13 +14,12 @@ export function createProfileController(service: ProfileService) {
 
       const acesso = await service.getAcesso(sessionId);
       // Bloqueio com sessão ainda válida (corrida ou sessão antiga):
-      // o /me é o segundo portão — recusa com o motivo para o web
+      // o /me é o segundo portão — recusa sem o motivo para o web
       // mostrar o modal e voltar para a página pública.
       if (acesso?.bloqueado) {
         return reply.status(403).send({
           codigo: "USUARIO_BLOQUEADO",
           mensagem: "Sua conta está bloqueada. Entre em contato com o administrador do sistema.",
-          motivo: acesso.bloqueioMotivo,
         });
       }
 
@@ -28,7 +27,6 @@ export function createProfileController(service: ProfileService) {
         nutricionista: profile,
         acesso: acesso ?? {
           bloqueado: false,
-          bloqueioMotivo: null,
           assinaturaCancelada: false,
         },
       });

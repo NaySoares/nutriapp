@@ -649,7 +649,7 @@ describe("POST /admin/usuarios/:id/assinatura/cancelar, /bloquear e /desbloquear
       acao: "USUARIO_BLOQUEADO",
       entidade: "nutricionista",
       entidadeId: NUTRI_ID,
-      detalhes: "Usuário bloqueado. Motivo: Uso indevido da conta.",
+      detalhes: "Usuário bloqueado: Ana Souza. Motivo: Uso indevido da conta.",
     });
   });
 
