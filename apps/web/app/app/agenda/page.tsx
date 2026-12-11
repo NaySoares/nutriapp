@@ -177,6 +177,16 @@ function AgendaPageContent() {
           onCreated={(newAppointment) => {
             setAppointments((current) => [newAppointment, ...current]);
           }}
+          // Edição do agendamento futuro a partir do aviso de consulta
+          // futura: o formulário vira edição (PATCH) e a lista precisa
+          // refletir o agendamento atualizado, como na edição normal.
+          onUpdated={(updated) => {
+            setAppointments((current) =>
+              current.map((item) =>
+                item.id === updated.id ? updated : item,
+              ),
+            );
+          }}
         />,
       );
     },
