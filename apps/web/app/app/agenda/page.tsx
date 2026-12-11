@@ -859,34 +859,33 @@ function AgendaPageContent() {
                 </button>
               )}
               {/* Editar abre o mesmo formulário de agendamento, pré-preenchido
-                  com os dados da consulta (PATCH). Em modo persona a agenda
-                  é só leitura e exclusão, então o botão não aparece. */}
-              {!persona && (
-                <button
-                  onClick={() =>
-                    openModal(
-                      <FormsNewAppointment
-                        appointment={selectedAppointment}
-                        onClose={() => {
-                          closeModal();
-                        }}
-                        onUpdated={(updated) => {
-                          setAppointments((current) =>
-                            current.map((item) =>
-                              item.id === updated.id ? updated : item,
-                            ),
-                          );
-                          setSelectedAppointment(updated);
-                        }}
-                      />,
-                    )
-                  }
-                  className="flex items-center gap-1.5 rounded-lg border border-[var(--line)] px-3 py-2 text-[11px] font-semibold text-[var(--ink-soft)] hover:bg-[var(--panel-soft)]"
-                >
-                  <Pencil size={13} />
-                  Editar
-                </button>
-              )}
+                  com os dados da consulta (PATCH). Em modo persona a edição
+                  também aparece: o formulário pede a confirmação dupla no
+                  submit (como na criação) e a API registra em auditoria. */}
+              <button
+                onClick={() =>
+                  openModal(
+                    <FormsNewAppointment
+                      appointment={selectedAppointment}
+                      onClose={() => {
+                        closeModal();
+                      }}
+                      onUpdated={(updated) => {
+                        setAppointments((current) =>
+                          current.map((item) =>
+                            item.id === updated.id ? updated : item,
+                          ),
+                        );
+                        setSelectedAppointment(updated);
+                      }}
+                    />,
+                  )
+                }
+                className="flex items-center gap-1.5 rounded-lg border border-[var(--line)] px-3 py-2 text-[11px] font-semibold text-[var(--ink-soft)] hover:bg-[var(--panel-soft)]"
+              >
+                <Pencil size={13} />
+                Editar
+              </button>
               <Button
                 variant="secondary"
                 onClick={() => setSelectedAppointment(null)}

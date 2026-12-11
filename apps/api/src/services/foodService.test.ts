@@ -330,7 +330,47 @@ describe("foodService.update", () => {
       nome: "Arroz integral",
     });
 
-    expect(result).toEqual({ success: false, reason: "FORBIDDEN" });
+    expect(result).toEqual({
+      success: false,
+      reason: "FORBIDDEN",
+      mensagem:
+        "Apenas o nutricionista que criou ou um administrador pode editar esse alimento.",
+    });
+  });
+
+  it("responde FORBIDDEN em persona ao editar alimento TACO (sem criador)", async () => {
+    // Em persona o dono é o alvo Y, não o admin logado: Y não é admin e
+    // não criou o alimento da TACO, então o bloqueio do backend vale —
+    // o admin só gerencia a TACO fora de persona.
+    const ADMIN_ID = "00000000-0000-4000-8000-000000000001";
+    const ALVO_ID = "00000000-0000-4000-8000-000000000002";
+    const svc = service({
+      sessions: sessionsMock(ADMIN_ID),
+      foods: foodsMock({
+        find: async () => foodRecord({ criadoPor: null }),
+      }),
+      nutritionists: {
+        findProfile: async (id: string) => ({
+          id,
+          email: `${id}@exemplo.com`,
+          nome: id === ADMIN_ID ? "Admin" : "Nutri Y",
+          crn: "12345",
+          papel:
+            id === ADMIN_ID ? "ADMINISTRADOR" : "NUTRICIONISTA",
+        }),
+      } as unknown as NutritionistRepository,
+    });
+
+    const result = await svc.update(SESSION_ID, "food-id", {
+      nome: "Arroz integral",
+    }, ALVO_ID);
+
+    expect(result).toEqual({
+      success: false,
+      reason: "FORBIDDEN",
+      mensagem:
+        "Apenas o nutricionista que criou ou um administrador pode editar esse alimento.",
+    });
   });
 
   it("permite o admin editar alimento sem criador (TACO/base)", async () => {
@@ -375,7 +415,12 @@ describe("foodService.remove", () => {
 
     const result = await svc.remove(SESSION_ID, "food-id");
 
-    expect(result).toEqual({ success: false, reason: "FORBIDDEN" });
+    expect(result).toEqual({
+      success: false,
+      reason: "FORBIDDEN",
+      mensagem:
+        "Apenas o nutricionista que criou ou um administrador pode excluir esse alimento.",
+    });
   });
 
   it("permite o admin apagar alimento criado por outro nutricionista", async () => {
@@ -432,7 +477,12 @@ describe("foodService.archive / restore", () => {
 
     const result = await svc.archive(SESSION_ID, "food-id");
 
-    expect(result).toEqual({ success: false, reason: "FORBIDDEN" });
+    expect(result).toEqual({
+      success: false,
+      reason: "FORBIDDEN",
+      mensagem:
+        "Apenas o nutricionista que criou ou um administrador pode arquivar esse alimento.",
+    });
   });
 
   it("restaura o alimento arquivado", async () => {

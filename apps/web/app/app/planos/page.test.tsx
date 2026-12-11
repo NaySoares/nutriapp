@@ -5,6 +5,7 @@ import "@testing-library/jest-dom/vitest";
 import type { PlanoModeloRecord, User } from "@salgaapp/shared";
 import { useAuthStore } from "../../../stores/auth-store";
 import { useHeaderStore } from "../../../stores/header-store";
+import { usePersonaStore } from "../../../stores/persona-store";
 import PlansPage from "./page";
 
 const { apiMock } = vi.hoisted(() => ({
@@ -231,5 +232,45 @@ describe("PlansPage", () => {
         screen.getByText("Emagrecimento — rotina prática (cópia)")
       ).toBeInTheDocument();
     });
+  });
+});
+
+describe("PlansPage — modo persona", () => {
+  it("admin em persona como Y só vê editar/excluir no modelo criado por Y", async () => {
+    const admin: User = {
+      id: "admin-1",
+      nome: "Admin",
+      email: "admin@example.com",
+      role: "ADMINISTRADOR",
+      crn: null,
+      avatarUrl: null,
+      logoPath: null,
+    };
+    useAuthStore.getState().setUser(admin);
+    usePersonaStore.setState({
+      persona: {
+        nutricionistaId: "nutri-1",
+        nome: "Ana Souza",
+        email: "ana@example.com",
+      },
+    });
+
+    render(<PlansPage />);
+    await screen.findAllByText("Emagrecimento — rotina prática");
+
+    // Em persona o usuário atuante é o alvo (nutri-1): o privilégio de
+    // admin não vale — o modelo do alvo mostra as ações, o de outro
+    // nutricionista (nutri-2) não.
+    expect(
+      screen.getByLabelText("Editar Emagrecimento — rotina prática")
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByLabelText("Editar Hipertrofia — alto carboidrato")
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByLabelText("Remover Hipertrofia — alto carboidrato")
+    ).not.toBeInTheDocument();
+
+    usePersonaStore.setState({ persona: null });
   });
 });
