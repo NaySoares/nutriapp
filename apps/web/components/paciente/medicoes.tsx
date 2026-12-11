@@ -362,6 +362,7 @@ export default function MedicoesTab({
   const excluir = async (medicaoId: string) => {
     if (confirmandoExclusao !== medicaoId) {
       setConfirmandoExclusao(medicaoId);
+      toast.warning('Clique novamente para confirmar a exclusão.');
       return;
     }
     setConfirmandoExclusao(null);
@@ -993,22 +994,6 @@ export default function MedicoesTab({
         <div className="mb-3 text-[12px] font-bold">
           Histórico de medições
         </div>
-        {confirmandoExclusao !== null && (
-          <p
-            role="status"
-            className="mb-3 flex items-start gap-2 rounded-lg border border-[var(--amber)] bg-[var(--amber-soft)] p-3 text-[11px] leading-5 text-[var(--amber-text)]"
-          >
-            <AlertTriangle size={14} className="mt-0.5 shrink-0" />
-            <span>
-              Clique em “Confirmar exclusão” para excluir a medição de{' '}
-              {formatarDataBr(
-                medicoes.find((item) => item.id === confirmandoExclusao)
-                  ?.data ?? '',
-              )}
-              . A exclusão não pode ser desfeita.
-            </span>
-          </p>
-        )}
         {medicoes.length === 0 ? (
           <p className="text-[11px] text-[var(--muted)]">
             Nenhuma medição registrada para este paciente.
@@ -1080,34 +1065,21 @@ export default function MedicoesTab({
                         >
                           <Pencil size={13} />
                         </button>
-                        {confirmandoExclusao === medicao.id ? (
-                          <>
-                            <button
-                              onClick={() => void excluir(medicao.id)}
-                              className="flex items-center gap-1 rounded-md border border-[var(--red)] bg-[var(--red-soft)] px-2 py-1.5 text-[11px] font-semibold text-[var(--red-text)]"
-                              title="Clique para confirmar a exclusão desta medição"
-                            >
-                              <Trash2 size={13} />
-                              Confirmar exclusão
-                            </button>
-                            <button
-                              onClick={() => setConfirmandoExclusao(null)}
-                              className="rounded-md border border-[var(--line)] p-1.5 text-[var(--ink-soft)] hover:bg-[var(--panel-soft)]"
-                              title="Cancelar exclusão"
-                              aria-label="Cancelar exclusão"
-                            >
-                              <X size={13} />
-                            </button>
-                          </>
-                        ) : (
-                          <button
-                            onClick={() => void excluir(medicao.id)}
-                            className="rounded-md border border-[var(--line)] p-1.5 text-[var(--ink-soft)] hover:bg-[var(--panel-soft)]"
-                            title="Excluir medição — pede confirmação antes de excluir"
-                          >
-                            <Trash2 size={13} />
-                          </button>
-                        )}
+                        <button
+                          onClick={() => void excluir(medicao.id)}
+                          className={`rounded-md border p-1.5 ${
+                            confirmandoExclusao === medicao.id
+                              ? 'border-[var(--red)] bg-[var(--red-soft)] text-[var(--red-text)]'
+                              : 'border-[var(--line)] text-[var(--ink-soft)] hover:bg-[var(--panel-soft)]'
+                          }`}
+                          title={
+                            confirmandoExclusao === medicao.id
+                              ? 'Clique novamente para confirmar a exclusão'
+                              : 'Excluir medição'
+                          }
+                        >
+                          <Trash2 size={13} />
+                        </button>
                       </span>
                     </td>
                   </tr>

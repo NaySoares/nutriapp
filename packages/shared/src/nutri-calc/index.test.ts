@@ -154,11 +154,23 @@ describe("nutri-calc", () => {
       restanteKg: 3,
       atingida: false,
     });
-    // Meta atingida ou ultrapassada na direção certa: 100% e nada a faltar.
-    expect(calcularProgressoMeta(80, 69, 70)).toEqual({
+    // Atingida só com o peso exatamente na meta, nas duas direções.
+    expect(calcularProgressoMeta(80, 70, 70)).toEqual({
       progressoPct: 100,
       restanteKg: 0,
       atingida: true,
+    });
+    expect(calcularProgressoMeta(60, 68, 68)).toEqual({
+      progressoPct: 100,
+      restanteKg: 0,
+      atingida: true,
+    });
+    // Perder: 69 kg passou da meta de 70 kg — passar não conta como
+    // atingida; o progresso trava em 100% e falta a distância até a meta.
+    expect(calcularProgressoMeta(80, 69, 70)).toEqual({
+      progressoPct: 100,
+      restanteKg: 1,
+      atingida: false,
     });
     // Ganhar: 67,9 kg ainda não chegou à meta de 68 kg — o peso não é
     // arredondado antes de comparar.
@@ -171,12 +183,14 @@ describe("nutri-calc", () => {
       0.1,
       10,
     );
-    // Perder: 67,9 kg passou da meta de 68 kg na direção certa.
-    expect(calcularProgressoMeta(70, 67.9, 68)).toEqual({
-      progressoPct: 100,
-      restanteKg: 0,
-      atingida: true,
-    });
+    // Perder: 67,9 kg passou da meta de 68 kg — passar não conta como
+    // atingida, como no caso de ganhar.
+    expect(calcularProgressoMeta(70, 67.9, 68)?.atingida).toBe(false);
+    expect(calcularProgressoMeta(70, 67.9, 68)?.progressoPct).toBe(100);
+    expect(calcularProgressoMeta(70, 67.9, 68)?.restanteKg).toBeCloseTo(
+      0.1,
+      10,
+    );
     // Meta igual ao peso inicial: só é atingida com o peso atual na meta;
     // afastar-se dela (67,9 kg) não marca como atingida.
     expect(calcularProgressoMeta(68, 67.9, 68)?.atingida).toBe(false);
