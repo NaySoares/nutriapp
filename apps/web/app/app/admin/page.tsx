@@ -1204,7 +1204,15 @@ export default function AdminPage() {
                           : 'destinatários'}{' '}
                         · {aviso.lidas}{' '}
                         {aviso.lidas === 1 ? 'leu' : 'leram'}
+                        {aviso.total === 1 && aviso.destinatarios[0]
+                          ? ` · Para ${aviso.destinatarios[0].nome}`
+                          : null}
                       </p>
+                      {aviso.todosReceberam && (
+                        <span className="rounded-full bg-[var(--green-soft)] px-2 py-0.5 text-[11px] font-semibold text-[var(--green-text)]">
+                          Todos receberam
+                        </span>
+                      )}
                       <button
                         type="button"
                         onClick={() => setAvisoParaExcluir(aviso)}

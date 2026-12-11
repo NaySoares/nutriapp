@@ -223,6 +223,41 @@ describe("SideBar — rolagem e selo da Agenda", () => {
   });
 });
 
+describe("SideBar — categoria ADMINISTRAÇÃO", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    subscriptionState.status = "ativa";
+    subscriptionState.shouldFail = false;
+    mockSubscriptionApi();
+  });
+
+  it("exibe a categoria ADMINISTRAÇÃO para administrador, com Auditoria e Administração dentro", () => {
+    useAuthStore.setState({ user: adminUser, isAuthenticated: true });
+    renderSidebar();
+
+    expect(screen.getByText("ADMINISTRAÇÃO")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Auditoria" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Administração" })).toBeInTheDocument();
+  });
+
+  it("não exibe a categoria ADMINISTRAÇÃO (nem o título vazio) para nutricionista comum", () => {
+    useAuthStore.setState({ user, isAuthenticated: true });
+    renderSidebar();
+
+    expect(screen.queryByText("ADMINISTRAÇÃO")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Auditoria" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Administração" })).not.toBeInTheDocument();
+  });
+
+  it("mantém Financeiro e Relatórios na categoria GESTÃO para os dois papéis", () => {
+    useAuthStore.setState({ user: adminUser, isAuthenticated: true });
+    renderSidebar();
+    expect(screen.getByText("GESTÃO")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Financeiro" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Relatórios" })).toBeInTheDocument();
+  });
+});
+
 describe("SideBar — card de pagamento da assinatura", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -298,6 +333,25 @@ describe("SideBar — card de pagamento da assinatura", () => {
     subscriptionState.shouldFail = true;
     renderSidebar();
     await waitForSubscriptionFetch();
+    expect(
+      screen.queryByText("Pagamentos em atraso!"),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Ir para a área de pagamentos" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("não exibe o card para administrador mesmo com assinatura inadimplente, e nem busca o status", async () => {
+    subscriptionState.status = "inadimplente";
+    useAuthStore.setState({ user: adminUser, isAuthenticated: true });
+    renderSidebar();
+
+    // Sem busca de /me/subscription para admin: aguarda um ciclo para
+    // garantir que nenhum efeito tardio dispare a chamada.
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(
+      apiMock.apiRequest.mock.calls.some(([path]) => path === "/me/subscription"),
+    ).toBe(false);
     expect(
       screen.queryByText("Pagamentos em atraso!"),
     ).not.toBeInTheDocument();

@@ -12,6 +12,10 @@ import type { AppointmentRepository } from "../repositories/appointmentRepositor
 import type { FinanceRepository } from "../repositories/financeRepository.js";
 import type { MeasurementRepository } from "../repositories/measurementRepository.js";
 import type { NotificationRepository } from "../repositories/notificationRepository.js";
+import type {
+  NotificacaoDispensa,
+  RegistrarDispensaInput,
+} from "../repositories/notificationRepository.js";
 import type { AdminUserRow, NutritionistRepository } from "../repositories/nutritionistRepository.js";
 import type { PatientRepository } from "../repositories/patientRepository.js";
 import type { PatientActivity, ReportRepository } from "../repositories/reportRepository.js";
@@ -147,17 +151,36 @@ function notificacoesMock(): NotificationRepository & {
   sincronizados: NotificationCreateInput[];
   removidosPorChave: string[];
   store: NotificationRecord[];
+  dispensas: NotificacaoDispensa[];
 } {
   const store: NotificationRecord[] = [];
   const criados: NotificationCreateInput[] = [];
   const sincronizados: NotificationCreateInput[] = [];
   const removidosPorChave: string[] = [];
+  const dispensas: NotificacaoDispensa[] = [];
   let seq = 0;
+
+  function chaveDe(item: NotificationRecord): string {
+    return (item as NotificationRecord & { chave?: string }).chave ?? "";
+  }
+
+  function paraDispensa(item: NotificationRecord) {
+    return {
+      chave: chaveDe(item),
+      titulo: item.titulo,
+      mensagem: item.mensagem,
+      criadoEm: new Date(item.criadoEm),
+      remetenteId: item.remetenteId,
+      loteId: item.loteId,
+    };
+  }
+
   const repo = {
     store,
     criados,
     sincronizados,
     removidosPorChave,
+    dispensas,
     criarSeNaoExiste: async (input: NotificationCreateInput) => {
       criados.push(input);
       const existente = store.find(
@@ -258,12 +281,64 @@ function notificacoesMock(): NotificationRepository & {
       }
       return antes - store.length;
     },
+    buscarDispensa: async (nutricionistaId: string, chave: string) =>
+      dispensas.find(
+        (item) =>
+          item.nutricionistaId === nutricionistaId && item.chave === chave
+      ) ?? null,
+    registrarDispensa: async (input: RegistrarDispensaInput) => {
+      const existente = dispensas.find(
+        (item) =>
+          item.nutricionistaId === input.nutricionistaId &&
+          item.chave === input.chave
+      );
+      if (existente) {
+        Object.assign(existente, input);
+        return;
+      }
+      dispensas.push({ ...input, dispensadaEm: new Date() });
+    },
+    removerDispensa: async (nutricionistaId: string, chave: string) => {
+      const index = dispensas.findIndex(
+        (item) =>
+          item.nutricionistaId === nutricionistaId && item.chave === chave
+      );
+      if (index !== -1) dispensas.splice(index, 1);
+    },
+    buscarParaDispensa: async (nutricionistaId: string, id: string) => {
+      const item = store.find(
+        (entry) => entry.id === id && entry.nutricionistaId === nutricionistaId
+      );
+      return item ? paraDispensa(item) : null;
+    },
+    listarLidasParaDispensa: async (nutricionistaId: string) =>
+      store
+        .filter(
+          (item) => item.nutricionistaId === nutricionistaId && item.lida
+        )
+        .map(paraDispensa),
+    listarDispensasPorRemetente: async (remetenteId: string) =>
+      dispensas.filter((item) => item.remetenteId === remetenteId),
+    removerDispensasPorLote: async (remetenteId: string, loteId: string) => {
+      const antes = dispensas.length;
+      for (let i = dispensas.length - 1; i >= 0; i -= 1) {
+        const item = dispensas[i]!;
+        if (
+          item.remetenteId === remetenteId &&
+          item.loteId === loteId
+        ) {
+          dispensas.splice(i, 1);
+        }
+      }
+      return antes - dispensas.length;
+    },
   };
   return repo as unknown as NotificationRepository & {
     criados: NotificationCreateInput[];
     sincronizados: NotificationCreateInput[];
     removidosPorChave: string[];
     store: NotificationRecord[];
+    dispensas: NotificacaoDispensa[];
   };
 }
 
@@ -292,6 +367,7 @@ function patientsMock(patients: PatientRecord[]): PatientRepository {
     listPatients: async () => ({ items: patients, total: patients.length, page: 1, pageSize: 100 }),
     updatePatient: async () => patientRecord(),
     archivePatient: async () => true,
+    restorePatient: async () => patientRecord(),
   } as unknown as PatientRepository;
 }
 
@@ -813,6 +889,7 @@ describe("listarAvisos (central do admin)", () => {
     const aviso: AdminBroadcast = result.data.items[0]!;
     expect(aviso.total).toBe(2);
     expect(aviso.lidas).toBe(1);
+    expect(aviso.todosReceberam).toBe(false);
     expect(aviso.destinatarios).toHaveLength(2);
     expect(aviso.destinatarios.map((item) => item.nome).sort()).toEqual([
       "Dr. Bruno",
@@ -962,5 +1039,262 @@ describe("limparLidas (sino)", () => {
     const { service } = montarServico();
     const result = await service.limparLidas("sessao-invalida");
     expect(result).toEqual({ success: false, reason: "UNAUTHORIZED" });
+  });
+});
+
+describe("dispensa de derivadas (o sino não volta após limpar)", () => {
+  function montarComConsultaAmanha() {
+    return montarServico({
+      appointments: appointmentsMock({
+        "2026-12-10": [
+          appointmentRecord({
+            id: "appt-amanha-1",
+            data: "2026-12-10",
+            horario: "09:00",
+            pacienteNome: "Maria Silva",
+          }),
+        ],
+      }),
+    });
+  }
+
+  it("limpar lidas não recria a derivada com a mesma condição na próxima leitura", async () => {
+    const { service, notificacoes } = montarComConsultaAmanha();
+    const primeira = await service.list(SESSION_ID, { page: 1, pageSize: 50 });
+    expect(primeira.success).toBe(true);
+    expect(notificacoes.store).toHaveLength(1);
+    expect(notificacoes.criados).toHaveLength(1);
+
+    await service.markAllAsRead(SESSION_ID);
+    const limpas = await service.limparLidas(SESSION_ID);
+    expect(limpas).toEqual({ success: true, data: { removidas: 1 } });
+    expect(notificacoes.store).toHaveLength(0);
+    expect(notificacoes.dispensas).toHaveLength(1);
+
+    // A leitura seguinte roda o motor de regras de novo: a mesma
+    // consulta de amanhã não pode voltar.
+    const segunda = await service.list(SESSION_ID, { page: 1, pageSize: 50 });
+    expect(segunda.success).toBe(true);
+    if (!segunda.success) return;
+    expect(segunda.data.total).toBe(0);
+    expect(segunda.data.naoLidas).toBe(0);
+    expect(notificacoes.criados).toHaveLength(1);
+    expect(notificacoes.store).toHaveLength(0);
+  });
+
+  it("excluir uma derivada (DELETE) também impede a recriação", async () => {
+    const { service, notificacoes } = montarComConsultaAmanha();
+    await service.list(SESSION_ID, { page: 1, pageSize: 50 });
+    const id = notificacoes.store[0]!.id;
+
+    const removida = await service.remove(SESSION_ID, id);
+    expect(removida).toEqual({ success: true });
+    expect(notificacoes.dispensas).toHaveLength(1);
+
+    await service.list(SESSION_ID, { page: 1, pageSize: 50 });
+    expect(notificacoes.store).toHaveLength(0);
+    expect(notificacoes.criados).toHaveLength(1);
+  });
+
+  it("marcar como lida sem limpar mantém a notificação lida, sem duplicar", async () => {
+    const { service, notificacoes } = montarComConsultaAmanha();
+    await service.list(SESSION_ID, { page: 1, pageSize: 50 });
+    const id = notificacoes.store[0]!.id;
+    await service.markAsRead(SESSION_ID, id);
+
+    const segunda = await service.list(SESSION_ID, { page: 1, pageSize: 50 });
+    expect(segunda.success).toBe(true);
+    if (!segunda.success) return;
+    expect(segunda.data.total).toBe(1);
+    expect(segunda.data.naoLidas).toBe(0);
+    expect(notificacoes.store).toHaveLength(1);
+  });
+
+  it("conteúdo alterado recria a derivada (a dispensa antiga não bloqueia)", async () => {
+    const paciente = patientRecord({
+      id: "patient-2",
+      nome: "João Santos",
+      telefone: null,
+      email: null,
+      cpf: null,
+      contato: "sem-numero",
+    });
+    const { service, notificacoes } = montarServico({
+      patients: patientsMock([paciente]),
+      measurements: measurementsMock(new Set(["patient-2"])),
+    });
+    await service.list(SESSION_ID, { page: 1, pageSize: 50 });
+    expect(notificacoes.store).toHaveLength(1);
+    expect(notificacoes.store[0]?.mensagem).toBe(
+      "Faltam: telefone, e-mail, CPF, medições."
+    );
+
+    await service.markAllAsRead(SESSION_ID);
+    await service.limparLidas(SESSION_ID);
+    expect(notificacoes.store).toHaveLength(0);
+
+    // O paciente cadastrou o telefone: a condição mudou (outro
+    // conteúdo), então o aviso volta — agora com a lista atualizada.
+    paciente.telefone = "(91) 99999-2222";
+    const segunda = await service.list(SESSION_ID, { page: 1, pageSize: 50 });
+    expect(segunda.success).toBe(true);
+    if (!segunda.success) return;
+    expect(segunda.data.total).toBe(1);
+    expect(notificacoes.store[0]?.mensagem).toBe(
+      "Faltam: e-mail, CPF, medições."
+    );
+    // A dispensa antiga foi descartada ao recriar com outro conteúdo.
+    expect(notificacoes.dispensas).toHaveLength(0);
+  });
+});
+
+describe("listarAvisos — todosReceberam e dispensas", () => {
+  it("marca Todos receberam quando todos leram", async () => {
+    const { service, notificacoes } = montarServico();
+    await service.criarAviso(ADMIN_SESSION_ID, {
+      titulo: "Manutenção",
+      mensagem: "Sistema fora do ar no sábado.",
+      destino: { tipo: "todos" },
+    });
+    for (const item of notificacoes.store) item.lida = true;
+
+    const result = await service.listarAvisos(ADMIN_SESSION_ID, 1, 20);
+    expect(result.success).toBe(true);
+    if (!result.success) return;
+    const aviso = result.data.items[0]!;
+    expect(aviso.total).toBe(2);
+    expect(aviso.lidas).toBe(2);
+    expect(aviso.todosReceberam).toBe(true);
+  });
+
+  it("não marca Todos receberam enquanto alguém não leu", async () => {
+    const { service, notificacoes } = montarServico();
+    await service.criarAviso(ADMIN_SESSION_ID, {
+      titulo: "Manutenção",
+      mensagem: "Sistema fora do ar no sábado.",
+      destino: { tipo: "todos" },
+    });
+    notificacoes.store[0]!.lida = true;
+
+    const result = await service.listarAvisos(ADMIN_SESSION_ID, 1, 20);
+    expect(result.success).toBe(true);
+    if (!result.success) return;
+    const aviso = result.data.items[0]!;
+    expect(aviso.total).toBe(2);
+    expect(aviso.lidas).toBe(1);
+    expect(aviso.todosReceberam).toBe(false);
+  });
+
+  it("conta quem apagou a cópia: leu + apagou = todos receberam", async () => {
+    const { service, notificacoes } = montarServico();
+    const criado = await service.criarAviso(ADMIN_SESSION_ID, {
+      titulo: "Manutenção",
+      mensagem: "Sistema fora do ar no sábado.",
+      destino: { tipo: "todos" },
+    });
+    expect(criado.success).toBe(true);
+    if (!criado.success) return;
+    const loteId = criado.data.loteId;
+    // Dra. Ana leu; Dr. Bruno leu e apagou a cópia do sino.
+    notificacoes.store[0]!.lida = true;
+    const indiceBruno = notificacoes.store.findIndex(
+      (item) => item.nutricionistaId === "nutri-2"
+    );
+    notificacoes.store.splice(indiceBruno, 1);
+    notificacoes.dispensas.push({
+      nutricionistaId: "nutri-2",
+      chave: `aviso:${loteId}:nutri-2`,
+      conteudoHash: "hash",
+      titulo: "Manutenção",
+      mensagem: "Sistema fora do ar no sábado.",
+      criadoEm: new Date("2026-12-09T12:00:00.000Z"),
+      remetenteId: ADMIN_ID,
+      loteId,
+      dispensadaEm: new Date("2026-12-09T13:00:00.000Z"),
+    });
+
+    const result = await service.listarAvisos(ADMIN_SESSION_ID, 1, 20);
+    expect(result.success).toBe(true);
+    if (!result.success) return;
+    const aviso = result.data.items[0]!;
+    expect(aviso.total).toBe(2);
+    expect(aviso.lidas).toBe(2);
+    expect(aviso.todosReceberam).toBe(true);
+    expect(aviso.destinatarios.map((item) => item.nome).sort()).toEqual([
+      "Dr. Bruno",
+      "Dra. Ana",
+    ]);
+  });
+
+  it("lote com todas as cópias apagadas continua na lista como Todos receberam", async () => {
+    const { service, notificacoes } = montarServico();
+    const criado = await service.criarAviso(ADMIN_SESSION_ID, {
+      titulo: "Aviso individual",
+      mensagem: "Só para você.",
+      destino: { tipo: "nutricionista", nutricionistaId: "nutri-2" },
+    });
+    expect(criado.success).toBe(true);
+    if (!criado.success) return;
+    const loteId = criado.data.loteId;
+    // O único destinatário apagou a cópia: nenhuma linha sobrevive.
+    notificacoes.store.length = 0;
+    notificacoes.dispensas.push({
+      nutricionistaId: "nutri-2",
+      chave: `aviso:${loteId}:nutri-2`,
+      conteudoHash: "hash",
+      titulo: "Aviso individual",
+      mensagem: "Só para você.",
+      criadoEm: new Date("2026-12-09T12:00:00.000Z"),
+      remetenteId: ADMIN_ID,
+      loteId,
+      dispensadaEm: new Date("2026-12-09T13:00:00.000Z"),
+    });
+
+    const result = await service.listarAvisos(ADMIN_SESSION_ID, 1, 20);
+    expect(result.success).toBe(true);
+    if (!result.success) return;
+    expect(result.data.total).toBe(1);
+    const aviso = result.data.items[0]!;
+    expect(aviso.total).toBe(1);
+    expect(aviso.lidas).toBe(1);
+    expect(aviso.todosReceberam).toBe(true);
+    expect(aviso.destinatarios).toHaveLength(1);
+    expect(aviso.destinatarios[0]?.nome).toBe("Dr. Bruno");
+  });
+
+  it("removerAviso exclui o lote sem cópias sobreviventes e limpa as dispensas", async () => {
+    const { service, notificacoes, audit } = montarServico();
+    const criado = await service.criarAviso(ADMIN_SESSION_ID, {
+      titulo: "Aviso individual",
+      mensagem: "Só para você.",
+      destino: { tipo: "nutricionista", nutricionistaId: "nutri-2" },
+    });
+    expect(criado.success).toBe(true);
+    if (!criado.success) return;
+    const loteId = criado.data.loteId;
+    notificacoes.store.length = 0;
+    notificacoes.dispensas.push({
+      nutricionistaId: "nutri-2",
+      chave: `aviso:${loteId}:nutri-2`,
+      conteudoHash: "hash",
+      titulo: "Aviso individual",
+      mensagem: "Só para você.",
+      criadoEm: new Date("2026-12-09T12:00:00.000Z"),
+      remetenteId: ADMIN_ID,
+      loteId,
+      dispensadaEm: new Date("2026-12-09T13:00:00.000Z"),
+    });
+
+    const result = await service.removerAviso(ADMIN_SESSION_ID, loteId);
+    expect(result).toEqual({
+      success: true,
+      data: { loteId, titulo: "Aviso individual", removidas: 0 },
+    });
+    expect(notificacoes.dispensas).toHaveLength(0);
+    expect(audit.record).toHaveBeenCalled();
+    const lista = await service.listarAvisos(ADMIN_SESSION_ID, 1, 20);
+    expect(lista.success).toBe(true);
+    if (!lista.success) return;
+    expect(lista.data.total).toBe(0);
   });
 });

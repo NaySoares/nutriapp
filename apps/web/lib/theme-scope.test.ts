@@ -25,6 +25,18 @@ const AUTH_FORMS_PATH = fileURLToPath(
 const SHORTCUT_LABEL_PATH = fileURLToPath(
   new URL("../components/ui/label/shortcut-label.tsx", import.meta.url),
 );
+const MODAL_HOST_PATH = fileURLToPath(
+  new URL("../components/ui/modal/modal-host.tsx", import.meta.url),
+);
+const AUTOCOMPLETE_PATH = fileURLToPath(
+  new URL("../components/ui/autocomplete/index.tsx", import.meta.url),
+);
+const TOOLTIP_PATH = fileURLToPath(
+  new URL("../components/ui/tooltip.tsx", import.meta.url),
+);
+const AUTH_BOUNDARY_PATH = fileURLToPath(
+  new URL("../components/auth-boundary.tsx", import.meta.url),
+);
 
 /** Remove comentários de linha e de bloco antes de afirmar sobre o código:
  * o texto explicativo pode citar as tags removidas sem que o teste
@@ -80,6 +92,47 @@ describe("dark mode — escopo restrito à área logada", () => {
     const inside = layout.slice(scopeStart, scopeEnd);
     expect(inside).toContain("<Toaster");
     expect(inside).toContain("<ModalHost");
+  });
+
+  it("nenhum portal da área logada escapa de .app-theme (ModalHost, Autocomplete e Tooltip não usam document.body)", () => {
+    // A causa do bug: os três faziam createPortal(..., document.body),
+    // fora de .app-theme, então os tokens escuros (que só existem sob
+    // [data-theme="dark"] .app-theme) não se aplicavam e tudo abria
+    // claro no dark. Os comentários explicativos citam document.body,
+    // por isso a checagem é sobre o código sem comentários.
+    for (const path of [MODAL_HOST_PATH, AUTOCOMPLETE_PATH, TOOLTIP_PATH]) {
+      const source = stripComments(readFileSync(path, "utf-8"));
+      expect(source).toContain("createPortal(");
+      expect(source).not.toContain("document.body");
+    }
+  });
+
+  it("cada portal tem uma raiz renderizada dentro da área logada (container vazio do próprio componente)", () => {
+    // O portal vai para um container que o próprio componente renderiza
+    // em árvore — como o componente vive dentro de .app-theme, o
+    // conteúdo do portal herda o tema. O container é vazio e sem estilo.
+    expect(readFileSync(MODAL_HOST_PATH, "utf-8")).toContain(
+      "<div ref={portalRootRef} />",
+    );
+    expect(readFileSync(AUTOCOMPLETE_PATH, "utf-8")).toContain(
+      "<div ref={portalRootRef} />",
+    );
+    expect(readFileSync(TOOLTIP_PATH, "utf-8")).toContain(
+      "<span ref={portalRootRef} />",
+    );
+  });
+
+  it("o AuthBoundary vive dentro de .app-theme (o modal de acesso herda o tema)", () => {
+    // O AuthBoundary renderiza o AvisoAcessoModal (assinatura cancelada
+    // / conta bloqueada), que usa os tokens — como irmão de .app-theme
+    // ele ficava fora do escopo e abria claro no dark.
+    const boundary = readFileSync(AUTH_BOUNDARY_PATH, "utf-8");
+    expect(boundary).toContain("<AvisoAcessoModal");
+    const layout = readFileSync(LAYOUT_PATH, "utf-8");
+    const scopeStart = layout.indexOf('className="app-theme min-h-screen"');
+    const scopeEnd = layout.indexOf("</div>", scopeStart);
+    const inside = layout.slice(scopeStart, scopeEnd);
+    expect(inside).toContain("<AuthBoundary>");
   });
 
   it("o esquema escuro de controles nativos (color-scheme: dark) só existe dentro do bloco com escopo", () => {

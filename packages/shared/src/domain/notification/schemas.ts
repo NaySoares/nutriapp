@@ -85,6 +85,11 @@ export const adminBroadcastSchema = z.object({
   criadoEm: z.string().datetime({ offset: true }),
   total: z.number().int(),
   lidas: z.number().int(),
+  // "Todos receberam": todo destinatário original leu a cópia ou a
+  // apagou do próprio sino (ler ou apagar = recebeu o aviso). Inclui
+  // os que já apagaram a cópia — sem isso o lote sumiria da lista
+  // quando todos limpassem o sino e a tag nunca apareceria.
+  todosReceberam: z.boolean(),
   destinatarios: z.array(adminBroadcastDestinatarioSchema),
 });
 

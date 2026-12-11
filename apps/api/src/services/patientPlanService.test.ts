@@ -69,6 +69,7 @@ function planoPacienteRecord(
             carboidratoG: 56,
             fibraG: null,
             sodioMg: 2,
+            substitutos: [],
           },
         ],
       },

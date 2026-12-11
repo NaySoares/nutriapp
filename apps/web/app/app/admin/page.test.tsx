@@ -156,6 +156,7 @@ const avisosResponse = {
         criadoEm: "2026-12-09T12:00:00.000Z",
         total: 2,
         lidas: 1,
+        todosReceberam: false,
         destinatarios: [
           { nutricionistaId: "nutri-1", nome: "Ana Souza", lida: true },
           { nutricionistaId: "nutri-2", nome: "Bruno", lida: false },
@@ -357,6 +358,57 @@ describe("AdminPage — admin", () => {
     expect(
       screen.getByRole("button", { name: "Enviar aviso" })
     ).toBeInTheDocument();
+  });
+
+  it("exibe a tag Todos receberam quando todos os destinatários receberam", async () => {
+    const item = avisosResponse.avisos.items[0]!;
+    item.todosReceberam = true;
+    item.lidas = 2;
+    try {
+      renderPage();
+
+      fireEvent.click(screen.getByRole("button", { name: "Notificações" }));
+
+      expect(
+        await screen.findByText("Todos receberam")
+      ).toBeInTheDocument();
+      expect(screen.getByText(/2 leram/)).toBeInTheDocument();
+    } finally {
+      item.todosReceberam = false;
+      item.lidas = 1;
+    }
+  });
+
+  it("mostra o nome do nutricionista quando o aviso tem um só destinatário", async () => {
+    const item = avisosResponse.avisos.items[0]!;
+    const original = {
+      total: item.total,
+      lidas: item.lidas,
+      todosReceberam: item.todosReceberam,
+      destinatarios: item.destinatarios,
+    };
+    item.total = 1;
+    item.lidas = 1;
+    item.todosReceberam = true;
+    item.destinatarios = [
+      { nutricionistaId: "nutri-1", nome: "Ana Souza", lida: true },
+    ];
+    try {
+      renderPage();
+
+      fireEvent.click(screen.getByRole("button", { name: "Notificações" }));
+
+      expect(
+        await screen.findByText(/Para Ana Souza/)
+      ).toBeInTheDocument();
+      expect(screen.getByText(/1 destinatário/)).toBeInTheDocument();
+      expect(screen.getByText("Todos receberam")).toBeInTheDocument();
+    } finally {
+      item.total = original.total;
+      item.lidas = original.lidas;
+      item.todosReceberam = original.todosReceberam;
+      item.destinatarios = original.destinatarios;
+    }
   });
 
   it("envia um aviso para todos os nutricionistas", async () => {

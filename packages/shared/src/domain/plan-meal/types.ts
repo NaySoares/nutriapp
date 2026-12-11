@@ -4,6 +4,7 @@ import type {
   ItemRefeicaoPlanoUpdateSchema,
   RefeicaoPlanoCreateSchema,
   RefeicaoPlanoUpdateSchema,
+  substitutoPlanoSchema,
 } from "./schemas.js";
 
 export type RefeicaoPlanoCreate = z.infer<typeof RefeicaoPlanoCreateSchema>;
@@ -16,6 +17,9 @@ export type ItemRefeicaoPlanoCreate = z.infer<
 export type ItemRefeicaoPlanoUpdate = z.infer<
   typeof ItemRefeicaoPlanoUpdateSchema
 >;
+
+/** Alimento substituto de um item do plano (snapshot da porção). */
+export type SubstitutoPlano = z.infer<typeof substitutoPlanoSchema>;
 
 /**
  * Item de uma refeição de plano, como devolvido pela API. Os valores
@@ -37,6 +41,11 @@ export type ItemRefeicaoPlanoRecord = {
   carboidratoG: number | null;
   fibraG: number | null;
   sodioMg: number | null;
+  /**
+   * Alimentos substitutos deste item, salvos no plano. Não somam nos
+   * macros do plano: os totais consideram só os itens normais.
+   */
+  substitutos: SubstitutoPlano[];
 };
 
 /**
