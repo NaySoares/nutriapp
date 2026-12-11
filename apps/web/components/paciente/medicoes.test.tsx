@@ -274,9 +274,9 @@ describe("MedicoesTab", () => {
 
     await screen.findByText("Meta de peso");
     expect(screen.getByText("Meta:", { exact: false })).toBeInTheDocument();
-    // De 80 kg para a meta de 65 kg; com 70 kg, 66% do caminho (piso,
-    // para nunca exibir 100% antes da meta), faltam 5 kg.
-    expect(screen.getByText(/66% da meta/)).toBeInTheDocument();
+    // De 80 kg para a meta de 65 kg; com 70 kg, 66,7% do caminho (1 casa,
+    // nunca 100% antes da meta: acima de 99,9% trava em 99,9%), faltam 5 kg.
+    expect(screen.getByText(/66,7% da meta/)).toBeInTheDocument();
     expect(screen.getByText(/Faltam:/)).toBeInTheDocument();
   });
 
@@ -297,7 +297,7 @@ describe("MedicoesTab", () => {
 
     await screen.findByText("Meta de peso");
     expect(screen.queryByText(/meta atingida/)).not.toBeInTheDocument();
-    expect(screen.getByText(/98% da meta/)).toBeInTheDocument();
+    expect(screen.getByText(/98,8% da meta/)).toBeInTheDocument();
     expect(screen.getByText(/Faltam:/)).toBeInTheDocument();
   });
 
@@ -317,10 +317,109 @@ describe("MedicoesTab", () => {
     render(<MedicoesTab pacienteId={PACIENTE_ID} />);
 
     await screen.findByText("Meta de peso");
-    expect(screen.getByText(/100% da meta/)).toBeInTheDocument();
+    expect(screen.getByText(/100,0% da meta/)).toBeInTheDocument();
     expect(screen.getByText(/meta atingida!/)).toBeInTheDocument();
     // Atingida, não falta nada — sem "Faltam: 0,1 kg" contraditório.
     expect(screen.queryByText(/Faltam:/)).not.toBeInTheDocument();
+  });
+
+  it("mostra a meta com 2 casas, sem o arredondamento contradizer a comparação", async () => {
+    // Regressão do erro de arredondamento: com 1 casa, 67,96 kg virava
+    // "68,0 kg" — igual à meta de 68 kg — e "Faltam: 0,0 kg" com a meta
+    // ainda não atingida. Com 2 casas (precisão do banco), a tela mostra
+    // os mesmos valores que a comparação exata usa.
+    const medicoes = [
+      medicaoExemplo({ pesoKg: 67.96, imc: 24.97 }),
+      medicaoExemplo({
+        id: "77777777-7777-4777-8777-000000000002",
+        data: "2026-11-08",
+        pesoKg: 60,
+        imc: 22.04,
+        percentualGordura: null,
+        rcq: null,
+      }),
+    ];
+    mockApi(medicoes, { metaPesoKg: 68, metaPesoData: "2027-03-08" });
+    const { container } = render(<MedicoesTab pacienteId={PACIENTE_ID} />);
+
+    await screen.findByText("Meta de peso");
+    expect(container.textContent).toContain("Meta: 68,00 kg");
+    expect(container.textContent).toContain("Atual: 67,96 kg");
+    expect(container.textContent).toContain("Faltam: 0,04 kg");
+    expect(screen.getByText(/99,5% da meta/)).toBeInTheDocument();
+    // Sem o "Faltam: 0,0 kg" contraditório de antes (1 casa arredondava
+    // o restante de 0,04 kg para zero com a meta ainda não atingida).
+    expect(container.textContent).not.toContain("Faltam: 0,0 kg");
+    expect(screen.queryByText(/meta atingida/)).not.toBeInTheDocument();
+  });
+
+  it("nunca exibe 100% da meta antes de atingi-la", async () => {
+    // 99,96% do caminho: com 1 casa seria "100,0%" — trava em 99,9%.
+    const medicoes = [
+      medicaoExemplo({ pesoKg: 69.996, imc: 25.71 }),
+      medicaoExemplo({
+        id: "77777777-7777-4777-8777-000000000002",
+        data: "2026-11-08",
+        pesoKg: 60,
+        imc: 22.04,
+        percentualGordura: null,
+        rcq: null,
+      }),
+    ];
+    mockApi(medicoes, { metaPesoKg: 70, metaPesoData: "2027-03-08" });
+    const { container } = render(<MedicoesTab pacienteId={PACIENTE_ID} />);
+
+    await screen.findByText("Meta de peso");
+    expect(screen.getByText(/99,9% da meta/)).toBeInTheDocument();
+    expect(container.textContent).not.toContain("100,0% da meta");
+    expect(container.textContent).toContain("menos de 0,01 kg");
+    expect(screen.queryByText(/meta atingida/)).not.toBeInTheDocument();
+  });
+
+  it("mostra o tooltip com data e valor ao passar o mouse num ponto do gráfico", async () => {
+    const medicoes = [
+      medicaoExemplo(),
+      medicaoExemplo({
+        id: "77777777-7777-4777-8777-000000000002",
+        data: "2026-11-08",
+        pesoKg: 72,
+        imc: 26.45,
+        classificacaoImc: "sobrepeso",
+        percentualGordura: null,
+        rcq: null,
+      }),
+    ];
+    mockApi(medicoes);
+    const { container } = render(<MedicoesTab pacienteId={PACIENTE_ID} />);
+    await screen.findAllByText("70,0 kg");
+
+    expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
+    const ponto = container.querySelector('circle[r="12"]');
+    expect(ponto).not.toBeNull();
+    // mouseOver/mouseOut: é deles que o React sintetiza onMouseEnter/Leave.
+    fireEvent.mouseOver(ponto as Element);
+    expect(await screen.findByRole("tooltip")).toHaveTextContent(
+      "08/11/2026 · 72,0 kg",
+    );
+    fireEvent.mouseOut(ponto as Element);
+    expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
+  });
+
+  it("usa os mesmos cartões do Resumo: Peso atual, IMC, RCQ e GET", async () => {
+    mockApi([medicaoExemplo()]);
+    render(<MedicoesTab pacienteId={PACIENTE_ID} />);
+    await screen.findAllByText("70,0 kg");
+
+    expect(screen.getByText("Peso atual")).toBeInTheDocument();
+    expect(screen.queryByText("IMC calculado")).not.toBeInTheDocument();
+    expect(screen.getByText("Relação cintura/quadril")).toBeInTheDocument();
+    expect(screen.getByText("Gasto energético estimado")).toBeInTheDocument();
+    expect(
+      screen.getByText(/Última medição em 08\/12\/2026/),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/TMB 1\.400 kcal · Moderado/),
+    ).toBeInTheDocument();
   });
 
   it("mostra peso e IMC em gráficos separados e o de peso atualiza ao salvar", async () => {
@@ -535,19 +634,43 @@ describe("MedicoesTab", () => {
     expect(screen.getAllByText("-2,0 kg").length).toBeGreaterThan(0);
   });
 
-  it("exclui só no segundo clique de confirmação", async () => {
+  it("avisa no primeiro clique que excluir pede confirmação, e cancela", async () => {
     mockApi([medicaoExemplo()]);
     render(<MedicoesTab pacienteId={PACIENTE_ID} />);
     await screen.findAllByText("70,0 kg");
 
-    const botaoExcluir = screen.getByTitle("Excluir medição");
+    const botaoExcluir = screen.getByTitle(
+      "Excluir medição — pede confirmação antes de excluir",
+    );
     fireEvent.click(botaoExcluir);
+    // Nada foi excluído: o botão virou "Confirmar exclusão" e um aviso
+    // inline diz o que o segundo clique faz.
     expect(apiMock.apiRequest).not.toHaveBeenCalledWith(
       "/measurements/77777777-7777-4777-8777-000000000001",
       { method: "DELETE" },
     );
-    fireEvent.click(botaoExcluir);
+    expect(screen.getByText("Confirmar exclusão")).toBeInTheDocument();
+    expect(
+      screen.getByText(/A exclusão não pode ser desfeita/),
+    ).toBeInTheDocument();
 
+    // Cancelar desarma sem excluir.
+    fireEvent.click(screen.getByTitle("Cancelar exclusão"));
+    expect(screen.queryByText("Confirmar exclusão")).not.toBeInTheDocument();
+    expect(apiMock.apiRequest).not.toHaveBeenCalledWith(
+      "/measurements/77777777-7777-4777-8777-000000000001",
+      { method: "DELETE" },
+    );
+
+    // Armar de novo e confirmar exclui.
+    fireEvent.click(
+      screen.getByTitle(
+        "Excluir medição — pede confirmação antes de excluir",
+      ),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "Confirmar exclusão" }),
+    );
     await waitFor(() => {
       expect(apiMock.apiRequest).toHaveBeenCalledWith(
         "/measurements/77777777-7777-4777-8777-000000000001",
