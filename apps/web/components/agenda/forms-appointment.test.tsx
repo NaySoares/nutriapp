@@ -184,3 +184,239 @@ describe("FormsNewAppointment — agendar paciente do seed", () => {
     expect(onClose).toHaveBeenCalled();
   });
 });
+
+describe("FormsNewAppointment — edição de consulta", () => {
+  const patched: unknown[] = [];
+
+  beforeEach(() => {
+    patched.length = 0;
+    apiMock.apiRequest.mockReset();
+    apiMock.apiRequest.mockImplementation(async (path: string, config?: { method?: string; data?: unknown }) => {
+      if (path === `/patients/${MARIANA_ID}`) {
+        return { paciente: marianaRecord() };
+      }
+      if (path.startsWith("/patients")) {
+        return { pacientes: { items: [marianaList()], total: 1, page: 1, pageSize: 10 } };
+      }
+      if (path === "/me/settings") {
+        return { configuracoes: DEFAULT_SETTINGS };
+      }
+      if (path.startsWith("/appointments/") && config?.method === "PATCH") {
+        patched.push(config.data);
+        return {
+          agendamento: {
+            ...appointmentRecord(),
+            tipoConsulta: "acompanhamento",
+            note: "Trazer exames",
+          },
+        };
+      }
+      throw new Error(`rota não mockada: ${path}`);
+    });
+    useSettingsStore.getState().setSettings(DEFAULT_SETTINGS);
+    useAppointmentContext.getState().clearPatient();
+  });
+
+  it("pré-preenche os campos da consulta e envia PATCH com os campos alterados", async () => {
+    const onClose = vi.fn();
+    const onUpdated = vi.fn();
+    const { container } = render(
+      <FormsNewAppointment
+        appointment={appointmentRecord()}
+        onClose={onClose}
+        onUpdated={onUpdated}
+      />,
+    );
+
+    // Nome pré-preenchido (e travado: o paciente vem do cadastro).
+    expect(await screen.findByDisplayValue("Mariana Costa")).toBeInTheDocument();
+    expect(
+      (container.querySelector("#appointment-date-input") as HTMLInputElement).value,
+    ).toBe("2026-12-10");
+    expect(
+      (container.querySelector("#appointment-time-input") as HTMLInputElement).value,
+    ).toBe("14:00");
+
+    const kindSelect = container.querySelector(
+      "#appointment-kind-select",
+    ) as HTMLSelectElement;
+    fireEvent.change(kindSelect, { target: { value: "acompanhamento" } });
+    const noteInput = container.querySelector(
+      "#appointment-note-input",
+    ) as HTMLTextAreaElement;
+    fireEvent.change(noteInput, { target: { value: "Trazer exames" } });
+
+    fireEvent.click(screen.getByRole("button", { name: /Salvar alterações/ }));
+
+    await waitFor(() => expect(patched).toHaveLength(1));
+    expect(patched[0]).toMatchObject({
+      pacienteId: MARIANA_ID,
+      data: "2026-12-10",
+      horario: "14:00",
+      duracao: 45,
+      tipoConsulta: "acompanhamento",
+      note: "Trazer exames",
+    });
+    expect(onUpdated).toHaveBeenCalledWith(
+      expect.objectContaining({ tipoConsulta: "acompanhamento" }),
+    );
+    expect(onClose).toHaveBeenCalled();
+  });
+
+  it("edição sem vínculo permite trocar o nome livre", async () => {
+    const onClose = vi.fn();
+    const onUpdated = vi.fn();
+    render(
+      <FormsNewAppointment
+        appointment={{
+          ...appointmentRecord(),
+          pacienteId: null,
+          pacienteNome: "Avulso Nome",
+        }}
+        onClose={onClose}
+        onUpdated={onUpdated}
+      />,
+    );
+
+    const nameInput = await screen.findByDisplayValue("Avulso Nome");
+    fireEvent.change(nameInput, { target: { value: "Outro Nome" } });
+    fireEvent.click(screen.getByRole("button", { name: /Salvar alterações/ }));
+
+    await waitFor(() => expect(patched).toHaveLength(1));
+    const payload = patched[0] as Record<string, unknown>;
+    expect(payload.pacienteNome).toBe("Outro Nome");
+    expect(payload).not.toHaveProperty("pacienteId");
+    expect(onUpdated).toHaveBeenCalled();
+    expect(onClose).toHaveBeenCalled();
+  });
+});
+
+describe("FormsNewAppointment — aviso de consulta futura", () => {
+  const posted: unknown[] = [];
+  let proximo: AppointmentRecord | null = null;
+
+  beforeEach(() => {
+    posted.length = 0;
+    proximo = {
+      ...appointmentRecord(),
+      data: "2026-12-20",
+      horario: "10:00",
+      status: "confirmada",
+      tipoConsulta: "primeira_consulta",
+    };
+    apiMock.apiRequest.mockReset();
+    apiMock.apiRequest.mockImplementation(async (path: string, config?: { method?: string; data?: unknown }) => {
+      if (path.startsWith("/patients")) {
+        return { pacientes: { items: [marianaList()], total: 1, page: 1, pageSize: 10 } };
+      }
+      if (path === "/me/settings") {
+        return { configuracoes: DEFAULT_SETTINGS };
+      }
+      if (path.startsWith("/appointments/paciente/")) {
+        return { proximo };
+      }
+      if (path === "/appointments" && config?.method === "POST") {
+        posted.push(config.data);
+        return { agendamento: appointmentRecord() };
+      }
+      throw new Error(`rota não mockada: ${path}`);
+    });
+    useSettingsStore.getState().setSettings(DEFAULT_SETTINGS);
+    useAppointmentContext.getState().clearPatient();
+  });
+
+  async function selecionarMariana() {
+    render(<FormsNewAppointment onClose={vi.fn()} />);
+    fireEvent.change(screen.getByPlaceholderText("Ex.: Ana Carolina Souza"), {
+      target: { value: "Mariana" },
+    });
+    const suggestion = await screen.findByRole("button", { name: "Mariana Costa" }, { timeout: 5000 });
+    fireEvent.click(suggestion);
+  }
+
+  function preencherData(container: HTMLElement) {
+    const dateInput = container.querySelector("#appointment-date-input") as HTMLInputElement;
+    fireEvent.change(dateInput, { target: { value: proximoDiaUtil() } });
+  }
+
+  it("mostra o aviso com data, horário e status da consulta futura", async () => {
+    await selecionarMariana();
+
+    expect(
+      await screen.findByText("Este paciente já tem uma consulta futura"),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/20\/12\/2026/)).toBeInTheDocument();
+    expect(screen.getByText(/10:00/)).toBeInTheDocument();
+    expect(screen.getByText(/Confirmada/)).toBeInTheDocument();
+  });
+
+  it("remarcar para essa data preenche a data da consulta existente", async () => {
+    const { container } = render(<FormsNewAppointment onClose={vi.fn()} />);
+    fireEvent.change(screen.getByPlaceholderText("Ex.: Ana Carolina Souza"), {
+      target: { value: "Mariana" },
+    });
+    const suggestion = await screen.findByRole("button", { name: "Mariana Costa" }, { timeout: 5000 });
+    fireEvent.click(suggestion);
+
+    await screen.findByText("Este paciente já tem uma consulta futura");
+    fireEvent.click(screen.getByRole("button", { name: "Remarcar para essa data" }));
+
+    expect(
+      (container.querySelector("#appointment-date-input") as HTMLInputElement).value,
+    ).toBe("2026-12-20");
+    expect(
+      screen.queryByText("Este paciente já tem uma consulta futura"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("manter os dois dispensa o aviso e permite agendar", async () => {
+    const { container } = render(<FormsNewAppointment onClose={vi.fn()} />);
+    fireEvent.change(screen.getByPlaceholderText("Ex.: Ana Carolina Souza"), {
+      target: { value: "Mariana" },
+    });
+    const suggestion = await screen.findByRole("button", { name: "Mariana Costa" }, { timeout: 5000 });
+    fireEvent.click(suggestion);
+
+    await screen.findByText("Este paciente já tem uma consulta futura");
+    fireEvent.click(screen.getByRole("button", { name: "Manter os dois" }));
+    expect(
+      screen.queryByText("Este paciente já tem uma consulta futura"),
+    ).not.toBeInTheDocument();
+
+    preencherData(container);
+    fireEvent.click(screen.getByRole("button", { name: /Adicionar à agenda/ }));
+
+    // O aviso não bloqueia: o agendamento é criado mesmo com a consulta futura.
+    await waitFor(() => expect(posted).toHaveLength(1));
+  });
+
+  it("sem consulta futura não mostra aviso", async () => {
+    proximo = null;
+    await selecionarMariana();
+
+    await screen.findByDisplayValue("Mariana Costa");
+    expect(
+      screen.queryByText("Este paciente já tem uma consulta futura"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("agendar com observações envia note no payload", async () => {
+    proximo = null;
+    const { container } = render(<FormsNewAppointment onClose={vi.fn()} />);
+    fireEvent.change(screen.getByPlaceholderText("Ex.: Ana Carolina Souza"), {
+      target: { value: "Mariana" },
+    });
+    const suggestion = await screen.findByRole("button", { name: "Mariana Costa" }, { timeout: 5000 });
+    fireEvent.click(suggestion);
+
+    const noteInput = container.querySelector(
+      "#appointment-note-input",
+    ) as HTMLTextAreaElement;
+    fireEvent.change(noteInput, { target: { value: "Trazer exames" } });
+    preencherData(container);
+    fireEvent.click(screen.getByRole("button", { name: /Adicionar à agenda/ }));
+
+    await waitFor(() => expect(posted).toHaveLength(1));
+    expect(posted[0]).toMatchObject({ note: "Trazer exames" });
+  });
+});

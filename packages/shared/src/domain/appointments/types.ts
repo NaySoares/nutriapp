@@ -44,6 +44,17 @@ export type ListAppointmentsResult =
   | { success: false; reason: "UNAUTHORIZED" }
   | { success: false; reason: "PERSONA_INVALIDA" };
 
+/**
+ * Próxima consulta futura válida de um paciente (status confirmado ou
+ * aguardando confirmação, em data/hora posterior à referência): usada
+ * pelo aviso de agendamento duplicado no formulário de agendamento.
+ * `data` é null quando não há nenhuma.
+ */
+export type FindUpcomingAppointmentResult =
+  | { success: true; data: AppointmentRecord | null }
+  | { success: false; reason: "UNAUTHORIZED" }
+  | { success: false; reason: "NOT_FOUND" };
+
 export type UpdateAppointmentResult =
   | {
       success: true;
@@ -53,7 +64,8 @@ export type UpdateAppointmentResult =
     }
   | { success: false; reason: "UNAUTHORIZED" }
   | { success: false; reason: "NOT_FOUND" }
-  | { success: false; reason: "PATIENT_NOT_FOUND" };
+  | { success: false; reason: "PATIENT_NOT_FOUND" }
+  | { success: false; reason: "SCHEDULE_CONFLICT" };
 
 export type DeleteAppointmentResult =
   | { success: true }

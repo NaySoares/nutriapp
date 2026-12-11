@@ -21,6 +21,7 @@ export {
 export type {
   Atendimentos,
   CreateAppointmentResult,
+  FindUpcomingAppointmentResult,
   ListAppointmentsResult,
   DeleteAppointmentResult,
   UpdateAppointmentResult,

@@ -112,9 +112,12 @@ describe("WeekCalendar", () => {
     expect(onSelectDate).toHaveBeenCalledWith("2026-12-07");
   });
 
-  it("mostra o botão Adicionar nos dias vazios quando onAddAppointment existe", () => {
+  it("mostra o botão Adicionar em todos os dias quando onAddAppointment existe", () => {
+    // Regressão: o botão só aparecia nos dias vazios e não dava para
+    // agendar num dia que já tinha consulta — agora aparece também nos
+    // dias com consultas (2 dias com + 5 vazios = 7 botões).
     renderCalendar();
-    expect(screen.getAllByText("Adicionar")).toHaveLength(5);
+    expect(screen.getAllByText("Adicionar")).toHaveLength(7);
   });
 
   it("chama onAddAppointment com a data ao clicar em Adicionar", () => {
@@ -123,6 +126,16 @@ describe("WeekCalendar", () => {
     fireEvent.click(addButtons[0]!.closest("button")!);
     expect(onAddAppointment).toHaveBeenCalledTimes(1);
     expect(onAddAppointment.mock.calls[0]![0]).toMatch(/^2026-12-/);
+  });
+
+  it("chama onAddAppointment com a data do dia mesmo quando o dia já tem consultas", () => {
+    const { onAddAppointment } = renderCalendar();
+    // Os botões seguem a ordem dos dias da semana: o dia 07/12 (segunda
+    // coluna) tem 1 consulta e ainda assim tem o botão Adicionar.
+    const addButtons = screen.getAllByText("Adicionar");
+    fireEvent.click(addButtons[1]!.closest("button")!);
+    expect(onAddAppointment).toHaveBeenCalledTimes(1);
+    expect(onAddAppointment).toHaveBeenCalledWith("2026-12-07");
   });
 
   it("não mostra o botão Adicionar sem onAddAppointment", () => {

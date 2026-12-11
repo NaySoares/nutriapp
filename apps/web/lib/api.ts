@@ -67,7 +67,7 @@ function toApiError(error: AxiosError): ApiError {
 
   const parsed = apiErrorSchema.safeParse(error.response.data);
   return new ApiError(
-    parsed.success ? parsed.data.mensagem : "Não foi possível carregar dos dados.",
+    parsed.success ? parsed.data.mensagem : "Não foi possível carregar os dados.",
     error.response.status,
     error.response.data
   );
