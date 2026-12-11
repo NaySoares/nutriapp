@@ -552,7 +552,7 @@ export default function AdminPage() {
     cancelar: {
       titulo: 'Cancelar assinatura',
       descricao:
-        'A assinatura será cancelada no sistema e o usuário verá um aviso ao entrar, com um atalho para a tela de assinatura. A cobrança é demonstrativa — nada muda no Stripe.',
+        'A assinatura será cancelada no sistema e o usuário verá um aviso ao entrar, com um atalho para a tela de assinatura. A cobrança é demonstrativa — nada muda no Asaas.',
       confirmar: 'Cancelar assinatura',
       sucesso: 'Assinatura cancelada.',
       erro: 'Não foi possível cancelar a assinatura.',

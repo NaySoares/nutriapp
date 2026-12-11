@@ -234,7 +234,7 @@ export function createAdminService({
     },
 
     // Cancelar assinatura (ver docs/decisoes.md): mudança de status no
-    // sistema — a cobrança é demonstrativa e o Stripe não é tocado.
+    // sistema — a cobrança é demonstrativa e o Asaas não é tocado.
     // Independente do bloqueio: um usuário pode ter a assinatura
     // cancelada sem estar bloqueado, e vice-versa.
     async cancelarAssinatura(

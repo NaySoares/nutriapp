@@ -6,8 +6,8 @@ type Db = Pick<PrismaClient, "assinatura">;
 export type SubscriptionRow = {
   id: string;
   nutricionistaId: string;
-  stripeCustomerId: string | null;
-  stripeSubscriptionId: string | null;
+  asaasCustomerId: string | null;
+  asaasSubscriptionId: string | null;
   planoId: string;
   status: "ativa" | "inadimplente" | "cancelada" | "teste";
   currentPeriodEnd: Date | null;
@@ -17,8 +17,8 @@ export type SubscriptionRow = {
 };
 
 export type SubscriptionUpsert = {
-  stripeCustomerId?: string | null;
-  stripeSubscriptionId?: string | null;
+  asaasCustomerId?: string | null;
+  asaasSubscriptionId?: string | null;
   planoId: PlanoAssinaturaId;
   status: SubscriptionRow["status"];
   currentPeriodEnd?: Date | null;
@@ -28,8 +28,8 @@ export type SubscriptionUpsert = {
 const subscriptionSelect = {
   id: true,
   nutricionistaId: true,
-  stripeCustomerId: true,
-  stripeSubscriptionId: true,
+  asaasCustomerId: true,
+  asaasSubscriptionId: true,
   planoId: true,
   status: true,
   currentPeriodEnd: true,
@@ -45,8 +45,8 @@ function toRow(row: SubscriptionRowDb): SubscriptionRow {
   return {
     id: row.id,
     nutricionistaId: row.nutricionistaId,
-    stripeCustomerId: row.stripeCustomerId,
-    stripeSubscriptionId: row.stripeSubscriptionId,
+    asaasCustomerId: row.asaasCustomerId,
+    asaasSubscriptionId: row.asaasSubscriptionId,
     planoId: row.planoId,
     status: row.status,
     currentPeriodEnd: row.currentPeriodEnd,
@@ -71,11 +71,11 @@ export function createSubscriptionRepository(db: Db) {
       return row ? toRow(row) : null;
     },
 
-    findByStripeSubscriptionId: async (
-      stripeSubscriptionId: string,
+    findByAsaasSubscriptionId: async (
+      asaasSubscriptionId: string,
     ): Promise<SubscriptionRow | null> => {
       const row = await db.assinatura.findFirst({
-        where: { stripeSubscriptionId },
+        where: { asaasSubscriptionId },
         select: subscriptionSelect,
       });
       return row ? toRow(row) : null;
@@ -89,8 +89,8 @@ export function createSubscriptionRepository(db: Db) {
         where: { nutricionistaId },
         create: {
           nutricionistaId,
-          stripeCustomerId: data.stripeCustomerId ?? null,
-          stripeSubscriptionId: data.stripeSubscriptionId ?? null,
+          asaasCustomerId: data.asaasCustomerId ?? null,
+          asaasSubscriptionId: data.asaasSubscriptionId ?? null,
           planoId: data.planoId,
           status: data.status,
           currentPeriodEnd: data.currentPeriodEnd ?? null,
@@ -100,11 +100,11 @@ export function createSubscriptionRepository(db: Db) {
           cancelamentoMotivo: null,
         },
         update: {
-          ...(data.stripeCustomerId !== undefined
-            ? { stripeCustomerId: data.stripeCustomerId }
+          ...(data.asaasCustomerId !== undefined
+            ? { asaasCustomerId: data.asaasCustomerId }
             : {}),
-          ...(data.stripeSubscriptionId !== undefined
-            ? { stripeSubscriptionId: data.stripeSubscriptionId }
+          ...(data.asaasSubscriptionId !== undefined
+            ? { asaasSubscriptionId: data.asaasSubscriptionId }
             : {}),
           planoId: data.planoId,
           status: data.status,
@@ -124,7 +124,7 @@ export function createSubscriptionRepository(db: Db) {
     /**
      * Cancelamento feito por um administrador: marca a assinatura como
      * cancelada e guarda o motivo. Devolve null quando o usuário não
-     * tem assinatura. Não toca no Stripe — a cobrança é demonstrativa
+     * tem assinatura. Não toca no Asaas — a cobrança é demonstrativa
      * (ver docs/decisoes.md).
      */
     cancelar: async (

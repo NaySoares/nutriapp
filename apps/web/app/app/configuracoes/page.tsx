@@ -274,7 +274,7 @@ function SettingsPageContent() {
     };
   }, [persona?.nutricionistaId]);
 
-  /** Abre o checkout do Stripe para assinar ou trocar de plano. */
+  /** Abre o checkout do Asaas para assinar ou trocar de plano. */
   async function handleCheckout(planoId: PlanoAssinatura['id']) {
     setPlanoAction(`checkout:${planoId}`);
     try {
@@ -293,7 +293,7 @@ function SettingsPageContent() {
     }
   }
 
-  /** Abre o Portal do Cliente do Stripe para gerenciar a cobrança. */
+  /** Abre a cobrança mais recente no Asaas para ver e pagar a fatura. */
   async function handlePortal() {
     setPlanoAction('portal');
     try {
@@ -1375,7 +1375,7 @@ function SettingsPageContent() {
                     <div className="border-b border-[var(--line)] p-5">
                       <h2 className="section-title">Plano</h2>
                       <p className="section-subtitle">
-                        Seu plano ativo e a cobrança, gerenciados pelo Stripe.
+                        Seu plano ativo e a cobrança, gerenciados pelo Asaas.
                       </p>
                     </div>
                     <div className="divide-y divide-[var(--line)] px-5">
@@ -1430,7 +1430,7 @@ function SettingsPageContent() {
                               {STATUS_ASSINATURA_LABELS[assinatura.status].label}
                             </span>
                           </div>
-                          {!assinatura.stripeConfigurado && (
+                          {!assinatura.asaasConfigurado && (
                             <div className="py-5">
                               <div className="flex items-start gap-2 rounded-xl border border-[var(--line)] bg-[var(--panel-soft)] p-3 text-[11px] text-[var(--ink-soft)]">
                                 <Info
@@ -1439,13 +1439,13 @@ function SettingsPageContent() {
                                 />
                                 <span>
                                   A cobrança ainda não foi configurada. A
-                                  assinatura pelo Stripe ficará disponível
+                                  assinatura pelo Asaas ficará disponível
                                   quando as chaves forem configuradas.
                                 </span>
                               </div>
                             </div>
                           )}
-                          {assinatura.stripeConfigurado &&
+                          {assinatura.asaasConfigurado &&
                             assinatura.status !== 'sem_plano' &&
                             !persona && (
                               <div className="flex flex-col gap-3 py-5 sm:flex-row sm:items-center sm:justify-between">
@@ -1454,8 +1454,8 @@ function SettingsPageContent() {
                                     Cobrança
                                   </div>
                                   <div className="mt-1 text-[11px] text-[var(--muted)]">
-                                    Gerencie o cartão, as faturas e o
-                                    cancelamento no portal do Stripe.
+                                    Veja e pague a fatura atual na página do
+                                    Asaas.
                                   </div>
                                 </div>
                                 <button
@@ -1476,7 +1476,7 @@ function SettingsPageContent() {
                             </div>
                             <p className="mt-1 text-[11px] text-[var(--muted)]">
                               Assinatura única com acesso a tudo no sistema.
-                              A cobrança é gerenciada pelo Stripe.
+                              A cobrança é gerenciada pelo Asaas.
                             </p>
                             <div className="mt-4 grid gap-3">
                               {planosAssinatura.map((plano) => {
@@ -1525,7 +1525,7 @@ function SettingsPageContent() {
                                         void handleCheckout(plano.id)
                                       }
                                       disabled={
-                                        !assinatura.stripeConfigurado ||
+                                        !assinatura.asaasConfigurado ||
                                         planoAction !== null ||
                                         isCurrent
                                       }

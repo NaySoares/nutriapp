@@ -151,8 +151,8 @@ function prismaStub(): PrismaClient {
         return {
           id: "assinatura-1",
           nutricionistaId: user.id,
-          stripeCustomerId: null,
-          stripeSubscriptionId: null,
+          asaasCustomerId: null,
+          asaasSubscriptionId: null,
           planoId: user.assinatura.planoId,
           status: user.assinatura.status,
           currentPeriodEnd: user.assinatura.currentPeriodEnd,

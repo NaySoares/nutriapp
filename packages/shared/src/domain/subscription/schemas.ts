@@ -4,7 +4,7 @@ export const planoAssinaturaIdSchema = z.enum(["unico"]);
 
 /**
  * Status da assinatura como a API devolve. `sem_plano` é a ausência de
- * assinatura (nenhuma linha em `assinaturas`); os demais vêm do Stripe.
+ * assinatura (nenhuma linha em `assinaturas`); os demais vêm do Asaas.
  */
 export const statusAssinaturaSchema = z.enum([
   "sem_plano",
@@ -19,7 +19,7 @@ export const planoAssinaturaSchema = z.object({
   nome: z.string(),
   descricao: z.string(),
   recursos: z.array(z.string()),
-  /** Preço mensal exibido na tela (o Stripe cobra o preço do `price_...`). */
+  /** Preço mensal exibido na tela (o Asaas cobra o `valorMensal`). */
   preco: z.string(),
 });
 
@@ -31,8 +31,8 @@ export const assinaturaSchema = z.object({
   renovacaoEm: z.string().nullable(),
   /** True quando o cancelamento já está agendado para o fim do período. */
   cancelamentoAgendado: z.boolean(),
-  /** False quando o Stripe não está configurado (sem STRIPE_SECRET_KEY). */
-  stripeConfigurado: z.boolean(),
+  /** False quando o Asaas não está configurado (sem ASAAS_API_KEY). */
+  asaasConfigurado: z.boolean(),
 });
 
 /** Resposta de GET /me/subscription. */

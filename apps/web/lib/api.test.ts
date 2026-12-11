@@ -113,7 +113,7 @@ describe("api (instância axios)", () => {
     for (const config of [
       { url: "/admin/notificacoes", headers: { set } },
       { url: "/auth/login", headers: { set } },
-      { url: "/webhooks/stripe", headers: { set } },
+      { url: "/webhooks/asaas", headers: { set } },
       { url: "/me/password", method: "POST", headers: { set } },
       { url: "/me/logo", method: "POST", headers: { set } },
       { url: "/me/logo", method: "DELETE", headers: { set } },

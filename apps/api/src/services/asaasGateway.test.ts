@@ -1,0 +1,292 @@
+import { describe, expect, it } from "vitest";
+import {
+  createAsaasHttpGateway,
+  readAsaasConfig,
+  type AsaasGatewayConfig,
+} from "./asaasGateway.js";
+
+const API_KEY = "asaas_key_test_123";
+const WEBHOOK_TOKEN = "asaas_webhook_token_123";
+
+function config(
+  overrides: Partial<AsaasGatewayConfig> = {},
+): AsaasGatewayConfig {
+  return {
+    apiKey: API_KEY,
+    apiUrl: "https://sandbox.asaas.com/api/v3",
+    webhookToken: WEBHOOK_TOKEN,
+    appUrl: "https://app.exemplo.com",
+    ...overrides,
+  };
+}
+
+type FetchCall = { url: string; init: RequestInit };
+
+function fetchStub(
+  responses: Record<string, Record<string, unknown>>,
+  status = 200,
+): { calls: FetchCall[]; fetchFn: typeof fetch } {
+  const calls: FetchCall[] = [];
+  const fetchFn = (async (url: string, init: RequestInit) => {
+    calls.push({ url, init });
+    const key = `${init.method ?? "GET"} ${url}`;
+    const body = responses[key] ?? {};
+    return {
+      ok: status >= 200 && status < 300,
+      status,
+      json: async () => body,
+    };
+  }) as unknown as typeof fetch;
+  return { calls, fetchFn };
+}
+
+function subscriptionPayload(overrides: Record<string, unknown> = {}) {
+  return {
+    id: "sub_123",
+    customer: "cus_123",
+    status: "ACTIVE",
+    nextDueDate: "2026-02-09",
+    value: 35,
+    billingType: "PIX",
+    cycle: "MONTHLY",
+    ...overrides,
+  };
+}
+
+function paymentsPayload(urls: (string | null)[]) {
+  return {
+    data: urls.map((invoiceUrl, index) => ({
+      id: `pay_${index}`,
+      status: "PENDING",
+      dueDate: "2026-02-09",
+      value: 35,
+      invoiceUrl,
+    })),
+  };
+}
+
+describe("asaasGateway — configuração", () => {
+  it("lê a chave, a URL e o token do webhook das variáveis de ambiente", () => {
+    const parsed = readAsaasConfig({
+      ASAAS_API_KEY: API_KEY,
+      ASAAS_API_URL: "https://api.asaas.com/v3",
+      ASAAS_WEBHOOK_TOKEN: WEBHOOK_TOKEN,
+      APP_URL: "https://app.exemplo.com",
+    } as NodeJS.ProcessEnv);
+    expect(parsed.apiKey).toBe(API_KEY);
+    expect(parsed.apiUrl).toBe("https://api.asaas.com/v3");
+    expect(parsed.webhookToken).toBe(WEBHOOK_TOKEN);
+    expect(parsed.appUrl).toBe("https://app.exemplo.com");
+  });
+
+  it("usa a URL do sandbox quando ASAAS_API_URL não está definida", () => {
+    const parsed = readAsaasConfig({ ASAAS_API_KEY: API_KEY } as NodeJS.ProcessEnv);
+    expect(parsed.apiUrl).toBe("https://sandbox.asaas.com/api/v3");
+  });
+
+  it("não está configurado sem ASAAS_API_KEY", () => {
+    const gateway = createAsaasHttpGateway(
+      config({ apiKey: undefined }),
+      fetchStub({}).fetchFn,
+    );
+    expect(gateway.configured).toBe(false);
+  });
+
+  it("resolve o plano pelo valor da assinatura", () => {
+    const gateway = createAsaasHttpGateway(config(), fetchStub({}).fetchFn);
+    expect(gateway.planIdForValue(35)).toBe("unico");
+    expect(gateway.planIdForValue(99)).toBeNull();
+    expect(gateway.planIdForValue(null)).toBeNull();
+  });
+});
+
+describe("asaasGateway — checkout", () => {
+  it("cria o cliente quando não há um, a assinatura Pix e devolve o link da cobrança", async () => {
+    const { calls, fetchFn } = fetchStub({
+      "POST https://sandbox.asaas.com/api/v3/customers": { id: "cus_123" },
+      "POST https://sandbox.asaas.com/api/v3/subscriptions":
+        subscriptionPayload(),
+      "GET https://sandbox.asaas.com/api/v3/subscriptions/sub_123/payments":
+        paymentsPayload(["https://asaas.com/fatura/abc"]),
+    });
+    const gateway = createAsaasHttpGateway(config(), fetchFn);
+
+    const result = await gateway.createCheckoutSession({
+      customerId: null,
+      customerName: "Nutri Exemplo",
+      customerEmail: "nutri@exemplo.com",
+      value: 35,
+      nutricionistaId: "nutri-1",
+    });
+
+    expect(result.url).toBe("https://asaas.com/fatura/abc");
+    expect(result.subscription).toEqual({
+      id: "sub_123",
+      status: "ACTIVE",
+      customerId: "cus_123",
+      nextDueDate: new Date("2026-02-09T00:00:00.000Z"),
+      value: 35,
+    });
+    expect(calls).toHaveLength(3);
+    expect(calls[0]!.url).toBe(
+      "https://sandbox.asaas.com/api/v3/customers",
+    );
+    expect(
+      (calls[0]!.init.headers as Record<string, string>).access_token,
+    ).toBe(API_KEY);
+    const customerBody = JSON.parse(calls[0]!.init.body as string) as Record<
+      string,
+      unknown
+    >;
+    expect(customerBody.name).toBe("Nutri Exemplo");
+    expect(customerBody.email).toBe("nutri@exemplo.com");
+    const subscriptionBody = JSON.parse(
+      calls[1]!.init.body as string,
+    ) as Record<string, unknown>;
+    expect(subscriptionBody.customer).toBe("cus_123");
+    expect(subscriptionBody.billingType).toBe("PIX");
+    expect(subscriptionBody.value).toBe(35);
+    expect(subscriptionBody.cycle).toBe("MONTHLY");
+    expect(subscriptionBody.nextDueDate).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+  });
+
+  it("reutiliza o cliente existente e não o cria de novo", async () => {
+    const { calls, fetchFn } = fetchStub({
+      "POST https://sandbox.asaas.com/api/v3/subscriptions":
+        subscriptionPayload(),
+      "GET https://sandbox.asaas.com/api/v3/subscriptions/sub_123/payments":
+        paymentsPayload(["https://asaas.com/fatura/abc"]),
+    });
+    const gateway = createAsaasHttpGateway(config(), fetchFn);
+
+    const result = await gateway.createCheckoutSession({
+      customerId: "cus_123",
+      customerName: null,
+      customerEmail: null,
+      value: 35,
+      nutricionistaId: "nutri-1",
+    });
+
+    expect(result.url).toBe("https://asaas.com/fatura/abc");
+    expect(calls).toHaveLength(2);
+    expect(calls[0]!.url).toBe(
+      "https://sandbox.asaas.com/api/v3/subscriptions",
+    );
+  });
+
+  it("lança erro amigável com a descrição do Asaas quando a assinatura falha", async () => {
+    const { fetchFn } = fetchStub(
+      {
+        "POST https://sandbox.asaas.com/api/v3/subscriptions": {
+          errors: [{ code: "invalid", description: "Cliente inválido." }],
+        },
+      },
+      400,
+    );
+    const gateway = createAsaasHttpGateway(config(), fetchFn);
+
+    await expect(
+      gateway.createCheckoutSession({
+        customerId: "cus_123",
+        customerName: null,
+        customerEmail: null,
+        value: 35,
+        nutricionistaId: "nutri-1",
+      }),
+    ).rejects.toThrow("Asaas: Cliente inválido.");
+  });
+
+  it("lança erro amigável sem JSON cru quando a cobrança não tem link", async () => {
+    const { fetchFn } = fetchStub({
+      "POST https://sandbox.asaas.com/api/v3/subscriptions":
+        subscriptionPayload(),
+      "GET https://sandbox.asaas.com/api/v3/subscriptions/sub_123/payments":
+        paymentsPayload([null]),
+    });
+    const gateway = createAsaasHttpGateway(config(), fetchFn);
+
+    await expect(
+      gateway.createCheckoutSession({
+        customerId: "cus_123",
+        customerName: null,
+        customerEmail: null,
+        value: 35,
+        nutricionistaId: "nutri-1",
+      }),
+    ).rejects.toThrow("link de pagamento");
+  });
+});
+
+describe("asaasGateway — portal e leitura", () => {
+  it("devolve o link da cobrança mais recente da assinatura", async () => {
+    const { calls, fetchFn } = fetchStub({
+      "GET https://sandbox.asaas.com/api/v3/subscriptions/sub_123/payments":
+        paymentsPayload([
+          "https://asaas.com/fatura/antiga",
+          "https://asaas.com/fatura/atual",
+        ]),
+    });
+    const gateway = createAsaasHttpGateway(config(), fetchFn);
+
+    const result = await gateway.createPortalSession({
+      subscriptionId: "sub_123",
+    });
+
+    expect(result.url).toBe("https://asaas.com/fatura/atual");
+    expect(calls[0]!.url).toBe(
+      "https://sandbox.asaas.com/api/v3/subscriptions/sub_123/payments",
+    );
+  });
+
+  it("lê a assinatura com status, vencimento e valor", async () => {
+    const { fetchFn } = fetchStub({
+      "GET https://sandbox.asaas.com/api/v3/subscriptions/sub_123":
+        subscriptionPayload({ status: "OVERDUE" }),
+    });
+    const gateway = createAsaasHttpGateway(config(), fetchFn);
+
+    const subscription = await gateway.getSubscription("sub_123");
+
+    expect(subscription).toEqual({
+      id: "sub_123",
+      status: "OVERDUE",
+      customerId: "cus_123",
+      nextDueDate: new Date("2026-02-09T00:00:00.000Z"),
+      value: 35,
+    });
+  });
+
+  it("devolve null quando a assinatura não existe (404)", async () => {
+    const { fetchFn } = fetchStub(
+      {
+        "GET https://sandbox.asaas.com/api/v3/subscriptions/sub_ausente": {
+          errors: [{ description: "Não encontrado." }],
+        },
+      },
+      404,
+    );
+    const gateway = createAsaasHttpGateway(config(), fetchFn);
+
+    await expect(
+      gateway.getSubscription("sub_ausente"),
+    ).resolves.toBeNull();
+  });
+});
+
+describe("asaasGateway — verificação do webhook", () => {
+  it("aceita o token correto", () => {
+    const gateway = createAsaasHttpGateway(config(), fetchStub({}).fetchFn);
+    expect(gateway.verifyWebhookToken(WEBHOOK_TOKEN)).toBe(true);
+  });
+
+  it("rejeita token errado, ausente ou sem token configurado", () => {
+    const gateway = createAsaasHttpGateway(config(), fetchStub({}).fetchFn);
+    const unconfigured = createAsaasHttpGateway(
+      config({ webhookToken: undefined }),
+      fetchStub({}).fetchFn,
+    );
+    expect(gateway.verifyWebhookToken("outro-token")).toBe(false);
+    expect(gateway.verifyWebhookToken(undefined)).toBe(false);
+    expect(unconfigured.verifyWebhookToken(WEBHOOK_TOKEN)).toBe(false);
+  });
+});

@@ -1,7 +1,7 @@
 import type { PlanoAssinaturaId } from "./types.js";
 
 /**
- * Catálogo de planos de assinatura do SalgaApp (preços vivem no Stripe).
+ * Catálogo de planos de assinatura do SalgaApp (valores cobrados no Asaas).
  * Plano único: R$ 35/mês com acesso a tudo no sistema (decisão do usuário
  * em 2026-12-09, substituindo Essencial/Profissional da PR #34).
  */
@@ -12,8 +12,8 @@ export const PLANOS_ASSINATURA: {
   recursos: string[];
   /** Preço mensal exibido na tela. */
   preco: string;
-  /** Variável de ambiente com o ID do preço no Stripe (price_...). */
-  precoEnv: string;
+  /** Valor mensal em reais cobrado na assinatura do Asaas. */
+  valorMensal: number;
 }[] = [
   {
     id: "unico",
@@ -28,6 +28,6 @@ export const PLANOS_ASSINATURA: {
       "Relatórios",
     ],
     preco: "R$ 35/mês",
-    precoEnv: "STRIPE_PRICE_UNICO",
+    valorMensal: 35,
   },
 ];

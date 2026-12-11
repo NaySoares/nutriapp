@@ -38,7 +38,7 @@ import { createPatientPlanService } from "./services/patientPlanService.js";
 import { createPatientPlanController } from "./controllers/patientPlanController.js";
 import { createSubscriptionService } from "./services/subscriptionService.js";
 import { createSubscriptionController } from "./controllers/subscriptionController.js";
-import { createStripeHttpGateway } from "./services/stripeGateway.js";
+import { createAsaasHttpGateway } from "./services/asaasGateway.js";
 import { createAdminService } from "./services/adminService.js";
 import { createAdminController } from "./controllers/adminController.js";
 import { createNotificationService } from "./services/notificationService.js";
@@ -233,7 +233,7 @@ export async function buildApp(
   const subscriptions = createSubscriptionController(createSubscriptionService({
     sessions: repositories.sessions,
     subscriptions: repositories.subscriptions,
-    gateway: createStripeHttpGateway(),
+    gateway: createAsaasHttpGateway(),
     nutritionists: repositories.nutritionists,
   }));
 
@@ -261,11 +261,10 @@ export async function buildApp(
     });
   }
 
-  // O webhook do Stripe precisa do corpo bruto para verificar a assinatura
-  // HMAC: o parser padrão de JSON descarta o texto original. Este parser
-  // substitui o padrão só para guardar o corpo bruto nas requisições do
-  // webhook; nas demais rotas o comportamento é o mesmo (JSON.parse,
-  // corpo vazio vira {}).
+  // O parser de JSON é substituído para devolver erro amigável (400)
+  // quando o corpo é inválido, em vez do erro padrão do Fastify. O
+  // webhook do Asaas não precisa do corpo bruto: a autenticação é o
+  // token do header `asaas-access-token`, não um HMAC do corpo.
   app.addContentTypeParser(
     "application/json",
     { parseAs: "string" },
@@ -273,9 +272,6 @@ export async function buildApp(
       // Com `parseAs: "string"` o corpo chega como string; o tipo do
       // Fastify admite Buffer, então normaliza para string aqui.
       const text = typeof body === "string" ? body : body.toString("utf8");
-      if (request.url.startsWith("/webhooks/stripe")) {
-        (request as typeof request & { rawBody?: string }).rawBody = text;
-      }
       if (text.trim() === "") {
         done(null, {});
         return;
@@ -298,9 +294,9 @@ export async function buildApp(
   // Rotas Públicas
   app.get("/health", async () => healthResponseSchema.parse({ status: "ok", service: "api" }));
 
-  // Webhook do Stripe: rota pública (sem sessão), com verificação de
-  // assinatura HMAC no serviço. O Caddy faz proxy de /api para cá.
-  app.post("/webhooks/stripe", subscriptions.webhook);
+  // Webhook do Asaas: rota pública (sem sessão), com verificação do
+  // token `asaas-access-token` no serviço. O Caddy faz proxy de /api para cá.
+  app.post("/webhooks/asaas", subscriptions.webhook);
 
   app.post("/auth/register", { config: { rateLimit: AUTH_RATE_LIMITS.register } }, auth.register);
   app.post("/auth/login", { config: { rateLimit: AUTH_RATE_LIMITS.login } }, auth.login);

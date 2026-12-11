@@ -1,23 +1,19 @@
 import type { StatusAssinatura } from "./types.js";
 
 /**
- * Mapeia o status da assinatura no Stripe para o status exibido no
+ * Mapeia o status da assinatura no Asaas para o status exibido no
  * SalgaApp. Sem assinatura, a API devolve `sem_plano` (não há linha em
- * `assinaturas`); aqui só entram os status que o Stripe de fato devolve.
+ * `assinaturas`); aqui só entram os status que o Asaas de fato devolve
+ * para assinaturas (`ACTIVE`, `INACTIVE`, `EXPIRED`, `OVERDUE`).
  */
-export function mapStripeStatus(status: string): StatusAssinatura {
+export function mapAsaasStatus(status: string): StatusAssinatura {
   switch (status) {
-    case "active":
+    case "ACTIVE":
       return "ativa";
-    case "trialing":
-      return "teste";
-    case "past_due":
-    case "incomplete":
-    case "incomplete_expired":
+    case "OVERDUE":
       return "inadimplente";
-    case "canceled":
-    case "unpaid":
-    case "paused":
+    case "INACTIVE":
+    case "EXPIRED":
       return "cancelada";
     default:
       return "sem_plano";
