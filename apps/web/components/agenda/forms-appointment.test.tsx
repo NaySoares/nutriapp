@@ -293,10 +293,12 @@ describe("FormsNewAppointment — edição de consulta", () => {
 
 describe("FormsNewAppointment — aviso de consulta futura", () => {
   const posted: unknown[] = [];
+  const patched: { path: string; data: unknown }[] = [];
   let proximo: AppointmentRecord | null = null;
 
   beforeEach(() => {
     posted.length = 0;
+    patched.length = 0;
     proximo = {
       ...appointmentRecord(),
       data: "2026-12-20",
@@ -306,6 +308,9 @@ describe("FormsNewAppointment — aviso de consulta futura", () => {
     };
     apiMock.apiRequest.mockReset();
     apiMock.apiRequest.mockImplementation(async (path: string, config?: { method?: string; data?: unknown }) => {
+      if (path === `/patients/${MARIANA_ID}`) {
+        return { paciente: marianaRecord() };
+      }
       if (path.startsWith("/patients")) {
         return { pacientes: { items: [marianaList()], total: 1, page: 1, pageSize: 10 } };
       }
@@ -314,6 +319,15 @@ describe("FormsNewAppointment — aviso de consulta futura", () => {
       }
       if (path.startsWith("/appointments/paciente/")) {
         return { proximo };
+      }
+      if (path.startsWith("/appointments/") && config?.method === "PATCH") {
+        patched.push({ path, data: config.data });
+        return {
+          agendamento: {
+            ...appointmentRecord(),
+            ...((config.data as Record<string, unknown>) ?? {}),
+          },
+        };
       }
       if (path === "/appointments" && config?.method === "POST") {
         posted.push(config.data);
@@ -350,7 +364,16 @@ describe("FormsNewAppointment — aviso de consulta futura", () => {
     expect(screen.getByText(/Confirmada/)).toBeInTheDocument();
   });
 
-  it("remarcar para essa data preenche a data da consulta existente", async () => {
+  it("editar agendamento já existente carrega os dados do futuro no formulário e mostra o aviso", async () => {
+    // Dia útil dentro do expediente: o próximo teste salva, e um domingo
+    // (como o 2026-12-20 do padrão) cairia no aviso de fora do expediente.
+    proximo = {
+      ...appointmentRecord(),
+      data: proximoDiaUtil(),
+      horario: "10:00",
+      status: "confirmada",
+      tipoConsulta: "primeira_consulta",
+    };
     const { container } = render(<FormsNewAppointment onClose={vi.fn()} />);
     fireEvent.change(screen.getByPlaceholderText("Ex.: Ana Carolina Souza"), {
       target: { value: "Mariana" },
@@ -359,14 +382,62 @@ describe("FormsNewAppointment — aviso de consulta futura", () => {
     fireEvent.click(suggestion);
 
     await screen.findByText("Este paciente já tem uma consulta futura");
-    fireEvent.click(screen.getByRole("button", { name: "Remarcar para essa data" }));
+    fireEvent.click(screen.getByRole("button", { name: "Editar agendamento já existente" }));
 
+    // O formulário vira a edição do agendamento futuro: dados dele
+    // pré-preenchidos e aviso de que salvar atualiza esse agendamento.
+    await waitFor(() =>
+      expect(
+        (container.querySelector("#appointment-date-input") as HTMLInputElement).value,
+      ).toBe(proximo!.data),
+    );
     expect(
-      (container.querySelector("#appointment-date-input") as HTMLInputElement).value,
-    ).toBe("2026-12-20");
+      (container.querySelector("#appointment-time-input") as HTMLInputElement).value,
+    ).toBe("10:00");
+    expect(screen.getByText("Editando o agendamento já existente")).toBeInTheDocument();
+    expect(screen.getByText(/nenhum novo agendamento será criado/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Salvar alterações/ })).toBeInTheDocument();
     expect(
       screen.queryByText("Este paciente já tem uma consulta futura"),
     ).not.toBeInTheDocument();
+  });
+
+  it("salvar após editar o futuro envia PATCH no agendamento dele e não cria um novo", async () => {
+    proximo = {
+      ...appointmentRecord(),
+      data: proximoDiaUtil(),
+      horario: "10:00",
+      status: "confirmada",
+      tipoConsulta: "primeira_consulta",
+    };
+    const onClose = vi.fn();
+    const onUpdated = vi.fn();
+    render(
+      <FormsNewAppointment onClose={onClose} onUpdated={onUpdated} />,
+    );
+    fireEvent.change(screen.getByPlaceholderText("Ex.: Ana Carolina Souza"), {
+      target: { value: "Mariana" },
+    });
+    const suggestion = await screen.findByRole("button", { name: "Mariana Costa" }, { timeout: 5000 });
+    fireEvent.click(suggestion);
+
+    await screen.findByText("Este paciente já tem uma consulta futura");
+    fireEvent.click(screen.getByRole("button", { name: "Editar agendamento já existente" }));
+    await screen.findByText("Editando o agendamento já existente");
+    fireEvent.click(screen.getByRole("button", { name: /Salvar alterações/ }));
+
+    await waitFor(() => expect(patched).toHaveLength(1));
+    const unicoPatch = patched[0]!;
+    expect(unicoPatch.path).toBe(`/appointments/${proximo!.id}`);
+    expect(unicoPatch.data).toMatchObject({
+      pacienteId: MARIANA_ID,
+      data: proximo!.data,
+      horario: "10:00",
+      duracao: 45,
+    });
+    expect(posted).toHaveLength(0);
+    expect(onUpdated).toHaveBeenCalled();
+    expect(onClose).toHaveBeenCalled();
   });
 
   it("manter os dois dispensa o aviso e permite agendar", async () => {
