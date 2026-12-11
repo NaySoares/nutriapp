@@ -14,6 +14,7 @@ describe("acesso do usuário — login e /me", () => {
       acessoUsuarioSchema.safeParse({
         bloqueado: false,
         assinaturaCancelada: false,
+        deveTrocarSenha: false,
       }).success
     ).toBe(true);
   });
@@ -22,12 +23,14 @@ describe("acesso do usuário — login e /me", () => {
     const parsed = acessoUsuarioSchema.safeParse({
       bloqueado: true,
       assinaturaCancelada: false,
+      deveTrocarSenha: false,
     });
     expect(parsed.success).toBe(true);
     if (parsed.success) {
       expect(parsed.data).toEqual({
         bloqueado: true,
         assinaturaCancelada: false,
+        deveTrocarSenha: false,
       });
     }
   });
@@ -37,6 +40,15 @@ describe("acesso do usuário — login e /me", () => {
       acessoUsuarioSchema.safeParse({
         bloqueado: false,
         assinaturaCancelada: true,
+        deveTrocarSenha: false,
+      }).success
+    ).toBe(true);
+
+    expect(
+      acessoUsuarioSchema.safeParse({
+        bloqueado: false,
+        assinaturaCancelada: false,
+        deveTrocarSenha: true,
       }).success
     ).toBe(true);
   });
@@ -53,6 +65,7 @@ describe("acesso do usuário — login e /me", () => {
         acesso: {
           bloqueado: false,
           assinaturaCancelada: true,
+          deveTrocarSenha: false,
         },
       }).success
     ).toBe(true);
@@ -87,6 +100,7 @@ describe("acesso do usuário — login e /me", () => {
         acesso: {
           bloqueado: false,
           assinaturaCancelada: false,
+          deveTrocarSenha: false,
         },
       }).success
     ).toBe(true);

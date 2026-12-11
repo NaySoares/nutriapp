@@ -5,6 +5,7 @@ import {
   BellRing,
   CheckCircle2,
   CreditCard,
+  KeyRound,
   Mail,
   RotateCcw,
   Search,
@@ -34,6 +35,8 @@ import {
   bloquearUsuarioResponseSchema,
   cancelarAssinaturaResponseSchema,
   desbloquearUsuarioResponseSchema,
+  resetarSenhaResponseSchema,
+  senhaPadraoResponseSchema,
   type AdminAviso,
   type AdminMetricasResponse,
   type AdminUsuario,
@@ -125,6 +128,22 @@ export default function AdminPage() {
   const [avisoParaExcluir, setAvisoParaExcluir] = useState<AdminAviso | null>(null);
   const [excluindoAviso, setExcluindoAviso] = useState(false);
 
+  // Senha padrão do reset (ver docs/decisoes.md): configuração do
+  // sistema, persistida no banco. O reset de um usuário volta a senha
+  // dele para esta senha e exige a troca no próximo login. `null` =
+  // nenhuma definida (o reset fica bloqueado até definir uma).
+  const [senhaPadrao, setSenhaPadrao] = useState<string | null>(null);
+  const [senhaPadraoCarregada, setSenhaPadraoCarregada] = useState(false);
+  const [senhaPadraoEditada, setSenhaPadraoEditada] = useState('');
+  const [mostrarSenhaPadrao, setMostrarSenhaPadrao] = useState(false);
+  const [salvandoSenhaPadrao, setSalvandoSenhaPadrao] = useState(false);
+
+  // Reset de senha de um usuário: confirmação no modal próprio (sem
+  // campo de motivo — o reset não é uma punição; a auditoria registra
+  // quem resetou e de quem era a conta).
+  const [resetAlvo, setResetAlvo] = useState<AdminUsuario | null>(null);
+  const [resetandoSenha, setResetandoSenha] = useState(false);
+
   // Modo persona: o admin escolhe um nutricionista e passa a agir em
   // nome dele (ver docs/decisoes.md). A seleção fica no topo da tela,
   // acima das abas, porque a persona é um modo que afeta outras telas
@@ -212,6 +231,7 @@ export default function AdminPage() {
     void loadMetricas();
     void loadAvisos();
     void loadEmailStatus();
+    void loadSenhaPadrao();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isAdmin, loadingUser]);
 
@@ -237,6 +257,79 @@ export default function AdminPage() {
       setEmailConfigurado(response.configurado);
     } catch {
       setEmailConfigurado(null);
+    }
+  }
+
+  async function loadSenhaPadrao() {
+    try {
+      const response = await apiRequest('/admin/configuracoes/senha-padrao', {
+        schema: senhaPadraoResponseSchema,
+      });
+      setSenhaPadrao(response.senhaPadrao);
+      setSenhaPadraoEditada(response.senhaPadrao ?? '');
+    } catch {
+      setSenhaPadrao(null);
+    } finally {
+      setSenhaPadraoCarregada(true);
+    }
+  }
+
+  async function salvarSenhaPadrao() {
+    const nova = senhaPadraoEditada.trim();
+    if (nova.length < 12) {
+      toast.error('A senha padrão precisa ter ao menos 12 caracteres.');
+      return;
+    }
+    if (salvandoSenhaPadrao) return;
+    setSalvandoSenhaPadrao(true);
+    try {
+      const response = await apiRequest('/admin/configuracoes/senha-padrao', {
+        method: 'PATCH',
+        data: { senhaPadrao: nova },
+        schema: senhaPadraoResponseSchema,
+      });
+      setSenhaPadrao(response.senhaPadrao);
+      setSenhaPadraoEditada(response.senhaPadrao ?? '');
+      toast.success('Senha padrão atualizada.');
+    } catch (reason) {
+      toast.error(
+        reason instanceof Error
+          ? reason.message
+          : 'Não foi possível salvar a senha padrão.',
+      );
+    } finally {
+      setSalvandoSenhaPadrao(false);
+    }
+  }
+
+  async function confirmarResetSenha() {
+    if (!resetAlvo || resetandoSenha) return;
+    setResetandoSenha(true);
+    try {
+      const response = await apiRequest(
+        `/admin/usuarios/${resetAlvo.id}/senha/reset`,
+        {
+          method: 'POST',
+          schema: resetarSenhaResponseSchema,
+        },
+      );
+      setItems((current) =>
+        current.map((currentItem) =>
+          currentItem.id === resetAlvo.id ? response.usuario : currentItem,
+        ),
+      );
+      toast.success(
+        `Senha de ${resetAlvo.nome} redefinida para a senha padrão. Ele precisará criar uma senha própria no próximo login.`,
+      );
+      setResetAlvo(null);
+    } catch (reason) {
+      toast.error(
+        reason instanceof Error
+          ? reason.message
+          : 'Não foi possível resetar a senha.',
+      );
+    } finally {
+      setResetandoSenha(false);
     }
   }
 
@@ -713,6 +806,68 @@ export default function AdminPage() {
 
           {tab === 'Usuários' && (
             <>
+          {/* Senha padrão do reset (ver docs/decisoes.md): fica nesta aba
+              porque o botão de reset vive na tabela abaixo — o admin vê e
+              altera a senha aqui e reseta logo em seguida, sem trocar de
+              aba. A senha é exibida porque o admin precisa informá-la ao
+              nutricionista; só administradores veem esta tela. */}
+          <section className="panel mb-5 p-4 sm:p-5">
+            <h2 className="section-title">Senha padrão do reset</h2>
+            <p className="section-subtitle">
+              Ao resetar a senha de um usuário, ela volta para esta senha e
+              ele precisa criar uma senha própria no próximo login. Informe
+              a senha padrão a ele por outro canal — ela não é enviada por
+              e-mail.
+            </p>
+            <div className="mt-4 flex flex-wrap items-end gap-2">
+              <label className="min-w-[220px] flex-1">
+                <span className="mb-1 block text-[11px] font-semibold text-[var(--ink)]">
+                  Senha padrão
+                </span>
+                <input
+                  type={mostrarSenhaPadrao ? 'text' : 'password'}
+                  value={senhaPadraoEditada}
+                  onChange={(event) =>
+                    setSenhaPadraoEditada(event.target.value)
+                  }
+                  disabled={!senhaPadraoCarregada}
+                  autoComplete="off"
+                  placeholder={
+                    senhaPadraoCarregada
+                      ? 'Defina a senha padrão'
+                      : 'Carregando…'
+                  }
+                  className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2 text-[12px] text-[var(--ink)] outline-none focus:border-[var(--line-strong)] disabled:opacity-50"
+                />
+              </label>
+              <button
+                type="button"
+                onClick={() => setMostrarSenhaPadrao((atual) => !atual)}
+                className="btn-secondary"
+              >
+                {mostrarSenhaPadrao ? 'Ocultar' : 'Mostrar'}
+              </button>
+              <button
+                type="button"
+                onClick={() => void salvarSenhaPadrao()}
+                disabled={
+                  salvandoSenhaPadrao ||
+                  !senhaPadraoCarregada ||
+                  senhaPadraoEditada.trim() === (senhaPadrao ?? '')
+                }
+                className="btn-primary disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {salvandoSenhaPadrao ? 'Salvando…' : 'Salvar senha padrão'}
+              </button>
+            </div>
+            {senhaPadraoCarregada && senhaPadrao === null && (
+              <p className="mt-3 text-[11px] leading-5 text-[var(--amber-text)]">
+                Nenhuma senha padrão definida — o reset fica bloqueado até
+                você definir uma.
+              </p>
+            )}
+          </section>
+
           {metricas && metricas.inadimplentes.total > 0 && (
             <section className="panel mb-5 p-4 sm:p-5">
               <h2 className="section-title">Inadimplentes</h2>
@@ -903,6 +1058,11 @@ export default function AdminPage() {
                               Bloqueado
                             </span>
                           )}
+                          {item.deveTrocarSenha && (
+                            <span className="pill ml-1 bg-[var(--amber-soft)] text-[var(--amber-text)]">
+                              Troca de senha pendente
+                            </span>
+                          )}
                         </td>
                         <td className="px-4 py-3.5 text-[11px] text-[var(--muted)]">
                           {item.planoNome ?? '—'}
@@ -988,6 +1148,21 @@ export default function AdminPage() {
                                 Bloquear
                               </button>
                             )}
+                            <button
+                              onClick={() => setResetAlvo(item)}
+                              disabled={isSelf || senhaPadrao === null}
+                              title={
+                                isSelf
+                                  ? 'Você não pode resetar a própria senha. Troque-a na aba Conta, em Configurações.'
+                                  : senhaPadrao === null
+                                    ? 'Defina a senha padrão acima antes de resetar.'
+                                    : undefined
+                              }
+                              className="flex items-center gap-1 text-[11px] font-semibold text-[var(--green-text)] hover:text-[var(--green-dark)] disabled:cursor-not-allowed disabled:text-[var(--muted)]"
+                            >
+                              <KeyRound size={11} />
+                              Resetar senha
+                            </button>
                           </div>
                         </td>
                       </tr>
@@ -1090,6 +1265,60 @@ export default function AdminPage() {
                     {enviandoAcao
                       ? 'Confirmando…'
                       : ACAO_CONFIG[acaoAlvo.tipo].confirmar}
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Modal de reset de senha: mostra qual senha padrão será usada
+              e avisa que a troca é obrigatória no próximo login. */}
+          {resetAlvo && (
+            <div className="fixed inset-0 z-40 flex items-center justify-center bg-[#17251d]/35 p-4">
+              <div
+                role="dialog"
+                aria-modal="true"
+                aria-label="Resetar senha"
+                className="panel w-full max-w-[420px] p-5"
+              >
+                <div className="mb-3 grid h-10 w-10 place-items-center rounded-xl bg-[var(--amber-soft)] text-[var(--amber-text)]">
+                  <KeyRound size={19} />
+                </div>
+                <h2 className="text-[16px] font-bold text-[var(--ink)]">
+                  Resetar senha
+                </h2>
+                <p className="mt-2 text-[12px] leading-5 text-[var(--muted)]">
+                  {resetAlvo.nome} · {resetAlvo.email}
+                </p>
+                <p className="mt-2 text-[12px] leading-5 text-[var(--muted)]">
+                  A senha será redefinida para a senha padrão atual
+                  {senhaPadrao ? (
+                    <>
+                      {' '}
+                      (<span className="font-semibold text-[var(--ink)]">{senhaPadrao}</span>)
+                    </>
+                  ) : (
+                    ''
+                  )}
+                  . As sessões dele serão encerradas e, ao entrar, ele
+                  precisará criar uma senha própria antes de usar o sistema.
+                  Informe a senha padrão a ele por outro canal.
+                </p>
+                <div className="mt-4 flex flex-wrap justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setResetAlvo(null)}
+                    className="btn-secondary"
+                  >
+                    Voltar
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void confirmarResetSenha()}
+                    disabled={resetandoSenha}
+                    className="btn-primary disabled:opacity-50"
+                  >
+                    {resetandoSenha ? 'Resetando…' : 'Resetar senha'}
                   </button>
                 </div>
               </div>

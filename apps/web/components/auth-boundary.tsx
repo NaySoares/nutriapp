@@ -5,6 +5,7 @@ import { meResponseSchema, type MeResponse } from "@salgaapp/shared";
 import { ApiError, apiRequest, setSessionExpiredHandler } from "../lib/api";
 import { useAuthStore } from "../stores/auth-store";
 import { AvisoAcessoModal } from "./acesso-modal";
+import { TrocaSenhaObrigatoriaModal } from "./troca-senha-obrigatoria-modal";
 
 /** Resposta 403 USUARIO_BLOQUEADO (sem sessão e sem o motivo). */
 function ehBloqueio(reason: unknown): boolean {
@@ -24,6 +25,10 @@ export function AuthBoundary({ children }: { children: React.ReactNode }) {
     | { tipo: "bloqueado" }
     | null
   >(null);
+  // Troca obrigatória de senha (ver docs/decisoes.md): o admin resetou
+  // a senha para a senha padrão e o usuário precisa criar uma senha
+  // própria antes de usar o sistema. O modal não fecha sem a troca.
+  const [trocaObrigatoria, setTrocaObrigatoria] = useState(false);
 
   useEffect(() => {
     setSessionExpiredHandler(() => router.replace("/login"));
@@ -48,6 +53,9 @@ export function AuthBoundary({ children }: { children: React.ReactNode }) {
         useAuthStore.getState().setUser(nutricionista);
         if (acesso.assinaturaCancelada) {
           setAviso({ tipo: "sem-assinatura" });
+        }
+        if (acesso.deveTrocarSenha) {
+          setTrocaObrigatoria(true);
         }
       })
       .catch((reason) => {
@@ -74,6 +82,11 @@ export function AuthBoundary({ children }: { children: React.ReactNode }) {
         />
       )}
       {aviso?.tipo === "bloqueado" && <AvisoAcessoModal tipo="bloqueado" />}
+      {trocaObrigatoria && (
+        <TrocaSenhaObrigatoriaModal
+          onConcluido={() => setTrocaObrigatoria(false)}
+        />
+      )}
     </>
   );
 }

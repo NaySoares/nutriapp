@@ -20,6 +20,7 @@ import { createSubscriptionRepository } from "./subscriptionRepository";
 import { createNotificationRepository } from "./notificationRepository";
 import { createProntuarioRepository } from "./prontuarioRepository";
 import { createLembreteRepository } from "./lembreteRepository";
+import { createSystemSettingsRepository } from "./systemSettingsRepository";
 
 export function createRepositories(prisma: PrismaClient) {
   return {
@@ -42,5 +43,6 @@ export function createRepositories(prisma: PrismaClient) {
     notificacoes: createNotificationRepository(prisma),
     prontuarios: createProntuarioRepository(prisma),
     lembretes: createLembreteRepository(prisma),
+    configuracoesSistema: createSystemSettingsRepository(prisma),
   };
 }

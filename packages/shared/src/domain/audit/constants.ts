@@ -64,6 +64,8 @@ export const AUDIT_ACTIONS = {
   PLANO_PACIENTE_REFEICOES_ATUALIZADAS: "Refeições do plano atualizadas",
   AVISO_EXCLUIDO: "Aviso excluído",
   SENHA_ALTERADA: "Senha alterada",
+  SENHA_RESETADA_PELO_ADMIN: "Senha redefinida pelo administrador",
+  SENHA_PADRAO_ALTERADA: "Senha padrão alterada",
   PERFIL_ATUALIZADO: "Perfil atualizado",
   CONFIGURACOES_ATUALIZADAS: "Configurações atualizadas",
   LOGO_ENVIADA: "Logo enviada",

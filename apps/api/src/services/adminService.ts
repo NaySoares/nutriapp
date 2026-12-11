@@ -7,13 +7,16 @@ import {
   type BloquearUsuarioInput,
   type CancelarAssinaturaInput,
   type DesbloquearUsuarioInput,
+  type SenhaPadraoUpdate,
 } from "@salgaapp/shared";
+import argon2 from "argon2";
 import type { SessionRepository } from "../repositories/sessionRepository.js";
 import type {
   AdminUserRow,
   NutritionistRepository,
 } from "../repositories/nutritionistRepository.js";
 import type { SubscriptionRepository } from "../repositories/subscriptionRepository.js";
+import type { SystemSettingsRepository } from "../repositories/systemSettingsRepository.js";
 import type { AuditRecorder } from "./auditService.js";
 
 export type AdminServiceResult<T> =
@@ -28,6 +31,7 @@ type AdminServiceDependencies = {
   sessions: SessionRepository;
   nutritionists: NutritionistRepository;
   subscriptions: SubscriptionRepository;
+  configuracoesSistema: SystemSettingsRepository;
   audit: AuditRecorder;
 };
 
@@ -51,6 +55,7 @@ function toAdminUsuario(row: AdminUserRow): AdminUsuario {
     bloqueado: row.bloqueadoEm !== null,
     bloqueioMotivo: row.bloqueioMotivo,
     cancelamentoMotivo: row.assinatura?.cancelamentoMotivo ?? null,
+    deveTrocarSenha: row.deveTrocarSenhaEm !== null,
   };
 }
 
@@ -131,6 +136,7 @@ export function createAdminService({
   sessions,
   nutritionists,
   subscriptions,
+  configuracoesSistema,
   audit,
 }: AdminServiceDependencies) {
   return {
@@ -370,6 +376,95 @@ export function createAdminService({
         entidade: "nutricionista",
         entidadeId: targetId,
         detalhes: `Usuário desbloqueado. Motivo: ${input.observacoes}`,
+      });
+
+      return { success: true, data: { usuario: toAdminUsuario(updated) } };
+    },
+
+    // Senha padrão do sistema (ver docs/decisoes.md): configuração
+    // persistida em `configuracoes_sistema`, legível e alterável só
+    // pelo admin. Null sem nenhuma definida — nesse caso o reset é
+    // recusado até o admin definir uma (não há senha fixa em código).
+    async getSenhaPadrao(
+      sessionId: string
+    ): Promise<AdminServiceResult<{ senhaPadrao: string | null }>> {
+      const ownerId = await sessions.findSessionOwner(sessionId);
+      if (!ownerId) return { success: false, reason: "UNAUTHORIZED" };
+      return {
+        success: true,
+        data: { senhaPadrao: await configuracoesSistema.getSenhaPadrao() },
+      };
+    },
+
+    async atualizarSenhaPadrao(
+      sessionId: string,
+      input: SenhaPadraoUpdate
+    ): Promise<AdminServiceResult<{ senhaPadrao: string }>> {
+      const ownerId = await sessions.findSessionOwner(sessionId);
+      if (!ownerId) return { success: false, reason: "UNAUTHORIZED" };
+      const senhaPadrao = await configuracoesSistema.updateSenhaPadrao(
+        input.senhaPadrao,
+        ownerId
+      );
+      await audit.record({
+        nutricionistaId: ownerId,
+        acao: "SENHA_PADRAO_ALTERADA",
+        entidade: "configuracoes",
+        entidadeId: null,
+        detalhes: "Senha padrão do reset alterada.",
+      });
+      return { success: true, data: { senhaPadrao } };
+    },
+
+    // Reset de senha pelo admin (ver docs/decisoes.md): volta a senha
+    // do nutricionista para a senha padrão atual e marca a troca
+    // obrigatória no próximo login. As sessões dele são revogadas na
+    // hora — um login antigo não sobrevive ao reset. O admin não reseta
+    // a própria senha (usa a troca na aba Conta); a senha do alvo nunca
+    // viaja na resposta, só a flag de troca pendente.
+    async resetarSenha(
+      sessionId: string,
+      targetId: string
+    ): Promise<AdminServiceResult<{ usuario: AdminUsuario }>> {
+      const ownerId = await sessions.findSessionOwner(sessionId);
+      if (!ownerId) return { success: false, reason: "UNAUTHORIZED" };
+
+      const target = await nutritionists.findWithSubscription(targetId);
+      if (!target) return { success: false, reason: "NOT_FOUND" };
+
+      if (target.id === ownerId) {
+        return {
+          success: false,
+          reason: "INVALID_INPUT",
+          mensagem:
+            "Você não pode resetar a própria senha. Troque-a na aba Conta, em Configurações.",
+        };
+      }
+
+      const senhaPadrao = await configuracoesSistema.getSenhaPadrao();
+      if (!senhaPadrao) {
+        return {
+          success: false,
+          reason: "INVALID_INPUT",
+          mensagem:
+            "Defina a senha padrão antes de resetar a senha de um usuário.",
+        };
+      }
+
+      const senhaHash = await argon2.hash(senhaPadrao, {
+        type: argon2.argon2id,
+      });
+      const updated = await nutritionists.resetPasswordToDefault(
+        targetId,
+        senhaHash
+      );
+      await sessions.revokeSessions(targetId);
+      await audit.record({
+        nutricionistaId: ownerId,
+        acao: "SENHA_RESETADA_PELO_ADMIN",
+        entidade: "nutricionista",
+        entidadeId: targetId,
+        detalhes: `Senha de ${target.nome} redefinida para a senha padrão. Troca obrigatória no próximo login.`,
       });
 
       return { success: true, data: { usuario: toAdminUsuario(updated) } };

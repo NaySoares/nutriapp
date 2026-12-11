@@ -37,9 +37,24 @@ function nutritionistsMock(
       papel: "NUTRICIONISTA",
       bloqueadoEm: null,
       bloqueioMotivo: null,
+      deveTrocarSenhaEm: null,
       criadoEm: new Date(),
       atualizadoEm: new Date(),
     }),
+    resetPasswordToDefault: async () => ({
+      id: OWNER_ID,
+      nome: "Maria",
+      email: EMAIL,
+      crn: null,
+      papel: "NUTRICIONISTA" as const,
+      bloqueadoEm: null,
+      bloqueioMotivo: null,
+      deveTrocarSenhaEm: new Date(),
+      criadoEm: new Date(),
+      atualizadoEm: new Date(),
+      assinatura: null,
+    }),
+    clearDeveTrocarSenha: async () => ({ id: OWNER_ID }),
     findProfile: async () => null,
     updateProfile: async () => ({
       id: OWNER_ID,
@@ -73,6 +88,7 @@ function nutritionistsMock(
       papel,
       bloqueadoEm: null,
       bloqueioMotivo: null,
+      deveTrocarSenhaEm: null,
       criadoEm: new Date(),
       atualizadoEm: new Date(),
       assinatura: null,
@@ -85,6 +101,7 @@ function nutritionistsMock(
       papel: "NUTRICIONISTA" as const,
       bloqueadoEm: new Date(),
       bloqueioMotivo: motivo,
+      deveTrocarSenhaEm: null,
       criadoEm: new Date(),
       atualizadoEm: new Date(),
       assinatura: null,
@@ -97,6 +114,7 @@ function nutritionistsMock(
       papel: "NUTRICIONISTA" as const,
       bloqueadoEm: null,
       bloqueioMotivo: null,
+      deveTrocarSenhaEm: null,
       criadoEm: new Date(),
       atualizadoEm: new Date(),
       assinatura: null,
@@ -215,6 +233,7 @@ describe("authService.login", () => {
             papel: "NUTRICIONISTA",
             bloqueadoEm: null,
             bloqueioMotivo: null,
+            deveTrocarSenhaEm: null,
             assinatura: null,
           }),
         }),
@@ -241,6 +260,7 @@ describe("authService.login", () => {
             papel: "NUTRICIONISTA",
             bloqueadoEm: null,
             bloqueioMotivo: null,
+            deveTrocarSenhaEm: null,
             assinatura: null,
           }),
         }),
@@ -268,6 +288,41 @@ describe("authService.login", () => {
     expect(result.acesso).toEqual({
       bloqueado: false,
       assinaturaCancelada: false,
+      deveTrocarSenha: false,
+    });
+  });
+
+  it("devolve deveTrocarSenha quando a senha foi resetada pelo admin", async () => {
+    const service = createAuthService(
+      {
+        nutritionists: nutritionistsMock({
+          findNutritionistByEmail: async () => ({
+            id: OWNER_ID,
+            email: EMAIL,
+            nome: "Maria",
+            senhaHash: await hashedPassword("senha-certa"),
+            papel: "NUTRICIONISTA",
+            bloqueadoEm: null,
+            bloqueioMotivo: null,
+            deveTrocarSenhaEm: new Date("2026-12-11T10:00:00.000Z"),
+            assinatura: null,
+          }),
+        }),
+        sessions: sessionsMock(),
+        passwordResets: passwordResetsMock(),
+      },
+      noEmail()
+    );
+
+    const result = await service.login({ email: EMAIL, senha: "senha-certa" });
+
+    if (!result || "bloqueado" in result) {
+      throw new Error("esperava login com sessão");
+    }
+    expect(result.acesso).toEqual({
+      bloqueado: false,
+      assinaturaCancelada: false,
+      deveTrocarSenha: true,
     });
   });
 
@@ -283,6 +338,7 @@ describe("authService.login", () => {
             papel: "NUTRICIONISTA",
             bloqueadoEm: new Date("2026-12-10T10:00:00.000Z"),
             bloqueioMotivo: "Uso indevido da conta.",
+            deveTrocarSenhaEm: null,
             assinatura: null,
           }),
         }),
@@ -313,6 +369,7 @@ describe("authService.login", () => {
             papel: "NUTRICIONISTA",
             bloqueadoEm: null,
             bloqueioMotivo: null,
+            deveTrocarSenhaEm: null,
             assinatura: { status: "cancelada" },
           }),
         }),
@@ -330,6 +387,7 @@ describe("authService.login", () => {
     expect(result.acesso).toEqual({
       bloqueado: false,
       assinaturaCancelada: true,
+      deveTrocarSenha: false,
     });
     expect(result.session.id).toBe(SESSION_ID);
   });
@@ -379,6 +437,7 @@ describe("authService.requestPasswordReset", () => {
             papel: "NUTRICIONISTA",
             bloqueadoEm: null,
             bloqueioMotivo: null,
+            deveTrocarSenhaEm: null,
             assinatura: null,
           }),
         }),
@@ -447,9 +506,14 @@ describe("authService.resetPassword", () => {
   it("atualiza a senha, revoga as sessões e responde true", async () => {
     const updated: Array<{ id: string; senhaHash: string }> = [];
     const revoked: string[] = [];
+    const cleared: string[] = [];
     const service = createAuthService(
       {
         nutritionists: nutritionistsMock({
+          clearDeveTrocarSenha: async (id) => {
+            cleared.push(id);
+            return { id };
+          },
           updatePassword: async (id, senhaHash) => {
             updated.push({ id, senhaHash });
             return {
@@ -462,6 +526,7 @@ describe("authService.resetPassword", () => {
               papel: "NUTRICIONISTA",
               bloqueadoEm: null,
               bloqueioMotivo: null,
+              deveTrocarSenhaEm: null,
               criadoEm: new Date(),
               atualizadoEm: new Date(),
             };
@@ -492,6 +557,9 @@ describe("authService.resetPassword", () => {
       await argon2.verify(updated[0]?.senhaHash ?? "", "nova-senha")
     ).toBe(true);
     expect(revoked).toEqual([OWNER_ID]);
+    // A senha nova foi escolhida pelo próprio usuário: a troca
+    // obrigatória de um eventual reset do admin é limpa.
+    expect(cleared).toEqual([OWNER_ID]);
   });
 });
 
@@ -662,6 +730,7 @@ describe("authService registra auditoria", () => {
             papel: "NUTRICIONISTA",
             bloqueadoEm: null,
             bloqueioMotivo: null,
+            deveTrocarSenhaEm: null,
             assinatura: null,
           }),
         }),

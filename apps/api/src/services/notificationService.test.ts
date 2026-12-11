@@ -116,6 +116,7 @@ function adminUserRow(overrides: Partial<AdminUserRow> = {}): AdminUserRow {
     papel: "NUTRICIONISTA",
     bloqueadoEm: null,
     bloqueioMotivo: null,
+    deveTrocarSenhaEm: null,
     criadoEm: new Date("2026-12-01T10:00:00.000Z"),
     atualizadoEm: new Date("2026-12-01T10:00:00.000Z"),
     assinatura: null,
