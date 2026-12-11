@@ -12,6 +12,7 @@ import {
 } from "@salgaapp/shared";
 import type { FinanceService } from "../services/financeService.js";
 import { requireSession } from "../middleware/authenticate.js";
+import { personaAlvoId } from "../utils/personaHeader.js";
 import { sendErrorReply } from "../utils/errorReply.js";
 
 export function createFinanceController(service: FinanceService) {
@@ -26,7 +27,7 @@ export function createFinanceController(service: FinanceService) {
           query.error.flatten(),
         );
 
-      const result = await service.list(sessionId, query.data);
+      const result = await service.list(sessionId, query.data, personaAlvoId(request));
       if (!result.success) return sendErrorReply(result, reply);
 
       return reply.send({ lancamentos: result.data });
@@ -42,7 +43,7 @@ export function createFinanceController(service: FinanceService) {
           input.error.flatten(),
         );
 
-      const result = await service.create(sessionId, input.data);
+      const result = await service.create(sessionId, input.data, personaAlvoId(request));
       if (!result.success) return sendErrorReply(result, reply);
 
       return reply.status(201).send({ lancamento: result.data });
@@ -63,7 +64,7 @@ export function createFinanceController(service: FinanceService) {
           input.error.flatten(),
         );
 
-      const result = await service.update(sessionId, id.data, input.data);
+      const result = await service.update(sessionId, id.data, input.data, personaAlvoId(request));
       if (!result.success) return sendErrorReply(result, reply);
 
       return reply.send({ lancamento: result.data });
@@ -76,7 +77,7 @@ export function createFinanceController(service: FinanceService) {
       );
 
       if (!id.success) return sendErrorReply({ success: false, reason: "NOT_FOUND" }, reply);
-      const removed = await service.remove(sessionId, id.data);
+      const removed = await service.remove(sessionId, id.data, personaAlvoId(request));
       if (!removed.success) return sendErrorReply(removed, reply);
 
       return reply.send({ status: "ok" });
@@ -92,7 +93,7 @@ export function createFinanceController(service: FinanceService) {
           query.error.flatten(),
         );
 
-      const result = await service.summary(sessionId, query.data.mes);
+      const result = await service.summary(sessionId, query.data.mes, personaAlvoId(request));
       if (!result.success) return sendErrorReply(result, reply);
 
       return reply.send({ resumo: result.data });
@@ -108,7 +109,7 @@ export function createFinanceController(service: FinanceService) {
           query.error.flatten(),
         );
 
-      const result = await service.evolution(sessionId, query.data.meses);
+      const result = await service.evolution(sessionId, query.data.meses, personaAlvoId(request));
       if (!result.success) return sendErrorReply(result, reply);
 
       return reply.send({ evolucao: result.data });
@@ -117,7 +118,7 @@ export function createFinanceController(service: FinanceService) {
     listRecurring: async (request: FastifyRequest, reply: FastifyReply) => {
       const sessionId = requireSession(request);
 
-      const result = await service.listRecurring(sessionId);
+      const result = await service.listRecurring(sessionId, personaAlvoId(request));
       if (!result.success) return sendErrorReply(result, reply);
 
       return reply.send({ recorrencias: result.data });
@@ -133,7 +134,7 @@ export function createFinanceController(service: FinanceService) {
           input.error.flatten(),
         );
 
-      const result = await service.createRecurring(sessionId, input.data);
+      const result = await service.createRecurring(sessionId, input.data, personaAlvoId(request));
       if (!result.success) return sendErrorReply(result, reply);
 
       return reply.status(201).send({ recorrencia: result.data });
@@ -154,7 +155,7 @@ export function createFinanceController(service: FinanceService) {
           input.error.flatten(),
         );
 
-      const result = await service.updateRecurring(sessionId, id.data, input.data);
+      const result = await service.updateRecurring(sessionId, id.data, input.data, personaAlvoId(request));
       if (!result.success) return sendErrorReply(result, reply);
 
       return reply.send({ recorrencia: result.data });
@@ -167,7 +168,7 @@ export function createFinanceController(service: FinanceService) {
       );
 
       if (!id.success) return sendErrorReply({ success: false, reason: "NOT_FOUND" }, reply);
-      const removed = await service.removeRecurring(sessionId, id.data);
+      const removed = await service.removeRecurring(sessionId, id.data, personaAlvoId(request));
       if (!removed.success) return sendErrorReply(removed, reply);
 
       return reply.send({ status: "ok" });

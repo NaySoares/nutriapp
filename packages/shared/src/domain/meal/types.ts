@@ -103,17 +103,20 @@ export type ItemMealUpdate = z.infer<typeof ItemMealUpdateSchema>;
 
 export type ListMealResult =
   | { success: true; data: MealListPage }
-  | { success: false; reason: "UNAUTHORIZED" };
+  | { success: false; reason: "UNAUTHORIZED" }
+  | { success: false; reason: "PERSONA_INVALIDA" };
 
 export type CreateMealResult =
   | { success: true; data: MealRecord }
-  | { success: false; reason: "UNAUTHORIZED" };
+  | { success: false; reason: "UNAUTHORIZED" }
+  | { success: false; reason: "PERSONA_INVALIDA" };
 
 export type UpdateMealResult =
   | { success: true; data: MealRecord }
   | { success: false; reason: "UNAUTHORIZED" }
   | { success: false; reason: "NOT_FOUND" }
-  | { success: false; reason: "FORBIDDEN" };
+  | { success: false; reason: "FORBIDDEN" }
+  | { success: false; reason: "PERSONA_INVALIDA" };
 
 /** Onde uma receita está em uso (para bloquear a exclusão e mostrar onde). */
 export type MealUsage = {
@@ -126,15 +129,18 @@ export type DeleteMealResult =
   | { success: false; reason: "UNAUTHORIZED" }
   | { success: false; reason: "NOT_FOUND" }
   | { success: false; reason: "FORBIDDEN" }
-  | { success: false; reason: "EM_USO"; uso: MealUsage; mensagem: string };
+  | { success: false; reason: "EM_USO"; uso: MealUsage; mensagem: string }
+  | { success: false; reason: "PERSONA_INVALIDA" };
 
 export type ArchiveMealResult =
   | { success: true; data: MealRecord }
   | { success: false; reason: "UNAUTHORIZED" }
   | { success: false; reason: "NOT_FOUND" }
-  | { success: false; reason: "FORBIDDEN" };
+  | { success: false; reason: "FORBIDDEN" }
+  | { success: false; reason: "PERSONA_INVALIDA" };
 
 export type DuplicateMealResult =
   | { success: true; data: MealRecord }
   | { success: false; reason: "UNAUTHORIZED" }
-  | { success: false; reason: "NOT_FOUND" };
+  | { success: false; reason: "NOT_FOUND" }
+  | { success: false; reason: "PERSONA_INVALIDA" };

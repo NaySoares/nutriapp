@@ -44,27 +44,32 @@ export type ConclusaoFinanceira = z.infer<typeof conclusaoFinanceiraSchema>;
 
 export type ListLancamentosResult =
   | { success: true; data: LancamentoFinanceiroRecord[] }
-  | { success: false; reason: "UNAUTHORIZED" };
+  | { success: false; reason: "UNAUTHORIZED" }
+  | { success: false; reason: "PERSONA_INVALIDA" };
 
 export type CreateLancamentoResult =
   | { success: true; data: LancamentoFinanceiroRecord }
   | { success: false; reason: "UNAUTHORIZED" }
-  | { success: false; reason: "PATIENT_NOT_FOUND" };
+  | { success: false; reason: "PATIENT_NOT_FOUND" }
+  | { success: false; reason: "PERSONA_INVALIDA" };
 
 export type UpdateLancamentoResult =
   | { success: true; data: LancamentoFinanceiroRecord }
   | { success: false; reason: "UNAUTHORIZED" }
   | { success: false; reason: "NOT_FOUND" }
-  | { success: false; reason: "PATIENT_NOT_FOUND" };
+  | { success: false; reason: "PATIENT_NOT_FOUND" }
+  | { success: false; reason: "PERSONA_INVALIDA" };
 
 export type DeleteLancamentoResult =
   | { success: true }
   | { success: false; reason: "UNAUTHORIZED" }
-  | { success: false; reason: "NOT_FOUND" };
+  | { success: false; reason: "NOT_FOUND" }
+  | { success: false; reason: "PERSONA_INVALIDA" };
 
 export type ResumoFinanceiroResult =
   | { success: true; data: ResumoFinanceiro }
-  | { success: false; reason: "UNAUTHORIZED" };
+  | { success: false; reason: "UNAUTHORIZED" }
+  | { success: false; reason: "PERSONA_INVALIDA" };
 
 export type DespesaRecorrenteCreate = z.infer<
   typeof despesaRecorrenteCreateSchema
@@ -82,22 +87,27 @@ export type EvolucaoMes = z.infer<typeof evolucaoMesSchema>;
 
 export type ListRecorrenciasResult =
   | { success: true; data: DespesaRecorrenteRecord[] }
-  | { success: false; reason: "UNAUTHORIZED" };
+  | { success: false; reason: "UNAUTHORIZED" }
+  | { success: false; reason: "PERSONA_INVALIDA" };
 
 export type CreateRecorrenciaResult =
   | { success: true; data: DespesaRecorrenteRecord }
-  | { success: false; reason: "UNAUTHORIZED" };
+  | { success: false; reason: "UNAUTHORIZED" }
+  | { success: false; reason: "PERSONA_INVALIDA" };
 
 export type UpdateRecorrenciaResult =
   | { success: true; data: DespesaRecorrenteRecord }
   | { success: false; reason: "UNAUTHORIZED" }
-  | { success: false; reason: "NOT_FOUND" };
+  | { success: false; reason: "NOT_FOUND" }
+  | { success: false; reason: "PERSONA_INVALIDA" };
 
 export type DeleteRecorrenciaResult =
   | { success: true }
   | { success: false; reason: "UNAUTHORIZED" }
-  | { success: false; reason: "NOT_FOUND" };
+  | { success: false; reason: "NOT_FOUND" }
+  | { success: false; reason: "PERSONA_INVALIDA" };
 
 export type EvolucaoFinanceiraResult =
   | { success: true; data: EvolucaoMes[] }
-  | { success: false; reason: "UNAUTHORIZED" };
+  | { success: false; reason: "UNAUTHORIZED" }
+  | { success: false; reason: "PERSONA_INVALIDA" };

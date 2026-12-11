@@ -41,16 +41,20 @@ export type RelatorioPacienteResponse = z.infer<
 
 export type RelatorioOverviewResult =
   | { success: true; data: VisaoGeralRelatorio }
-  | { success: false; reason: "UNAUTHORIZED" };
+  | { success: false; reason: "UNAUTHORIZED" }
+  | { success: false; reason: "PERSONA_INVALIDA" };
 
 export type EvolucaoClinicaResult =
   | { success: true; data: EvolucaoClinica }
-  | { success: false; reason: "UNAUTHORIZED" };
+  | { success: false; reason: "UNAUTHORIZED" }
+  | { success: false; reason: "PERSONA_INVALIDA" };
 
 export type PerfilClinicoResult =
   | { success: true; data: PerfilClinico }
-  | { success: false; reason: "UNAUTHORIZED" };
+  | { success: false; reason: "UNAUTHORIZED" }
+  | { success: false; reason: "PERSONA_INVALIDA" };
 
 export type RelatorioPacienteResult =
   | { success: true; data: RelatorioPaciente }
-  | { success: false; reason: "UNAUTHORIZED" | "PATIENT_NOT_FOUND" };
+  | { success: false; reason: "UNAUTHORIZED" | "PATIENT_NOT_FOUND" }
+  | { success: false; reason: "PERSONA_INVALIDA" };

@@ -79,28 +79,57 @@ describe("api (instância axios)", () => {
     expect(typeof requestInterceptorHandler).toBe("function");
   });
 
-  it("anexa o header de persona nas requisições de agenda", () => {
+  it("anexa o header de persona nas requisições de dados do nutricionista", () => {
     usePersonaStore.setState({ persona: PERSONA_ALVO });
     const set = vi.fn();
-    const config = {
-      url: "/appointments",
-      headers: { set },
-    };
-
-    expect(requestInterceptorHandler!(config)).toBe(config);
-    expect(set).toHaveBeenCalledWith(
-      "x-persona-nutricionista",
-      PERSONA_ALVO.nutricionistaId
-    );
+    for (const url of [
+      "/appointments",
+      "/patients",
+      "/patients/1/measurements",
+      "/finance/entries",
+      "/plan-templates",
+      "/meals",
+      "/foods",
+      "/me",
+      "/me/settings",
+      "/me/subscription",
+      "/reports/overview",
+      "/notifications",
+    ]) {
+      const config = { url, headers: { set } };
+      expect(requestInterceptorHandler!(config)).toBe(config);
+      expect(set).toHaveBeenCalledWith(
+        "x-persona-nutricionista",
+        PERSONA_ALVO.nutricionistaId
+      );
+      set.mockClear();
+    }
     usePersonaStore.setState({ persona: null });
   });
 
-  it("não anexa o header de persona fora da agenda", () => {
+  it("não anexa o header de persona nas rotas de admin, auth, webhook e identidade", () => {
     usePersonaStore.setState({ persona: PERSONA_ALVO });
     const set = vi.fn();
-    const config = { url: "/patients", headers: { set } };
-
-    requestInterceptorHandler!(config);
+    for (const config of [
+      { url: "/admin/notificacoes", headers: { set } },
+      { url: "/auth/login", headers: { set } },
+      { url: "/webhooks/stripe", headers: { set } },
+      { url: "/me/password", method: "POST", headers: { set } },
+      { url: "/me/logo", method: "POST", headers: { set } },
+      { url: "/me/logo", method: "DELETE", headers: { set } },
+      { url: "/me/subscription/checkout", method: "POST", headers: { set } },
+      { url: "/me/subscription/portal", method: "POST", headers: { set } },
+    ]) {
+      requestInterceptorHandler!(config);
+      expect(set).not.toHaveBeenCalled();
+      set.mockClear();
+    }
+    // Nem com skipPersona (leituras de identidade do próprio admin).
+    requestInterceptorHandler!({
+      url: "/me",
+      headers: { set },
+      skipPersona: true,
+    } as never);
     expect(set).not.toHaveBeenCalled();
     usePersonaStore.setState({ persona: null });
   });

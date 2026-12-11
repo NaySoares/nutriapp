@@ -7,7 +7,7 @@ import { FinanceRepository } from "../repositories/financeRepository.js";
 import { SettingsRepository } from "../repositories/settingsRepository.js";
 import type { NutritionistRepository } from "../repositories/nutritionistRepository.js";
 import type { AuditRecorder } from "./auditService.js";
-import { resolvePersonaContext, type PersonaResolution } from "./personaService.js";
+import { resolvePersonaContext, resolvePersonaOwner, comDetalhesPersona, type PersonaResolution } from "./personaService.js";
 import { formatarDataBR, formatarReais } from "./auditDetails.js";
 import {
   pagamentoPendenteNotificationInput,
@@ -57,13 +57,18 @@ export function createAppointmentService({sessions, appointments, patients, lanc
       return { success: true, data: result };
     },
 
-    async findUpcomingByPatient(sessionId: string, patientId: string): Promise<FindUpcomingAppointmentResult> {
-      const ownerId = await sessions.findSessionOwner(sessionId);
-      if (!ownerId) return UNAUTHORIZED;
+    async findUpcomingByPatient(
+      sessionId: string,
+      patientId: string,
+      personaAlvoId?: string | null,
+    ): Promise<FindUpcomingAppointmentResult> {
+      const dono = await resolvePersonaOwner({ sessions, nutritionists }, sessionId, personaAlvoId);
+      if (!dono.success) return dono;
+      const ownerId = dono.ownerId;
 
-      // O paciente precisa pertencer ao nutricionista da sessão: sem o
-      // vínculo, a existência (ou não) de consultas futuras dele não é
-      // informação deste nutricionista.
+      // O paciente precisa pertencer ao nutricionista dono dos dados
+      // (o alvo, em modo persona): sem o vínculo, a existência (ou não)
+      // de consultas futuras dele não é informação deste nutricionista.
       const patient = await patients.findPatientOwner(ownerId, patientId);
       if (!patient) return { success: false, reason: "NOT_FOUND" };
 
@@ -80,9 +85,10 @@ export function createAppointmentService({sessions, appointments, patients, lanc
       return { success: true, data };
     },
 
-    async create(sessionId: string, input: AppointmentCreateInput): Promise<CreateAppointmentResult> {
-      const ownerId = await sessions.findSessionOwner(sessionId);
-      if (!ownerId) return UNAUTHORIZED;
+    async create(sessionId: string, input: AppointmentCreateInput, personaAlvoId?: string | null): Promise<CreateAppointmentResult> {
+      const dono = await resolvePersonaOwner({ sessions, nutritionists }, sessionId, personaAlvoId);
+      if (!dono.success) return dono;
+      const ownerId = dono.ownerId;
 
       const hasConflict: boolean = await appointments.findConflicts(ownerId, {
         data: input.data,
@@ -120,11 +126,11 @@ export function createAppointmentService({sessions, appointments, patients, lanc
         });
 
       await audit?.record({
-          nutricionistaId: ownerId,
+          nutricionistaId: dono.auditId,
           acao: "CONSULTA_CRIADA",
           entidade: "consulta",
           entidadeId: appointment.id,
-          detalhes: detalheConsulta(appointment),
+          detalhes: comDetalhesPersona(dono, detalheConsulta(appointment)),
         });
         return { success: true, data: appointment };
       }
@@ -134,11 +140,11 @@ export function createAppointmentService({sessions, appointments, patients, lanc
       const appointment = await appointments.createAppointment(ownerId, null, dataAppointment);
 
       await audit?.record({
-        nutricionistaId: ownerId,
+        nutricionistaId: dono.auditId,
         acao: "CONSULTA_CRIADA",
         entidade: "consulta",
         entidadeId: appointment.id,
-        detalhes: detalheConsulta(appointment),
+        detalhes: comDetalhesPersona(dono, detalheConsulta(appointment)),
       });
       return { success: true, data: appointment };
     },
@@ -146,10 +152,12 @@ export function createAppointmentService({sessions, appointments, patients, lanc
     async update(
       sessionId: string,
       appointmentId: string,
-      input: AppointmentUpdateInput
+      input: AppointmentUpdateInput,
+      personaAlvoId?: string | null,
     ): Promise<UpdateAppointmentResult> {
-      const ownerId = await sessions.findSessionOwner(sessionId);
-      if (!ownerId) return UNAUTHORIZED;
+      const dono = await resolvePersonaOwner({ sessions, nutritionists }, sessionId, personaAlvoId);
+      if (!dono.success) return dono;
+      const ownerId = dono.ownerId;
 
       const existing = await appointments.findAppointment(ownerId, appointmentId);
       if (!existing) return { success: false, reason: "NOT_FOUND" };
@@ -286,15 +294,17 @@ export function createAppointmentService({sessions, appointments, patients, lanc
       }
 
       await audit?.record({
-        nutricionistaId: ownerId,
+        nutricionistaId: dono.auditId,
         acao: "CONSULTA_ATUALIZADA",
         entidade: "consulta",
         entidadeId: result.id,
-        detalhes:
+        detalhes: comDetalhesPersona(
+          dono,
           detalheConsulta(result) +
-          (lancamento
-            ? ` — receita ${formatarReais(lancamento.valor)} gerada`
-            : ""),
+            (lancamento
+              ? ` — receita ${formatarReais(lancamento.valor)} gerada`
+              : ""),
+        ),
       });
       return { success: true, data: result, lancamento };
     },
@@ -355,5 +365,3 @@ function detalheConsulta(appointment: {
 }
 
 export type AppointmentService = ReturnType<typeof createAppointmentService>;
-
-const UNAUTHORIZED = { success: false, reason: "UNAUTHORIZED" } as const;

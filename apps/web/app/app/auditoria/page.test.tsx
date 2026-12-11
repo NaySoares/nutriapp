@@ -277,7 +277,9 @@ describe("AuditoriaPage — acesso restrito", () => {
     renderPage();
 
     await waitFor(() =>
-      expect(apiMock.apiRequest).toHaveBeenCalledWith("/me")
+      expect(apiMock.apiRequest).toHaveBeenCalledWith("/me", {
+        skipPersona: true,
+      })
     );
     await waitFor(() =>
       expect(apiMock.apiRequest).toHaveBeenCalledWith(

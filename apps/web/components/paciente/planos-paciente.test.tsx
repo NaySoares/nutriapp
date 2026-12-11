@@ -37,6 +37,12 @@ vi.mock("../../lib/api", () => ({
   },
 }));
 
+// A confirmação dupla em persona é testada em lib/persona.test.ts; aqui
+// ela resolve sempre (fora de persona, a função real já resolve).
+vi.mock("../../lib/persona", () => ({
+  confirmarAcaoEmPersona: vi.fn(async () => true),
+}));
+
 vi.mock("sonner", () => ({
   toast: { error: vi.fn(), success: vi.fn(), warning: vi.fn() },
 }));

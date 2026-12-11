@@ -50,38 +50,45 @@ export type FoodUsage = {
 
 export type ListFoodResult =
   | { success: true; data: FoodPage }
-  | { success: false; reason: "UNAUTHORIZED" };
+  | { success: false; reason: "UNAUTHORIZED" }
+  | { success: false; reason: "PERSONA_INVALIDA" };
 
 export type ListFoodGroupsResult =
   | { success: true; data: string[] }
-  | { success: false; reason: "UNAUTHORIZED" };
+  | { success: false; reason: "UNAUTHORIZED" }
+  | { success: false; reason: "PERSONA_INVALIDA" };
 
 export type ListFoodByIdsResult =
   | { success: true; data: FoodRecord[] }
-  | { success: false; reason: "UNAUTHORIZED" };
+  | { success: false; reason: "UNAUTHORIZED" }
+  | { success: false; reason: "PERSONA_INVALIDA" };
 
 export type CreateFoodResult =
   | { success: true; data: FoodRecord; avisos?: FoodRecord[] }
-  | { success: false; reason: "UNAUTHORIZED" };
+  | { success: false; reason: "UNAUTHORIZED" }
+  | { success: false; reason: "PERSONA_INVALIDA" };
 
 export type UpdateFoodResult =
   | { success: true; data: FoodRecord }
   | { success: false; reason: "UNAUTHORIZED" }
   | { success: false; reason: "NOT_FOUND" }
-  | { success: false; reason: "FORBIDDEN" };
+  | { success: false; reason: "FORBIDDEN" }
+  | { success: false; reason: "PERSONA_INVALIDA" };
 
 export type DeleteFoodResult =
   | { success: true }
   | { success: false; reason: "UNAUTHORIZED" }
   | { success: false; reason: "NOT_FOUND" }
   | { success: false; reason: "FORBIDDEN" }
-  | { success: false; reason: "EM_USO"; uso: FoodUsage; mensagem: string };
+  | { success: false; reason: "EM_USO"; uso: FoodUsage; mensagem: string }
+  | { success: false; reason: "PERSONA_INVALIDA" };
 
 export type ArchiveFoodResult =
   | { success: true; data: FoodRecord }
   | { success: false; reason: "UNAUTHORIZED" }
   | { success: false; reason: "NOT_FOUND" }
-  | { success: false; reason: "FORBIDDEN" };
+  | { success: false; reason: "FORBIDDEN" }
+  | { success: false; reason: "PERSONA_INVALIDA" };
 
 export type MergeFoodsResult =
   | {
@@ -97,7 +104,8 @@ export type MergeFoodsResult =
   | { success: false; reason: "UNAUTHORIZED" }
   | { success: false; reason: "NOT_FOUND" }
   | { success: false; reason: "FORBIDDEN" }
-  | { success: false; reason: "INVALID_INPUT"; mensagem: string };
+  | { success: false; reason: "INVALID_INPUT"; mensagem: string }
+  | { success: false; reason: "PERSONA_INVALIDA" };
 
 export type FoodImportError = {
   linha: number;
@@ -114,4 +122,5 @@ export type FoodImportSummary = {
 
 export type ImportFoodsResult =
   | { success: true; data: FoodImportSummary }
-  | { success: false; reason: "UNAUTHORIZED" };
+  | { success: false; reason: "UNAUTHORIZED" }
+  | { success: false; reason: "PERSONA_INVALIDA" };

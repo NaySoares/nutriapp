@@ -20,6 +20,7 @@ import type { NutritionistRepository } from "../repositories/nutritionistReposit
 import type { PatientRepository } from "../repositories/patientRepository.js";
 import { resolverRefeicoesParaSnapshot } from "./mealSnapshotResolver.js";
 import type { AuditRecorder } from "./auditService.js";
+import { resolvePersonaOwner, comDetalhesPersona } from "./personaService.js";
 
 type PlanServiceDependencies = {
   sessions: SessionRepository;
@@ -52,26 +53,27 @@ export function createPlanService({
   };
 
   return {
-    async list(sessionId: string, filters: PlanoModeloFilters): Promise<ListPlanosModeloResult> {
-      const ownerId = await sessions.findSessionOwner(sessionId);
-      if (!ownerId) return { success: false, reason: "UNAUTHORIZED" };
+    async list(sessionId: string, filters: PlanoModeloFilters, personaAlvoId?: string | null): Promise<ListPlanosModeloResult> {
+      const dono = await resolvePersonaOwner({ sessions, nutritionists }, sessionId, personaAlvoId);
+      if (!dono.success) return dono;
 
       const result = await plans.listTemplates(filters);
       return { success: true, data: result };
     },
 
-    async get(sessionId: string, id: string): Promise<GetPlanoModeloResult> {
-      const ownerId = await sessions.findSessionOwner(sessionId);
-      if (!ownerId) return { success: false, reason: "UNAUTHORIZED" };
+    async get(sessionId: string, id: string, personaAlvoId?: string | null): Promise<GetPlanoModeloResult> {
+      const dono = await resolvePersonaOwner({ sessions, nutritionists }, sessionId, personaAlvoId);
+      if (!dono.success) return dono;
 
       const result = await plans.findTemplate(id);
       if (!result) return { success: false, reason: "NOT_FOUND" };
       return { success: true, data: result };
     },
 
-    async create(sessionId: string, input: PlanoModeloCreateInput): Promise<CreatePlanoModeloResult> {
-      const ownerId = await sessions.findSessionOwner(sessionId);
-      if (!ownerId) return { success: false, reason: "UNAUTHORIZED" };
+    async create(sessionId: string, input: PlanoModeloCreateInput, personaAlvoId?: string | null): Promise<CreatePlanoModeloResult> {
+      const dono = await resolvePersonaOwner({ sessions, nutritionists }, sessionId, personaAlvoId);
+      if (!dono.success) return dono;
+      const ownerId = dono.ownerId;
 
       const resolvido = await resolverRefeicoesParaSnapshot(input.refeicoes, plans, "modelo");
       if ("erro" in resolvido) return { success: false, reason: "INVALID_INPUT", mensagem: resolvido.erro };
@@ -90,11 +92,11 @@ export function createPlanService({
         ownerId,
       );
       await audit?.record({
-        nutricionistaId: ownerId,
+        nutricionistaId: dono.auditId,
         acao: "PLANO_MODELO_CRIADO",
         entidade: "plano_modelo",
         entidadeId: result.id,
-        detalhes: result.nome,
+        detalhes: comDetalhesPersona(dono, result.nome),
       });
       return { success: true, data: result };
     },
@@ -103,9 +105,11 @@ export function createPlanService({
       sessionId: string,
       id: string,
       input: PlanoModeloUpdateInput,
+      personaAlvoId?: string | null
     ): Promise<UpdatePlanoModeloResult> {
-      const ownerId = await sessions.findSessionOwner(sessionId);
-      if (!ownerId) return { success: false, reason: "UNAUTHORIZED" };
+      const dono = await resolvePersonaOwner({ sessions, nutritionists }, sessionId, personaAlvoId);
+      if (!dono.success) return dono;
+      const ownerId = dono.ownerId;
 
       const existing = await plans.findTemplate(id);
       if (!existing) return { success: false, reason: "NOT_FOUND" };
@@ -129,18 +133,19 @@ export function createPlanService({
         refeicoes,
       });
       await audit?.record({
-        nutricionistaId: ownerId,
+        nutricionistaId: dono.auditId,
         acao: "PLANO_MODELO_ATUALIZADO",
         entidade: "plano_modelo",
         entidadeId: result.id,
-        detalhes: result.nome,
+        detalhes: comDetalhesPersona(dono, result.nome),
       });
       return { success: true, data: result };
     },
 
-    async remove(sessionId: string, id: string): Promise<DeletePlanoModeloResult> {
-      const ownerId = await sessions.findSessionOwner(sessionId);
-      if (!ownerId) return { success: false, reason: "UNAUTHORIZED" };
+    async remove(sessionId: string, id: string, personaAlvoId?: string | null): Promise<DeletePlanoModeloResult> {
+      const dono = await resolvePersonaOwner({ sessions, nutritionists }, sessionId, personaAlvoId);
+      if (!dono.success) return dono;
+      const ownerId = dono.ownerId;
 
       const existing = await plans.findTemplate(id);
       if (!existing) return { success: false, reason: "NOT_FOUND" };
@@ -150,27 +155,28 @@ export function createPlanService({
       // independente e o versaoDe vira null (FK SET NULL).
       await plans.removeTemplate(id);
       await audit?.record({
-        nutricionistaId: ownerId,
+        nutricionistaId: dono.auditId,
         acao: "PLANO_MODELO_EXCLUIDO",
         entidade: "plano_modelo",
         entidadeId: id,
-        detalhes: existing.nome,
+        detalhes: comDetalhesPersona(dono, existing.nome),
       });
       return { success: true };
     },
 
-    async duplicate(sessionId: string, id: string): Promise<DuplicatePlanoModeloResult> {
-      const ownerId = await sessions.findSessionOwner(sessionId);
-      if (!ownerId) return { success: false, reason: "UNAUTHORIZED" };
+    async duplicate(sessionId: string, id: string, personaAlvoId?: string | null): Promise<DuplicatePlanoModeloResult> {
+      const dono = await resolvePersonaOwner({ sessions, nutritionists }, sessionId, personaAlvoId);
+      if (!dono.success) return dono;
+      const ownerId = dono.ownerId;
 
       const result = await plans.duplicateTemplate(id, ownerId);
       if (!result) return { success: false, reason: "NOT_FOUND" };
       await audit?.record({
-        nutricionistaId: ownerId,
+        nutricionistaId: dono.auditId,
         acao: "PLANO_MODELO_DUPLICADO",
         entidade: "plano_modelo",
         entidadeId: result.id,
-        detalhes: result.nome,
+        detalhes: comDetalhesPersona(dono, result.nome),
       });
       return { success: true, data: result };
     },
@@ -185,9 +191,11 @@ export function createPlanService({
       id: string,
       pacienteId: string,
       refeicaoIds?: string[],
+      personaAlvoId?: string | null,
     ): Promise<AplicarModeloResult> {
-      const ownerId = await sessions.findSessionOwner(sessionId);
-      if (!ownerId) return { success: false, reason: "UNAUTHORIZED" };
+      const dono = await resolvePersonaOwner({ sessions, nutritionists }, sessionId, personaAlvoId);
+      if (!dono.success) return dono;
+      const ownerId = dono.ownerId;
 
       const template = await plans.findTemplate(id);
       if (!template) return { success: false, reason: "NOT_FOUND" };
@@ -218,11 +226,11 @@ export function createPlanService({
       const result = await plans.aplicarTemplate(id, pacienteId, ownerId, refeicaoIds);
       if (!result) return { success: false, reason: "NOT_FOUND" };
       await audit?.record({
-        nutricionistaId: ownerId,
+        nutricionistaId: dono.auditId,
         acao: "PLANO_MODELO_APLICADO",
         entidade: "plano_modelo",
         entidadeId: id,
-        detalhes: `“${template.nome}” aplicado a ${paciente.nome}`,
+        detalhes: comDetalhesPersona(dono, `“${template.nome}” aplicado a ${paciente.nome}`),
       });
       return { success: true, data: result };
     },

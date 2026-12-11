@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Plus, Mail } from "lucide-react";
 import { apiRequest } from "../../lib/api";
+import { confirmarAcaoEmPersona } from "../../lib/persona";
 import {
   PatientCreateInput,
   PatientRecord,
@@ -76,6 +77,13 @@ export function FormsNewPatient({ data, onClose, onCreated }: FormsNewPatientPro
 
     setLoading(true);
     try {
+      if (
+        !(await confirmarAcaoEmPersona(
+          "Esta alteração muda os dados desse nutricionista",
+        ))
+      ) {
+        return;
+      }
       if (isEditing && data) {
         // Mesmo padrão da ficha: envia só o que mudou para o PATCH.
         // `status` não vai no patch — o formulário não edita status e

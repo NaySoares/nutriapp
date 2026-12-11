@@ -686,3 +686,99 @@ describe("financeService — auditoria", () => {
     expect(record).not.toHaveBeenCalled();
   });
 });
+
+describe("financeService em modo persona", () => {
+  const ADMIN_ID = "admin-id";
+  const ALVO_ID = "00000000-0000-4000-8000-000000000010";
+
+  function nutritionistsMock() {
+    return {
+      findProfile: async (id: string) => {
+        if (id === ADMIN_ID)
+          return {
+            id: ADMIN_ID,
+            email: "admin@salgaapp.local",
+            nome: "Admin",
+            crn: null,
+            logoPath: null,
+            papel: "ADMINISTRADOR" as const,
+          };
+        if (id === ALVO_ID)
+          return {
+            id: ALVO_ID,
+            email: "ana@example.com",
+            nome: "Ana Souza",
+            crn: "CRN-3 12345",
+            logoPath: null,
+            papel: "NUTRICIONISTA" as const,
+          };
+        return null;
+      },
+    };
+  }
+
+  function serviceEmPersona(
+    audit?: AuditRecorder,
+    sessionsOwner: string | null = ADMIN_ID,
+  ) {
+    return createFinanceService({
+      sessions: sessionsMock(sessionsOwner),
+      lancamentos: lancamentosMock({
+        createLancamento: async () =>
+          lancamentoRecord({ nutricionistaId: ALVO_ID }),
+      }),
+      patients: patientsMock(),
+      settings: settingsMock(),
+      nutritionists: nutritionistsMock() as never,
+      audit,
+    });
+  }
+
+  it("cria o lançamento em nome do alvo e audita no id do admin", async () => {
+    const { audit, record } = auditMock();
+    const service = serviceEmPersona(audit);
+
+    const result = await service.create(SESSION_ID, createInput(), ALVO_ID);
+
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data.nutricionistaId).toBe(ALVO_ID);
+    }
+    expect(record).toHaveBeenCalledWith({
+      nutricionistaId: ADMIN_ID,
+      acao: "LANCAMENTO_CRIADO",
+      entidade: "lancamento",
+      entidadeId: "lancamento-id",
+      detalhes:
+        "Receita R$ 220,00 — Consulta (Maria Silva) — em modo persona, em nome de Ana Souza",
+    });
+  });
+
+  it("lista os lançamentos do alvo", async () => {
+    const listLancamentos = vi.fn(async () => []);
+    const service = createFinanceService({
+      sessions: sessionsMock(ADMIN_ID),
+      lancamentos: lancamentosMock({ listLancamentos }),
+      patients: patientsMock(),
+      settings: settingsMock(),
+      nutritionists: nutritionistsMock() as never,
+    });
+
+    const result = await service.list(SESSION_ID, {}, ALVO_ID);
+
+    expect(result.success).toBe(true);
+    expect(listLancamentos).toHaveBeenCalledWith(
+      ALVO_ID,
+      {},
+      expect.any(String),
+    );
+  });
+
+  it("rejeita persona quando quem chama não é administrador", async () => {
+    const service = serviceEmPersona(undefined, OWNER_ID);
+
+    const result = await service.create(SESSION_ID, createInput(), ALVO_ID);
+
+    expect(result).toEqual({ success: false, reason: "PERSONA_INVALIDA" });
+  });
+});

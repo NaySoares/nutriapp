@@ -5,6 +5,7 @@ import {
 } from "@salgaapp/shared";
 import type { createNotificationService } from "../services/notificationService.js";
 import { requireSession } from "../middleware/authenticate.js";
+import { personaAlvoId } from "../utils/personaHeader.js";
 import { sendErrorReply } from "../utils/errorReply.js";
 
 const UNAUTHORIZED = { success: false, reason: "UNAUTHORIZED" } as const;
@@ -24,7 +25,7 @@ export function createNotificationController(
           query.error.flatten()
         );
       }
-      const result = await service.list(sessionId, query.data);
+      const result = await service.list(sessionId, query.data, personaAlvoId(request));
       if (!result.success) return sendErrorReply(result, reply);
       return reply.send({ notificacoes: result.data });
     },
@@ -38,7 +39,7 @@ export function createNotificationController(
       if (!id.success) {
         return sendErrorReply({ success: false, reason: "NOT_FOUND" }, reply);
       }
-      const result = await service.markAsRead(sessionId, id.data);
+      const result = await service.markAsRead(sessionId, id.data, personaAlvoId(request));
       if (!result.success) return sendErrorReply(result, reply);
       return reply.send({ notificacao: result.data });
     },
@@ -46,7 +47,7 @@ export function createNotificationController(
     async markAllAsRead(request: FastifyRequest, reply: FastifyReply) {
       const sessionId = requireSession(request);
       if (!sessionId) return sendErrorReply(UNAUTHORIZED, reply);
-      const result = await service.markAllAsRead(sessionId);
+      const result = await service.markAllAsRead(sessionId, personaAlvoId(request));
       if (!result.success) return sendErrorReply(result, reply);
       return reply.send({ atualizadas: result.data.atualizadas });
     },
@@ -60,7 +61,7 @@ export function createNotificationController(
       if (!id.success) {
         return sendErrorReply({ success: false, reason: "NOT_FOUND" }, reply);
       }
-      const result = await service.remove(sessionId, id.data);
+      const result = await service.remove(sessionId, id.data, personaAlvoId(request));
       if (!result.success) return sendErrorReply(result, reply);
       return reply.send({ status: "ok" });
     },
@@ -70,7 +71,7 @@ export function createNotificationController(
     async clearRead(request: FastifyRequest, reply: FastifyReply) {
       const sessionId = requireSession(request);
       if (!sessionId) return sendErrorReply(UNAUTHORIZED, reply);
-      const result = await service.limparLidas(sessionId);
+      const result = await service.limparLidas(sessionId, personaAlvoId(request));
       if (!result.success) return sendErrorReply(result, reply);
       return reply.send(result.data);
     },

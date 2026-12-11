@@ -71,42 +71,50 @@ export type PlanoPacienteResumo = {
 export type ListPlanosPacienteResult =
   | { success: true; data: PlanoPacientePage }
   | { success: false; reason: "UNAUTHORIZED" }
-  | { success: false; reason: "PATIENT_NOT_FOUND" };
+  | { success: false; reason: "PATIENT_NOT_FOUND" }
+  | { success: false; reason: "PERSONA_INVALIDA" };
 
 export type GetPlanoPacienteResult =
   | { success: true; data: PlanoPacienteRecord }
   | { success: false; reason: "UNAUTHORIZED" }
-  | { success: false; reason: "NOT_FOUND" };
+  | { success: false; reason: "NOT_FOUND" }
+  | { success: false; reason: "PERSONA_INVALIDA" };
 
 export type CreatePlanoPacienteResult =
   | { success: true; data: PlanoPacienteRecord }
   | { success: false; reason: "UNAUTHORIZED" }
   | { success: false; reason: "PATIENT_NOT_FOUND" }
-  | { success: false; reason: "INVALID_INPUT"; mensagem: string };
+  | { success: false; reason: "INVALID_INPUT"; mensagem: string }
+  | { success: false; reason: "PERSONA_INVALIDA" };
 
 export type UpdatePlanoPacienteResult =
   | { success: true; data: PlanoPacienteRecord }
   | { success: false; reason: "UNAUTHORIZED" }
   | { success: false; reason: "NOT_FOUND" }
-  | { success: false; reason: "INVALID_INPUT"; mensagem: string };
+  | { success: false; reason: "INVALID_INPUT"; mensagem: string }
+  | { success: false; reason: "PERSONA_INVALIDA" };
 
 export type DeletePlanoPacienteResult =
   | { success: true }
   | { success: false; reason: "UNAUTHORIZED" }
-  | { success: false; reason: "NOT_FOUND" };
+  | { success: false; reason: "NOT_FOUND" }
+  | { success: false; reason: "PERSONA_INVALIDA" };
 
 export type DuplicatePlanoPacienteResult =
   | { success: true; data: PlanoPacienteRecord }
   | { success: false; reason: "UNAUTHORIZED" }
-  | { success: false; reason: "NOT_FOUND" };
+  | { success: false; reason: "NOT_FOUND" }
+  | { success: false; reason: "PERSONA_INVALIDA" };
 
 export type ReplacePlanoPacienteMealsResult =
   | { success: true; data: PlanoPacienteRecord }
   | { success: false; reason: "UNAUTHORIZED" }
   | { success: false; reason: "NOT_FOUND" }
-  | { success: false; reason: "INVALID_INPUT"; mensagem: string };
+  | { success: false; reason: "INVALID_INPUT"; mensagem: string }
+  | { success: false; reason: "PERSONA_INVALIDA" };
 
 export type GetPlanoPacienteResumoResult =
   | { success: true; data: PlanoPacienteResumo }
   | { success: false; reason: "UNAUTHORIZED" }
-  | { success: false; reason: "NOT_FOUND" };
+  | { success: false; reason: "NOT_FOUND" }
+  | { success: false; reason: "PERSONA_INVALIDA" };

@@ -601,3 +601,124 @@ describe("patientService registra auditoria", () => {
     expect(recorded).toEqual([]);
   });
 });
+
+describe("patientService em modo persona", () => {
+  const ADMIN_ID = "admin-id";
+  const ALVO_ID = "00000000-0000-4000-8000-000000000010";
+
+  function nutritionistsMock() {
+    return {
+      findProfile: async (id: string) => {
+        if (id === ADMIN_ID)
+          return {
+            id: ADMIN_ID,
+            email: "admin@salgaapp.local",
+            nome: "Admin",
+            crn: null,
+            logoPath: null,
+            papel: "ADMINISTRADOR" as const,
+          };
+        if (id === ALVO_ID)
+          return {
+            id: ALVO_ID,
+            email: "ana@example.com",
+            nome: "Ana Souza",
+            crn: "CRN-3 12345",
+            logoPath: null,
+            papel: "NUTRICIONISTA" as const,
+          };
+        return null;
+      },
+    };
+  }
+
+  function auditMock(recorded: Array<Record<string, unknown>>) {
+    return {
+      record: async (input: Record<string, unknown>) => {
+        recorded.push(input);
+        return undefined;
+      },
+    };
+  }
+
+  function serviceEmPersona(
+    recorded: Array<Record<string, unknown>> = [],
+    sessionsOwner: string | null = ADMIN_ID,
+  ) {
+    return createPatientService({
+      sessions: sessionsMock(sessionsOwner),
+      patients: patientsMock({
+        // Os pacientes criados/lidos em persona pertencem ao alvo.
+        createPatient: async () => patientRecord({ nutricionistaId: ALVO_ID }),
+        findPatient: async () => patientRecord({ nutricionistaId: ALVO_ID }),
+        updatePatient: async () => patientRecord({ nutricionistaId: ALVO_ID }),
+      }),
+      appointments: appointmentsMock(),
+      settings: settingsMock(),
+      nutritionists: nutritionistsMock() as never,
+      audit: auditMock(recorded),
+    });
+  }
+
+  it("lista os pacientes do alvo", async () => {
+    const listPatients = vi.fn(async () => ({
+      items: [patientRecord({ nutricionistaId: ALVO_ID })],
+      total: 1,
+      page: 1,
+      pageSize: 50,
+    }));
+    const service = createPatientService({
+      sessions: sessionsMock(ADMIN_ID),
+      patients: patientsMock({ listPatients }),
+      appointments: appointmentsMock(),
+      settings: settingsMock(),
+      nutritionists: nutritionistsMock() as never,
+    });
+
+    const result = await service.list(SESSION_ID, false, {}, ALVO_ID);
+
+    expect(result.success).toBe(true);
+    expect(listPatients).toHaveBeenCalledWith(ALVO_ID, false, {});
+  });
+
+  it("cria o paciente em nome do alvo e audita no id do admin", async () => {
+    const recorded: Array<Record<string, unknown>> = [];
+    const service = serviceEmPersona(recorded);
+
+    const result = await service.create(SESSION_ID, createInput(), ALVO_ID);
+
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data.nutricionistaId).toBe(ALVO_ID);
+    }
+    expect(recorded).toEqual([
+      {
+        nutricionistaId: ADMIN_ID,
+        acao: "PACIENTE_CRIADO",
+        entidade: "paciente",
+        entidadeId: "patient-id",
+        detalhes: "Maria Silva — em modo persona, em nome de Ana Souza",
+      },
+    ]);
+  });
+
+  it("rejeita persona quando quem chama não é administrador", async () => {
+    const service = serviceEmPersona([], OWNER_ID);
+
+    const result = await service.create(SESSION_ID, createInput(), ALVO_ID);
+
+    expect(result).toEqual({ success: false, reason: "PERSONA_INVALIDA" });
+  });
+
+  it("rejeita persona com alvo inexistente", async () => {
+    const service = serviceEmPersona([]);
+
+    const result = await service.create(
+      SESSION_ID,
+      createInput(),
+      "00000000-0000-4000-8000-000000000099",
+    );
+
+    expect(result).toEqual({ success: false, reason: "PERSONA_INVALIDA" });
+  });
+});

@@ -1,6 +1,7 @@
 import type { FastifyReply, FastifyRequest } from "fastify";
 import { foodIdSchema, foodUpdateSchema, foodCreateSchema } from "@salgaapp/shared";
 import { requireSession } from "../middleware/authenticate.js";
+import { personaAlvoId } from "../utils/personaHeader.js";
 import type { FoodService } from "../services/foodService.js";
 import { FoodFilters } from "../repositories/foodRepository.js";
 import { FonteAlimento } from "@prisma/client/wasm";
@@ -18,13 +19,13 @@ export function createFoodController(service: FoodService) {
         const ids = validateIdsParam(idsParam, reply);
 
         if (!ids) return; // ids inválidos, já enviou resposta de erro
-        const result = await service.listByIds(sessionId, ids as string[]);
+        const result = await service.listByIds(sessionId, ids as string[], personaAlvoId(request));
 
         if (!result.success) return sendErrorReply(result, reply);
         return reply.send(result.data);
       }
 
-      const result = await service.list(sessionId, filters);
+      const result = await service.list(sessionId, filters, personaAlvoId(request));
 
       if (!result.success) return sendErrorReply(result, reply);
       return reply.send(result.data);
@@ -38,7 +39,7 @@ export function createFoodController(service: FoodService) {
     listGrupos: async (request: FastifyRequest, reply: FastifyReply) => {
       const sessionId = requireSession(request);
 
-      const result = await service.listGrupos(sessionId);
+      const result = await service.listGrupos(sessionId, personaAlvoId(request));
 
       if (!result.success) return sendErrorReply(result, reply);
       return reply.send({ grupos: result.data });
@@ -51,7 +52,7 @@ export function createFoodController(service: FoodService) {
 
       if (!input.success) return sendErrorReply({ success: false, reason: "INVALID_INPUT" }, reply, input.error.flatten());
 
-      const result = await service.create(sessionId, input.data);
+      const result = await service.create(sessionId, input.data, personaAlvoId(request));
 
       if (!result.success) return sendErrorReply(result, reply);
       return reply.status(201).send({
@@ -68,7 +69,7 @@ export function createFoodController(service: FoodService) {
       if (!id.success) return sendErrorReply({ success: false, reason: "NOT_FOUND" }, reply);
       if (!input.success) return sendErrorReply({ success: false, reason: "INVALID_INPUT" }, reply, input.error.flatten());
 
-      const result = await service.update(sessionId, id.data, input.data);
+      const result = await service.update(sessionId, id.data, input.data, personaAlvoId(request));
       if (!result.success) return sendErrorReply(result, reply);
 
       return reply.send({ alimento: result.data });
@@ -79,7 +80,7 @@ export function createFoodController(service: FoodService) {
       const id = foodIdSchema.safeParse((request.params as { id?: string }).id);
 
       if (!id.success) return sendErrorReply({ success: false, reason: "NOT_FOUND" }, reply);
-      const result = await service.remove(sessionId, id.data);
+      const result = await service.remove(sessionId, id.data, personaAlvoId(request));
       if (!result.success) return sendErrorReply(result, reply);
 
       return reply.send({ status: "ok" });
@@ -90,7 +91,7 @@ export function createFoodController(service: FoodService) {
       const id = foodIdSchema.safeParse((request.params as { id?: string }).id);
 
       if (!id.success) return sendErrorReply({ success: false, reason: "NOT_FOUND" }, reply);
-      const result = await service.archive(sessionId, id.data);
+      const result = await service.archive(sessionId, id.data, personaAlvoId(request));
       if (!result.success) return sendErrorReply(result, reply);
 
       return reply.send({ alimento: result.data });
@@ -101,7 +102,7 @@ export function createFoodController(service: FoodService) {
       const id = foodIdSchema.safeParse((request.params as { id?: string }).id);
 
       if (!id.success) return sendErrorReply({ success: false, reason: "NOT_FOUND" }, reply);
-      const result = await service.restore(sessionId, id.data);
+      const result = await service.restore(sessionId, id.data, personaAlvoId(request));
       if (!result.success) return sendErrorReply(result, reply);
 
       return reply.send({ alimento: result.data });

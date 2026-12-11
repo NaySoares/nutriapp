@@ -22,6 +22,8 @@ import { SettingsRepository } from "../repositories/settingsRepository.js";
 import { AppointmentRepository } from "../repositories/appointmentRepository.js";
 import type { MeasurementRecord } from "../types/measurement.js";
 import type { AuditRecorder } from "./auditService.js";
+import type { NutritionistRepository } from "../repositories/nutritionistRepository.js";
+import { resolvePersonaOwner, comDetalhesPersona } from "./personaService.js";
 import { formatarDataBR, formatarUmaCasa } from "./auditDetails.js";
 
 type MeasurementServiceDependencies = {
@@ -30,12 +32,16 @@ type MeasurementServiceDependencies = {
   patients: PatientRepository;
   settings: SettingsRepository;
   appointments: AppointmentRepository;
+  // Opcional: sem ele não dá para validar a persona — um header de
+  // persona é rejeitado com PERSONA_INVALIDA (ver personaService.ts).
+  nutritionists?: NutritionistRepository;
   // Opcional: sem ele o serviço funciona, só não registra auditoria.
   audit?: AuditRecorder;
 };
 
 export function createMeasurementService({
   sessions,
+  nutritionists,
   measurements,
   patients,
   settings,
@@ -46,9 +52,11 @@ export function createMeasurementService({
     async list(
       sessionId: string,
       patientId: string,
+      personaAlvoId?: string | null
     ): Promise<ListMeasurementsResult> {
-      const ownerId = await sessions.findSessionOwner(sessionId);
-      if (!ownerId) return { success: false, reason: "UNAUTHORIZED" };
+      const dono = await resolvePersonaOwner({ sessions, nutritionists }, sessionId, personaAlvoId);
+      if (!dono.success) return dono;
+      const ownerId = dono.ownerId;
       const patient = await patients.findPatientOwner(ownerId, patientId);
       if (!patient) return { success: false, reason: "PATIENT_NOT_FOUND" };
       const rows = await measurements.listMeasurements(ownerId, patientId);
@@ -59,9 +67,11 @@ export function createMeasurementService({
       sessionId: string,
       patientId: string,
       input: MeasurementCreateInput,
+      personaAlvoId?: string | null
     ): Promise<CreateMeasurementResult> {
-      const ownerId = await sessions.findSessionOwner(sessionId);
-      if (!ownerId) return { success: false, reason: "UNAUTHORIZED" };
+      const dono = await resolvePersonaOwner({ sessions, nutritionists }, sessionId, personaAlvoId);
+      if (!dono.success) return dono;
+      const ownerId = dono.ownerId;
       const patient = await patients.findPatientOwner(ownerId, patientId);
       if (!patient) return { success: false, reason: "PATIENT_NOT_FOUND" };
       if (input.consultaId !== undefined) {
@@ -106,11 +116,11 @@ export function createMeasurementService({
       });
       const record = toRecord(row);
       await audit?.record({
-        nutricionistaId: ownerId,
+        nutricionistaId: dono.auditId,
         acao: "MEDICAO_CRIADA",
         entidade: "medicao",
         entidadeId: record.id,
-        detalhes: `${patient.nome} — ${formatarDataBR(record.data)}, ${record.pesoKg} kg (IMC ${formatarUmaCasa(record.imc)})`,
+        detalhes: comDetalhesPersona(dono, `${patient.nome} — ${formatarDataBR(record.data)}, ${record.pesoKg} kg (IMC ${formatarUmaCasa(record.imc)})`),
       });
       return { success: true, data: record };
     },
@@ -119,9 +129,11 @@ export function createMeasurementService({
       sessionId: string,
       measurementId: string,
       input: MeasurementUpdateInput,
+      personaAlvoId?: string | null
     ): Promise<UpdateMeasurementResult> {
-      const ownerId = await sessions.findSessionOwner(sessionId);
-      if (!ownerId) return { success: false, reason: "UNAUTHORIZED" };
+      const dono = await resolvePersonaOwner({ sessions, nutritionists }, sessionId, personaAlvoId);
+      if (!dono.success) return dono;
+      const ownerId = dono.ownerId;
       const existing = await measurements.findMeasurement(
         ownerId,
         measurementId,
@@ -205,11 +217,11 @@ export function createMeasurementService({
       if (!row) return { success: false, reason: "MEASUREMENT_NOT_FOUND" };
       const record = toRecord(row);
       await audit?.record({
-        nutricionistaId: ownerId,
+        nutricionistaId: dono.auditId,
         acao: "MEDICAO_ATUALIZADA",
         entidade: "medicao",
         entidadeId: record.id,
-        detalhes: `${patient.nome} — ${formatarDataBR(record.data)}, ${record.pesoKg} kg (IMC ${formatarUmaCasa(record.imc)})`,
+        detalhes: comDetalhesPersona(dono, `${patient.nome} — ${formatarDataBR(record.data)}, ${record.pesoKg} kg (IMC ${formatarUmaCasa(record.imc)})`),
       });
       return { success: true, data: record };
     },
@@ -217,9 +229,11 @@ export function createMeasurementService({
     async remove(
       sessionId: string,
       measurementId: string,
+      personaAlvoId?: string | null
     ): Promise<DeleteMeasurementResult> {
-      const ownerId = await sessions.findSessionOwner(sessionId);
-      if (!ownerId) return { success: false, reason: "UNAUTHORIZED" };
+      const dono = await resolvePersonaOwner({ sessions, nutritionists }, sessionId, personaAlvoId);
+      if (!dono.success) return dono;
+      const ownerId = dono.ownerId;
       const existing = await measurements.findMeasurement(
         ownerId,
         measurementId,
@@ -235,11 +249,11 @@ export function createMeasurementService({
       );
       if (!removed) return { success: false, reason: "MEASUREMENT_NOT_FOUND" };
       await audit?.record({
-        nutricionistaId: ownerId,
+        nutricionistaId: dono.auditId,
         acao: "MEDICAO_EXCLUIDA",
         entidade: "medicao",
         entidadeId: measurementId,
-        detalhes: `${patient?.nome ?? "Paciente"} — ${formatarDataBR(formatDate(existing.data))}, ${existing.pesoKg.toNumber()} kg`,
+        detalhes: comDetalhesPersona(dono, `${patient?.nome ?? "Paciente"} — ${formatarDataBR(formatDate(existing.data))}, ${existing.pesoKg.toNumber()} kg`),
       });
       return { success: true };
     },

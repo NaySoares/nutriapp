@@ -12,17 +12,23 @@ import type { PatientRepository } from "../repositories/patientRepository.js";
 import type { LembreteRepository } from "../repositories/lembreteRepository.js";
 import type { LembreteRow } from "../types/lembrete.js";
 import type { AuditRecorder } from "./auditService.js";
+import type { NutritionistRepository } from "../repositories/nutritionistRepository.js";
+import { resolvePersonaOwner, comDetalhesPersona } from "./personaService.js";
 
 type LembreteServiceDependencies = {
   sessions: SessionRepository;
   patients: PatientRepository;
   lembretes: LembreteRepository;
+  // Opcional: sem ele não dá para validar a persona — um header de
+  // persona é rejeitado com PERSONA_INVALIDA (ver personaService.ts).
+  nutritionists?: NutritionistRepository;
   // Opcional: sem ele o serviço funciona, só não registra auditoria.
   audit?: AuditRecorder;
 };
 
 export function createLembreteService({
   sessions,
+  nutritionists,
   patients,
   lembretes,
   audit,
@@ -31,9 +37,11 @@ export function createLembreteService({
     async list(
       sessionId: string,
       patientId: string,
+      personaAlvoId?: string | null
     ): Promise<ListLembretesResult> {
-      const ownerId = await sessions.findSessionOwner(sessionId);
-      if (!ownerId) return { success: false, reason: "UNAUTHORIZED" };
+      const dono = await resolvePersonaOwner({ sessions, nutritionists }, sessionId, personaAlvoId);
+      if (!dono.success) return dono;
+      const ownerId = dono.ownerId;
       const patient = await patients.findPatientOwner(ownerId, patientId);
       if (!patient) return { success: false, reason: "PATIENT_NOT_FOUND" };
       const rows = await lembretes.listByPacienteId(patientId);
@@ -44,19 +52,21 @@ export function createLembreteService({
       sessionId: string,
       patientId: string,
       input: LembreteCreateInput,
+      personaAlvoId?: string | null
     ): Promise<CreateLembreteResult> {
-      const ownerId = await sessions.findSessionOwner(sessionId);
-      if (!ownerId) return { success: false, reason: "UNAUTHORIZED" };
+      const dono = await resolvePersonaOwner({ sessions, nutritionists }, sessionId, personaAlvoId);
+      if (!dono.success) return dono;
+      const ownerId = dono.ownerId;
       const patient = await patients.findPatientOwner(ownerId, patientId);
       if (!patient) return { success: false, reason: "PATIENT_NOT_FOUND" };
       const row = await lembretes.createLembrete(patientId, ownerId, input);
       const record = toRecord(row);
       await audit?.record({
-        nutricionistaId: ownerId,
+        nutricionistaId: dono.auditId,
         acao: "LEMBRETE_CRIADO",
         entidade: "lembrete",
         entidadeId: record.id,
-        detalhes: `${patient.nome} — ${record.titulo}`,
+        detalhes: comDetalhesPersona(dono, `${patient.nome} — ${record.titulo}`),
       });
       return { success: true, data: record };
     },
@@ -65,19 +75,21 @@ export function createLembreteService({
       sessionId: string,
       lembreteId: string,
       input: LembreteUpdateInput,
+      personaAlvoId?: string | null
     ): Promise<UpdateLembreteResult> {
-      const ownerId = await sessions.findSessionOwner(sessionId);
-      if (!ownerId) return { success: false, reason: "UNAUTHORIZED" };
+      const dono = await resolvePersonaOwner({ sessions, nutritionists }, sessionId, personaAlvoId);
+      if (!dono.success) return dono;
+      const ownerId = dono.ownerId;
       const existing = await lembretes.findOwned(ownerId, lembreteId);
       if (!existing) return { success: false, reason: "LEMBRETE_NOT_FOUND" };
       const row = await lembretes.updateLembrete(lembreteId, input);
       const record = toRecord(row);
       await audit?.record({
-        nutricionistaId: ownerId,
+        nutricionistaId: dono.auditId,
         acao: "LEMBRETE_ATUALIZADO",
         entidade: "lembrete",
         entidadeId: record.id,
-        detalhes: record.titulo,
+        detalhes: comDetalhesPersona(dono, record.titulo),
       });
       return { success: true, data: record };
     },
@@ -85,18 +97,20 @@ export function createLembreteService({
     async remove(
       sessionId: string,
       lembreteId: string,
+      personaAlvoId?: string | null
     ): Promise<DeleteLembreteResult> {
-      const ownerId = await sessions.findSessionOwner(sessionId);
-      if (!ownerId) return { success: false, reason: "UNAUTHORIZED" };
+      const dono = await resolvePersonaOwner({ sessions, nutritionists }, sessionId, personaAlvoId);
+      if (!dono.success) return dono;
+      const ownerId = dono.ownerId;
       const existing = await lembretes.findOwned(ownerId, lembreteId);
       if (!existing) return { success: false, reason: "LEMBRETE_NOT_FOUND" };
       await lembretes.deleteLembrete(lembreteId);
       await audit?.record({
-        nutricionistaId: ownerId,
+        nutricionistaId: dono.auditId,
         acao: "LEMBRETE_EXCLUIDO",
         entidade: "lembrete",
         entidadeId: lembreteId,
-        detalhes: existing.titulo,
+        detalhes: comDetalhesPersona(dono, existing.titulo),
       });
       return { success: true };
     },
