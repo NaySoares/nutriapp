@@ -40,6 +40,24 @@ function semanaAtual(): string[] {
   return getWeekDates(hoje, "domingo");
 }
 
+/**
+ * Sexta-feira futura para a edição: a sexta da semana atual quando
+ * ainda está no futuro; senão, a sexta da semana seguinte. A data
+ * precisa ser futura e em dia útil — senão o formulário bloqueia o
+ * salvamento ("Só são permitidos agendamentos para datas futuras.") e
+ * o teste passa a depender do dia/hora em que roda (quebra na sexta
+ * após 09:00 e no sábado, quando a sexta da semana já passou).
+ */
+function sextaFutura(): string {
+  const semana = semanaAtual();
+  const sexta = semana[5]!;
+  const hoje = new Date().toLocaleDateString("en-CA");
+  if (sexta > hoje) return sexta;
+  const proxima = new Date(`${sexta}T12:00:00`);
+  proxima.setDate(proxima.getDate() + 7);
+  return proxima.toLocaleDateString("en-CA");
+}
+
 function agendamento(
   overrides: Partial<AppointmentRecord> & { id: string },
 ): AppointmentRecord {
@@ -534,7 +552,7 @@ describe("AgendaPage — editar consulta", () => {
   }
 
   it("abre o formulário de edição no detalhe e atualiza a consulta com PATCH", async () => {
-    const semana = semanaAtual();
+    const sexta = sextaFutura();
     const patched: unknown[] = [];
     apiMock.apiRequest.mockImplementation(async (url: string, config?: { method?: string; data?: unknown }) => {
       if (url === "/appointments") {
@@ -565,7 +583,7 @@ describe("AgendaPage — editar consulta", () => {
           agendamento: {
             ...agendamentosExemplo()[0]!,
             tipoConsulta: "acompanhamento",
-            data: semana[5]!,
+            data: sexta,
           },
         };
       }
@@ -586,13 +604,13 @@ describe("AgendaPage — editar consulta", () => {
     // Nome pré-preenchido com o da consulta.
     expect(screen.getByDisplayValue("Ana Confirmada")).toBeInTheDocument();
 
-    // A consulta é de domingo (fora do expediente): muda a data para a
-    // sexta da semana antes de salvar.
+    // A consulta é de domingo (fora do expediente): muda a data para
+    // uma sexta-feira futura antes de salvar.
     const container = document;
     const dateInput = container.querySelector(
       "#appointment-date-input",
     ) as HTMLInputElement;
-    fireEvent.change(dateInput, { target: { value: semana[5]! } });
+    fireEvent.change(dateInput, { target: { value: sexta } });
     const kindSelect = container.querySelector(
       "#appointment-kind-select",
     ) as HTMLSelectElement;
@@ -601,7 +619,7 @@ describe("AgendaPage — editar consulta", () => {
 
     await waitFor(() => expect(patched).toHaveLength(1));
     expect(patched[0]).toMatchObject({
-      data: semana[5]!,
+      data: sexta,
       tipoConsulta: "acompanhamento",
     });
     expect(toast.success).toHaveBeenCalledWith("Consulta atualizada com sucesso.");
