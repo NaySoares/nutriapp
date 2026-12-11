@@ -100,6 +100,7 @@ function planoExemplo(
             fibraG: null,
             sodioMg: 2,
             substitutos: [],
+            refeicaoEspecial: null,
           },
         ],
       },
@@ -136,6 +137,7 @@ function planoExemplo(
             fibraG: 2,
             sodioMg: 1,
             substitutos: [],
+            refeicaoEspecial: null,
           },
         ],
       },
@@ -375,6 +377,70 @@ function receitaExemplo(
     ],
     usos: 1,
     ...overrides,
+  };
+}
+
+function planoComEspecial(): PlanoPacienteRecord {
+  const plano = planoExemplo();
+  const almoco = plano.refeicoes[1]!;
+  return {
+    ...plano,
+    refeicoes: [
+      plano.refeicoes[0]!,
+      {
+        ...almoco,
+        itens: [
+          ...almoco.itens,
+          {
+            id: "item-esp-1",
+            alimentoId: null,
+            alimentoNome: "Omelete com queijo",
+            gramas: 150,
+            medidaId: null,
+            medidaDescricao: null,
+            quantidadeMedida: null,
+            ordem: 1,
+            energiaKcal: 220,
+            proteinaG: 16,
+            lipidiosG: 15,
+            carboidratoG: 2,
+            fibraG: 0,
+            sodioMg: 300,
+            substitutos: [],
+            refeicaoEspecial: {
+              refeicaoId: "meal-1",
+              nome: "Omelete com queijo",
+              descricao: "Omelete simples com queijo minas.",
+              tipo: "composta",
+              itens: [
+                {
+                  alimentoId: "food-2",
+                  alimentoNome: "Ovo",
+                  gramas: 100,
+                  energiaKcal: 150,
+                  proteinaG: 12,
+                  lipidiosG: 10,
+                  carboidratoG: 1,
+                  fibraG: 0,
+                  sodioMg: 140,
+                },
+                {
+                  alimentoId: "food-4",
+                  alimentoNome: "Queijo minas",
+                  gramas: 50,
+                  energiaKcal: 70,
+                  proteinaG: 4,
+                  lipidiosG: 5.5,
+                  carboidratoG: 0.5,
+                  fibraG: 0,
+                  sodioMg: 160,
+                },
+              ],
+            },
+          },
+        ],
+      },
+    ],
   };
 }
 
@@ -1326,7 +1392,7 @@ describe("PlanosPacienteTab — rodada 3 (ficha/plano alimentar)", () => {
     expect(screen.getByText(/100% · equilibrado/)).toBeInTheDocument();
   });
 
-  it("adicionar refeição cadastrada: busca, escolhe categoria e salva vinculada à receita", async () => {
+  it("adicionar refeição cadastrada: entra como alimento especial dentro da refeição do dia, sem criar sessão nova", async () => {
     mockPadraoComPlano(planoExemplo(), (url) => {
       if (url.startsWith("/meals?")) {
         return {
@@ -1342,7 +1408,9 @@ describe("PlanosPacienteTab — rodada 3 (ficha/plano alimentar)", () => {
     render(<PlanosPacienteTab pacienteId={PACIENTE_ID} />);
     await screen.findByText("Arroz branco");
 
-    fireEvent.click(screen.getByRole("button", { name: "Adicionar refeição" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Adicionar refeição em Almoço" }),
+    );
     expect(
       await screen.findByRole("heading", { name: "Adicionar refeição" }),
     ).toBeInTheDocument();
@@ -1353,13 +1421,16 @@ describe("PlanosPacienteTab — rodada 3 (ficha/plano alimentar)", () => {
     fireEvent.click(screen.getByText("Omelete com queijo"));
     fireEvent.click(screen.getByRole("button", { name: "Adicionar ao plano" }));
 
-    // A refeição entra no plano com o selo de receita e os itens da
-    // receita copiados (totais locais: 336 + 150 + 70 = 556 kcal).
-    expect(await screen.findByText("Receita")).toBeInTheDocument();
+    // A refeição entra como UM item dentro do Almoço, com o selo de
+    // refeição e os alimentos dela dentro (totais locais: 336 + 220).
+    expect(await screen.findByText("Refeição")).toBeInTheDocument();
+    expect(screen.getByText("Ovo")).toBeInTheDocument();
+    expect(screen.getByText("Queijo minas")).toBeInTheDocument();
     expect(screen.getAllByText(/556/)).toHaveLength(2);
 
-    // O autosave envia a refeição vinculada à receita, na categoria
-    // escolhida (padrão: almoço), com os itens copiados.
+    // O autosave envia as mesmas 2 refeições do dia: o Almoço ganha o
+    // item especial com a receita dentro, e nenhuma refeição nova com
+    // refeicaoId é criada.
     await waitFor(
       () => {
         expect(apiMock.apiRequest).toHaveBeenCalledWith(
@@ -1369,17 +1440,24 @@ describe("PlanosPacienteTab — rodada 3 (ficha/plano alimentar)", () => {
             data: expect.objectContaining({
               refeicoes: expect.arrayContaining([
                 expect.objectContaining({
-                  refeicaoId: "meal-1",
-                  nome: "Omelete com queijo",
-                  categoria: "almoco",
+                  nome: "Almoço",
                   itens: expect.arrayContaining([
                     expect.objectContaining({
-                      alimentoNome: "Ovo",
-                      gramas: 100,
-                    }),
-                    expect.objectContaining({
-                      alimentoNome: "Queijo minas",
-                      gramas: 50,
+                      alimentoNome: "Omelete com queijo",
+                      refeicaoEspecial: expect.objectContaining({
+                        refeicaoId: "meal-1",
+                        nome: "Omelete com queijo",
+                        itens: expect.arrayContaining([
+                          expect.objectContaining({
+                            alimentoNome: "Ovo",
+                            gramas: 100,
+                          }),
+                          expect.objectContaining({
+                            alimentoNome: "Queijo minas",
+                            gramas: 50,
+                          }),
+                        ]),
+                      }),
                     }),
                   ]),
                 }),
@@ -1387,6 +1465,19 @@ describe("PlanosPacienteTab — rodada 3 (ficha/plano alimentar)", () => {
             }),
           }),
         );
+        const chamada = apiMock.apiRequest.mock.calls.find(
+          (call) => call[0] === "/plans/plan-1/meals",
+        );
+        const refeicoes = (
+          chamada?.[1]?.data as { refeicoes: unknown[] }
+        ).refeicoes;
+        expect(refeicoes).toHaveLength(2);
+        expect(
+          refeicoes.some(
+            (refeicao) =>
+              (refeicao as { refeicaoId?: string }).refeicaoId === "meal-1",
+          ),
+        ).toBe(false);
       },
       { timeout: 4000 },
     );
@@ -1397,7 +1488,9 @@ describe("PlanosPacienteTab — rodada 3 (ficha/plano alimentar)", () => {
     render(<PlanosPacienteTab pacienteId={PACIENTE_ID} />);
     await screen.findByText("Arroz branco");
 
-    fireEvent.click(screen.getByRole("button", { name: "Adicionar refeição" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Adicionar refeição em Almoço" }),
+    );
     expect(
       await screen.findByRole("heading", { name: "Adicionar refeição" }),
     ).toBeInTheDocument();
@@ -1408,4 +1501,194 @@ describe("PlanosPacienteTab — rodada 3 (ficha/plano alimentar)", () => {
       ).not.toBeInTheDocument();
     });
   });
+});
+
+describe("PlanosPacienteTab — rodada 4 (ficha/plano alimentar)", () => {
+  function mockPadrao(
+    plano: PlanoPacienteRecord,
+    extra?: (url: string, config?: { method?: string; data?: unknown }) => unknown,
+  ) {
+    apiMock.apiRequest.mockImplementation(
+      async (url: string, config?: { method?: string; data?: unknown }) => {
+        if (extra) {
+          const resultado = extra(url, config);
+          if (resultado !== undefined) return resultado as never;
+        }
+        if (url === `/patients/${PACIENTE_ID}`) {
+          return { paciente: pacienteExemplo() };
+        }
+        if (url === `/patients/${PACIENTE_ID}/measurements`) {
+          return { medicoes: [medicaoExemplo()] };
+        }
+        if (url.startsWith("/patients/") && url.endsWith("/plans")) {
+          return {
+            planos: { items: [plano], total: 1, page: 1, pageSize: 50 },
+          };
+        }
+        if (url === "/plans/plan-1/summary") {
+          return { resumo: resumoExemplo };
+        }
+        throw new Error(`URL não mockada: ${url}`);
+      },
+    );
+  }
+
+  function sliders() {
+    return {
+      carbs: screen.getByLabelText(
+        "Distribuição de Carboidratos",
+      ) as HTMLInputElement,
+      proteins: screen.getByLabelText(
+        "Distribuição de Proteínas",
+      ) as HTMLInputElement,
+      fats: screen.getByLabelText(
+        "Distribuição de Lipídios",
+      ) as HTMLInputElement,
+    };
+  }
+
+  function digitarPorcentagem(label: string, valor: string) {
+    const input = screen.getByLabelText(label) as HTMLInputElement;
+    fireEvent.change(input, { target: { value: valor } });
+    fireEvent.blur(input);
+  }
+
+  it("ponto 3: digitar a porcentagem no slider fixa o valor e os outros compensam quando passa de 100", async () => {
+    mockPadrao(planoExemplo());
+    render(<PlanosPacienteTab pacienteId={PACIENTE_ID} />);
+    await screen.findByText("Arroz branco");
+
+    // 50/30/20: carboidrato digitado para 70 — os outros encolhem
+    // proporcionalmente (30/20 → 18/12) e a soma volta a 100.
+    digitarPorcentagem("Distribuição de Carboidratos em %", "70");
+    const { carbs, proteins, fats } = sliders();
+    expect(carbs).toHaveValue("70");
+    expect(proteins).toHaveValue("18");
+    expect(fats).toHaveValue("12");
+    expect(screen.getByText(/100% · equilibrado/)).toBeInTheDocument();
+  });
+
+  it("ponto 3: digitar acima de 100 limita o slider em 100", async () => {
+    mockPadrao(planoExemplo());
+    render(<PlanosPacienteTab pacienteId={PACIENTE_ID} />);
+    await screen.findByText("Arroz branco");
+
+    digitarPorcentagem("Distribuição de Carboidratos em %", "150");
+    const { carbs, proteins, fats } = sliders();
+    expect(carbs).toHaveValue("100");
+    expect(proteins).toHaveValue("0");
+    expect(fats).toHaveValue("0");
+  });
+
+  it("ponto 3: digitar abaixo do limite não move os outros sliders", async () => {
+    mockPadrao(planoExemplo());
+    render(<PlanosPacienteTab pacienteId={PACIENTE_ID} />);
+    await screen.findByText("Arroz branco");
+
+    digitarPorcentagem("Distribuição de Proteínas em %", "10");
+    const { carbs, proteins, fats } = sliders();
+    expect(carbs).toHaveValue("50");
+    expect(proteins).toHaveValue("10");
+    expect(fats).toHaveValue("20");
+    expect(screen.getByText(/80% · parcial/)).toBeInTheDocument();
+  });
+
+  it("ponto 4: o autosave mostra o indicador discreto com a hora do salvamento", async () => {
+    mockPadrao(planoExemplo(), (url) => {
+      if (url === "/plans/plan-1/meals") {
+        return { plano: planoExemplo() };
+      }
+      return undefined;
+    });
+    render(<PlanosPacienteTab pacienteId={PACIENTE_ID} />);
+    await screen.findByText("Arroz branco");
+
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    fireEvent.change(
+      screen.getByLabelText("Porção de Arroz branco em gramas"),
+      { target: { value: "250" } },
+    );
+    const indicador = await screen.findByRole("status");
+    expect(indicador).toHaveTextContent(/Salvo às \d{2}:\d{2}/);
+  }, 10000);
+
+  it("ponto 6: cada refeição tem os dois botões e o cabeçalho não tem mais Adicionar refeição", async () => {
+    mockPadrao(planoExemplo());
+    render(<PlanosPacienteTab pacienteId={PACIENTE_ID} />);
+    await screen.findByText("Arroz branco");
+
+    expect(
+      screen.queryByRole("button", { name: "Adicionar refeição" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", {
+        name: "Adicionar refeição em Café da manhã",
+      }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Adicionar refeição em Almoço" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getAllByRole("button", { name: "Adicionar alimento" }),
+    ).toHaveLength(2);
+  });
+
+  it("ponto 5: alimento especial salvo volta do servidor com os alimentos dentro e a quantidade ajustável", async () => {
+    mockPadrao(planoComEspecial(), (url) => {
+      if (url === "/plans/plan-1/meals") {
+        return { plano: planoComEspecial() };
+      }
+      return undefined;
+    });
+    render(<PlanosPacienteTab pacienteId={PACIENTE_ID} />);
+    await screen.findByText("Omelete com queijo");
+
+    expect(screen.getByText("Refeição")).toBeInTheDocument();
+    expect(screen.getByText("Ovo")).toBeInTheDocument();
+    expect(screen.getByText("Queijo minas")).toBeInTheDocument();
+    // Totais locais com o especial: 336 + 220 = 556 kcal.
+    expect(screen.getAllByText(/556/)).toHaveLength(2);
+
+    // Ovo de 100 g para 200 g (+150 kcal): o especial soma 250 g e o
+    // total do plano vai para 706 kcal, sem criar refeição nova.
+    fireEvent.change(screen.getByLabelText("Porção de Ovo em gramas"), {
+      target: { value: "200" },
+    });
+    expect(screen.getAllByText(/706/)).toHaveLength(2);
+
+    await waitFor(
+      () => {
+        const chamada = apiMock.apiRequest.mock.calls.find(
+          (call) => call[0] === "/plans/plan-1/meals",
+        );
+        expect(chamada).toBeDefined();
+        const refeicoes = (
+          chamada?.[1]?.data as { refeicoes: unknown[] }
+        ).refeicoes;
+        expect(refeicoes).toHaveLength(2);
+        expect(refeicoes).toEqual(
+          expect.arrayContaining([
+            expect.objectContaining({
+              nome: "Almoço",
+              itens: expect.arrayContaining([
+                expect.objectContaining({
+                  alimentoNome: "Omelete com queijo",
+                  refeicaoEspecial: expect.objectContaining({
+                    refeicaoId: "meal-1",
+                    itens: expect.arrayContaining([
+                      expect.objectContaining({
+                        alimentoNome: "Ovo",
+                        gramas: 200,
+                      }),
+                    ]),
+                  }),
+                }),
+              ]),
+            }),
+          ]),
+        );
+      },
+      { timeout: 4000 },
+    );
+  }, 10000);
 });

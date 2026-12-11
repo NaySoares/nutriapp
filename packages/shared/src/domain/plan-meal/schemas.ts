@@ -24,6 +24,21 @@ export const substitutoPlanoSchema = z.object({
   sodioMg: decimalSchema.nullable().optional(),
 });
 
+/**
+ * Refeição cadastrada (receita) dentro de um item do plano: o "alimento
+ * especial" da ficha. Os alimentos da receita são um snapshot (mesmo
+ * formato do substituto): nome, gramas e nutrientes da porção no momento
+ * em que a receita entrou no plano. Receita preparada não tem alimentos —
+ * `itens` vem vazio e os macros do item são os gravados na receita.
+ */
+export const refeicaoEspecialPlanoSchema = z.object({
+  refeicaoId: uuidSchema,
+  nome: z.string().trim().min(1).max(255),
+  descricao: z.string().trim().max(255).nullable().optional(),
+  tipo: z.enum(TIPO_REFEICAO),
+  itens: z.array(substitutoPlanoSchema),
+});
+
 export const ItemRefeicaoPlanoCreateSchema = z.object({
   alimentoId: uuidSchema.nullable().optional(),
   alimentoNome: z.string().trim().min(1).max(255),
@@ -33,6 +48,16 @@ export const ItemRefeicaoPlanoCreateSchema = z.object({
   quantidadeMedida: decimalSchema.nullable().optional(),
   ordem: z.number().int().nonnegative(),
   substitutos: z.array(substitutoPlanoSchema).optional(),
+
+  /**
+   * Refeição cadastrada (receita) que entrou no plano como UM item de uma
+   * refeição do dia — um "alimento especial": os alimentos da receita
+   * vivem dentro dele, com quantidade ajustável, e ele NÃO cria uma nova
+   * refeição do dia. É um snapshot como o item: os valores nutricionais
+   * do item correspondem à soma dos alimentos da receita na porção
+   * informada, e mudar a receita depois não altera este plano.
+   */
+  refeicaoEspecial: refeicaoEspecialPlanoSchema.nullable().optional(),
 
   energiaKcal: decimalSchema.nullable().optional(),
   proteinaG: decimalSchema.nullable().optional(),
