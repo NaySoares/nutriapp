@@ -3,7 +3,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   Activity,
+  AlertTriangle,
+  ArrowDownRight,
   ArrowLeftRight,
+  CheckCircle2,
   Flame,
   HeartPulse,
   Pencil,
@@ -49,6 +52,17 @@ const fmt = (value: number, digits = 0) =>
     maximumFractionDigits: digits,
     minimumFractionDigits: digits,
   });
+
+/**
+ * Quanto falta para a meta, com a precisão do banco (Decimal 8,2):
+ * 2 casas, nunca "0,00 kg" com meta não atingida — abaixo de 0,005 kg
+ * (só poeira de ponto flutuante, já que peso e meta têm 2 casas) o
+ * texto diz que falta menos de 0,01 kg em vez de arredondar para zero.
+ */
+function formatarRestanteKg(restanteKg: number): string {
+  if (restanteKg < 0.005) return 'menos de 0,01 kg';
+  return `${fmt(restanteKg, 2)} kg`;
+}
 
 /** Texto compacto da bioimpedância da medição, ou null sem nenhum valor. */
 function bioimpedanciaTexto(medicao: MeasurementRecord): string | null {
@@ -409,6 +423,13 @@ export default function MedicoesTab({
     return ultimaMedicao.pesoKg - primeira.pesoKg;
   }, [medicoes]);
 
+  /** Medição anterior à última: a variação do card de peso é contra ela. */
+  const medicaoAnterior = medicoes[1] ?? null;
+  const variacaoAnterior = useMemo(() => {
+    if (!ultima || !medicaoAnterior) return null;
+    return ultima.pesoKg - medicaoAnterior.pesoKg;
+  }, [ultima, medicaoAnterior]);
+
   /** Progresso da meta: da primeira medição até a meta, com o peso atual no meio. */
   const progressoMeta = useMemo(() => {
     const primeira = medicoes[medicoes.length - 1];
@@ -419,6 +440,18 @@ export default function MedicoesTab({
       paciente?.metaPesoKg ?? null,
     );
   }, [medicoes, paciente]);
+
+  /**
+   * % exibido da meta, com 1 casa: o piso da #66 truncava até 1 ponto
+   * (98,75% virava "98%"). Com 1 casa o valor continua sem exibir 100%
+   * antes da meta — acima de 99,9% trava em 99,9% até atingir.
+   */
+  const pctMetaExibido =
+    progressoMeta === null
+      ? null
+      : progressoMeta.atingida
+        ? 100
+        : Math.min(progressoMeta.progressoPct, 99.9);
 
   /** Dias que faltam para a data-alvo da meta (null sem data definida). */
   const diasParaMeta = useMemo(() => {
@@ -449,17 +482,26 @@ export default function MedicoesTab({
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <Stat
             icon={Weight}
-            label="Peso"
+            label="Peso atual"
             value={`${fmt(ultima.pesoKg, 1)} kg`}
-            detail={`Última medição em ${formatarDataBr(ultima.data)}`}
+            detail={
+              variacaoAnterior === null
+                ? `Última medição em ${formatarDataBr(ultima.data)}`
+                : `Última medição em ${formatarDataBr(ultima.data)} · ${variacaoAnterior >= 0 ? '+' : ''}${fmt(variacaoAnterior, 1)} kg desde a anterior`
+            }
+            trend={
+              variacaoAnterior !== null && variacaoAnterior < 0
+                ? 'down'
+                : 'neutral'
+            }
           />
           <Stat
             icon={Activity}
-            label="IMC calculado"
+            label="IMC"
             value={fmt(ultima.imc, 1)}
             detail={rotuloClassificacaoImc(ultima.classificacaoImc)}
-            destaque={
-              ultima.classificacaoImc === 'eutrofico' ? 'bom' : 'atencao'
+            trend={
+              ultima.classificacaoImc === 'eutrofico' ? 'good' : 'warning'
             }
           />
           <Stat
@@ -532,7 +574,7 @@ export default function MedicoesTab({
                 onChange={(value) =>
                   setMetaForm({ ...metaForm, metaPesoKg: value })
                 }
-                step="0.1"
+                step="0.01"
               />
               <Campo
                 label="Data-alvo (opcional)"
@@ -568,7 +610,7 @@ export default function MedicoesTab({
           </p>
         ) : progressoMeta === null ? (
           <p className="text-[11px] leading-5 text-[var(--muted)]">
-            Meta: {fmt(paciente.metaPesoKg, 1)} kg
+            Meta: {fmt(paciente.metaPesoKg, 2)} kg
             {paciente.metaPesoData
               ? ` até ${formatarDataBr(paciente.metaPesoData)}`
               : ''}
@@ -578,15 +620,15 @@ export default function MedicoesTab({
           <div>
             <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 text-[11px]">
               <span>
-                Meta: <strong>{fmt(paciente.metaPesoKg, 1)} kg</strong>
+                Meta: <strong>{fmt(paciente.metaPesoKg, 2)} kg</strong>
               </span>
               <span>
-                Atual: <strong>{fmt(medicoes[0]?.pesoKg ?? 0, 1)} kg</strong>
+                Atual: <strong>{fmt(medicoes[0]?.pesoKg ?? 0, 2)} kg</strong>
               </span>
               {!progressoMeta.atingida && (
                 <span>
                   Faltam:{' '}
-                  <strong>{fmt(progressoMeta.restanteKg, 1)} kg</strong>
+                  <strong>{formatarRestanteKg(progressoMeta.restanteKg)}</strong>
                 </span>
               )}
               {paciente.metaPesoData && diasParaMeta !== null && (
@@ -602,7 +644,9 @@ export default function MedicoesTab({
             <div
               className="mt-3 h-2.5 w-full overflow-hidden rounded-full bg-[var(--panel-soft)]"
               role="progressbar"
-              aria-valuenow={Math.floor(progressoMeta.progressoPct)}
+              aria-valuenow={
+                pctMetaExibido === null ? 0 : Math.round(pctMetaExibido)
+              }
               aria-valuemin={0}
               aria-valuemax={100}
               aria-label="Progresso da meta de peso"
@@ -613,7 +657,9 @@ export default function MedicoesTab({
               />
             </div>
             <p className="mt-2 text-[11px] text-[var(--muted)]">
-              {fmt(Math.floor(progressoMeta.progressoPct), 0)}% da meta
+              {pctMetaExibido === null
+                ? '—'
+                : `${fmt(pctMetaExibido, 1)}% da meta`}
               {progressoMeta.atingida ? ' — meta atingida!' : ''}
             </p>
           </div>
@@ -947,6 +993,22 @@ export default function MedicoesTab({
         <div className="mb-3 text-[12px] font-bold">
           Histórico de medições
         </div>
+        {confirmandoExclusao !== null && (
+          <p
+            role="status"
+            className="mb-3 flex items-start gap-2 rounded-lg border border-[var(--amber)] bg-[var(--amber-soft)] p-3 text-[11px] leading-5 text-[var(--amber-text)]"
+          >
+            <AlertTriangle size={14} className="mt-0.5 shrink-0" />
+            <span>
+              Clique em “Confirmar exclusão” para excluir a medição de{' '}
+              {formatarDataBr(
+                medicoes.find((item) => item.id === confirmandoExclusao)
+                  ?.data ?? '',
+              )}
+              . A exclusão não pode ser desfeita.
+            </span>
+          </p>
+        )}
         {medicoes.length === 0 ? (
           <p className="text-[11px] text-[var(--muted)]">
             Nenhuma medição registrada para este paciente.
@@ -1010,7 +1072,7 @@ export default function MedicoesTab({
                       {fmt(medicao.tmbKcal)} / {fmt(medicao.getKcal)} kcal
                     </td>
                     <td className="py-2 pr-2">
-                      <span className="flex gap-1">
+                      <span className="flex items-center gap-1">
                         <button
                           onClick={() => abrirEdicao(medicao)}
                           className="rounded-md border border-[var(--line)] p-1.5 text-[var(--ink-soft)] hover:bg-[var(--panel-soft)]"
@@ -1018,21 +1080,34 @@ export default function MedicoesTab({
                         >
                           <Pencil size={13} />
                         </button>
-                        <button
-                          onClick={() => void excluir(medicao.id)}
-                          className={`rounded-md border p-1.5 ${
-                            confirmandoExclusao === medicao.id
-                              ? 'border-[var(--red)] bg-[var(--red-soft)] text-[var(--red-text)]'
-                              : 'border-[var(--line)] text-[var(--ink-soft)] hover:bg-[var(--panel-soft)]'
-                          }`}
-                          title={
-                            confirmandoExclusao === medicao.id
-                              ? 'Clique novamente para confirmar a exclusão'
-                              : 'Excluir medição'
-                          }
-                        >
-                          <Trash2 size={13} />
-                        </button>
+                        {confirmandoExclusao === medicao.id ? (
+                          <>
+                            <button
+                              onClick={() => void excluir(medicao.id)}
+                              className="flex items-center gap-1 rounded-md border border-[var(--red)] bg-[var(--red-soft)] px-2 py-1.5 text-[11px] font-semibold text-[var(--red-text)]"
+                              title="Clique para confirmar a exclusão desta medição"
+                            >
+                              <Trash2 size={13} />
+                              Confirmar exclusão
+                            </button>
+                            <button
+                              onClick={() => setConfirmandoExclusao(null)}
+                              className="rounded-md border border-[var(--line)] p-1.5 text-[var(--ink-soft)] hover:bg-[var(--panel-soft)]"
+                              title="Cancelar exclusão"
+                              aria-label="Cancelar exclusão"
+                            >
+                              <X size={13} />
+                            </button>
+                          </>
+                        ) : (
+                          <button
+                            onClick={() => void excluir(medicao.id)}
+                            className="rounded-md border border-[var(--line)] p-1.5 text-[var(--ink-soft)] hover:bg-[var(--panel-soft)]"
+                            title="Excluir medição — pede confirmação antes de excluir"
+                          >
+                            <Trash2 size={13} />
+                          </button>
+                        )}
                       </span>
                     </td>
                   </tr>
@@ -1060,19 +1135,31 @@ export default function MedicoesTab({
   );
 }
 
+/**
+ * Cartão de métrica da Antropometria — os mesmos 4 cartões do Resumo,
+ * na mesma ordem e com os mesmos rótulos, valores e detalhes (a fonte
+ * é a última medição nos dois). O `trend` espelha o `Metric` do Resumo:
+ * seta para perda de peso, check para IMC eutrófico, alerta nos demais.
+ */
 function Stat({
   icon: Icon,
   label,
   value,
   detail,
-  destaque,
+  trend = 'neutral',
 }: {
   icon: React.ElementType;
   label: string;
   value: string;
   detail: string;
-  destaque?: 'bom' | 'atencao';
+  trend?: 'down' | 'neutral' | 'good' | 'warning';
 }) {
+  const color =
+    trend === 'good'
+      ? 'text-[var(--green-text)]'
+      : trend === 'warning'
+        ? 'text-[var(--amber-text)]'
+        : 'text-[var(--muted)]';
   return (
     <div className="panel p-4">
       <div className="mb-3 flex items-center justify-between">
@@ -1082,15 +1169,14 @@ function Stat({
         </span>
       </div>
       <div className="text-[23px] font-bold tracking-[-.6px]">{value}</div>
-      <div
-        className={`mt-2 text-[10px] leading-4 ${
-          destaque === 'bom'
-            ? 'text-[var(--green-text)]'
-            : destaque === 'atencao'
-              ? 'text-[var(--amber-text)]'
-              : 'text-[var(--muted)]'
-        }`}
-      >
+      <div className={`mt-2 flex items-start gap-1 text-[10px] leading-4 ${color}`}>
+        {trend === 'down' ? (
+          <ArrowDownRight size={12} className="mt-0.5 shrink-0" />
+        ) : trend === 'good' ? (
+          <CheckCircle2 size={12} className="mt-0.5 shrink-0" />
+        ) : trend === 'warning' ? (
+          <AlertTriangle size={12} className="mt-0.5 shrink-0" />
+        ) : null}
         {detail}
       </div>
     </div>
@@ -1236,6 +1322,9 @@ function GraficoSerie({
     .map((item, indice) => `${x(indice)},${y(item.valor)}`)
     .join(' ');
   const ultimo = valores[valores.length - 1];
+  /** Índice do ponto sob o mouse/teclado, ou null sem nenhum. */
+  const [pontoAtivo, setPontoAtivo] = useState<number | null>(null);
+  const ativo = pontoAtivo === null ? null : valores[pontoAtivo] ?? null;
 
   return (
     <div>
@@ -1249,36 +1338,68 @@ function GraficoSerie({
           Último: {ultimo ? formatar(ultimo.valor) : '—'}
         </span>
       </div>
-      <svg
-        viewBox={`0 0 ${largura} ${altura}`}
-        className="w-full"
-        role="img"
-        aria-label={`Evolução de ${titulo.toLowerCase()} ao longo do tempo`}
-      >
-        <polyline points={pontos} fill="none" strokeWidth="2" style={{ stroke: cor }} />
-        {valores.map((item, indice) => (
-          <g key={item.id}>
-            <circle cx={x(indice)} cy={y(item.valor)} r="3.5" style={{ fill: cor }} />
-            <text
-              x={x(indice)}
-              y={altura - 6}
-              textAnchor="middle"
-              fontSize="9"
-              style={{ fill: 'var(--muted)' }}
-            >
-              {formatarDataBr(item.data).slice(0, 5)}
-            </text>
-          </g>
-        ))}
-        <text
-          x={4}
-          y={margemTopo + 4}
-          fontSize="9"
-          style={{ fill: cor }}
+      <div className="relative">
+        <svg
+          viewBox={`0 0 ${largura} ${altura}`}
+          className="w-full"
+          role="img"
+          aria-label={`Evolução de ${titulo.toLowerCase()} ao longo do tempo`}
         >
-          {formatar(max)}
-        </text>
-      </svg>
+          <polyline points={pontos} fill="none" strokeWidth="2" style={{ stroke: cor }} />
+          {valores.map((item, indice) => (
+            <g key={item.id}>
+              <circle cx={x(indice)} cy={y(item.valor)} r="3.5" style={{ fill: cor }} />
+              {/* Área de toque maior que o ponto, com tooltip nativo. */}
+              <circle
+                cx={x(indice)}
+                cy={y(item.valor)}
+                r="12"
+                fill="transparent"
+                tabIndex={0}
+                onMouseEnter={() => setPontoAtivo(indice)}
+                onMouseLeave={() => setPontoAtivo(null)}
+                onFocus={() => setPontoAtivo(indice)}
+                onBlur={() => setPontoAtivo(null)}
+                aria-label={`${formatarDataBr(item.data)}: ${formatar(item.valor)}`}
+              >
+                <title>
+                  {formatarDataBr(item.data)} · {formatar(item.valor)}
+                </title>
+              </circle>
+              <text
+                x={x(indice)}
+                y={altura - 6}
+                textAnchor="middle"
+                fontSize="9"
+                style={{ fill: 'var(--muted)' }}
+              >
+                {formatarDataBr(item.data).slice(0, 5)}
+              </text>
+            </g>
+          ))}
+          <text
+            x={4}
+            y={margemTopo + 4}
+            fontSize="9"
+            style={{ fill: cor }}
+          >
+            {formatar(max)}
+          </text>
+        </svg>
+        {ativo !== null && pontoAtivo !== null && (
+          <div
+            role="tooltip"
+            className="pointer-events-none absolute z-10 whitespace-nowrap rounded-lg border border-[var(--line)] bg-[var(--panel)] px-2 py-1 text-[11px] font-semibold text-[var(--ink)]"
+            style={{
+              left: `${Math.min(90, Math.max(10, (x(pontoAtivo) / largura) * 100))}%`,
+              top: `${(y(ativo.valor) / altura) * 100}%`,
+              transform: 'translate(-50%, calc(-100% - 8px))',
+            }}
+          >
+            {formatarDataBr(ativo.data)} · {formatar(ativo.valor)}
+          </div>
+        )}
+      </div>
     </div>
   );
 }

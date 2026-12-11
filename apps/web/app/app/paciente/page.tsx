@@ -85,6 +85,7 @@ import {
   archiveSuccessMessage,
   filterFutureAppointments,
 } from '../../../lib/archive-patient';
+import { NIVEL_ATIVIDADE_LABELS } from '../../../lib/medicoes';
 
 type Tab = 'Resumo' | 'Anamnese' | 'Antropometria' | 'Plano alimentar';
 const tabs: Tab[] =[
@@ -873,8 +874,8 @@ function PatientDetailPageContent() {
                   detail={
                     ultimaMedicao
                       ? variacaoPeso !== null
-                        ? `${variacaoPeso >= 0 ? '+' : ''}${fmt(variacaoPeso, 1)} kg desde a última avaliação`
-                        : 'Primeira medição registrada'
+                        ? `Última medição em ${formatarDataCurta(ultimaMedicao.data)} · ${variacaoPeso >= 0 ? '+' : ''}${fmt(variacaoPeso, 1)} kg desde a anterior`
+                        : `Última medição em ${formatarDataCurta(ultimaMedicao.data)}`
                       : 'Sem medições registradas'
                   }
                   trend={variacaoPeso !== null && variacaoPeso < 0 ? 'down' : 'neutral'}
@@ -888,7 +889,13 @@ function PatientDetailPageContent() {
                       ? CLASSIFICACAO_IMC_LABELS[ultimaMedicao.classificacaoImc]
                       : 'Sem medições registradas'
                   }
-                  trend="neutral"
+                  trend={
+                    ultimaMedicao
+                      ? ultimaMedicao.classificacaoImc === 'eutrofico'
+                        ? 'good'
+                        : 'warning'
+                      : 'neutral'
+                  }
                 />
                 <Metric
                   icon={HeartPulse}
@@ -913,7 +920,7 @@ function PatientDetailPageContent() {
                   value={ultimaMedicao ? `${fmt(ultimaMedicao.getKcal)} kcal` : '—'}
                   detail={
                     ultimaMedicao
-                      ? `GET da última medição, ${formatarDataCurta(ultimaMedicao.data)}`
+                      ? `TMB ${fmt(ultimaMedicao.tmbKcal)} kcal · ${NIVEL_ATIVIDADE_LABELS[ultimaMedicao.nivelAtividade]}`
                       : 'Registre uma medição na aba Antropometria'
                   }
                   trend="neutral"
