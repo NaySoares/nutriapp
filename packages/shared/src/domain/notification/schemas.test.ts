@@ -3,6 +3,7 @@ import {
   adminBroadcastCreateSchema,
   adminBroadcastDeleteResponseSchema,
   adminBroadcastListQuerySchema,
+  adminBroadcastSchema,
   clearReadNotificationsResponseSchema,
   notificationActionSchema,
   notificationListQuerySchema,
@@ -188,6 +189,31 @@ describe("adminBroadcastCreateSchema", () => {
         mensagem: "M",
         destino: "todos",
       })
+    ).toThrow();
+  });
+});
+
+describe("adminBroadcastSchema", () => {
+  it("aceita a tag todosReceberam e exige o campo", () => {
+    const base = {
+      loteId: "lote-1",
+      titulo: "Manutenção programada",
+      mensagem: "Sistema fora do ar no sábado.",
+      criadoEm: "2026-12-09T12:00:00.000Z",
+      total: 2,
+      lidas: 2,
+      todosReceberam: true,
+      destinatarios: [
+        {
+          nutricionistaId: "10000000-0000-4000-8000-000000000001",
+          nome: "Ana Souza",
+          lida: true,
+        },
+      ],
+    };
+    expect(adminBroadcastSchema.parse(base)).toEqual(base);
+    expect(() =>
+      adminBroadcastSchema.parse({ ...base, todosReceberam: undefined })
     ).toThrow();
   });
 });

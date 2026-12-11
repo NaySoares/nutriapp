@@ -199,10 +199,10 @@ export function NotificationsBell() {
   // "Limpar lidas": apaga em lote só as notificações já lidas, para a
   // lista não crescer para sempre. As não lidas ficam — são trabalho
   // pendente. Dois cliques (o segundo confirma), no padrão dos outros
-  // botões de confirmação do site. Notificações derivadas cuja condição
-  // persiste voltam na próxima leitura como não lidas (ver
-  // docs/decisoes.md) — a limpeza vale para o histórico, não para o
-  // estado atual.
+  // botões de confirmação do site. A limpeza registra a dispensa de
+  // cada notificação apagada, então uma derivada cuja condição persiste
+  // NÃO volta na próxima leitura (ver docs/decisoes.md) — só reaparece
+  // se a condição mudar (novo conteúdo ou nova chave).
   async function limparLidas() {
     if (!confirmandoLimpeza) {
       setConfirmandoLimpeza(true);
