@@ -87,6 +87,21 @@ type StubNotificacao = {
 
 let stubNotificacoes: StubNotificacao[] = [];
 
+type StubDispensa = {
+  id: string;
+  nutricionistaId: string;
+  chave: string;
+  conteudoHash: string;
+  titulo: string;
+  mensagem: string;
+  criadoEmOriginal: Date;
+  remetenteId: string | null;
+  loteId: string | null;
+  dispensadaEm: Date;
+};
+
+let stubDispensas: StubDispensa[] = [];
+
 function baseNotificacoes(): StubNotificacao[] {
   return [
     {
@@ -134,6 +149,19 @@ function filtrarNotificacoes(
   where: Record<string, unknown> = {}
 ): StubNotificacao[] {
   return stubNotificacoes.filter((row) => {
+    for (const [key, value] of Object.entries(where)) {
+      if ((row as unknown as Record<string, unknown>)[key] !== value) {
+        return false;
+      }
+    }
+    return true;
+  });
+}
+
+function filtrarDispensas(
+  where: Record<string, unknown> = {}
+): StubDispensa[] {
+  return stubDispensas.filter((row) => {
     for (const [key, value] of Object.entries(where)) {
       if ((row as unknown as Record<string, unknown>)[key] !== value) {
         return false;
@@ -253,6 +281,55 @@ function prismaStub(): PrismaClient {
         return { count: antes - stubNotificacoes.length };
       },
     },
+    notificacaoDispensada: {
+      findUnique: async (args: {
+        where: {
+          nutricionistaId_chave: { nutricionistaId: string; chave: string };
+        };
+      }) =>
+        stubDispensas.find(
+          (row) =>
+            row.nutricionistaId ===
+              args.where.nutricionistaId_chave.nutricionistaId &&
+            row.chave === args.where.nutricionistaId_chave.chave
+        ) ?? null,
+      upsert: async (args: {
+        where: {
+          nutricionistaId_chave: { nutricionistaId: string; chave: string };
+        };
+        create: Record<string, unknown>;
+        update: Record<string, unknown>;
+      }) => {
+        const chave = args.where.nutricionistaId_chave;
+        const existente = stubDispensas.find(
+          (row) =>
+            row.nutricionistaId === chave.nutricionistaId &&
+            row.chave === chave.chave
+        );
+        if (existente) {
+          Object.assign(existente, args.update);
+          return existente;
+        }
+        const row: StubDispensa = {
+          id: randomUUID(),
+          ...(args.create as unknown as Omit<
+            StubDispensa,
+            "id" | "dispensadaEm"
+          >),
+          dispensadaEm: new Date(),
+        };
+        stubDispensas.push(row);
+        return row;
+      },
+      findMany: async (args: { where?: Record<string, unknown> }) =>
+        filtrarDispensas(args.where),
+      deleteMany: async (args: { where?: Record<string, unknown> }) => {
+        const antes = stubDispensas.length;
+        const remover = new Set(filtrarDispensas(args.where));
+        stubDispensas = stubDispensas.filter((row) => !remover.has(row));
+        return { count: antes - stubDispensas.length };
+      },
+    },
   } as unknown as PrismaClient;
 }
 
@@ -294,6 +371,7 @@ describe("GET /notifications", () => {
   it("lista as notificações com as ações e a contagem de não lidas", async () => {
     stubPapel = "ADMINISTRADOR";
     stubNotificacoes = baseNotificacoes();
+    stubDispensas = [];
 
     const response = await app.inject({
       method: "GET",
@@ -352,6 +430,7 @@ describe("PATCH /notifications/:id/read, POST /notifications/read-all e DELETE /
   it("marca uma como lida, marca todas e remove", async () => {
     stubPapel = "ADMINISTRADOR";
     stubNotificacoes = baseNotificacoes();
+    stubDispensas = [];
     const id = "10000000-0000-4000-8000-000000000001";
 
     const lida = await app.inject({
@@ -387,6 +466,7 @@ describe("PATCH /notifications/:id/read, POST /notifications/read-all e DELETE /
 
   it("responde 404 ao marcar como lida uma notificação inexistente", async () => {
     stubNotificacoes = baseNotificacoes();
+    stubDispensas = [];
     const response = await app.inject({
       method: "PATCH",
       url: "/notifications/10000000-0000-4000-8000-000000000099/read",
@@ -416,6 +496,7 @@ describe("POST /admin/notificacoes e GET /admin/notificacoes", () => {
     stubPapel = "ADMINISTRADOR";
     stubUsers = baseUsers();
     stubNotificacoes = [];
+    stubDispensas = [];
 
     const criado = await app.inject({
       method: "POST",
@@ -575,6 +656,7 @@ describe("POST /notifications/clear-read", () => {
   it("apaga só as lidas e preserva as não lidas", async () => {
     stubPapel = "ADMINISTRADOR";
     stubNotificacoes = baseNotificacoes();
+    stubDispensas = [];
     const id = "10000000-0000-4000-8000-000000000001";
 
     const lida = await app.inject({
@@ -604,6 +686,7 @@ describe("POST /notifications/clear-read", () => {
   it("retorna 0 sem nenhuma lida", async () => {
     stubPapel = "ADMINISTRADOR";
     stubNotificacoes = baseNotificacoes();
+    stubDispensas = [];
 
     const limpas = await app.inject({
       method: "POST",
@@ -644,6 +727,7 @@ describe("DELETE /admin/notificacoes/:id", () => {
     stubPapel = "ADMINISTRADOR";
     stubUsers = baseUsers();
     stubNotificacoes = [];
+    stubDispensas = [];
 
     const criado = await app.inject({
       method: "POST",
@@ -688,6 +772,7 @@ describe("DELETE /admin/notificacoes/:id", () => {
   it("responde 404 para lote desconhecido e para loteId inválido", async () => {
     stubPapel = "ADMINISTRADOR";
     stubNotificacoes = [];
+    stubDispensas = [];
 
     const desconhecido = await app.inject({
       method: "DELETE",

@@ -121,5 +121,23 @@ export function createPatientRepository(db: Db) {
           data: { arquivadoEm: new Date() },
         })
       ).count === 1,
+
+    // Des-arquiva: só restaura quem está arquivado (arquivadoEm não
+    // nulo). Devolve o registro atualizado, ou null quando o paciente
+    // não existe, não pertence ao nutricionista ou já está ativo — o
+    // service mapeia os três casos para NOT_FOUND, como no arquivamento.
+    restorePatient: async (nutritionistId: string, patientId: string): Promise<PatientRecord | null> => {
+      const restored = await db.paciente.updateMany({
+        where: { id: patientId, nutricionistaId: nutritionistId, arquivadoEm: { not: null } },
+        data: { arquivadoEm: null },
+      });
+      if (restored.count !== 1) return null;
+
+      const row = await db.paciente.findFirst({
+        where: { id: patientId, nutricionistaId: nutritionistId },
+        select: patientSelect,
+      });
+      return row ? toRecord(row) : null;
+    },
   };
 }

@@ -48,6 +48,27 @@ function planoModeloRecord(
   };
 }
 
+function refeicaoModelo(id: string, nome: string) {
+  return {
+    id,
+    refeicaoId: null,
+    nome,
+    descricao: null,
+    tipo: "composta",
+    categoria: "almoco",
+    horario: "12:30",
+    ordem: 0,
+    porcaoGramas: null,
+    energiaKcal: null,
+    proteinaG: null,
+    lipidiosG: null,
+    carboidratoG: null,
+    fibraG: null,
+    sodioMg: null,
+    itens: [],
+  } as unknown as PlanoModeloRecord["refeicoes"][number];
+}
+
 function sessionsMock(ownerId: string | null): SessionRepository {
   return {
     createSession: async () => ({ id: SESSION_ID, nutricionistaId: OWNER_ID }),
@@ -514,6 +535,68 @@ describe("planService.duplicate / aplicar", () => {
     expect(await svc.aplicar(SESSION_ID, "plan-id", PATIENT_ID)).toEqual({
       success: false,
       reason: "NOT_FOUND",
+    });
+  });
+
+  it("aplica só as refeições selecionadas do modelo", async () => {
+    const applied: Array<{ refeicaoIds?: string[] }> = [];
+    const svc = service({
+      plans: plansMock({
+        findTemplate: async () =>
+          planoModeloRecord({
+            refeicoes: [
+              refeicaoModelo("ref-m1", "Café da manhã"),
+              refeicaoModelo("ref-m2", "Almoço"),
+            ],
+          }),
+        aplicarTemplate: async (_id, _pacienteId, _ownerId, refeicaoIds) => {
+          applied.push({ refeicaoIds });
+          return { planoId: "patient-plan-id", nome: "Emagrecimento" };
+        },
+      }),
+    });
+
+    const result = await svc.aplicar(SESSION_ID, "plan-id", PATIENT_ID, [
+      "ref-m2",
+    ]);
+
+    expect(result.success).toBe(true);
+    expect(applied[0]?.refeicaoIds).toEqual(["ref-m2"]);
+  });
+
+  it("responde INVALID_INPUT quando nenhuma refeição é selecionada", async () => {
+    const svc = service({
+      plans: plansMock({
+        findTemplate: async () =>
+          planoModeloRecord({
+            refeicoes: [refeicaoModelo("ref-m1", "Café da manhã")],
+          }),
+      }),
+    });
+
+    expect(await svc.aplicar(SESSION_ID, "plan-id", PATIENT_ID, [])).toEqual({
+      success: false,
+      reason: "INVALID_INPUT",
+      mensagem: "Selecione ao menos uma refeição do modelo.",
+    });
+  });
+
+  it("responde INVALID_INPUT quando a seleção não pertence ao modelo", async () => {
+    const svc = service({
+      plans: plansMock({
+        findTemplate: async () =>
+          planoModeloRecord({
+            refeicoes: [refeicaoModelo("ref-m1", "Café da manhã")],
+          }),
+      }),
+    });
+
+    expect(
+      await svc.aplicar(SESSION_ID, "plan-id", PATIENT_ID, ["ref-outra"]),
+    ).toEqual({
+      success: false,
+      reason: "INVALID_INPUT",
+      mensagem: "Nenhuma refeição selecionada pertence ao modelo.",
     });
   });
 });

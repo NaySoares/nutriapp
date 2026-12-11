@@ -30,12 +30,21 @@ export function Autocomplete<T>({
   const [mounted, setMounted] = useState(false);
   const [dropdownStyle, setDropdownStyle] = useState<React.CSSProperties>({});
 
+  // Raiz do portal do dropdown DENTRO da área logada (mesmo motivo do
+  // ModalHost: o portal para document.body escapava de .app-theme e o
+  // dropdown abria claro no dark mode). O dropdown é position: fixed
+  // com coordenadas da viewport, e nenhum ancestral tem
+  // transform/filter, então o posicionamento não muda.
+  const portalRootRef = useRef<HTMLDivElement | null>(null);
+  const [portalRoot, setPortalRoot] = useState<HTMLDivElement | null>(null);
+
   // controle por teclado
   const [activeIndex, setActiveIndex] = useState(-1);
   const optionRefs = useRef<(HTMLButtonElement | null)[]>([]);
 
   useEffect(() => {
     setMounted(true);
+    setPortalRoot(portalRootRef.current);
   }, []);
 
   useEffect(() => {
@@ -200,7 +209,16 @@ export function Autocomplete<T>({
         className={`w-full rounded-lg border border-[var(--line)] px-3 py-2.5 text-[12px] outline-none focus:border-[var(--line-strong)] ${className} ${disabled ? "bg-[var(--panel-soft)] text-[var(--muted)]" : ""}`}
       />
 
+      {/* O container do portal fica DEPOIS do input de propósito: o
+          Autocomplete vive dentro de <label> nos formulários, e o label
+          associa-se ao primeiro descendente "labelable" na ordem do DOM
+          — se o container (com os botões do dropdown) viesse antes do
+          input, o label passaria a rotular o botão da sugestão em vez
+          do campo, e o nome acessível do botão virava o texto do label. */}
+      <div ref={portalRootRef} />
+
       {mounted &&
+      portalRoot &&
       open &&
       !selected &&
       createPortal(
@@ -240,7 +258,7 @@ export function Autocomplete<T>({
               </button>
             ))}
         </div>,
-        document.body
+        portalRoot
       )}
     </div>
   );

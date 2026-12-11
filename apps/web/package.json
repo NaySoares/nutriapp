@@ -7,6 +7,8 @@
     "dev": "next dev",
     "lint": "eslint .",
     "start": "next start",
+    "prebuild": "pnpm --filter @salgaapp/shared build",
+    "predev": "pnpm --filter @salgaapp/shared build",
     "pretest": "pnpm --filter @salgaapp/shared build",
     "test": "vitest run --passWithNoTests",
     "typecheck": "tsc -p tsconfig.json --noEmit"

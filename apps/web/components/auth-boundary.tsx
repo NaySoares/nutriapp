@@ -6,18 +6,11 @@ import { ApiError, apiRequest, setSessionExpiredHandler } from "../lib/api";
 import { useAuthStore } from "../stores/auth-store";
 import { AvisoAcessoModal } from "./acesso-modal";
 
-/** Motivo do bloqueio que veio numa resposta 403 USUARIO_BLOQUEADO. */
-function bloqueioDaResposta(
-  reason: unknown
-): { motivo: string | null } | null {
-  if (!(reason instanceof ApiError) || reason.status !== 403) return null;
-  const payload = reason.payload as
-    | { codigo?: unknown; motivo?: unknown }
-    | undefined;
-  if (payload?.codigo !== "USUARIO_BLOQUEADO") return null;
-  return {
-    motivo: typeof payload.motivo === "string" ? payload.motivo : null,
-  };
+/** Resposta 403 USUARIO_BLOQUEADO (sem sessão e sem o motivo). */
+function ehBloqueio(reason: unknown): boolean {
+  if (!(reason instanceof ApiError) || reason.status !== 403) return false;
+  const payload = reason.payload as { codigo?: unknown } | undefined;
+  return payload?.codigo === "USUARIO_BLOQUEADO";
 }
 
 export function AuthBoundary({ children }: { children: React.ReactNode }) {
@@ -28,7 +21,7 @@ export function AuthBoundary({ children }: { children: React.ReactNode }) {
   // bloqueio vale mesmo com uma sessão que ainda parecia válida.
   const [aviso, setAviso] = useState<
     | { tipo: "sem-assinatura" }
-    | { tipo: "bloqueado"; motivo: string | null }
+    | { tipo: "bloqueado" }
     | null
   >(null);
 
@@ -59,9 +52,8 @@ export function AuthBoundary({ children }: { children: React.ReactNode }) {
       })
       .catch((reason) => {
         if (ignore) return;
-        const bloqueio = bloqueioDaResposta(reason);
-        if (bloqueio) {
-          setAviso({ tipo: "bloqueado", motivo: bloqueio.motivo });
+        if (ehBloqueio(reason)) {
+          setAviso({ tipo: "bloqueado" });
           return;
         }
         // Sem usuário (ex.: sessão expirada), o interceptor de 401 já
@@ -81,9 +73,7 @@ export function AuthBoundary({ children }: { children: React.ReactNode }) {
           onFechar={() => setAviso(null)}
         />
       )}
-      {aviso?.tipo === "bloqueado" && (
-        <AvisoAcessoModal tipo="bloqueado" motivo={aviso.motivo} />
-      )}
+      {aviso?.tipo === "bloqueado" && <AvisoAcessoModal tipo="bloqueado" />}
     </>
   );
 }

@@ -267,12 +267,11 @@ describe("authService.login", () => {
     expect(result.session.refreshToken).toBeTruthy();
     expect(result.acesso).toEqual({
       bloqueado: false,
-      bloqueioMotivo: null,
       assinaturaCancelada: false,
     });
   });
 
-  it("não cria sessão para usuário bloqueado e devolve o motivo", async () => {
+  it("não cria sessão para usuário bloqueado", async () => {
     const service = createAuthService(
       {
         nutritionists: nutritionistsMock({
@@ -297,7 +296,6 @@ describe("authService.login", () => {
 
     expect(result).toEqual({
       bloqueado: true,
-      bloqueioMotivo: "Uso indevido da conta.",
     });
     expect(result).not.toHaveProperty("session");
     expect(result).not.toHaveProperty("nutricionista");
@@ -331,7 +329,6 @@ describe("authService.login", () => {
     }
     expect(result.acesso).toEqual({
       bloqueado: false,
-      bloqueioMotivo: null,
       assinaturaCancelada: true,
     });
     expect(result.session.id).toBe(SESSION_ID);

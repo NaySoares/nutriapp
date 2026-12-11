@@ -1,4 +1,4 @@
-import type { PatientCreateInput, PatientFilters, PatientUpdateInput, ListPatientResult, CreatePatientResult, GetPatientResult, UpdatePatientResult, ArchivePatientResult } from "@salgaapp/shared";
+import type { PatientCreateInput, PatientFilters, PatientUpdateInput, ListPatientResult, CreatePatientResult, GetPatientResult, UpdatePatientResult, ArchivePatientResult, RestorePatientResult } from "@salgaapp/shared";
 import { SessionRepository } from "../repositories/sessionRepository.js";
 import { PatientRepository } from "../repositories/patientRepository.js";
 import { AppointmentRepository } from "../repositories/appointmentRepository.js";
@@ -127,6 +127,29 @@ export function createPatientService({ sessions, patients, appointments, setting
         detalhes: patient.nome,
       });
       return { success: true, consultasCanceladas };
+    },
+
+    async restore(sessionId: string, patientId: string): Promise<RestorePatientResult> {
+      const nutritionistId = await sessions.findSessionOwner(sessionId);
+      if (!nutritionistId) return UNAUTHORIZED;
+
+      // findPatient não filtra por arquivadoEm, então encontra o
+      // paciente arquivado; sem ele, o paciente não existe ou é de
+      // outro nutricionista (o filtro de posse é o mesmo do get).
+      const patient = await patients.findPatient(nutritionistId, patientId);
+      if (!patient) return { success: false, reason: "NOT_FOUND" };
+
+      const restored = await patients.restorePatient(nutritionistId, patientId);
+      if (!restored) return { success: false, reason: "NOT_FOUND" };
+
+      await audit?.record({
+        nutricionistaId: nutritionistId,
+        acao: "PACIENTE_RESTAURADO",
+        entidade: "paciente",
+        entidadeId: patientId,
+        detalhes: patient.nome,
+      });
+      return { success: true, data: restored };
     }
   };
 }

@@ -210,6 +210,7 @@ function patientsMock(
     findPatient: async () => patient,
     updatePatient: async () => patientRecord(),
     archivePatient: async () => true,
+    restorePatient: async () => patientRecord(),
     listPatients: async () => ({
       items: patient ? [patient] : [],
       total: patient ? 1 : 0,

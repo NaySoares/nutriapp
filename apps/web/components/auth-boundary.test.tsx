@@ -54,7 +54,6 @@ describe("AuthBoundary", () => {
       nutricionista: user,
       acesso: {
         bloqueado: false,
-        bloqueioMotivo: null,
         assinaturaCancelada: false,
       },
     });
@@ -115,7 +114,6 @@ describe("AuthBoundary", () => {
       nutricionista: user,
       acesso: {
         bloqueado: false,
-        bloqueioMotivo: null,
         assinaturaCancelada: true,
       },
     });
@@ -142,7 +140,6 @@ describe("AuthBoundary", () => {
       nutricionista: user,
       acesso: {
         bloqueado: false,
-        bloqueioMotivo: null,
         assinaturaCancelada: true,
       },
     });
@@ -160,12 +157,11 @@ describe("AuthBoundary", () => {
     );
   });
 
-  it("mostra o modal de bloqueio com o motivo quando o /me responde 403", async () => {
+  it("mostra o modal de bloqueio sem o motivo quando o /me responde 403", async () => {
     apiMock.apiRequest.mockRejectedValue(
       new FakeApiError("Sua conta está bloqueada.", 403, {
         codigo: "USUARIO_BLOQUEADO",
         mensagem: "Sua conta está bloqueada.",
-        motivo: "Uso indevido da conta.",
       })
     );
 
@@ -176,8 +172,9 @@ describe("AuthBoundary", () => {
     );
 
     expect(await screen.findByText("Conta bloqueada")).toBeInTheDocument();
+    expect(screen.queryByText(/Motivo:/)).not.toBeInTheDocument();
     expect(
-      screen.getByText("Motivo: Uso indevido da conta.")
+      screen.getByRole("link", { name: "suporte@salgaapp.local" })
     ).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: "Ir para a página inicial" })

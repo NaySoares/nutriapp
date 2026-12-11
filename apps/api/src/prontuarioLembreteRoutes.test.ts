@@ -72,6 +72,13 @@ function prismaStub(): PrismaClient {
         args.where.nutricionistaId === NUTRI_ID
           ? { id: PATIENT_ID, nome: "Maria Silva" }
           : null,
+      updateMany: async (args: {
+        where: { id: string; nutricionistaId: string };
+      }) =>
+        args.where.id === PATIENT_ID &&
+        args.where.nutricionistaId === NUTRI_ID
+          ? { count: 1 }
+          : { count: 0 },
     },
     prontuario: {
       findUnique: async (args: { where: { pacienteId: string } }) =>
@@ -329,6 +336,24 @@ describe("prontuário e lembretes — rotas", () => {
       headers: authHeaders(),
     });
     expect(listaDepois.json().lembretes).toHaveLength(0);
+  });
+
+  it("POST /patients/:id/restore devolve o paciente com arquivadoEm nulo e 404 para outro nutricionista", async () => {
+    const restaurado = await app.inject({
+      method: "POST",
+      url: `/patients/${PATIENT_ID}/restore`,
+      headers: authHeaders(),
+    });
+    expect(restaurado.statusCode).toBe(200);
+    expect(restaurado.json().paciente.nome).toBe("Maria Silva");
+    expect(restaurado.json().paciente.arquivadoEm).toBeNull();
+
+    const outro = await app.inject({
+      method: "POST",
+      url: `/patients/${OTHER_PATIENT_ID}/restore`,
+      headers: authHeaders(),
+    });
+    expect(outro.statusCode).toBe(404);
   });
 
   it("POST de lembrete sem título devolve 400 e PATCH de lembrete inexistente devolve 404", async () => {

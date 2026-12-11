@@ -35,6 +35,69 @@ export type NotificationRepository = ReturnType<
   typeof createNotificationRepository
 >;
 
+/** Registro de dispensa (ver `NotificacaoDispensada` no schema). */
+export type NotificacaoDispensa = {
+  nutricionistaId: string;
+  chave: string;
+  conteudoHash: string;
+  titulo: string;
+  mensagem: string;
+  criadoEm: Date;
+  remetenteId: string | null;
+  loteId: string | null;
+  dispensadaEm: Date;
+};
+
+export type RegistrarDispensaInput = Omit<NotificacaoDispensa, "dispensadaEm">;
+
+/** Dados mínimos de uma notificação para registrar sua dispensa. */
+export type NotificacaoParaDispensa = {
+  chave: string;
+  titulo: string;
+  mensagem: string;
+  criadoEm: Date;
+  remetenteId: string | null;
+  loteId: string | null;
+};
+
+type NotificacaoDispensadaRow = {
+  nutricionistaId: string;
+  chave: string;
+  conteudoHash: string;
+  titulo: string;
+  mensagem: string;
+  criadoEmOriginal: Date;
+  remetenteId: string | null;
+  loteId: string | null;
+  dispensadaEm: Date;
+};
+
+function toDispensa(row: NotificacaoDispensadaRow): NotificacaoDispensa {
+  return {
+    nutricionistaId: row.nutricionistaId,
+    chave: row.chave,
+    conteudoHash: row.conteudoHash,
+    titulo: row.titulo,
+    mensagem: row.mensagem,
+    criadoEm: row.criadoEmOriginal,
+    remetenteId: row.remetenteId,
+    loteId: row.loteId,
+    dispensadaEm: row.dispensadaEm,
+  };
+}
+
+const dispensaSelect = {
+  nutricionistaId: true,
+  chave: true,
+  conteudoHash: true,
+  titulo: true,
+  mensagem: true,
+  criadoEmOriginal: true,
+  remetenteId: true,
+  loteId: true,
+  dispensadaEm: true,
+} satisfies Prisma.NotificacaoDispensadaSelect;
+
 /** `acoes` é JSON no banco; inválido ou ausente vira lista vazia. */
 function parseAcoes(value: Prisma.JsonValue | null): NotificationAction[] {
   if (!Array.isArray(value)) return [];
@@ -78,8 +141,13 @@ const notificationSelect = {
   atualizadoEm: true,
 } satisfies Prisma.NotificacaoSelect;
 
+const notificationSelectComChave = {
+  ...notificationSelect,
+  chave: true,
+} satisfies Prisma.NotificacaoSelect;
+
 export function createNotificationRepository(
-  db: Pick<PrismaClient, "notificacao">
+  db: Pick<PrismaClient, "notificacao" | "notificacaoDispensada">
 ) {
   function toCreateData(input: NotificationCreateInput): Prisma.NotificacaoCreateInput {
     return {
@@ -244,6 +312,121 @@ export function createNotificationRepository(
     async removerLidas(nutricionistaId: string): Promise<number> {
       const { count } = await db.notificacao.deleteMany({
         where: { nutricionistaId, lida: true },
+      });
+      return count;
+    },
+
+    // --- Dispensas (o dono apagou a notificação) ----------------------
+    // Sem elas, o derive-on-read recriaria a notificação derivada como
+    // não lida na leitura seguinte e o sino "voltaria" após limpar.
+    async buscarDispensa(
+      nutricionistaId: string,
+      chave: string
+    ): Promise<NotificacaoDispensa | null> {
+      const row = await db.notificacaoDispensada.findUnique({
+        where: { nutricionistaId_chave: { nutricionistaId, chave } },
+        select: dispensaSelect,
+      });
+      return row ? toDispensa(row) : null;
+    },
+
+    async registrarDispensa(input: RegistrarDispensaInput): Promise<void> {
+      await db.notificacaoDispensada.upsert({
+        where: {
+          nutricionistaId_chave: {
+            nutricionistaId: input.nutricionistaId,
+            chave: input.chave,
+          },
+        },
+        create: {
+          nutricionistaId: input.nutricionistaId,
+          chave: input.chave,
+          conteudoHash: input.conteudoHash,
+          titulo: input.titulo,
+          mensagem: input.mensagem,
+          criadoEmOriginal: input.criadoEm,
+          remetenteId: input.remetenteId,
+          loteId: input.loteId,
+        },
+        update: {
+          conteudoHash: input.conteudoHash,
+          titulo: input.titulo,
+          mensagem: input.mensagem,
+          criadoEmOriginal: input.criadoEm,
+          remetenteId: input.remetenteId,
+          loteId: input.loteId,
+        },
+      });
+    },
+
+    async removerDispensa(
+      nutricionistaId: string,
+      chave: string
+    ): Promise<void> {
+      await db.notificacaoDispensada.deleteMany({
+        where: { nutricionistaId, chave },
+      });
+    },
+
+    /** Dados de uma notificação do dono, para registrar sua dispensa. */
+    async buscarParaDispensa(
+      nutricionistaId: string,
+      id: string
+    ): Promise<NotificacaoParaDispensa | null> {
+      const row = await db.notificacao.findFirst({
+        where: { id, nutricionistaId },
+        select: notificationSelectComChave,
+      });
+      if (!row) return null;
+      return {
+        chave: row.chave,
+        titulo: row.titulo,
+        mensagem: row.mensagem,
+        criadoEm: row.criadoEm,
+        remetenteId: row.remetenteId,
+        loteId: row.loteId,
+      };
+    },
+
+    /** Todas as notificações lidas do dono, para registrar as dispensas. */
+    async listarLidasParaDispensa(
+      nutricionistaId: string
+    ): Promise<NotificacaoParaDispensa[]> {
+      const rows = await db.notificacao.findMany({
+        where: { nutricionistaId, lida: true },
+        select: notificationSelectComChave,
+      });
+      return rows.map((row) => ({
+        chave: row.chave,
+        titulo: row.titulo,
+        mensagem: row.mensagem,
+        criadoEm: row.criadoEm,
+        remetenteId: row.remetenteId,
+        loteId: row.loteId,
+      }));
+    },
+
+    /** Dispensas de cópias de avisos enviados por um admin (central). */
+    async listarDispensasPorRemetente(
+      remetenteId: string
+    ): Promise<NotificacaoDispensa[]> {
+      const rows = await db.notificacaoDispensada.findMany({
+        where: { remetenteId },
+        orderBy: { dispensadaEm: "desc" },
+        take: 500,
+        select: dispensaSelect,
+      });
+      return rows.map(toDispensa);
+    },
+
+    /** Ao excluir um lote, as dispensas das cópias somem junto — senão
+        o lote reapareceria na central do admin como "Todos receberam". */
+    async removerDispensasPorLote(
+      remetenteId: string,
+      loteId: string
+    ): Promise<number> {
+      const { count } = await db.notificacaoDispensada.deleteMany({
+        where: { remetenteId, loteId },
       });
       return count;
     },

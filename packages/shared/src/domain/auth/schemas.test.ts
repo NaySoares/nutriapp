@@ -13,21 +13,22 @@ describe("acesso do usuário — login e /me", () => {
     expect(
       acessoUsuarioSchema.safeParse({
         bloqueado: false,
-        bloqueioMotivo: null,
         assinaturaCancelada: false,
       }).success
     ).toBe(true);
   });
 
-  it("aceita acesso bloqueado com motivo", () => {
+  it("aceita acesso bloqueado (sem motivo — ele não viaja na resposta)", () => {
     const parsed = acessoUsuarioSchema.safeParse({
       bloqueado: true,
-      bloqueioMotivo: "Uso indevido da conta.",
       assinaturaCancelada: false,
     });
     expect(parsed.success).toBe(true);
     if (parsed.success) {
-      expect(parsed.data.bloqueioMotivo).toBe("Uso indevido da conta.");
+      expect(parsed.data).toEqual({
+        bloqueado: true,
+        assinaturaCancelada: false,
+      });
     }
   });
 
@@ -35,7 +36,6 @@ describe("acesso do usuário — login e /me", () => {
     expect(
       acessoUsuarioSchema.safeParse({
         bloqueado: false,
-        bloqueioMotivo: null,
         assinaturaCancelada: true,
       }).success
     ).toBe(true);
@@ -52,26 +52,23 @@ describe("acesso do usuário — login e /me", () => {
         },
         acesso: {
           bloqueado: false,
-          bloqueioMotivo: null,
           assinaturaCancelada: true,
         },
       }).success
     ).toBe(true);
   });
 
-  it("valida a resposta do login bloqueado (sem sessão, com motivo)", () => {
+  it("valida a resposta do login bloqueado (sem sessão, sem motivo)", () => {
     expect(
       loginBloqueadoResponseSchema.safeParse({
         codigo: "USUARIO_BLOQUEADO",
         mensagem: "Sua conta está bloqueada.",
-        motivo: "Uso indevido da conta.",
       }).success
     ).toBe(true);
     expect(
       loginBloqueadoResponseSchema.safeParse({
         codigo: "CREDENCIAIS_INVALIDAS",
         mensagem: "E-mail ou senha inválidos.",
-        motivo: null,
       }).success
     ).toBe(false);
   });
@@ -89,7 +86,6 @@ describe("acesso do usuário — login e /me", () => {
         },
         acesso: {
           bloqueado: false,
-          bloqueioMotivo: null,
           assinaturaCancelada: false,
         },
       }).success

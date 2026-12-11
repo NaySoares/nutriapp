@@ -25,10 +25,12 @@ export const resetPasswordSchema = z.object({
  * docs/decisoes.md): o bloqueio impede o uso do sistema e a assinatura
  * cancelada leva ao modal que aponta para a tela de assinatura. O web
  * lê este objeto a cada carregamento do app logado (AuthBoundary).
+ * O motivo do bloqueio NÃO viaja aqui: ele fica só no admin e na
+ * auditoria — o usuário bloqueado vê apenas o modal genérico com o
+ * e-mail de contato do suporte.
  */
 export const acessoUsuarioSchema = z.object({
   bloqueado: z.boolean(),
-  bloqueioMotivo: z.string().nullable(),
   assinaturaCancelada: z.boolean(),
 });
 
@@ -47,11 +49,10 @@ export const loginResponseSchema = z.object({
 
 export type LoginResponse = z.infer<typeof loginResponseSchema>;
 
-/** Resposta de POST /auth/login quando a conta está bloqueada: sem sessão. */
+/** Resposta de POST /auth/login quando a conta está bloqueada: sem sessão e sem o motivo (ver docs/decisoes.md). */
 export const loginBloqueadoResponseSchema = z.object({
   codigo: z.literal("USUARIO_BLOQUEADO"),
   mensagem: z.string(),
-  motivo: z.string().nullable(),
 });
 
 export type LoginBloqueadoResponse = z.infer<

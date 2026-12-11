@@ -362,9 +362,13 @@ usam 12px.
   teclado ("ctrl + n") usa `--kbd-text: #acb7b1` nos dois temas, sem
   chip/fundo — escolha expressa dele, mesmo com o contraste abaixo de 4.5:1
   (2.67:1 claro / 2.02:1 escuro).
-- **Pendente (não decidido):** o `ModalHost` faz portal dos modais para fora
-  de `.app-theme`, então modais da área logada podem abrir claros no dark.
-  Ao criar um modal novo, verifique o comportamento nos dois temas.
+- **Portais ficam dentro de `.app-theme`:** `ModalHost`, `Autocomplete` e
+  `Tooltip` faziam portal para `document.body`, fora do escopo, e abriam
+  claros no dark. Cada um agora faz portal para um container vazio
+  renderizado por ele mesmo dentro da área logada, e o `AuthBoundary`
+  (modal de acesso) vive dentro de `.app-theme` no layout de `/app`. Ao
+  criar um componente novo com portal na área logada, faça o mesmo:
+  nunca `document.body` — e confira nos dois temas.
 - Ao alterar um componente, confira nos dois temas: o painel de notificações,
   por exemplo, tem regra própria (`[data-theme="dark"] .app-theme .notifications-panel { box-shadow: none; }`).
 

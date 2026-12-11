@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "framer-motion";
 import { X } from "lucide-react";
@@ -142,8 +142,20 @@ export function ModalHost() {
 
   const [mounted, setMounted] = useState(false);
 
+  // Raiz do portal DENTRO da área logada: o ModalHost é renderizado
+  // dentro de .app-theme (layout de /app), e os tokens escuros só
+  // existem sob [data-theme="dark"] .app-theme (ver globals.css e
+  // skills/salgaapp-design/SKILL.md). O portal anterior para
+  // document.body tirava os modais desse escopo e eles abriam sempre
+  // claros no dark mode. O container é uma div vazia, sem efeito
+  // visual; os modais continuam fixed (viewport) — nenhum ancestral
+  // tem transform/filter, então o posicionamento não muda.
+  const portalRootRef = useRef<HTMLDivElement | null>(null);
+  const [portalRoot, setPortalRoot] = useState<HTMLDivElement | null>(null);
+
   useEffect(() => {
     setMounted(true);
+    setPortalRoot(portalRootRef.current);
   }, []);
 
   useEffect(() => {
@@ -162,28 +174,34 @@ export function ModalHost() {
     };
   }, [modalStack.length, closeModal]);
 
-  if (!mounted || modalStack.length === 0) return null;
+  return (
+    <>
+      <div ref={portalRootRef} />
+      {mounted &&
+        portalRoot &&
+        modalStack.length > 0 &&
+        createPortal(
+          <AnimatePresence initial={false}>
+            {modalStack.map((modal, index) => {
+              const isTopModal = index === modalStack.length - 1;
+              const zIndex = 50 + index * 10;
 
-  return createPortal(
-    <AnimatePresence initial={false}>
-      {modalStack.map((modal, index) => {
-        const isTopModal = index === modalStack.length - 1;
-        const zIndex = 50 + index * 10;
+              const props = {
+                modal,
+                isTopModal,
+                zIndex,
+                onClose: closeModal,
+              };
 
-        const props = {
-          modal,
-          isTopModal,
-          zIndex,
-          onClose: closeModal,
-        };
+              if (modal.type === "side") {
+                return <SideModalView key={modal.id} {...props} />;
+              }
 
-        if (modal.type === "side") {
-          return <SideModalView key={modal.id} {...props} />;
-        }
-
-        return <DefaultModal key={modal.id} {...props} />;
-      })}
-    </AnimatePresence>,
-    document.body
+              return <DefaultModal key={modal.id} {...props} />;
+            })}
+          </AnimatePresence>,
+          portalRoot
+        )}
+    </>
   );
 }

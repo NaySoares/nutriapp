@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import {
   calcularPacientesEmRisco,
   DEFAULT_SETTINGS,
@@ -129,7 +129,7 @@ export function createNotificationService({
         continue;
       const retorno = agendamento.tipoConsulta === "consulta_de_retorno";
       const tipo = retorno ? "retorno" : "consulta";
-      await notificacoes.criarSeNaoExiste({
+      await criarDerivadaSeNaoDispensada({
         nutricionistaId,
         tipo,
         titulo: retorno
@@ -187,7 +187,7 @@ export function createNotificationService({
         { id: "remarcar", rotulo: "Remarcar", tipo: "link", url: "/app/agenda" },
         { id: "falta", rotulo: "Marcar falta", tipo: "marcar_falta" }
       );
-      await notificacoes.criarSeNaoExiste({
+      await criarDerivadaSeNaoDispensada({
         nutricionistaId,
         tipo: "consulta_vencida",
         titulo: `Consulta com ${agendamento.pacienteNome} vencida`,
@@ -230,7 +230,7 @@ export function createNotificationService({
           await notificacoes.removerPorChave(nutricionistaId, chave).catch(() => undefined);
           continue;
         }
-        await notificacoes.sincronizar({
+        await sincronizarDerivadaSeNaoDispensada({
           nutricionistaId,
           tipo: "dados_faltando",
           titulo: `Dados incompletos de ${paciente.nome}`,
@@ -258,7 +258,7 @@ export function createNotificationService({
     );
     for (const lancamento of vencidos) {
       if (lancamento.tipo !== "receita") continue;
-      await notificacoes.criarSeNaoExiste({
+      await criarDerivadaSeNaoDispensada({
         nutricionistaId,
         tipo: "pagamento_vencido",
         titulo: lancamento.pacienteNome
@@ -291,7 +291,7 @@ export function createNotificationService({
       hoje
     );
     for (const paciente of emRisco) {
-      await notificacoes.criarSeNaoExiste({
+      await criarDerivadaSeNaoDispensada({
         nutricionistaId,
         tipo: "retorno_vencido",
         titulo: `Retorno vencido de ${paciente.nome}`,
@@ -304,6 +304,59 @@ export function createNotificationService({
         chave: `retorno-vencido:${paciente.id}`,
       });
     }
+  }
+
+  // Dispensa de derivada: o dono já leu e apagou (ou excluiu) esta
+  // notificação com este conteúdo exato. Sem ela, o derive-on-read
+  // recriaria a linha como não lida na leitura seguinte e o sino
+  // "voltaria" logo após limpar — a causa do retorno instantâneo (a
+  // #62 documentava a recriação como esperada; o usuário relatou o
+  // retorno como bug). O hash é do conteúdo: se a condição mudar (ex.:
+  // "dados faltando" passa a listar outros campos, ou a consulta é
+  // reagendada para outra data — nova `chave`), a notificação é
+  // recriada normalmente. A consulta à dispensa é best-effort: se o
+  // registro falhar, a derivação segue (cria) para a listagem nunca
+  // quebrar por causa dela.
+  function hashConteudo(titulo: string, mensagem: string): string {
+    return createHash("sha256")
+      .update(`${titulo}\n${mensagem}`)
+      .digest("hex");
+  }
+
+  async function criarDerivadaSeNaoDispensada(
+    input: NotificationCreateInput
+  ): Promise<void> {
+    const hash = hashConteudo(input.titulo, input.mensagem);
+    const dispensa = await notificacoes
+      .buscarDispensa(input.nutricionistaId, input.chave)
+      .catch(() => null);
+    if (dispensa) {
+      if (dispensa.conteudoHash === hash) return;
+      // Conteúdo mudou desde a dispensa: a condição é nova — libera a
+      // recriação e descarta a dispensa antiga.
+      await notificacoes
+        .removerDispensa(input.nutricionistaId, input.chave)
+        .catch(() => undefined);
+    }
+    await notificacoes.criarSeNaoExiste(input);
+  }
+
+  // Como `criarDerivadaSeNaoDispensada`, mas atualiza título/mensagem
+  // quando a linha já existe (regras de estado, ex.: dados faltando).
+  async function sincronizarDerivadaSeNaoDispensada(
+    input: NotificationCreateInput
+  ): Promise<void> {
+    const hash = hashConteudo(input.titulo, input.mensagem);
+    const dispensa = await notificacoes
+      .buscarDispensa(input.nutricionistaId, input.chave)
+      .catch(() => null);
+    if (dispensa) {
+      if (dispensa.conteudoHash === hash) return;
+      await notificacoes
+        .removerDispensa(input.nutricionistaId, input.chave)
+        .catch(() => undefined);
+    }
+    await notificacoes.sincronizar(input);
   }
 
   // Motor de regras para um nutricionista: roda todas as regras na ordem
@@ -381,12 +434,30 @@ export function createNotificationService({
       return { success: true, data: { atualizadas } };
     },
 
+    // Excluir uma notificação do próprio sino registra a dispensa
+    // ANTES de apagar: sem ela, uma notificação derivada seria
+    // recriada como não lida na próxima leitura (derive-on-read) e a
+    // exclusão pareceria não ter funcionado. Registrar primeiro também
+    // evita o estado inconsistente (apagada sem dispensa) se o registro
+    // falhar — nesse caso nada é apagado e o usuário vê o erro.
     async remove(
       sessionId: string,
       id: string
     ): Promise<DeleteNotificationResult> {
       const ownerId = await sessions.findSessionOwner(sessionId);
       if (!ownerId) return { success: false, reason: "UNAUTHORIZED" };
+      const alvo = await notificacoes.buscarParaDispensa(ownerId, id);
+      if (!alvo) return { success: false, reason: "NOT_FOUND" };
+      await notificacoes.registrarDispensa({
+        nutricionistaId: ownerId,
+        chave: alvo.chave,
+        conteudoHash: hashConteudo(alvo.titulo, alvo.mensagem),
+        titulo: alvo.titulo,
+        mensagem: alvo.mensagem,
+        criadoEm: alvo.criadoEm,
+        remetenteId: alvo.remetenteId,
+        loteId: alvo.loteId,
+      });
       const removida = await notificacoes.remove(ownerId, id);
       if (!removida) return { success: false, reason: "NOT_FOUND" };
       return { success: true };
@@ -395,14 +466,31 @@ export function createNotificationService({
     // "Limpar lidas" do sino: apaga só as notificações já lidas do dono,
     // em lote (a lista do sino carrega só a primeira página — apagar por
     // item deixaria as lidas das outras páginas para trás). As não lidas
-    // nunca são apagadas: são trabalho pendente. Notificações derivadas
-    // cuja condição persiste (ex.: dados faltando) são recriadas na
-    // próxima leitura pelo motor de regras — ver docs/decisoes.md.
+    // nunca são apagadas: são trabalho pendente. Cada lida apagada
+    // registra uma dispensa ANTES da exclusão — sem ela, as derivadas
+    // cuja condição persiste seriam recriadas como não lidas na próxima
+    // leitura e o sino "voltaria" logo após limpar (era o bug relatado:
+    // a #62 documentava a recriação como esperada). A dispensa vale
+    // para o conteúdo exato: se a condição mudar, a notificação é
+    // recriada normalmente.
     async limparLidas(
       sessionId: string
     ): Promise<ClearReadNotificationsResult> {
       const ownerId = await sessions.findSessionOwner(sessionId);
       if (!ownerId) return { success: false, reason: "UNAUTHORIZED" };
+      const lidas = await notificacoes.listarLidasParaDispensa(ownerId);
+      for (const item of lidas) {
+        await notificacoes.registrarDispensa({
+          nutricionistaId: ownerId,
+          chave: item.chave,
+          conteudoHash: hashConteudo(item.titulo, item.mensagem),
+          titulo: item.titulo,
+          mensagem: item.mensagem,
+          criadoEm: item.criadoEm,
+          remetenteId: item.remetenteId,
+          loteId: item.loteId,
+        });
+      }
       const removidas = await notificacoes.removerLidas(ownerId);
       return { success: true, data: { removidas } };
     },
@@ -478,7 +566,14 @@ export function createNotificationService({
       };
     },
 
-    // Avisos enviados pelo admin, agrupados por lote (envio).
+    // Avisos enviados pelo admin, agrupados por lote (envio). O
+    // destinatário original é a união das cópias sobreviventes com as
+    // dispensas (quem leu e apagou a cópia do próprio sino): sem as
+    // dispensas, o `total` encolheria a cada limpeza e o lote sumiria
+    // da lista quando todos apagassem — justamente quando a tag "Todos
+    // receberam" deveria aparecer. `lidas` conta quem consumiu o aviso
+    // (leu a cópia ou a apagou depois de ler); `todosReceberam` é
+    // `total > 0 && lidas === total`.
     async listarAvisos(
       sessionId: string,
       page: number,
@@ -493,7 +588,19 @@ export function createNotificationService({
           nutricionista.nome,
         ])
       );
-      const grupos = new Map<string, AdminBroadcast>();
+      type DestinatarioInterno = {
+        nome: string;
+        lida: boolean;
+        dispensada: boolean;
+      };
+      type GrupoInterno = {
+        loteId: string;
+        titulo: string;
+        mensagem: string;
+        criadoEm: string;
+        destinatarios: Map<string, DestinatarioInterno>;
+      };
+      const grupos = new Map<string, GrupoInterno>();
       for (const row of rows) {
         const loteId = row.loteId ?? row.id;
         let grupo = grupos.get(loteId);
@@ -503,21 +610,68 @@ export function createNotificationService({
             titulo: row.titulo,
             mensagem: row.mensagem,
             criadoEm: row.criadoEm,
-            total: 0,
-            lidas: 0,
-            destinatarios: [],
+            destinatarios: new Map(),
           };
           grupos.set(loteId, grupo);
         }
-        grupo.total += 1;
-        if (row.lida) grupo.lidas += 1;
-        grupo.destinatarios.push({
-          nutricionistaId: row.nutricionistaId,
+        grupo.destinatarios.set(row.nutricionistaId, {
           nome: nomes.get(row.nutricionistaId) ?? "Nutricionista",
           lida: row.lida,
+          dispensada: false,
         });
       }
-      const items = [...grupos.values()];
+      // Cópias apagadas pelos destinatários: entram como dispensadas
+      // (receberam o aviso) e recriam o lote quando nenhuma cópia
+      // sobreviveu — é o que mantém o lote visível como "Todos
+      // receberam" depois que todos limparam o sino.
+      const dispensas = await notificacoes
+        .listarDispensasPorRemetente(adminId)
+        .catch(() => []);
+      for (const dispensa of dispensas) {
+        if (!dispensa.loteId) continue;
+        let grupo = grupos.get(dispensa.loteId);
+        if (!grupo) {
+          grupo = {
+            loteId: dispensa.loteId,
+            titulo: dispensa.titulo,
+            mensagem: dispensa.mensagem,
+            criadoEm: dispensa.criadoEm.toISOString(),
+            destinatarios: new Map(),
+          };
+          grupos.set(dispensa.loteId, grupo);
+        }
+        if (grupo.destinatarios.has(dispensa.nutricionistaId)) continue;
+        grupo.destinatarios.set(dispensa.nutricionistaId, {
+          nome: nomes.get(dispensa.nutricionistaId) ?? "Nutricionista",
+          lida: false,
+          dispensada: true,
+        });
+      }
+      const items: AdminBroadcast[] = [...grupos.values()]
+        .map((grupo) => {
+          const destinatarios = [...grupo.destinatarios.entries()].map(
+            ([nutricionistaId, info]) => ({
+              nutricionistaId,
+              nome: info.nome,
+              lida: info.lida,
+            })
+          );
+          const lidas = [...grupo.destinatarios.values()].filter(
+            (info) => info.lida || info.dispensada
+          ).length;
+          const total = destinatarios.length;
+          return {
+            loteId: grupo.loteId,
+            titulo: grupo.titulo,
+            mensagem: grupo.mensagem,
+            criadoEm: grupo.criadoEm,
+            total,
+            lidas,
+            todosReceberam: total > 0 && lidas === total,
+            destinatarios,
+          };
+        })
+        .sort((a, b) => b.criadoEm.localeCompare(a.criadoEm));
       const total = items.length;
       const inicio = (page - 1) * pageSize;
       return {
@@ -546,10 +700,29 @@ export function createNotificationService({
       if (!adminId) return { success: false, reason: "UNAUTHORIZED" };
       const rows = await notificacoes.listByRemetente(adminId);
       const doLote = rows.filter((row) => row.loteId === loteId);
-      if (doLote.length === 0) return { success: false, reason: "NOT_FOUND" };
-      const titulo = doLote[0]!.titulo;
-      const removidas = await notificacoes.removerPorLote(adminId, loteId);
-      if (removidas === 0) return { success: false, reason: "NOT_FOUND" };
+      let titulo: string;
+      let removidas = 0;
+      if (doLote.length > 0) {
+        titulo = doLote[0]!.titulo;
+        removidas = await notificacoes.removerPorLote(adminId, loteId);
+        if (removidas === 0) return { success: false, reason: "NOT_FOUND" };
+      } else {
+        // Lote sem cópias sobreviventes: todos os destinatários já
+        // leram e apagaram — o lote só existe nas dispensas. Ainda pode
+        // ser excluído da central (some da lista); não há cópias para
+        // remover dos sinos, então `removidas` fica 0.
+        const dispensas =
+          await notificacoes.listarDispensasPorRemetente(adminId);
+        const doLoteDispensas = dispensas.filter(
+          (dispensa) => dispensa.loteId === loteId
+        );
+        if (doLoteDispensas.length === 0)
+          return { success: false, reason: "NOT_FOUND" };
+        titulo = doLoteDispensas[0]!.titulo;
+      }
+      // As dispensas das cópias somem junto — senão o lote reapareceria
+      // na central como "Todos receberam" logo após ser excluído.
+      await notificacoes.removerDispensasPorLote(adminId, loteId);
       await audit.record({
         nutricionistaId: adminId,
         acao: "AVISO_EXCLUIDO",

@@ -274,4 +274,67 @@ describe("resolverRefeicoesParaSnapshot", () => {
 
     expect(result).toEqual({ erro: "Alimento não encontrado (refeição 1)." });
   });
+
+  it("carrega os substitutos do item livre e não os soma nos totais da refeição", async () => {
+    const substituto = {
+      alimentoId: "123e4567-e89b-12d3-a456-426614174004",
+      alimentoNome: "Batata doce",
+      gramas: 100,
+      energiaKcal: 77,
+      proteinaG: 1.3,
+      lipidiosG: 0.1,
+      carboidratoG: 18.4,
+      fibraG: 2.1,
+      sodioMg: 7,
+    };
+    const result = await resolverRefeicoesParaSnapshot(
+      [
+        refeicaoLivre({
+          itens: [
+            {
+              alimentoId: FOOD_ID,
+              alimentoNome: "Arroz branco",
+              gramas: 100,
+              medidaId: null,
+              medidaDescricao: null,
+              quantidadeMedida: null,
+              ordem: 0,
+              energiaKcal: null,
+              proteinaG: null,
+              lipidiosG: null,
+              carboidratoG: null,
+              fibraG: null,
+              sodioMg: null,
+              substitutos: [substituto],
+            },
+          ],
+        }),
+      ],
+      fonteMock({
+        findFoodsForSnapshot: async () => [alimentoSnapshot() as never],
+      }),
+      "plano",
+    );
+
+    expect("snapshots" in result && result.snapshots).toHaveLength(1);
+    if (!("snapshots" in result)) return;
+    const snapshot = result.snapshots[0]!;
+    expect(snapshot.itens[0]?.substitutos).toEqual([substituto]);
+    // Totais da refeição: só o arroz (130 kcal); a batata (77 kcal) não soma.
+    expect(snapshot.energiaKcal).toBe(130);
+  });
+
+  it("itens de receita nascem sem substitutos", async () => {
+    const result = await resolverRefeicoesParaSnapshot(
+      [refeicaoDeReceita()],
+      fonteMock({
+        findRecipeForSnapshot: async () => receitaComposta() as never,
+      }),
+      "plano",
+    );
+
+    expect("snapshots" in result && result.snapshots).toHaveLength(1);
+    if (!("snapshots" in result)) return;
+    expect(result.snapshots[0]?.itens[0]?.substitutos).toEqual([]);
+  });
 });

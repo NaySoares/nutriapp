@@ -114,6 +114,9 @@ function patientsMock(
       throw new Error("não usado neste teste");
     },
     archivePatient: async () => true,
+    restorePatient: async () => {
+      throw new Error("não usado neste teste");
+    },
     ...overrides,
   };
 }
