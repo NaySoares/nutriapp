@@ -243,6 +243,7 @@ function patientsMock(
     findPatient: async () => null,
     updatePatient: async () => patientRecord(),
     archivePatient: async () => true,
+    restorePatient: async () => patientRecord(),
     ...overrides,
   };
 }

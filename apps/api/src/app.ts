@@ -321,6 +321,7 @@ export async function buildApp(
     privateApp.get("/patients/:id", patients.get);
     privateApp.patch("/patients/:id", patients.update);
     privateApp.post("/patients/:id/archive", patients.archive);
+    privateApp.post("/patients/:id/restore", patients.restore);
     privateApp.get("/patients/:id/measurements", measurements.list);
     privateApp.post("/patients/:id/measurements", measurements.create);
     privateApp.get("/patients/:id/prontuario", prontuario.get);

@@ -14,6 +14,7 @@ export const AUDIT_ACTIONS = {
   PACIENTE_CRIADO: "Paciente criado",
   PACIENTE_ATUALIZADO: "Paciente atualizado",
   PACIENTE_ARQUIVADO: "Paciente arquivado",
+  PACIENTE_RESTAURADO: "Paciente restaurado",
   PRONTUARIO_ATUALIZADO: "Prontuário atualizado",
   LEMBRETE_CRIADO: "Lembrete criado",
   LEMBRETE_ATUALIZADO: "Lembrete atualizado",
