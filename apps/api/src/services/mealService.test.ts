@@ -288,7 +288,12 @@ describe("mealService.update", () => {
       nome: "Outro nome",
     });
 
-    expect(result).toEqual({ success: false, reason: "FORBIDDEN" });
+    expect(result).toEqual({
+      success: false,
+      reason: "FORBIDDEN",
+      mensagem:
+        "Apenas o nutricionista que criou ou um administrador pode editar essa refeição.",
+    });
   });
 
   it("permite o admin editar receita sem criador (base)", async () => {
@@ -338,7 +343,12 @@ describe("mealService.remove", () => {
 
     const result = await svc.remove(SESSION_ID, "meal-id");
 
-    expect(result).toEqual({ success: false, reason: "FORBIDDEN" });
+    expect(result).toEqual({
+      success: false,
+      reason: "FORBIDDEN",
+      mensagem:
+        "Apenas o nutricionista que criou ou um administrador pode excluir essa refeição.",
+    });
   });
 
   it("bloqueia a exclusão quando a receita está em uso em plano modelo", async () => {
@@ -386,7 +396,12 @@ describe("mealService.archive / restore / duplicate", () => {
 
     const result = await svc.archive(SESSION_ID, "meal-id");
 
-    expect(result).toEqual({ success: false, reason: "FORBIDDEN" });
+    expect(result).toEqual({
+      success: false,
+      reason: "FORBIDDEN",
+      mensagem:
+        "Apenas o nutricionista que criou ou um administrador pode arquivar essa refeição.",
+    });
   });
 
   it("restaura a receita arquivada", async () => {

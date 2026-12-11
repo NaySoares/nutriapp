@@ -115,7 +115,7 @@ export type UpdateMealResult =
   | { success: true; data: MealRecord }
   | { success: false; reason: "UNAUTHORIZED" }
   | { success: false; reason: "NOT_FOUND" }
-  | { success: false; reason: "FORBIDDEN" }
+  | { success: false; reason: "FORBIDDEN"; mensagem: string }
   | { success: false; reason: "PERSONA_INVALIDA" };
 
 /** Onde uma receita está em uso (para bloquear a exclusão e mostrar onde). */
@@ -128,7 +128,7 @@ export type DeleteMealResult =
   | { success: true }
   | { success: false; reason: "UNAUTHORIZED" }
   | { success: false; reason: "NOT_FOUND" }
-  | { success: false; reason: "FORBIDDEN" }
+  | { success: false; reason: "FORBIDDEN"; mensagem: string }
   | { success: false; reason: "EM_USO"; uso: MealUsage; mensagem: string }
   | { success: false; reason: "PERSONA_INVALIDA" };
 
@@ -136,7 +136,7 @@ export type ArchiveMealResult =
   | { success: true; data: MealRecord }
   | { success: false; reason: "UNAUTHORIZED" }
   | { success: false; reason: "NOT_FOUND" }
-  | { success: false; reason: "FORBIDDEN" }
+  | { success: false; reason: "FORBIDDEN"; mensagem: string }
   | { success: false; reason: "PERSONA_INVALIDA" };
 
 export type DuplicateMealResult =

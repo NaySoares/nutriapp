@@ -140,7 +140,13 @@ export function createFoodService({
 
       const existing = await foods.find(foodId);
       if (!existing) return { success: false, reason: "NOT_FOUND" };
-      if (!(await podeGerenciar(existing, ownerId))) return { success: false, reason: "FORBIDDEN" };
+      if (!(await podeGerenciar(existing, ownerId)))
+        return {
+          success: false,
+          reason: "FORBIDDEN",
+          mensagem:
+            "Apenas o nutricionista que criou ou um administrador pode editar esse alimento.",
+        };
 
       // eslint-disable-next-line @typescript-eslint/no-unused-vars
       const { medidaId: _medidaId, planoId: _planoId, ...foodData } = input;
@@ -166,7 +172,13 @@ export function createFoodService({
 
       const existing = await foods.find(foodId);
       if (!existing) return { success: false, reason: "NOT_FOUND" };
-      if (!(await podeGerenciar(existing, ownerId))) return { success: false, reason: "FORBIDDEN" };
+      if (!(await podeGerenciar(existing, ownerId)))
+        return {
+          success: false,
+          reason: "FORBIDDEN",
+          mensagem:
+            "Apenas o nutricionista que criou ou um administrador pode excluir esse alimento.",
+        };
 
       const uso = await foods.findUso(foodId);
       if (uso.totalReceitas > 0 || uso.totalPlanos > 0) {
@@ -192,7 +204,13 @@ export function createFoodService({
 
       const existing = await foods.find(foodId);
       if (!existing) return { success: false, reason: "NOT_FOUND" };
-      if (!(await podeGerenciar(existing, ownerId))) return { success: false, reason: "FORBIDDEN" };
+      if (!(await podeGerenciar(existing, ownerId)))
+        return {
+          success: false,
+          reason: "FORBIDDEN",
+          mensagem:
+            "Apenas o nutricionista que criou ou um administrador pode arquivar esse alimento.",
+        };
 
       const result = await foods.archive(foodId);
       await audit?.record({
@@ -212,7 +230,13 @@ export function createFoodService({
 
       const existing = await foods.find(foodId);
       if (!existing) return { success: false, reason: "NOT_FOUND" };
-      if (!(await podeGerenciar(existing, ownerId))) return { success: false, reason: "FORBIDDEN" };
+      if (!(await podeGerenciar(existing, ownerId)))
+        return {
+          success: false,
+          reason: "FORBIDDEN",
+          mensagem:
+            "Apenas o nutricionista que criou ou um administrador pode restaurar esse alimento.",
+        };
 
       const result = await foods.restore(foodId);
       await audit?.record({
