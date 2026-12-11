@@ -418,12 +418,22 @@ describe("distribuicaoMacrosSchema", () => {
     ).toBe(true);
   });
 
-  it("rejeita soma diferente de 100", () => {
+  it("aceita percentuais que somam menos de 100 (distribuição parcial)", () => {
+    expect(
+      distribuicaoMacrosSchema.safeParse({
+        carboidratoPct: 20,
+        proteinaPct: 20,
+        gorduraPct: 20,
+      }).success,
+    ).toBe(true);
+  });
+
+  it("rejeita soma acima de 100", () => {
     expect(
       distribuicaoMacrosSchema.safeParse({
         carboidratoPct: 50,
         proteinaPct: 30,
-        gorduraPct: 10,
+        gorduraPct: 30,
       }).success,
     ).toBe(false);
   });
@@ -454,15 +464,38 @@ describe("ajustarDistribuicaoMacros", () => {
     ).toEqual({ carboidratoPct: 70, proteinaPct: 18, gorduraPct: 12 });
   });
 
-  it("diminuir um campo devolve a diferença aos outros, mantendo 100%", () => {
-    // 50/30/20, proteína para 10: sobram 90 para 50/20 → 64/26 (maior resto).
+  it("diminuir um campo não move os outros: a soma pode ficar abaixo de 100%", () => {
+    // 50/30/20, proteína para 10: os outros ficam — 50/10/20, soma 80.
     const resultado = ajustarDistribuicaoMacros(
       { carboidratoPct: 50, proteinaPct: 30, gorduraPct: 20 },
       "proteinaPct",
       10,
     );
-    expect(resultado).toEqual({ carboidratoPct: 64, proteinaPct: 10, gorduraPct: 26 });
-    expect(soma(resultado)).toBe(100);
+    expect(resultado).toEqual({ carboidratoPct: 50, proteinaPct: 10, gorduraPct: 20 });
+    expect(soma(resultado)).toBe(80);
+  });
+
+  it("aumentar um campo sem estourar 100% também não move os outros", () => {
+    // 20/20/20, gordura para 30: 20/20/30, soma 70.
+    expect(
+      ajustarDistribuicaoMacros(
+        { carboidratoPct: 20, proteinaPct: 20, gorduraPct: 20 },
+        "gorduraPct",
+        30,
+      ),
+    ).toEqual({ carboidratoPct: 20, proteinaPct: 20, gorduraPct: 30 });
+  });
+
+  it("só quando a soma estouraria 100% os outros encolhem para compensar", () => {
+    // 20/20/20, gordura para 70: somaria 110 — os outros encolhem para
+    // 15/15, e a soma volta a 100.
+    expect(
+      ajustarDistribuicaoMacros(
+        { carboidratoPct: 20, proteinaPct: 20, gorduraPct: 20 },
+        "gorduraPct",
+        70,
+      ),
+    ).toEqual({ carboidratoPct: 15, proteinaPct: 15, gorduraPct: 70 });
   });
 
   it("permite 100% em um campo e zera os outros", () => {
@@ -475,24 +508,36 @@ describe("ajustarDistribuicaoMacros", () => {
     ).toEqual({ carboidratoPct: 0, proteinaPct: 0, gorduraPct: 100 });
   });
 
-  it("distribui em partes iguais quando os outros dois estão em zero", () => {
+  it("encolhe só o outro campo com valor quando o segundo está em zero", () => {
+    // 100/0/0, proteína para 80: somaria 180 — o carboidrato encolhe
+    // para 20 e a gordura fica em zero.
     expect(
       ajustarDistribuicaoMacros(
         { carboidratoPct: 100, proteinaPct: 0, gorduraPct: 0 },
-        "carboidratoPct",
-        60,
+        "proteinaPct",
+        80,
       ),
-    ).toEqual({ carboidratoPct: 60, proteinaPct: 20, gorduraPct: 20 });
+    ).toEqual({ carboidratoPct: 20, proteinaPct: 80, gorduraPct: 0 });
   });
 
-  it("limita o valor a 0–100 e mantém a soma em 100 em todos os casos", () => {
+  it("limita o valor a 0–100 e nunca deixa a soma passar de 100", () => {
     const base = { carboidratoPct: 40, proteinaPct: 35, gorduraPct: 25 };
     for (const campo of ["carboidratoPct", "proteinaPct", "gorduraPct"] as const) {
       for (const valor of [-5, 0, 1, 33, 99, 100, 150]) {
         const resultado = ajustarDistribuicaoMacros(base, campo, valor);
-        expect(soma(resultado)).toBe(100);
+        expect(soma(resultado)).toBeLessThanOrEqual(100);
         expect(resultado[campo]).toBe(Math.min(100, Math.max(0, valor)));
       }
     }
+  });
+
+  it("de 20/20/20, subir um campo até 60 não move os outros (soma 100 no limite)", () => {
+    expect(
+      ajustarDistribuicaoMacros(
+        { carboidratoPct: 20, proteinaPct: 20, gorduraPct: 20 },
+        "carboidratoPct",
+        60,
+      ),
+    ).toEqual({ carboidratoPct: 60, proteinaPct: 20, gorduraPct: 20 });
   });
 });

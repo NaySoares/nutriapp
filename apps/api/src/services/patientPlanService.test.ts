@@ -387,6 +387,33 @@ describe("patientPlanService.create", () => {
     });
   });
 
+  it("grava distribuição parcial (soma abaixo de 100%) na criação", async () => {
+    const created: PlanoPacienteCreateData[] = [];
+    const svc = service({
+      patientPlans: patientPlansMock({
+        findFoodsForSnapshot: async () => [alimentoSnapshot()] as never,
+        createPatientPlan: async (_pacienteId, data) => {
+          created.push(data);
+          return planoPacienteRecord();
+        },
+      }),
+    });
+
+    const input: PlanoPacienteCreateInput = {
+      nome: "Emagrecimento",
+      distribuicaoMacros: { carboidratoPct: 20, proteinaPct: 20, gorduraPct: 20 },
+      refeicoes: [refeicaoLivreInput()],
+    };
+    const result = await svc.create(SESSION_ID, PATIENT_ID, input);
+
+    expect(result.success).toBe(true);
+    expect(created[0]?.distribuicaoMacros).toEqual({
+      carboidratoPct: 20,
+      proteinaPct: 20,
+      gorduraPct: 20,
+    });
+  });
+
   it("recusa receita arquivada", async () => {
     const svc = service({
       patientPlans: patientPlansMock({
