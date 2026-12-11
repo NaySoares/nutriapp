@@ -46,12 +46,12 @@ export type CampoDistribuicaoMacros =
   | "gorduraPct";
 
 /**
- * Ajusta um campo da distribuição de macros mantendo a soma sempre em
- * 100%: o valor informado é fixado (0–100, inteiro) e a diferença é
- * distribuída entre os outros dois campos, proporcionalmente ao valor
- * atual de cada um (em partes iguais quando os dois estão em zero).
- * Aumentar um campo acima do que cabe diminui os outros; diminuir um
- * campo devolve a diferença aos outros na mesma proporção.
+ * Ajusta um campo da distribuição de macros. O valor informado é fixado
+ * (0–100, inteiro) e a ordem dos campos é sempre carboidrato, proteína,
+ * gordura. Os outros dois só se movem quando a soma estouraria 100%: aí a
+ * diferença é distribuída entre eles, proporcionalmente ao valor atual de
+ * cada um, até a soma voltar a 100. Abaixo de 100% nada se move —
+ * 20/20/20 fica 20/20/20.
  */
 export function ajustarDistribuicaoMacros(
   distribuicao: {
@@ -66,16 +66,26 @@ export function ajustarDistribuicaoMacros(
   const outros: CampoDistribuicaoMacros[] = (
     ["carboidratoPct", "proteinaPct", "gorduraPct"] as CampoDistribuicaoMacros[]
   ).filter((item) => item !== campo);
+  const somaOutrosAtual = distribuicao[outros[0]!] + distribuicao[outros[1]!];
+
+  // Soma dentro do limite: só fixa o campo, os outros ficam como estão.
+  if (fixo + somaOutrosAtual <= 100) {
+    return { ...distribuicao, [campo]: fixo };
+  }
+
+  // Soma estouraria 100: os outros dois encolhem até sobrar `100 - fixo`.
   const alvoOutros = 100 - fixo;
   const atualOutros = outros.map((item) => distribuicao[item]);
   const somaOutros = atualOutros[0]! + atualOutros[1]!;
+  // Inalcançável com entradas 0–100 (fixo ≤ 100 e soma > 100 exigem
+  // somaOutros > 0), mas sem ele uma entrada inválida geraria NaN.
+  if (somaOutros === 0) {
+    return { ...distribuicao, [campo]: fixo, [outros[0]!]: alvoOutros, [outros[1]!]: 0 };
+  }
 
   // Maior resto: os pisos somam `alvoOutros - resto`; o resto (0 ou 1
   // por campo, com inteiros) vai para os maiores restos fracionários.
-  const brutos =
-    somaOutros === 0
-      ? [alvoOutros / 2, alvoOutros / 2]
-      : atualOutros.map((atual) => (atual * alvoOutros) / somaOutros);
+  const brutos = atualOutros.map((atual) => (atual * alvoOutros) / somaOutros);
   const pisos = brutos.map((bruto) => Math.floor(bruto));
   let resto = alvoOutros - (pisos[0]! + pisos[1]!);
   const ordem = [0, 1].sort(
