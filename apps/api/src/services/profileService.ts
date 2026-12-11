@@ -126,7 +126,6 @@ export function createProfileService({
     // no bloqueio, e este é o segundo portão (corrida ou sessão antiga).
     async getAcesso(sessionId: string, personaAlvoId?: string | null): Promise<{
       bloqueado: boolean;
-      bloqueioMotivo: string | null;
       assinaturaCancelada: boolean;
     } | null> {
       const dono = await resolvePersonaOwner({ sessions, nutritionists }, sessionId, personaAlvoId);
@@ -136,7 +135,6 @@ export function createProfileService({
       if (!row) return null;
       return {
         bloqueado: row.bloqueadoEm !== null,
-        bloqueioMotivo: row.bloqueioMotivo,
         assinaturaCancelada: row.assinatura?.status === "cancelada",
       };
     },

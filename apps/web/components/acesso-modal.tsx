@@ -9,16 +9,22 @@ import { useRouter } from 'next/navigation';
  *
  * - Assinatura cancelada: avisa e leva para a aba Plano das
  *   Configurações (`/app/configuracoes?aba=Plano`); pode ser fechado.
- * - Conta bloqueada: avisa com o motivo do bloqueio e só sai para a
- *   página inicial pública — não há como continuar no sistema.
+ * - Conta bloqueada: avisa sem mostrar o motivo do bloqueio (o motivo
+ *   fica só no admin e na auditoria) e indica um e-mail de contato do
+ *   suporte; só sai para a página inicial pública — não há como
+ *   continuar no sistema.
+ *
+ * E-MAIL PROVISÓRIO: `suporte@salgaapp.local` é um endereço fictício
+ * (domínio .local, sem entrega real) e deve ser trocado pelo e-mail de
+ * suporte real quando ele existir (ver docs/decisoes.md).
  */
+export const EMAIL_SUPORTE_PROVISORIO = "suporte@salgaapp.local";
+
 export function AvisoAcessoModal({
   tipo,
-  motivo,
   onFechar,
 }: {
   tipo: 'bloqueado' | 'sem-assinatura';
-  motivo?: string | null;
   onFechar?: () => void;
 }) {
   const router = useRouter();
@@ -46,12 +52,20 @@ export function AvisoAcessoModal({
         </h2>
         <p className="mt-2 text-[12px] leading-5 text-[var(--muted)]">
           {bloqueado
-            ? 'Sua conta foi bloqueada e você não pode mais usar o sistema. Entre em contato com o administrador para entender o que aconteceu.'
+            ? 'Sua conta foi bloqueada e você não pode mais usar o sistema.'
             : 'Você não possui mais uma assinatura ativa. Regularize sua assinatura para continuar usando todos os recursos do sistema.'}
         </p>
-        {bloqueado && motivo && (
-          <p className="mt-2 text-[12px] leading-5 text-[var(--ink-soft)]">
-            Motivo: {motivo}
+        {bloqueado && (
+          <p className="mt-2 text-[12px] leading-5 text-[var(--muted)]">
+            Se precisar de ajuda, entre em contato com o suporte pelo
+            e-mail{' '}
+            <a
+              className="font-semibold text-[var(--green-text)] hover:underline"
+              href={`mailto:${EMAIL_SUPORTE_PROVISORIO}`}
+            >
+              {EMAIL_SUPORTE_PROVISORIO}
+            </a>
+            .
           </p>
         )}
         <div className="mt-4 flex flex-wrap justify-end gap-2">

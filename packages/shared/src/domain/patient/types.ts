@@ -119,3 +119,8 @@ export type ArchivePatientResult =
   | { success: false; reason: "UNAUTHORIZED" }
   | { success: false; reason: "NOT_FOUND" }
   | { success: false; reason: "PERSONA_INVALIDA" };
+
+export type RestorePatientResult =
+  | { success: true; data: PatientRecord }
+  | { success: false; reason: "UNAUTHORIZED" }
+  | { success: false; reason: "NOT_FOUND" };

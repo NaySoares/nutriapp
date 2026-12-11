@@ -186,7 +186,13 @@ export function createPlanService({
      * (o plano individual é independente do modelo a partir daí). O CRUD
      * completo de planos do paciente é o item 3 do roadmap; aqui só a cópia.
      */
-    async aplicar(sessionId: string, id: string, pacienteId: string, personaAlvoId?: string | null): Promise<AplicarModeloResult> {
+    async aplicar(
+      sessionId: string,
+      id: string,
+      pacienteId: string,
+      refeicaoIds?: string[],
+      personaAlvoId?: string | null,
+    ): Promise<AplicarModeloResult> {
       const dono = await resolvePersonaOwner({ sessions, nutritionists }, sessionId, personaAlvoId);
       if (!dono.success) return dono;
       const ownerId = dono.ownerId;
@@ -197,7 +203,27 @@ export function createPlanService({
       const paciente = await patients.findPatient(ownerId, pacienteId);
       if (!paciente) return { success: false, reason: "PATIENT_NOT_FOUND" };
 
-      const result = await plans.aplicarTemplate(id, pacienteId, ownerId);
+      if (refeicaoIds !== undefined) {
+        if (refeicaoIds.length === 0) {
+          return {
+            success: false,
+            reason: "INVALID_INPUT",
+            mensagem: "Selecione ao menos uma refeição do modelo.",
+          };
+        }
+        const validas = template.refeicoes.filter((refeicao) =>
+          refeicaoIds.includes(refeicao.id),
+        );
+        if (validas.length === 0) {
+          return {
+            success: false,
+            reason: "INVALID_INPUT",
+            mensagem: "Nenhuma refeição selecionada pertence ao modelo.",
+          };
+        }
+      }
+
+      const result = await plans.aplicarTemplate(id, pacienteId, ownerId, refeicaoIds);
       if (!result) return { success: false, reason: "NOT_FOUND" };
       await audit?.record({
         nutricionistaId: dono.auditId,

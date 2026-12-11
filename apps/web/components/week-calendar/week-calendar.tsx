@@ -18,7 +18,7 @@ type WeekCalendarProps<T extends WeekCalendarItem> = {
   appointments: T[];
   onSelectDate: (date: string) => void;
   onSelectAppointment: (appointment: T) => void;
-  /** Se omitido, dias vazios não mostram o botão "Adicionar". */
+  /** Se omitido, os dias não mostram o botão "Adicionar". */
   onAddAppointment?: (date: string) => void;
 };
 
@@ -83,24 +83,27 @@ export function WeekCalendar<T extends WeekCalendarItem>({
               </button>
 
               <div className="space-y-2 p-2">
-                {dayAppointments.length > 0
-                  ? dayAppointments.map((appointment) => (
-                      <AppointmentCard
-                        key={appointment.id}
-                        appointment={appointment}
-                        onClick={() => onSelectAppointment(appointment)}
-                      />
-                    ))
-                  : onAddAppointment && (
-                      <button
-                        type="button"
-                        onClick={() => onAddAppointment(date)}
-                        className="flex min-h-[66px] w-full flex-col items-center justify-center gap-1 rounded-lg border border-dashed border-[var(--line)] text-[var(--muted)] transition hover:border-[var(--line-strong)] hover:bg-[var(--panel-soft)] hover:text-[var(--green-text)]"
-                      >
-                        <Plus size={15} />
-                        <span className="text-[9px]">Adicionar</span>
-                      </button>
-                    )}
+                {dayAppointments.map((appointment) => (
+                  <AppointmentCard
+                    key={appointment.id}
+                    appointment={appointment}
+                    onClick={() => onSelectAppointment(appointment)}
+                  />
+                ))}
+                {/* O botão aparece sempre que onAddAppointment existe,
+                    com ou sem consultas no dia: antes ele só aparecia
+                    nos dias vazios e não dava para agendar num dia que
+                    já tinha consulta (ver docs/decisoes.md). */}
+                {onAddAppointment && (
+                  <button
+                    type="button"
+                    onClick={() => onAddAppointment(date)}
+                    className="flex min-h-[66px] w-full flex-col items-center justify-center gap-1 rounded-lg border border-dashed border-[var(--line)] text-[var(--muted)] transition hover:border-[var(--line-strong)] hover:bg-[var(--panel-soft)] hover:text-[var(--green-text)]"
+                  >
+                    <Plus size={15} />
+                    <span className="text-[9px]">Adicionar</span>
+                  </button>
+                )}
               </div>
             </div>
           );

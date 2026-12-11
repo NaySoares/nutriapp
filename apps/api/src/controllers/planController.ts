@@ -94,7 +94,7 @@ export function createPlanController(service: PlanService) {
       if (!id.success) return sendErrorReply({ success: false, reason: "NOT_FOUND" }, reply);
       if (!input.success) return sendErrorReply({ success: false, reason: "INVALID_INPUT" }, reply, input.error.flatten());
 
-      const result = await service.aplicar(sessionId, id.data, input.data.pacienteId, personaAlvoId(request));
+      const result = await service.aplicar(sessionId, id.data, input.data.pacienteId, input.data.refeicaoIds, personaAlvoId(request));
       if (!result.success) return sendErrorReply(result, reply);
 
       return reply.status(201).send({ plano: result.data });

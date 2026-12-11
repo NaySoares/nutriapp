@@ -327,12 +327,16 @@ export function createAdminService({
         input.observacoes
       );
       await sessions.revokeSessions(targetId);
+      // O detalhe da auditoria identifica quem foi bloqueado pelo
+      // nome, além do motivo (ver docs/decisoes.md): antes aparecia
+      // só o motivo e o admin não sabia de quem era o registro sem
+      // cruzar o entidade_id.
       await audit.record({
         nutricionistaId: ownerId,
         acao: "USUARIO_BLOQUEADO",
         entidade: "nutricionista",
         entidadeId: targetId,
-        detalhes: `Usuário bloqueado. Motivo: ${input.observacoes}`,
+        detalhes: `Usuário bloqueado: ${target.nome}. Motivo: ${input.observacoes}`,
       });
 
       return { success: true, data: { usuario: toAdminUsuario(updated) } };

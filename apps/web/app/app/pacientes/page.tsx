@@ -19,6 +19,8 @@ import {
   FileText,
   Eye,
   Archive,
+  ArchiveRestore,
+  Pencil,
 } from 'lucide-react';
 import { useEffect, useState, useMemo, useCallback } from 'react';
 import { useModalStore } from '../../../stores/modal-store';
@@ -26,7 +28,7 @@ import { useHeaderStore } from '../../../stores/header-store';
 import { FormsNewPatient } from '../../../components/pacientes/forms-patient';
 import { apiRequest } from '../../../lib/api';
 import { toast } from 'sonner';
-import { PatientPage, PatientListRecord, PATIENT_STATUS, PATIENT_STATUS_LABELS, ATENDIMENTOS, ATENDIMENTOS_LABELS, type AppointmentRecord } from '@salgaapp/shared';
+import { PatientPage, PatientListRecord, PATIENT_STATUS, PATIENT_STATUS_LABELS, ATENDIMENTOS, ATENDIMENTOS_LABELS, SEX_LABELS, type AppointmentRecord } from '@salgaapp/shared';
 import { getInitials } from '../../../utils/name';
 import { useRouter } from 'next/navigation';
 import { FormsNewAppointment } from '../../../components/agenda/forms-appointment';
@@ -38,10 +40,11 @@ import {
   archivePatient,
   archiveSuccessMessage,
   listFutureAppointments,
+  restorePatient,
 } from '../../../lib/archive-patient';
 import { ShortcutLabel } from '../../../components/ui/label';
 import { useKeyboardShortcut } from '../../../hooks/use-keyboard-shortcut';
-import { toExtensiveDate } from '../../../utils/date';
+import { calculateAgeByDate, formatarDataNascimento, parseDataPaciente, toExtensiveDate } from '../../../utils/date';
 import { usePersonaStore } from '../../../stores/persona-store';
 import { confirmarAcaoEmPersona } from '../../../lib/persona';
 
@@ -53,6 +56,10 @@ export default function PatientsPage() {
   const [careFilter, setCareFilter] = useState('Todos');
   const [clinicalFilter, setClinicalFilter] = useState('Todas as condições');
   const [statusFilter, setStatusFilter] = useState('Todos os status');
+  // Arquivamento: a lista carrega arquivados junto (incluirArquivados) e
+  // este filtro decide o que mostrar — "ativos" é o comportamento de
+  // antes (arquivados invisíveis); "arquivados" é onde se restaura.
+  const [archivedFilter, setArchivedFilter] = useState<'ativos' | 'arquivados' | 'todos'>('ativos');
   const [sortAZ, setSortAZ] = useState(true);
   const [showFilters, setShowFilters] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
@@ -98,7 +105,7 @@ export default function PatientsPage() {
 
   useEffect(() => {
     setLoading(true);
-    apiRequest<PatientsResponse>("/patients").then((response) => {
+    apiRequest<PatientsResponse>("/patients?incluirArquivados=true").then((response) => {
       setPagination({ page: response.pacientes.page, pageSize: response.pacientes.pageSize, totalItems: response.pacientes.total });
       setPatients(response.pacientes.items);
     }).catch((reason) => {
@@ -111,7 +118,7 @@ export default function PatientsPage() {
 
   async function loadPatients(page: number) {
     const response = await apiRequest<{ pacientes: PatientPage }>(
-      `/patients?page=${page}&pageSize=${pagination.pageSize}`
+      `/patients?page=${page}&pageSize=${pagination.pageSize}&incluirArquivados=true`
     );
 
     setPatients(response.pacientes.items);
@@ -124,6 +131,24 @@ export default function PatientsPage() {
   }
 
   const router = useRouter();
+
+  // Dados do modal de detalhes, derivados do paciente selecionado.
+  // `contato` é o contato principal — e-mail ou telefone (o cadastro
+  // pede para repetir um dos dois): quando e-mail/telefone estão vazios,
+  // o contato aparece na linha que combina com o formato dele.
+  const selectedBirthDate = selectedPatient
+    ? parseDataPaciente(selectedPatient.dataNascimento)
+    : null;
+  const selectedEmail =
+    selectedPatient?.email ??
+    (selectedPatient && selectedPatient.contato.includes("@")
+      ? selectedPatient.contato
+      : null);
+  const selectedPhone =
+    selectedPatient?.telefone ??
+    (selectedPatient && !selectedPatient.contato.includes("@")
+      ? selectedPatient.contato
+      : null);
 
   const filteredPatients = useMemo(() => {
     const normalizedQuery = query.trim().toLocaleLowerCase('pt-BR');
@@ -140,20 +165,31 @@ export default function PatientsPage() {
         (patient) =>
           statusFilter === 'Todos os status' || patient.status === statusFilter,
       )
+      .filter(
+        (patient) =>
+          archivedFilter === 'todos' ||
+          (archivedFilter === 'arquivados' ? patient.arquivadoEm !== null : patient.arquivadoEm === null),
+      )
       .sort((a, b) =>
         sortAZ
           ? a.nome.localeCompare(b.nome, 'pt-BR')
           : b.nome.localeCompare(a.nome, 'pt-BR'),
       );
-  }, [patients, query, careFilter, statusFilter, sortAZ]);
+  }, [patients, query, careFilter, statusFilter, archivedFilter, sortAZ]);
 
-  const activeCount = patients.filter(
+  // Os cartões contam só pacientes não arquivados — o sentido que já
+  // tinham antes de os arquivados entrarem na carga da lista.
+  const nonArchivedPatients = useMemo(
+    () => patients.filter((patient) => patient.arquivadoEm === null),
+    [patients],
+  );
+  const activeCount = nonArchivedPatients.filter(
     (patient) => patient.status === PATIENT_STATUS.ATIVO,
   ).length;
-  const pendingCount = patients.filter(
+  const pendingCount = nonArchivedPatients.filter(
     (patient) => patient.status === PATIENT_STATUS.RETORNO_PENDENTE,
   ).length;
-  const privateCount = patients.filter(
+  const privateCount = nonArchivedPatients.filter(
     (patient) => patient.agendamentos?.proximo?.atendimento === ATENDIMENTOS.PARTICULAR,
   ).length;
 
@@ -161,13 +197,15 @@ export default function PatientsPage() {
     query.trim() !== '' ||
     careFilter !== 'Todos' ||
     clinicalFilter !== 'Todas as condições' ||
-    statusFilter !== 'Todos os status';
+    statusFilter !== 'Todos os status' ||
+    archivedFilter !== 'ativos';
 
   function resetFilters() {
     setQuery('');
     setCareFilter('Todos');
     setClinicalFilter('Todas as condições');
     setStatusFilter('Todos os status');
+    setArchivedFilter('ativos');
   }
 
 
@@ -214,6 +252,48 @@ export default function PatientsPage() {
       );
     } finally {
       setArchiving(false);
+    }
+  }
+
+  function openEditPatient(patient: PatientListRecord) {
+    setSelectedPatient(null);
+    openModal(
+      <FormsNewPatient
+        data={patient}
+        onClose={() => {
+          closeModal();
+        }}
+        onCreated={(updated) => {
+          // O registro atualizado não traz `agendamentos`: o spread
+          // mantém o resumo da linha e o `arquivadoEm` novo.
+          setPatients((current) =>
+            current.map((item) =>
+              item.id === updated.id ? { ...item, ...updated } : item,
+            ),
+          );
+          setSelectedPatient((current) =>
+            current?.id === updated.id ? { ...current, ...updated } : current,
+          );
+        }}
+      />,
+      "side",
+    );
+  }
+
+  async function restoreArchived(patient: PatientListRecord) {
+    try {
+      const response = await restorePatient(patient.id);
+      setPatients((current) =>
+        current.map((item) =>
+          item.id === patient.id ? { ...item, ...response.paciente } : item,
+        ),
+      );
+      if (selectedPatient?.id === patient.id) setSelectedPatient(null);
+      toast.success(`Paciente ${patient.nome} restaurado.`);
+    } catch (reason) {
+      toast.error(
+        reason instanceof Error ? reason.message : 'Erro ao restaurar paciente.',
+      );
     }
   }
 
@@ -275,7 +355,7 @@ export default function PatientsPage() {
                 </div>
               </div>
               <div className="ml-auto text-[10px] text-[var(--muted)]">
-                de {patients.length}
+                de {nonArchivedPatients.length}
               </div>
             </div>
             <div className="panel flex items-center gap-3 p-4">
@@ -324,7 +404,7 @@ export default function PatientsPage() {
                 <div>
                   <h2 className="section-title">Lista de pacientes</h2>
                   <p className="section-subtitle">
-                    {pagination.totalItems}{' '}
+                    {filteredPatients.length} de {pagination.totalItems}{' '}
                     {pagination.totalItems === 1 ? 'resultado' : 'resultados'}
                   </p>
                 </div>
@@ -381,6 +461,16 @@ export default function PatientsPage() {
                       {PATIENT_STATUS_LABELS[status]}
                     </option>
                   ))}
+                </select>
+                <select
+                  aria-label="Filtrar por arquivamento"
+                  value={archivedFilter}
+                  onChange={(event) => setArchivedFilter(event.target.value as 'ativos' | 'arquivados' | 'todos')}
+                  className="rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2 text-[11px] text-[var(--ink-soft)] outline-none focus:border-[var(--line-strong)]"
+                >
+                  <option value="ativos">Pacientes ativos</option>
+                  <option value="arquivados">Pacientes arquivados</option>
+                  <option value="todos">Todos os pacientes</option>
                 </select>
                 {hasFilters && (
                   <button
@@ -469,17 +559,25 @@ export default function PatientsPage() {
                         )}
                       </td>
                       <td className="px-4 py-3.5">
-                        <span
-                          className={`pill ${patient.status === PATIENT_STATUS.ATIVO ? 'bg-[var(--green-soft)] text-[var(--green-text)]' : patient.status === PATIENT_STATUS.RETORNO_PENDENTE ? 'bg-[var(--amber-soft)] text-[var(--amber-text)]' : 'bg-[var(--panel-soft)] text-[var(--muted)]'}`}
-                        >
-                          {patient.status === PATIENT_STATUS.ATIVO ? (
-                            <CheckCircle2 size={11} />
-                          ) : patient.status === PATIENT_STATUS.RETORNO_PENDENTE ? (
-                            <Clock3 size={11} />
-                          ) : (
-                            <CircleAlert size={11} />
+                        <span className="flex flex-wrap items-center gap-1">
+                          <span
+                            className={`pill ${patient.status === PATIENT_STATUS.ATIVO ? 'bg-[var(--green-soft)] text-[var(--green-text)]' : patient.status === PATIENT_STATUS.RETORNO_PENDENTE ? 'bg-[var(--amber-soft)] text-[var(--amber-text)]' : 'bg-[var(--panel-soft)] text-[var(--muted)]'}`}
+                          >
+                            {patient.status === PATIENT_STATUS.ATIVO ? (
+                              <CheckCircle2 size={11} />
+                            ) : patient.status === PATIENT_STATUS.RETORNO_PENDENTE ? (
+                              <Clock3 size={11} />
+                            ) : (
+                              <CircleAlert size={11} />
+                            )}
+                            {PATIENT_STATUS_LABELS[patient.status]}
+                          </span>
+                          {patient.arquivadoEm !== null && (
+                            <span className="pill bg-[var(--panel-soft)] text-[var(--muted)]">
+                              <Archive size={11} />
+                              Arquivado
+                            </span>
                           )}
-                          {PATIENT_STATUS_LABELS[patient.status]}
                         </span>
                       </td>
                       <td className="px-4 py-3.5 gap-1 flex justify-start">
@@ -491,12 +589,29 @@ export default function PatientsPage() {
                           <Eye size={15} />
                         </button>
                         <button
-                          aria-label={`Arquivar paciente ${patient.nome}`}
-                          onClick={() => openArchiveDialog(patient)}
-                          className="rounded-lg border border-transparent p-2 text-[var(--muted)] hover:border-[var(--line)] hover:bg-[var(--panel)] hover:text-[var(--red-text)]"
+                          aria-label={`Editar paciente ${patient.nome}`}
+                          onClick={() => openEditPatient(patient)}
+                          className="rounded-lg border border-transparent p-2 text-[var(--muted)] hover:border-[var(--line)] hover:bg-[var(--panel)] hover:text-[var(--green-text)]"
                         >
-                          <Archive size={15} />
+                          <Pencil size={15} />
                         </button>
+                        {patient.arquivadoEm !== null ? (
+                          <button
+                            aria-label={`Restaurar paciente ${patient.nome}`}
+                            onClick={() => void restoreArchived(patient)}
+                            className="rounded-lg border border-transparent p-2 text-[var(--muted)] hover:border-[var(--line)] hover:bg-[var(--panel)] hover:text-[var(--green-text)]"
+                          >
+                            <ArchiveRestore size={15} />
+                          </button>
+                        ) : (
+                          <button
+                            aria-label={`Arquivar paciente ${patient.nome}`}
+                            onClick={() => openArchiveDialog(patient)}
+                            className="rounded-lg border border-transparent p-2 text-[var(--muted)] hover:border-[var(--line)] hover:bg-[var(--panel)] hover:text-[var(--red-text)]"
+                          >
+                            <Archive size={15} />
+                          </button>
+                        )}
                       </td>
                     </tr>
                   ))}
@@ -573,8 +688,14 @@ export default function PatientsPage() {
                   >
                     {selectedPatient.nome}
                   </h2>
-                  <p className="mt-1 text-[11px] text-[var(--muted)]">
+                  <p className="mt-1 flex items-center gap-1.5 text-[11px] text-[var(--muted)]">
                     Paciente
+                    {selectedPatient.arquivadoEm !== null && (
+                      <span className="pill bg-[var(--panel-soft)] text-[var(--muted)]">
+                        <Archive size={11} />
+                        Arquivado
+                      </span>
+                    )}
                   </p>
                 </div>
               </div>
@@ -590,29 +711,41 @@ export default function PatientsPage() {
               <div className="rounded-xl bg-[var(--panel-soft)] p-3">
                 <div className="text-[10px] text-[var(--muted)]">Atendimento</div>
                 <div className="mt-1 text-[12px] font-semibold text-[var(--ink)]">
-                  {/* {selectedPatient.care} */} não informado
+                  {selectedPatient.agendamentos?.proximo
+                    ? ATENDIMENTOS_LABELS[selectedPatient.agendamentos.proximo.atendimento]
+                    : 'Tipo de atendimento não informado'}
                 </div>
               </div>
               <div className="rounded-xl bg-[var(--panel-soft)] p-3">
                 <div className="text-[10px] text-[var(--muted)]">Status</div>
                 <div className="mt-1 text-[12px] font-semibold text-[var(--ink)]">
-                  {/* {selectedPatient.status} */} não informado
+                  {PATIENT_STATUS_LABELS[selectedPatient.status]}
+                </div>
+              </div>
+              <div className="rounded-xl bg-[var(--panel-soft)] p-3">
+                <div className="text-[10px] text-[var(--muted)]">Nascimento</div>
+                <div className="mt-1 text-[12px] font-semibold text-[var(--ink)]">
+                  {formatarDataNascimento(selectedPatient.dataNascimento)}
+                  {selectedBirthDate !== null &&
+                    ` · ${calculateAgeByDate(selectedBirthDate)} anos`}
+                </div>
+              </div>
+              <div className="rounded-xl bg-[var(--panel-soft)] p-3">
+                <div className="text-[10px] text-[var(--muted)]">Sexo</div>
+                <div className="mt-1 text-[12px] font-semibold text-[var(--ink)]">
+                  {SEX_LABELS[selectedPatient.sexo]}
                 </div>
               </div>
               <div className="col-span-2 rounded-xl border border-[var(--line)] p-3">
-                <div className="text-[10px] text-[var(--muted)]">
-                  Classificação registrada
-                </div>
-                <div className="mt-1 text-[12px] font-semibold text-[var(--ink)]">
-                  {/* {selectedPatient.clinical} */} não informado
-                </div>
-                <div className="mt-3 grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-2 gap-3">
                   <div>
                     <div className="text-[10px] text-[var(--muted)]">
                       Última consulta
                     </div>
                     <div className="mt-1 text-[11px] text-[var(--ink-soft)]">
-                      {/* {selectedPatient.lastVisit} */} não informado
+                      {selectedPatient.agendamentos?.ultimo
+                        ? toExtensiveDate(selectedPatient.agendamentos.ultimo.data)
+                        : 'Sem consulta'}
                     </div>
                   </div>
                   <div>
@@ -620,7 +753,9 @@ export default function PatientsPage() {
                       Próximo retorno
                     </div>
                     <div className="mt-1 text-[11px] text-[var(--ink-soft)]">
-                      {/* {selectedPatient.nextVisit} */} não agendado
+                      {selectedPatient.agendamentos?.proximo
+                        ? toExtensiveDate(selectedPatient.agendamentos.proximo.data)
+                        : 'Não agendado'}
                     </div>
                   </div>
                 </div>
@@ -628,11 +763,11 @@ export default function PatientsPage() {
               <div className="col-span-2 space-y-2 rounded-xl border border-[var(--line)] p-3">
                 <div className="flex items-center gap-2 text-[11px] text-[var(--ink-soft)]">
                   <Mail size={13} className="text-[var(--muted)]" />
-                  {selectedPatient.contato}
+                  {selectedEmail ?? 'E-mail não informado'}
                 </div>
                 <div className="flex items-center gap-2 text-[11px] text-[var(--ink-soft)]">
                   <Phone size={13} className="text-[var(--muted)]" />
-                  {selectedPatient.contato}
+                  {selectedPhone ?? 'Telefone não informado'}
                 </div>
               </div>
             </div>
@@ -645,21 +780,39 @@ export default function PatientsPage() {
               </Button>
 
               <Button
-                variant="primary"
-                onClick={() => {
-                  setAppointmentPatient(selectedPatient);
-                  openModal(
-                    <FormsNewAppointment
-                      onClose={() => {
-                        closeModal();
-                        setAppointmentPatient(null);
-                      }} />
-                    )
-                }}
+                variant="secondary"
+                onClick={() => openEditPatient(selectedPatient)}
               >
-                <CalendarDays size={14} />
-                Agendar
+                <Pencil size={14} />
+                Editar dados
               </Button>
+
+              {selectedPatient.arquivadoEm !== null ? (
+                <Button
+                  variant="primary"
+                  onClick={() => void restoreArchived(selectedPatient)}
+                >
+                  <ArchiveRestore size={14} />
+                  Restaurar
+                </Button>
+              ) : (
+                <Button
+                  variant="primary"
+                  onClick={() => {
+                    setAppointmentPatient(selectedPatient);
+                    openModal(
+                      <FormsNewAppointment
+                        onClose={() => {
+                          closeModal();
+                          setAppointmentPatient(null);
+                        }} />
+                      )
+                  }}
+                >
+                  <CalendarDays size={14} />
+                  Agendar
+                </Button>
+              )}
               <Button
                 variant="primary"
                 onClick={() => {

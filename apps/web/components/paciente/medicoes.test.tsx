@@ -131,7 +131,10 @@ describe("MedicoesTab", () => {
             lista.unshift(criada as MeasurementRecord);
             return { medicao: criada };
           }
-          return { medicoes: lista };
+          // Cópia nova a cada resposta, como a API real (JSON novo):
+          // devolver a mesma referência faria o React ignorar o
+          // setMedicoes após salvar/excluir.
+          return { medicoes: [...lista] };
         }
         if (url.startsWith("/measurements/") && config?.method === "PATCH") {
           const id = url.split("/").pop();
@@ -271,9 +274,180 @@ describe("MedicoesTab", () => {
 
     await screen.findByText("Meta de peso");
     expect(screen.getByText("Meta:", { exact: false })).toBeInTheDocument();
-    // De 80 kg para a meta de 65 kg; com 70 kg, 67% do caminho, faltam 5 kg.
-    expect(screen.getByText(/67% da meta/)).toBeInTheDocument();
+    // De 80 kg para a meta de 65 kg; com 70 kg, 66% do caminho (piso,
+    // para nunca exibir 100% antes da meta), faltam 5 kg.
+    expect(screen.getByText(/66% da meta/)).toBeInTheDocument();
     expect(screen.getByText(/Faltam:/)).toBeInTheDocument();
+  });
+
+  it("não marca a meta como atingida com 67,9 kg para a meta de 68 kg (ganhar peso)", async () => {
+    const medicoes = [
+      medicaoExemplo({ pesoKg: 67.9, imc: 24.94 }),
+      medicaoExemplo({
+        id: "77777777-7777-4777-8777-000000000002",
+        data: "2026-11-08",
+        pesoKg: 60,
+        imc: 22.04,
+        percentualGordura: null,
+        rcq: null,
+      }),
+    ];
+    mockApi(medicoes, { metaPesoKg: 68, metaPesoData: "2027-03-08" });
+    render(<MedicoesTab pacienteId={PACIENTE_ID} />);
+
+    await screen.findByText("Meta de peso");
+    expect(screen.queryByText(/meta atingida/)).not.toBeInTheDocument();
+    expect(screen.getByText(/98% da meta/)).toBeInTheDocument();
+    expect(screen.getByText(/Faltam:/)).toBeInTheDocument();
+  });
+
+  it("marca a meta como atingida ao passar dela na direção certa (perder peso)", async () => {
+    const medicoes = [
+      medicaoExemplo({ pesoKg: 67.9, imc: 24.94 }),
+      medicaoExemplo({
+        id: "77777777-7777-4777-8777-000000000002",
+        data: "2026-11-08",
+        pesoKg: 70,
+        imc: 25.71,
+        percentualGordura: null,
+        rcq: null,
+      }),
+    ];
+    mockApi(medicoes, { metaPesoKg: 68, metaPesoData: "2027-03-08" });
+    render(<MedicoesTab pacienteId={PACIENTE_ID} />);
+
+    await screen.findByText("Meta de peso");
+    expect(screen.getByText(/100% da meta/)).toBeInTheDocument();
+    expect(screen.getByText(/meta atingida!/)).toBeInTheDocument();
+    // Atingida, não falta nada — sem "Faltam: 0,1 kg" contraditório.
+    expect(screen.queryByText(/Faltam:/)).not.toBeInTheDocument();
+  });
+
+  it("mostra peso e IMC em gráficos separados e o de peso atualiza ao salvar", async () => {
+    const medicoes = [
+      medicaoExemplo(),
+      medicaoExemplo({
+        id: "77777777-7777-4777-8777-000000000002",
+        data: "2026-11-08",
+        pesoKg: 72,
+        imc: 26.45,
+        classificacaoImc: "sobrepeso",
+        percentualGordura: null,
+        rcq: null,
+      }),
+    ];
+    mockApi(medicoes);
+    const { container } = render(<MedicoesTab pacienteId={PACIENTE_ID} />);
+    await screen.findAllByText("70,0 kg");
+
+    // Regressão: antes as duas séries dividiam um único gráfico e, com
+    // a altura constante, a normalização min–max as desenhava sobre os
+    // mesmos pixels — a linha de Peso ficava escondida sob a de IMC.
+    expect(
+      screen.queryByRole("img", {
+        name: "Evolução de peso e IMC ao longo do tempo",
+      }),
+    ).not.toBeInTheDocument();
+    const graficoPeso = screen.getByRole("img", {
+      name: "Evolução de peso ao longo do tempo",
+    });
+    const graficoImc = screen.getByRole("img", {
+      name: "Evolução de imc ao longo do tempo",
+    });
+    expect(graficoPeso.querySelector("polyline")?.getAttribute("points")?.split(" ")).toHaveLength(2);
+    expect(graficoImc.querySelector("polyline")?.getAttribute("points")?.split(" ")).toHaveLength(2);
+    expect(container.textContent).toContain("Último: 70,0 kg");
+
+    fireEvent.click(screen.getByRole("button", { name: "Nova medição" }));
+    fireEvent.change(screen.getByLabelText("Data"), {
+      target: { value: "2026-12-15" },
+    });
+    fireEvent.change(screen.getByLabelText(/Peso/), {
+      target: { value: "69" },
+    });
+    fireEvent.change(screen.getByLabelText(/Altura/), {
+      target: { value: "165" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Salvar medição" }));
+
+    await waitFor(() => {
+      expect(
+        graficoPeso.querySelector("polyline")?.getAttribute("points")?.split(" "),
+      ).toHaveLength(3);
+    });
+    expect(
+      graficoImc.querySelector("polyline")?.getAttribute("points")?.split(" "),
+    ).toHaveLength(3);
+    expect(container.textContent).toContain("Último: 69,0 kg");
+  });
+
+  it("oferece a consulta de hoje e desabilita o dropdown ao marcá-la", async () => {
+    mockApi([medicaoExemplo()]);
+    render(<MedicoesTab pacienteId={PACIENTE_ID} />);
+    await screen.findAllByText("70,0 kg");
+
+    fireEvent.click(screen.getByRole("button", { name: "Nova medição" }));
+    // Sem consulta no dia do formulário (hoje), não há checkbox.
+    expect(
+      screen.queryByLabelText("Consulta de hoje"),
+    ).not.toBeInTheDocument();
+
+    // A consulta mockada é em 08/12/2026: ao datar a medição nesse dia,
+    // o checkbox aparece.
+    fireEvent.change(screen.getByLabelText("Data"), {
+      target: { value: "2026-12-08" },
+    });
+    const checkbox = screen.getByLabelText(
+      "Consulta de hoje",
+    ) as HTMLInputElement;
+    const select = screen.getByLabelText(
+      /Consulta vinculada/,
+    ) as HTMLSelectElement;
+    expect(select.disabled).toBe(false);
+
+    fireEvent.click(checkbox);
+    expect(select.disabled).toBe(true);
+
+    fireEvent.change(screen.getByLabelText(/Peso/), {
+      target: { value: "71" },
+    });
+    fireEvent.change(screen.getByLabelText(/Altura/), {
+      target: { value: "165" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Salvar medição" }));
+
+    await waitFor(() => {
+      const chamada = apiMock.apiRequest.mock.calls.find(
+        (call) =>
+          call[0] === `/patients/${PACIENTE_ID}/measurements` &&
+          call[1]?.method === "POST",
+      );
+      expect(chamada).toBeDefined();
+      expect((chamada?.[1]?.data as Record<string, unknown>).consultaId).toBe(
+        "55555555-5555-4555-8555-555555555555",
+      );
+    });
+  });
+
+  it("desmarcar a consulta de hoje reabilita o dropdown", async () => {
+    mockApi([medicaoExemplo()]);
+    render(<MedicoesTab pacienteId={PACIENTE_ID} />);
+    await screen.findAllByText("70,0 kg");
+
+    fireEvent.click(screen.getByRole("button", { name: "Nova medição" }));
+    fireEvent.change(screen.getByLabelText("Data"), {
+      target: { value: "2026-12-08" },
+    });
+    const checkbox = screen.getByLabelText(
+      "Consulta de hoje",
+    ) as HTMLInputElement;
+    const select = screen.getByLabelText(
+      /Consulta vinculada/,
+    ) as HTMLSelectElement;
+    fireEvent.click(checkbox);
+    expect(select.disabled).toBe(true);
+    fireEvent.click(checkbox);
+    expect(select.disabled).toBe(false);
   });
 
   it("mostra os campos de 7 dobras ao escolher a fórmula", async () => {

@@ -804,7 +804,7 @@ describe("adminService.bloquearUsuario e desbloquearUsuario", () => {
     return { service, record, revokeSessions };
   }
 
-  it("bloqueia, revoga as sessões e registra USUARIO_BLOQUEADO com o motivo", async () => {
+  it("bloqueia, revoga as sessões e registra USUARIO_BLOQUEADO com o nome e o motivo", async () => {
     const { service, record, revokeSessions } = setup({
       findWithSubscription: async () => adminRow({ id: TARGET_ID }),
     });
@@ -825,7 +825,7 @@ describe("adminService.bloquearUsuario e desbloquearUsuario", () => {
       acao: "USUARIO_BLOQUEADO",
       entidade: "nutricionista",
       entidadeId: TARGET_ID,
-      detalhes: `Usuário bloqueado. Motivo: ${MOTIVO}`,
+      detalhes: `Usuário bloqueado: Ana Souza. Motivo: ${MOTIVO}`,
     });
   });
 

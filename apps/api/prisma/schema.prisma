@@ -136,6 +136,7 @@ model Nutricionista {
   auditorias     AuditoriaAcesso[]
   agendamentos   Agendamento[]
   alimentos      Alimento[]
+  alergicos      Alergico[]
   refeicoes      Refeicao[]
 
   configuracaoNutricionista ConfiguracaoNutricionista?
@@ -147,6 +148,7 @@ model Nutricionista {
   medicoesRegistradas    Medicao[]
   planosModelo           Plano[]
   notificacoes           Notificacao[]
+  notificacoesDispensadas NotificacaoDispensada[]
   lembretes              Lembrete[]
 
   @@map("nutricionistas")
@@ -341,6 +343,34 @@ model Alimento {
   @@map("alimentos")
 }
 
+/**
+ * Catálogo compartilhado de alérgicos (ficha do paciente): a lista que a
+ * ficha pesquisa ao digitar, como a busca de alimentos. Qualquer
+ * nutricionista cria livremente (sem aprovação); `criadoPor` registra
+ * quem criou, para a regra futura de exclusão (só criador ou admin —
+ * mesmo padrão de governança de alimentos/receitas). O nome vive também
+ * em `prontuarios.alergias` (lista de textos do paciente), então
+ * arquivar aqui nunca quebra uma ficha: o nome continua lá. Sem vínculo
+ * com alimentos por enquanto — a relação alérgico↔alimento com alertas
+ * ao adicionar um alimento do grupo do alérgico é futura (ver
+ * docs/decisoes.md). `nomeBusca` sem acento/minúsculo, como nos
+ * alimentos, para a busca casar "açaí" com "acai".
+ */
+model Alergico {
+  id           String         @id @default(uuid()) @db.Uuid
+  nome         String
+  nomeBusca    String         @unique @map("nome_busca")
+  criadoPor    String?        @map("criado_por") @db.Uuid
+  arquivadoEm  DateTime?      @map("arquivado_em")
+  criadoEm     DateTime       @default(now()) @map("criado_em")
+  atualizadoEm DateTime       @updatedAt @map("atualizado_em")
+
+  nutricionista Nutricionista? @relation(fields: [criadoPor], references: [id], onDelete: SetNull)
+
+  @@index([arquivadoEm])
+  @@map("alergicos")
+}
+
 model MedidaCaseira {
   id                 String              @id @default(uuid()) @db.Uuid
   alimentoId         String              @map("alimento_id") @db.Uuid
@@ -476,6 +506,10 @@ model ItemRefeicaoPlano {
   carboidratoG Decimal? @map("carboidrato_g") @db.Decimal(10, 2)
   fibraG       Decimal? @map("fibra_g") @db.Decimal(10, 2)
   sodioMg      Decimal? @map("sodio_mg") @db.Decimal(10, 2)
+
+  // Alimentos substitutos deste item (JSON): salvos no plano, mas nunca
+  // somam nos macros do plano — os totais consideram só os itens normais.
+  substitutos Json @default("[]")
 
   criadoEm     DateTime @default(now()) @map("criado_em")
   atualizadoEm DateTime @updatedAt @map("atualizado_em")
@@ -740,4 +774,38 @@ model Notificacao {
   @@index([nutricionistaId, criadoEm])
   @@index([remetenteId])
   @@map("notificacoes")
+}
+
+// Dispensa de notificação: o dono leu e apagou ("Limpar lidas") ou
+// excluiu (`DELETE /notifications/:id`) uma notificação derivada. Sem
+// este registro, o derive-on-read (`executarRegras`, no `GET
+// /notifications` e no agendador) recriaria a mesma notificação como
+// não lida na leitura seguinte — é o retorno instantâneo do sino após
+// limpar. A dispensa vale para a `chave` + o conteúdo exato
+// (`conteudoHash` de título + mensagem): se a condição mudar (ex.:
+// "dados faltando" passa a listar outros campos), o conteúdo muda e a
+// notificação é recriada normalmente. `remetenteId`/`loteId` só existem
+// nas cópias de avisos do admin: são o que permite à central do admin
+// saber quem recebeu mesmo depois que todos apagaram as cópias
+// (o lote sobrevive na lista como "Todos receberam").
+// `removerPorChave` (remoção pelo sistema, ex.: dados completos) NÃO
+// registra dispensa — é estado resolvido, não decisão do usuário.
+model NotificacaoDispensada {
+  id              String   @id @default(uuid()) @db.Uuid
+  nutricionistaId String   @map("nutricionista_id") @db.Uuid
+  chave           String
+  conteudoHash    String   @map("conteudo_hash")
+  titulo          String
+  mensagem        String
+  // `criadoEm` da notificação original (para ordenar/reconstruir o lote).
+  criadoEmOriginal DateTime @map("criado_em_original")
+  remetenteId     String?  @map("remetente_id") @db.Uuid
+  loteId          String?  @map("lote_id")
+  dispensadaEm    DateTime @default(now()) @map("dispensada_em")
+
+  nutricionista Nutricionista @relation(fields: [nutricionistaId], references: [id], onDelete: Cascade)
+
+  @@unique([nutricionistaId, chave])
+  @@index([remetenteId, loteId])
+  @@map("notificacoes_dispensadas")
 }

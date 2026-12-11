@@ -94,6 +94,7 @@ function patientsMock(
     findPatient: async () => patientRecord(),
     updatePatient: async () => patientRecord(),
     archivePatient: async () => true,
+    restorePatient: async () => patientRecord(),
     ...overrides,
   };
 }
@@ -109,6 +110,7 @@ function appointmentsMock(
     deleteAppointment: async () => false,
     cancelUpcomingByPatient: async () => 0,
     findConflicts: async () => [],
+    findUpcomingByPatient: async () => null,
     findSummaryByPatientIds: async () => new Map(),
     ...overrides,
   };
@@ -430,6 +432,71 @@ describe("patientService.archive", () => {
   });
 });
 
+describe("patientService.restore", () => {
+  it("responde UNAUTHORIZED quando a sessão não tem dono", async () => {
+    const service = createPatientService({
+      sessions: sessionsMock(null),
+      patients: patientsMock(),
+      appointments: appointmentsMock(),
+      settings: settingsMock(),
+    });
+
+    const result = await service.restore(SESSION_ID, "patient-id");
+
+    expect(result).toEqual({ success: false, reason: "UNAUTHORIZED" });
+  });
+
+  it("responde NOT_FOUND quando o paciente não pertence ao nutricionista", async () => {
+    const service = createPatientService({
+      sessions: sessionsMock(OWNER_ID),
+      patients: patientsMock({ findPatient: async () => null }),
+      appointments: appointmentsMock(),
+      settings: settingsMock(),
+    });
+
+    const result = await service.restore(SESSION_ID, "patient-id");
+
+    expect(result).toEqual({ success: false, reason: "NOT_FOUND" });
+  });
+
+  it("responde NOT_FOUND quando o paciente já está ativo", async () => {
+    const service = createPatientService({
+      sessions: sessionsMock(OWNER_ID),
+      patients: patientsMock({
+        findPatient: async () =>
+          patientRecord({ arquivadoEm: null }),
+        restorePatient: async () => null,
+      }),
+      appointments: appointmentsMock(),
+      settings: settingsMock(),
+    });
+
+    const result = await service.restore(SESSION_ID, "patient-id");
+
+    expect(result).toEqual({ success: false, reason: "NOT_FOUND" });
+  });
+
+  it("restaura o paciente arquivado e devolve o registro com arquivadoEm nulo", async () => {
+    const service = createPatientService({
+      sessions: sessionsMock(OWNER_ID),
+      patients: patientsMock({
+        findPatient: async () =>
+          patientRecord({ arquivadoEm: new Date("2026-12-09T10:00:00.000Z") }),
+        restorePatient: async () => patientRecord({ arquivadoEm: null }),
+      }),
+      appointments: appointmentsMock(),
+      settings: settingsMock(),
+    });
+
+    const result = await service.restore(SESSION_ID, "patient-id");
+
+    expect(result.success).toBe(true);
+    if (!result.success) return;
+    expect(result.data.arquivadoEm).toBeNull();
+    expect(result.data.id).toBe("patient-id");
+  });
+});
+
 describe("patientService registra auditoria", () => {
   function auditMock(recorded: Array<Record<string, unknown>>) {
     return {
@@ -499,6 +566,24 @@ describe("patientService registra auditoria", () => {
       {
         nutricionistaId: OWNER_ID,
         acao: "PACIENTE_ARQUIVADO",
+        entidade: "paciente",
+        entidadeId: "patient-id",
+        detalhes: "Maria Silva",
+      },
+    ]);
+  });
+
+  it("registra PACIENTE_RESTAURADO ao restaurar", async () => {
+    const recorded: Array<Record<string, unknown>> = [];
+    const service = serviceWithAudit(recorded);
+
+    const result = await service.restore(SESSION_ID, "patient-id");
+
+    expect(result.success).toBe(true);
+    expect(recorded).toEqual([
+      {
+        nutricionistaId: OWNER_ID,
+        acao: "PACIENTE_RESTAURADO",
         entidade: "paciente",
         entidadeId: "patient-id",
         detalhes: "Maria Silva",

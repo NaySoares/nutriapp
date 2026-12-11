@@ -88,4 +88,5 @@ export type AplicarModeloResult =
   | { success: false; reason: "UNAUTHORIZED" }
   | { success: false; reason: "NOT_FOUND" }
   | { success: false; reason: "PATIENT_NOT_FOUND" }
-  | { success: false; reason: "PERSONA_INVALIDA" };
+  | { success: false; reason: "PERSONA_INVALIDA" }
+  | { success: false; reason: "INVALID_INPUT"; mensagem: string };

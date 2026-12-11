@@ -25,7 +25,9 @@ import { createFinanceController } from "./controllers/financeController.js";
 import { createReportService } from "./services/reportService.js";
 import { createReportController } from "./controllers/reportController.js";
 import { createFoodService } from "./services/foodService.js";
+import { createAlergicoService } from "./services/alergicoService.js";
 import { createFoodController } from "./controllers/foodController.js";
+import { createAlergicoController } from "./controllers/alergicoController.js";
 import { authenticate } from "./middleware/authenticate.js";
 import { createRepositories } from "./repositories/index.js";
 import { createMealService } from "./services/mealService.js";
@@ -198,6 +200,12 @@ export async function buildApp(
     audit: auditService,
   }));
 
+  const alergicos = createAlergicoController(createAlergicoService({
+    sessions: repositories.sessions,
+    alergicos: repositories.alergicos,
+    audit: auditService,
+  }));
+
   const meals = createMealController(createMealService({
     sessions: repositories.sessions,
     meals: repositories.meals,
@@ -321,6 +329,7 @@ export async function buildApp(
     privateApp.get("/patients/:id", patients.get);
     privateApp.patch("/patients/:id", patients.update);
     privateApp.post("/patients/:id/archive", patients.archive);
+    privateApp.post("/patients/:id/restore", patients.restore);
     privateApp.get("/patients/:id/measurements", measurements.list);
     privateApp.post("/patients/:id/measurements", measurements.create);
     privateApp.get("/patients/:id/prontuario", prontuario.get);
@@ -334,6 +343,7 @@ export async function buildApp(
     privateApp.delete("/measurements/:id", measurements.remove);
 
     privateApp.get("/appointments", appointments.list);
+    privateApp.get("/appointments/paciente/:pacienteId/proximos", appointments.upcomingByPatient);
     privateApp.post("/appointments", appointments.create);
     privateApp.patch("/appointments/:id", appointments.update);
     privateApp.delete("/appointments/:id", appointments.remove);
@@ -367,6 +377,9 @@ export async function buildApp(
     privateApp.delete("/foods/:id", foods.remove);
     privateApp.post("/foods/:id/archive", foods.archive);
     privateApp.post("/foods/:id/restore", foods.restore);
+
+    privateApp.get("/alergicos", alergicos.list);
+    privateApp.post("/alergicos", alergicos.create);
 
     privateApp.get("/meals", meals.list);
     privateApp.post("/meals", meals.create);
@@ -421,6 +434,23 @@ export async function buildApp(
     adminApp.get("/admin/email/status", admin.emailStatus);
   });
 
+
+  // Rotas desconhecidas devolvem o mesmo envelope `{ codigo, mensagem }`
+  // das demais: sem isto o Fastify responde o corpo padrão
+  // `{ statusCode, error, message }`, que o front não reconhece e vira o
+  // genérico "Não foi possível carregar os dados." — foi o que o usuário
+  // viu ao excluir uma consulta com a API desatualizada (sem o DELETE da
+  // PR #58): a rota não existia, a exclusão falhava e nada explicava o
+  // porquê. Com o envelope, a tela mostra a mensagem real.
+  app.setNotFoundHandler((request, reply) => {
+    request.log.warn({ url: request.url }, "Rota não encontrada");
+    return reply.status(404).send(
+      apiErrorSchema.parse({
+        codigo: "NAO_ENCONTRADO",
+        mensagem: "Rota não encontrada.",
+      })
+    );
+  });
 
   app.setErrorHandler((error, request, reply) => {
     const details = error as { validation?: unknown; statusCode?: number; message?: string; codigo?: string };

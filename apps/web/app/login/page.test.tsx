@@ -55,20 +55,20 @@ async function submitLogin() {
 }
 
 describe("LoginPage — conta bloqueada", () => {
-  it("mostra o modal do bloqueio com o motivo e não redireciona", async () => {
+  it("mostra o modal do bloqueio sem o motivo e não redireciona", async () => {
     apiMock.apiRequest.mockRejectedValue(
       new FakeApiError("Sua conta está bloqueada.", 403, {
         codigo: "USUARIO_BLOQUEADO",
         mensagem: "Sua conta está bloqueada.",
-        motivo: "Uso indevido da conta.",
       })
     );
 
     await submitLogin();
 
     expect(await screen.findByText("Conta bloqueada")).toBeInTheDocument();
+    expect(screen.queryByText(/Motivo:/)).not.toBeInTheDocument();
     expect(
-      screen.getByText("Motivo: Uso indevido da conta.")
+      screen.getByRole("link", { name: "suporte@salgaapp.local" })
     ).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: "Ir para a página inicial" })
@@ -97,7 +97,6 @@ describe("LoginPage — conta bloqueada", () => {
       },
       acesso: {
         bloqueado: false,
-        bloqueioMotivo: null,
         assinaturaCancelada: false,
       },
     });

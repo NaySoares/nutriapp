@@ -33,13 +33,12 @@ export function createAuthController(service: AuthService) {
       if (!result) return reply.status(401).send({ codigo: "CREDENCIAIS_INVALIDAS", mensagem: "E-mail ou senha inválidos." });
 
       // Conta bloqueada: sem sessão e sem redirecionar para dentro — o
-      // web mostra o modal do bloqueio com o motivo e volta para a
+      // web mostra o modal do bloqueio (sem o motivo) e volta para a
       // página pública (ver docs/decisoes.md).
       if ("bloqueado" in result) {
         return reply.status(403).send({
           codigo: "USUARIO_BLOQUEADO",
           mensagem: "Sua conta está bloqueada. Entre em contato com o administrador do sistema.",
-          motivo: result.bloqueioMotivo,
         });
       }
 

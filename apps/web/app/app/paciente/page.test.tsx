@@ -242,11 +242,98 @@ describe("PatientDetailPage — aba Resumo", () => {
     expect(
       screen.getByText(/GET da última medição, 08\/12\/2026/),
     ).toBeInTheDocument();
-    expect(screen.getByText("0,47")).toBeInTheDocument();
+    // Os KPIs do Resumo seguem a ordem da Antropometria: Peso, IMC,
+    // relação cintura/quadril e gasto energético — com os mesmos valores.
+    expect(screen.getByText("Relação cintura/quadril")).toBeInTheDocument();
+    expect(screen.getByText("0,76")).toBeInTheDocument();
+    expect(
+      screen.queryByText("Relação cintura/altura"),
+    ).not.toBeInTheDocument();
+    expect(
+      screen
+        .getByText("Relação cintura/quadril")
+        .compareDocumentPosition(
+          screen.getByText("Gasto energético estimado"),
+        ) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
     expect(
       screen.getByText(/-2,0 kg desde a última avaliação/),
     ).toBeInTheDocument();
     expect(screen.getByText(/72,0/)).toBeInTheDocument();
+  });
+
+  it("o Resumo reflete a medição salva na Antropometria sem recarregar a página", async () => {
+    // A lista é a mesma fonte das duas abas: o POST da Antropometria
+    // entra na lista que o Resumo lê.
+    const medicoes: MeasurementRecord[] = [
+      medicaoExemplo(),
+      medicaoExemplo({
+        id: "77777777-7777-4777-8777-000000000002",
+        data: "2026-12-01",
+        pesoKg: 72,
+        getKcal: 2200,
+        tmbKcal: 1420,
+        imc: 26.45,
+      }),
+    ];
+    apiMock.apiRequest.mockImplementation(
+      async (url: string, config?: { method?: string; data?: unknown }) => {
+        if (url === `/patients/${PACIENTE_ID}`) {
+          return { paciente: pacienteExemplo() };
+        }
+        if (url === `/patients/${PACIENTE_ID}/measurements`) {
+          if (config?.method === "POST") {
+            const criada = medicaoExemplo({
+              id: "77777777-7777-4777-8777-000000000099",
+              ...(config.data as Record<string, unknown>),
+              imc: 25.34,
+              getKcal: 2150,
+              tmbKcal: 1390,
+            });
+            medicoes.unshift(criada);
+            return { medicao: criada };
+          }
+          return { medicoes: [...medicoes] };
+        }
+        if (url === `/patients/${PACIENTE_ID}/plans`) {
+          return {
+            planos: { items: [planoExemplo()], total: 1, page: 1, pageSize: 50 },
+          };
+        }
+        if (url === `/patients/${PACIENTE_ID}/prontuario`) {
+          return { prontuario: null };
+        }
+        if (url === `/patients/${PACIENTE_ID}/lembretes`) {
+          return { lembretes: [] };
+        }
+        if (url === "/appointments") {
+          return { agendamentos: [agendamentoExemplo()] };
+        }
+        throw new Error(`URL não mockada: ${url}`);
+      },
+    );
+
+    render(<PatientDetailPage />);
+    await screen.findAllByText("Maria Silva");
+    expect(screen.getAllByText(/70,0/)).toHaveLength(2);
+
+    fireEvent.click(screen.getByRole("button", { name: "Antropometria" }));
+    await screen.findByRole("button", { name: "Nova medição" });
+    fireEvent.click(screen.getByRole("button", { name: "Nova medição" }));
+    fireEvent.change(screen.getByLabelText("Data"), {
+      target: { value: "2026-12-15" },
+    });
+    fireEvent.change(screen.getByLabelText(/Peso/), {
+      target: { value: "69" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Salvar medição" }));
+    await screen.findByText("Último: 69,0 kg");
+
+    fireEvent.click(screen.getByRole("button", { name: "Resumo" }));
+    await waitFor(() => {
+      expect(screen.getAllByText(/69,0/)).toHaveLength(2);
+    });
+    expect(screen.queryByText(/70,0/)).not.toBeInTheDocument();
   });
 
   it("mostra o plano vigente, as metas de macros e a próxima consulta reais", async () => {
@@ -370,16 +457,19 @@ describe("PatientDetailPage — aba Anamnese", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("exibe a data de nascimento em dd/mm/yyyy e o sexo como dropdown", async () => {
+  it("exibe a data de nascimento num datepicker e o sexo como dropdown", async () => {
     render(<PatientDetailPage />);
 
     await screen.findAllByText("Maria Silva");
     fireEvent.click(screen.getByRole("button", { name: "Anamnese" }));
 
+    // Datepicker nativo (mesmo padrão dos demais campos de data): o valor
+    // do input é AAAA-MM-DD; o DD/MM/AAAA só aparece no PATCH.
     const nascimento = screen.getByDisplayValue(
-      "15/03/1990",
+      "1990-03-15",
     ) as HTMLInputElement;
     expect(nascimento).toBeInTheDocument();
+    expect(nascimento.type).toBe("date");
 
     const sexo = screen.getByLabelText(
       /Sexo biológico/,
@@ -394,10 +484,11 @@ describe("PatientDetailPage — aba Anamnese", () => {
     ).toBeInTheDocument();
   });
 
-  it("formata a data de nascimento ISO como dd/mm/yyyy (e a idade não dá NaN)", async () => {
+  it("aceita a data de nascimento ISO no datepicker (e a idade não dá NaN)", async () => {
     // Regressão: a seed grava AAAA-MM-DD e a ficha exibia o valor cru;
     // com o formato brasileiro, `new Date()` era inválido e a idade
-    // do cabeçalho virava NaN.
+    // do cabeçalho virava NaN. O datepicker recebe o ISO direto e a
+    // idade continua calculada do valor parseado.
     apiMock.apiRequest.mockImplementation(async (url: string) => {
       if (url === `/patients/${PACIENTE_ID}`) {
         return {
@@ -428,8 +519,10 @@ describe("PatientDetailPage — aba Anamnese", () => {
     expect(screen.queryByText(/NaN/)).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Anamnese" }));
-    expect(screen.getByDisplayValue("15/03/1990")).toBeInTheDocument();
-    expect(screen.queryByDisplayValue("1990-03-15")).not.toBeInTheDocument();
+    const nascimento = screen.getByDisplayValue(
+      "1990-03-15",
+    ) as HTMLInputElement;
+    expect(nascimento.type).toBe("date");
   });
 
   it("inputs da Anamnese usam a classe form-control", async () => {
@@ -644,6 +737,67 @@ describe("PatientDetailPage — salvar ficha (B2+H1)", () => {
     );
   });
 
+  it("alterar a data de nascimento no datepicker salva em DD/MM/AAAA no PATCH", async () => {
+    apiMock.apiRequest.mockImplementation(
+      async (url: string, config?: { method?: string; data?: unknown }) => {
+        if (url === `/patients/${PACIENTE_ID}` && config?.method === "PATCH") {
+          return {
+            paciente: { ...pacienteExemplo(), ...(config.data as object) },
+          };
+        }
+        if (url === `/patients/${PACIENTE_ID}`) {
+          return { paciente: pacienteExemplo() };
+        }
+        if (url === `/patients/${PACIENTE_ID}/measurements`) {
+          return { medicoes: [] };
+        }
+        if (url === `/patients/${PACIENTE_ID}/plans`) {
+          return { planos: { items: [], total: 0, page: 1, pageSize: 50 } };
+        }
+        if (url === `/patients/${PACIENTE_ID}/prontuario`) {
+          return { prontuario: prontuarioExemplo() };
+        }
+        if (url === `/patients/${PACIENTE_ID}/lembretes`) {
+          return { lembretes: [] };
+        }
+        if (url === "/appointments") {
+          return { agendamentos: [] };
+        }
+        throw new Error(`URL não mockada: ${url}`);
+      },
+    );
+
+    render(<PatientDetailPage />);
+    await screen.findAllByText("Maria Silva");
+    await screen.findAllByText("Leite e derivados");
+
+    const actions = useHeaderStore.getState().config.actions as ReactElement;
+    const header = render(actions);
+    fireEvent.click(header.getByRole("button", { name: "Editar cadastro" }));
+
+    fireEvent.click(screen.getByRole("button", { name: "Anamnese" }));
+    const nascimento = screen.getByDisplayValue(
+      "1990-03-15",
+    ) as HTMLInputElement;
+    expect(nascimento.type).toBe("date");
+    fireEvent.change(nascimento, { target: { value: "1992-05-20" } });
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Salvar alterações" }),
+    );
+
+    expect(await screen.findByText("Alterações salvas.")).toBeInTheDocument();
+    // O datepicker entrega AAAA-MM-DD; o PATCH continua em DD/MM/AAAA,
+    // que é o formato que a API valida.
+    expect(apiMock.apiRequest).toHaveBeenCalledWith(
+      `/patients/${PACIENTE_ID}`,
+      {
+        method: "PATCH",
+        data: expect.objectContaining({ dataNascimento: "20/05/1992" }),
+      },
+    );
+  });
+
   it("salvar sem mudanças não chama PATCH nem PUT", async () => {
     render(<PatientDetailPage />);
     await screen.findAllByText("Maria Silva");
@@ -809,5 +963,172 @@ describe("PatientDetailPage — arquivamento", () => {
     });
     expect(routerPush).toHaveBeenCalledWith("/app/pacientes");
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+});
+
+describe("PatientDetailPage — alérgicos (busca + criação)", () => {
+  function mockComAlergicos(
+    catalogo: { q: string; items: { id: string; nome: string }[] }[],
+  ) {
+    apiMock.apiRequest.mockImplementation(
+      async (url: string, config?: { method?: string; data?: unknown }) => {
+        if (url.startsWith("/alergicos?q=")) {
+          const query = new URLSearchParams(url.split("?")[1]).get("q") ?? "";
+          const achado = catalogo.find((item) => item.q === query);
+          return {
+            items: (achado?.items ?? []).map((item) => ({
+              ...item,
+              nomeBusca: item.nome.toLowerCase(),
+              criadoPor: null,
+              arquivadoEm: null,
+              criadoEm: new Date("2026-12-01T10:00:00.000Z"),
+              atualizadoEm: new Date("2026-12-01T10:00:00.000Z"),
+            })),
+            total: achado?.items.length ?? 0,
+            page: 1,
+            pageSize: 20,
+          };
+        }
+        if (url === "/alergicos" && config?.method === "POST") {
+          const nome = (config.data as { nome: string }).nome;
+          return {
+            alergico: {
+              id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+              nome,
+              nomeBusca: nome.toLowerCase(),
+              criadoPor: null,
+              arquivadoEm: null,
+              criadoEm: new Date("2026-12-01T10:00:00.000Z"),
+              atualizadoEm: new Date("2026-12-01T10:00:00.000Z"),
+            },
+          };
+        }
+        if (url === `/patients/${PACIENTE_ID}`) {
+          return { paciente: pacienteExemplo() };
+        }
+        if (url === `/patients/${PACIENTE_ID}/measurements`) {
+          return { medicoes: [] };
+        }
+        if (url === `/patients/${PACIENTE_ID}/plans`) {
+          return { planos: { items: [], total: 0, page: 1, pageSize: 50 } };
+        }
+        if (url === `/patients/${PACIENTE_ID}/prontuario`) {
+          return { prontuario: prontuarioExemplo() };
+        }
+        if (url === `/patients/${PACIENTE_ID}/lembretes`) {
+          return { lembretes: [] };
+        }
+        if (url === "/appointments") {
+          return { agendamentos: [] };
+        }
+        throw new Error(`URL não mockada: ${url}`);
+      },
+    );
+  }
+
+  async function abrirAnamneseEditando() {
+    render(<PatientDetailPage />);
+    await screen.findAllByText("Maria Silva");
+    await screen.findAllByText("Leite e derivados");
+
+    const actions = useHeaderStore.getState().config.actions as ReactElement;
+    const header = render(actions);
+    fireEvent.click(header.getByRole("button", { name: "Editar cadastro" }));
+    fireEvent.click(screen.getByRole("button", { name: "Anamnese" }));
+  }
+
+  it("pesquisa ao digitar e adiciona um resultado sem criar no catálogo", async () => {
+    mockComAlergicos([
+      {
+        q: "amen",
+        items: [{ id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", nome: "Amendoim" }],
+      },
+    ]);
+    await abrirAnamneseEditando();
+
+    fireEvent.change(
+      screen.getByLabelText("Buscar ou adicionar alergia"),
+      { target: { value: "amen" } },
+    );
+
+    // O resultado vem do catálogo (debounce de 300 ms).
+    const resultado = await screen.findByRole("button", { name: "Amendoim" });
+    fireEvent.click(resultado);
+
+    // Entrou na lista do paciente (chip) e o catálogo não foi chamado
+    // para criar: o nome já existia.
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("button", { name: "Amendoim" }),
+      ).not.toBeInTheDocument(),
+    );
+    expect(screen.getByText("Amendoim")).toBeInTheDocument();
+    expect(apiMock.apiRequest).not.toHaveBeenCalledWith(
+      "/alergicos",
+      expect.objectContaining({ method: "POST" }),
+    );
+  });
+
+  it("cria no catálogo o digitado que não existe e o adiciona à lista", async () => {
+    mockComAlergicos([]);
+    await abrirAnamneseEditando();
+
+    fireEvent.change(
+      screen.getByLabelText("Buscar ou adicionar alergia"),
+      { target: { value: "Castanha-do-pará" } },
+    );
+
+    expect(
+      await screen.findByText(/Nenhum alérgico encontrado/),
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Adicionar" }));
+
+    expect(apiMock.apiRequest).toHaveBeenCalledWith("/alergicos", {
+      method: "POST",
+      data: { nome: "Castanha-do-pará" },
+    });
+    await waitFor(() =>
+      expect(screen.getByText("Castanha-do-pará")).toBeInTheDocument(),
+    );
+  });
+
+  it("não duplica um alérgico que já está na lista do paciente", async () => {
+    mockComAlergicos([
+      {
+        q: "Leite",
+        items: [
+          { id: "dddddddd-dddd-4ddd-8ddd-dddddddddddd", nome: "Leite e derivados" },
+        ],
+      },
+    ]);
+    await abrirAnamneseEditando();
+    // "Leite e derivados" já vem do prontuário mockado (um chip na
+    // Anamnese; o cabeçalho mostra a primeira alergia à parte).
+    expect(
+      screen.getAllByLabelText("Remover Leite e derivados"),
+    ).toHaveLength(1);
+
+    fireEvent.change(
+      screen.getByLabelText("Buscar ou adicionar alergia"),
+      { target: { value: "Leite" } },
+    );
+    const resultado = await screen.findByRole("button", {
+      name: "Leite e derivados",
+    });
+    fireEvent.click(resultado);
+
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("button", { name: "Leite e derivados" }),
+      ).not.toBeInTheDocument(),
+    );
+    expect(
+      screen.getAllByLabelText("Remover Leite e derivados"),
+    ).toHaveLength(1);
+    expect(apiMock.apiRequest).not.toHaveBeenCalledWith(
+      "/alergicos",
+      expect.objectContaining({ method: "POST" }),
+    );
   });
 });

@@ -78,6 +78,18 @@ export function createPatientController(service: PatientService) {
       if (!result.success) return sendErrorReply(result, reply);
 
       return reply.send({ status: "ok", consultasCanceladas: result.consultasCanceladas });
+    },
+
+    restore: async (request: FastifyRequest, reply: FastifyReply) => {
+      const sessionId = requireSession(request);
+
+      const patientId = patientIdSchema.safeParse((request.params as { id?: string }).id);
+      if (!patientId.success) return sendErrorReply({ success: false, reason: "INVALID_INPUT" }, reply, patientId.error.flatten());
+
+      const result = await service.restore(sessionId, patientId.data);
+      if (!result.success) return sendErrorReply(result, reply);
+
+      return reply.send({ paciente: result.data });
     }
   };
 }

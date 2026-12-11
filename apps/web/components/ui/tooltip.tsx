@@ -29,8 +29,17 @@ export function Tooltip({
   const tooltipRef = useRef<HTMLSpanElement>(null);
   const [coordinates, setCoordinates] = useState({ top: 0, left: 0 });
 
+  // Raiz do portal DENTRO da área logada (mesmo motivo do ModalHost:
+  // o portal para document.body escapava de .app-theme e o tooltip
+  // abria claro no dark mode). O tooltip é position: fixed com
+  // coordenadas da viewport, e nenhum ancestral tem transform/filter,
+  // então o posicionamento não muda.
+  const portalRootRef = useRef<HTMLSpanElement | null>(null);
+  const [portalRoot, setPortalRoot] = useState<HTMLSpanElement | null>(null);
+
   useEffect(() => {
     setMounted(true);
+    setPortalRoot(portalRootRef.current);
   }, []);
 
   useEffect(() => {
@@ -85,6 +94,7 @@ export function Tooltip({
 
   return (
     <>
+      <span ref={portalRootRef} />
       <span
         ref={triggerRef}
         className={`inline-flex ${className}`}
@@ -97,6 +107,7 @@ export function Tooltip({
       </span>
 
       {mounted &&
+        portalRoot &&
         visible &&
         createPortal(
           <span
@@ -115,7 +126,7 @@ export function Tooltip({
           >
             {content}
           </span>,
-          document.body
+          portalRoot
         )}
     </>
   );

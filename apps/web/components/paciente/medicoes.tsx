@@ -88,6 +88,8 @@ type FormState = {
   nivelAtividade: NivelAtividade;
   observacao: string;
   consultaId: string;
+  /** Vincular à consulta do dia da medição (desabilita o dropdown). */
+  consultaHoje: boolean;
 };
 
 function formVazio(alturaPadrao?: number): FormState {
@@ -113,6 +115,7 @@ function formVazio(alturaPadrao?: number): FormState {
     nivelAtividade: 'moderado',
     observacao: '',
     consultaId: '',
+    consultaHoje: false,
   };
 }
 
@@ -147,6 +150,7 @@ function formDaMedicao(medicao: MeasurementRecord): FormState {
     nivelAtividade: medicao.nivelAtividade,
     observacao: medicao.observacao ?? '',
     consultaId: medicao.consultaId ?? '',
+    consultaHoje: false,
   };
 }
 
@@ -158,7 +162,18 @@ function parseNumero(valor: string): number | undefined {
   return Number.isFinite(numero) ? numero : undefined;
 }
 
-export default function MedicoesTab({ pacienteId }: { pacienteId: string }) {
+export default function MedicoesTab({
+  pacienteId,
+  onMedicoesChange,
+}: {
+  pacienteId: string;
+  /**
+   * Chamado com a lista atualizada sempre que as medições são
+   * recarregadas — a ficha (aba Resumo) usa a mesma lista, em vez de
+   * uma cópia própria que só carrega ao abrir a página.
+   */
+  onMedicoesChange?: (medicoes: MeasurementRecord[]) => void;
+}) {
   const [medicoes, setMedicoes] = useState<MeasurementRecord[]>([]);
   const [carregando, setCarregando] = useState(true);
   const [agendamentos, setAgendamentos] = useState<AppointmentRecord[]>([]);
@@ -178,6 +193,7 @@ export default function MedicoesTab({ pacienteId }: { pacienteId: string }) {
     try {
       const lista = await listarMedicoes(pacienteId);
       setMedicoes(lista);
+      onMedicoesChange?.(lista);
     } catch (reason) {
       toast.error(
         reason instanceof Error ? reason.message : 'Erro ao buscar medições.',
@@ -226,6 +242,17 @@ export default function MedicoesTab({ pacienteId }: { pacienteId: string }) {
       agendamento.status !== 'cancelada' ||
       agendamento.id === form.consultaId,
   );
+  /** Consultas do dia da medição, da mais cedo para a mais tarde. */
+  const consultasHoje = useMemo(
+    () =>
+      consultasDisponiveis
+        .filter((agendamento) => agendamento.data === form.data)
+        .sort((a, b) => a.horario.localeCompare(b.horario)),
+    [consultasDisponiveis, form.data],
+  );
+  /** A consulta de hoje vinculada quando o checkbox está marcado. */
+  const consultaDeHoje = consultasHoje[0] ?? null;
+  const vincularHoje = form.consultaHoje && consultaDeHoje !== null;
 
   const abrirNovo = () => {
     setEditandoId(null);
@@ -235,7 +262,17 @@ export default function MedicoesTab({ pacienteId }: { pacienteId: string }) {
 
   const abrirEdicao = (medicao: MeasurementRecord) => {
     setEditandoId(medicao.id);
-    setForm(formDaMedicao(medicao));
+    const formEdicao = formDaMedicao(medicao);
+    // A medição já vinculada à consulta do próprio dia abre com o
+    // checkbox "consulta de hoje" marcado.
+    formEdicao.consultaHoje =
+      medicao.consultaId !== null &&
+      agendamentos.some(
+        (agendamento) =>
+          agendamento.id === medicao.consultaId &&
+          agendamento.data === medicao.data,
+      );
+    setForm(formEdicao);
     setMostrarForm(true);
   };
 
@@ -279,7 +316,9 @@ export default function MedicoesTab({ pacienteId }: { pacienteId: string }) {
       gorduraVisceral: parseNumero(form.gorduraVisceral),
       massaMuscularKg: parseNumero(form.massaMuscularKg),
       observacao: form.observacao.trim() || undefined,
-      consultaId: form.consultaId || undefined,
+      consultaId: vincularHoje
+        ? consultaDeHoje.id
+        : form.consultaId || undefined,
     };
     setSalvando(true);
     try {
@@ -544,10 +583,12 @@ export default function MedicoesTab({ pacienteId }: { pacienteId: string }) {
               <span>
                 Atual: <strong>{fmt(medicoes[0]?.pesoKg ?? 0, 1)} kg</strong>
               </span>
-              <span>
-                Faltam:{' '}
-                <strong>{fmt(progressoMeta.restanteKg, 1)} kg</strong>
-              </span>
+              {!progressoMeta.atingida && (
+                <span>
+                  Faltam:{' '}
+                  <strong>{fmt(progressoMeta.restanteKg, 1)} kg</strong>
+                </span>
+              )}
               {paciente.metaPesoData && diasParaMeta !== null && (
                 <span>
                   {diasParaMeta < 0
@@ -561,7 +602,7 @@ export default function MedicoesTab({ pacienteId }: { pacienteId: string }) {
             <div
               className="mt-3 h-2.5 w-full overflow-hidden rounded-full bg-[var(--panel-soft)]"
               role="progressbar"
-              aria-valuenow={Math.round(progressoMeta.progressoPct)}
+              aria-valuenow={Math.floor(progressoMeta.progressoPct)}
               aria-valuemin={0}
               aria-valuemax={100}
               aria-label="Progresso da meta de peso"
@@ -572,8 +613,8 @@ export default function MedicoesTab({ pacienteId }: { pacienteId: string }) {
               />
             </div>
             <p className="mt-2 text-[11px] text-[var(--muted)]">
-              {fmt(progressoMeta.progressoPct, 0)}% da meta
-              {progressoMeta.progressoPct >= 100 ? ' — meta atingida!' : ''}
+              {fmt(Math.floor(progressoMeta.progressoPct), 0)}% da meta
+              {progressoMeta.atingida ? ' — meta atingida!' : ''}
             </p>
           </div>
         )}
@@ -607,7 +648,19 @@ export default function MedicoesTab({ pacienteId }: { pacienteId: string }) {
                   label="Data"
                   type="date"
                   value={form.data}
-                  onChange={(value) => setForm({ ...form, data: value })}
+                  onChange={(value) =>
+                    setForm({
+                      ...form,
+                      data: value,
+                      // Sem consulta no novo dia, o vínculo de hoje
+                      // não vale mais.
+                      consultaHoje:
+                        form.consultaHoje &&
+                        consultasDisponiveis.some(
+                          (agendamento) => agendamento.data === value,
+                        ),
+                    })
+                  }
                 />
                 <Campo
                   label="Nível de atividade"
@@ -799,6 +852,7 @@ export default function MedicoesTab({ pacienteId }: { pacienteId: string }) {
                 label="Consulta vinculada (opcional)"
                 type="select"
                 value={form.consultaId}
+                desabilitado={vincularHoje}
                 onChange={(value) =>
                   setForm({ ...form, consultaId: value })
                 }
@@ -810,6 +864,28 @@ export default function MedicoesTab({ pacienteId }: { pacienteId: string }) {
                   })),
                 ]}
               />
+
+              {consultaDeHoje && (
+                <label className="flex items-start gap-2 text-[11px] text-[var(--ink-soft)]">
+                  <input
+                    type="checkbox"
+                    checked={form.consultaHoje}
+                    onChange={(event) =>
+                      setForm({
+                        ...form,
+                        consultaHoje: event.target.checked,
+                      })
+                    }
+                    aria-label="Consulta de hoje"
+                    className="mt-0.5 h-3.5 w-3.5 shrink-0 accent-[var(--green)]"
+                  />
+                  <span>
+                    Consulta de hoje — vincular à consulta das{' '}
+                    {consultaDeHoje.horario} (
+                    {TIPOS_CONSULTA_LABELS[consultaDeHoje.tipoConsulta]})
+                  </span>
+                </label>
+              )}
 
               <label className="block text-[11px] text-[var(--ink-soft)]">
                 Observações
@@ -1029,6 +1105,7 @@ function Campo({
   step,
   type = 'number',
   opcoes,
+  desabilitado = false,
 }: {
   label: string;
   value: string;
@@ -1037,6 +1114,7 @@ function Campo({
   step?: string;
   type?: 'number' | 'date' | 'select';
   opcoes?: { valor: string; rotulo: string }[];
+  desabilitado?: boolean;
 }) {
   return (
     <label className="block text-[11px] text-[var(--ink-soft)]">
@@ -1044,8 +1122,9 @@ function Campo({
       {type === 'select' ? (
         <select
           value={value}
+          disabled={desabilitado}
           onChange={(event) => onChange(event.target.value)}
-          className="mt-1.5 w-full rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2.5 text-[11px] text-[var(--ink-soft)]"
+          className="mt-1.5 w-full rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2.5 text-[11px] text-[var(--ink-soft)] disabled:opacity-50"
         >
           {(opcoes ?? []).map((opcao) => (
             <option key={opcao.valor} value={opcao.valor}>
@@ -1074,7 +1153,13 @@ function Campo({
   );
 }
 
-/** Peso (verde) e IMC (âmbar) ao longo do tempo, cada um na sua escala. */
+/**
+ * Peso e IMC em gráficos separados, um por série. As duas séries não
+ * podem dividir o mesmo gráfico de linhas: IMC = peso / altura², então
+ * com a altura constante as duas séries normalizadas min–max caem
+ * exatamente sobre os mesmos pixels e a linha de Peso ficava escondida
+ * sob a de IMC — só a de IMC parecia atualizar ao salvar.
+ */
 function GraficoEvolucao({ medicoes }: { medicoes: MeasurementRecord[] }) {
   const dados = useMemo(
     () => [...medicoes].sort((a, b) => a.data.localeCompare(b.data)),
@@ -1089,114 +1174,111 @@ function GraficoEvolucao({ medicoes }: { medicoes: MeasurementRecord[] }) {
     );
   }
 
+  return (
+    <div className="space-y-5">
+      <GraficoSerie
+        titulo="Peso"
+        cor="var(--green)"
+        valores={dados.map((medicao) => ({
+          id: medicao.id,
+          data: medicao.data,
+          valor: medicao.pesoKg,
+        }))}
+        formatar={(valor) => `${fmt(valor, 1)} kg`}
+      />
+      <GraficoSerie
+        titulo="IMC"
+        cor="var(--amber-text)"
+        valores={dados.map((medicao) => ({
+          id: medicao.id,
+          data: medicao.data,
+          valor: medicao.imc,
+        }))}
+        formatar={(valor) => fmt(valor, 1)}
+      />
+    </div>
+  );
+}
+
+/** Uma série ao longo do tempo, na sua própria escala. */
+function GraficoSerie({
+  titulo,
+  cor,
+  valores,
+  formatar,
+}: {
+  titulo: string;
+  cor: string;
+  valores: { id: string; data: string; valor: number }[];
+  formatar: (valor: number) => string;
+}) {
   const largura = 560;
-  const altura = 170;
+  const altura = 150;
   const margemEsquerda = 40;
   const margemDireita = 40;
   const margemTopo = 10;
   const margemBase = 22;
-  const pesos = dados.map((medicao) => medicao.pesoKg);
-  const imcs = dados.map((medicao) => medicao.imc);
+  const numeros = valores.map((item) => item.valor);
 
-  const escala = (valores: number[]) => {
-    const min = Math.min(...valores);
-    const max = Math.max(...valores);
-    const folga = (max - min || 1) * 0.15;
-    const piso = min - folga;
-    const teto = max + folga;
-    return {
-      min: piso,
-      max: teto,
-      y: (valor: number) =>
-        margemTopo +
-        (1 - (valor - piso) / (teto - piso)) * (altura - margemTopo - margemBase),
-    };
-  };
-
-  const escalaPeso = escala(pesos);
-  const escalaImc = escala(imcs);
+  const min = Math.min(...numeros);
+  const max = Math.max(...numeros);
+  const folga = (max - min || 1) * 0.15;
+  const piso = min - folga;
+  const teto = max + folga;
+  const y = (valor: number) =>
+    margemTopo +
+    (1 - (valor - piso) / (teto - piso)) * (altura - margemTopo - margemBase);
   const x = (indice: number) =>
     margemEsquerda +
-    (indice / (dados.length - 1)) * (largura - margemEsquerda - margemDireita);
-
-  const pontos = (
-    valores: number[],
-    escalaY: { y: (valor: number) => number },
-  ) =>
-    dados.map((_, indice) => `${x(indice)},${escalaY.y(valores[indice] ?? 0)}`).join(' ');
+    (indice / (valores.length - 1)) *
+      (largura - margemEsquerda - margemDireita);
+  const pontos = valores
+    .map((item, indice) => `${x(indice)},${y(item.valor)}`)
+    .join(' ');
+  const ultimo = valores[valores.length - 1];
 
   return (
     <div>
+      <div className="mb-2 flex items-center gap-1.5 text-[11px] text-[var(--muted)]">
+        <span
+          className="inline-block h-2 w-2 rounded-full"
+          style={{ backgroundColor: cor }}
+        />
+        {titulo}
+        <span className="ml-auto text-[var(--ink-soft)]">
+          Último: {ultimo ? formatar(ultimo.valor) : '—'}
+        </span>
+      </div>
       <svg
         viewBox={`0 0 ${largura} ${altura}`}
         className="w-full"
         role="img"
-        aria-label="Evolução de peso e IMC ao longo do tempo"
+        aria-label={`Evolução de ${titulo.toLowerCase()} ao longo do tempo`}
       >
-        <polyline
-          points={pontos(pesos, escalaPeso)}
-          fill="none"
-          stroke="#287653"
-          strokeWidth="2"
-        />
-        <polyline
-          points={pontos(imcs, escalaImc)}
-          fill="none"
-          stroke="#b7791f"
-          strokeWidth="2"
-        />
-        {dados.map((medicao, indice) => (
-          <g key={medicao.id}>
-            <circle
-              cx={x(indice)}
-              cy={escalaPeso.y(medicao.pesoKg)}
-              r="3.5"
-              fill="#287653"
-            />
-            <circle
-              cx={x(indice)}
-              cy={escalaImc.y(medicao.imc)}
-              r="3.5"
-              fill="#b7791f"
-            />
+        <polyline points={pontos} fill="none" strokeWidth="2" style={{ stroke: cor }} />
+        {valores.map((item, indice) => (
+          <g key={item.id}>
+            <circle cx={x(indice)} cy={y(item.valor)} r="3.5" style={{ fill: cor }} />
             <text
               x={x(indice)}
               y={altura - 6}
               textAnchor="middle"
               fontSize="9"
-              fill="#849188"
+              style={{ fill: 'var(--muted)' }}
             >
-              {formatarDataBr(medicao.data).slice(0, 5)}
+              {formatarDataBr(item.data).slice(0, 5)}
             </text>
           </g>
         ))}
-        <text x={4} y={margemTopo + 4} fontSize="9" fill="#287653">
-          {fmt(Math.max(...pesos), 1)} kg
-        </text>
         <text
-          x={largura - 4}
+          x={4}
           y={margemTopo + 4}
-          textAnchor="end"
           fontSize="9"
-          fill="#b7791f"
+          style={{ fill: cor }}
         >
-          IMC {fmt(Math.max(...imcs), 1)}
+          {formatar(max)}
         </text>
       </svg>
-      <div className="mt-2 flex gap-4 text-[10px] text-[var(--muted)]">
-        <span className="flex items-center gap-1.5">
-          <span className="inline-block h-2 w-2 rounded-full bg-[var(--green)]" />
-          Peso (kg)
-        </span>
-        <span className="flex items-center gap-1.5">
-          <span className="inline-block h-2 w-2 rounded-full bg-[#b7791f]" />
-          IMC
-        </span>
-        <span>
-          Último: {fmt(dados[dados.length - 1]?.pesoKg ?? 0, 1)} kg · IMC{' '}
-          {fmt(dados[dados.length - 1]?.imc ?? 0, 1)}
-        </span>
-      </div>
     </div>
   );
 }

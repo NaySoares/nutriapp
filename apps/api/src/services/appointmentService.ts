@@ -1,5 +1,5 @@
-import type { AppointmentCreateInput, AppointmentUpdateInput, CreateAppointmentResult, LancamentoFinanceiroRecord, ListAppointmentsResult, DeleteAppointmentResult, UpdateAppointmentResult } from "@salgaapp/shared";
-import { hojeNoFuso, STATUS_AGENDAMENTO_LABELS, TIPOS_CONSULTA_LABELS } from "@salgaapp/shared";
+import type { AppointmentCreateInput, AppointmentUpdateInput, CreateAppointmentResult, FindUpcomingAppointmentResult, LancamentoFinanceiroRecord, ListAppointmentsResult, DeleteAppointmentResult, UpdateAppointmentResult } from "@salgaapp/shared";
+import { hojeNoFuso, horaNoFuso, STATUS_AGENDAMENTO_LABELS, TIPOS_CONSULTA_LABELS } from "@salgaapp/shared";
 import { SessionRepository } from "../repositories/sessionRepository.js";
 import { PatientRepository } from "../repositories/patientRepository.js";
 import { AppointmentRepository } from "../repositories/appointmentRepository.js";
@@ -55,6 +55,34 @@ export function createAppointmentService({sessions, appointments, patients, lanc
       const ownerId = resolved.context.modo === "persona" ? resolved.context.alvo.id : resolved.context.ownerId;
       const result = await appointments.listAppointments(ownerId);
       return { success: true, data: result };
+    },
+
+    async findUpcomingByPatient(
+      sessionId: string,
+      patientId: string,
+      personaAlvoId?: string | null,
+    ): Promise<FindUpcomingAppointmentResult> {
+      const dono = await resolvePersonaOwner({ sessions, nutritionists }, sessionId, personaAlvoId);
+      if (!dono.success) return dono;
+      const ownerId = dono.ownerId;
+
+      // O paciente precisa pertencer ao nutricionista dono dos dados
+      // (o alvo, em modo persona): sem o vínculo, a existência (ou não)
+      // de consultas futuras dele não é informação deste nutricionista.
+      const patient = await patients.findPatientOwner(ownerId, patientId);
+      if (!patient) return { success: false, reason: "NOT_FOUND" };
+
+      // "Agora" no fuso das Configurações (mesmo padrão do lançamento da
+      // conclusão); sem configuração, America/Sao_Paulo.
+      const config = await settings.findSettings(ownerId).catch(() => null);
+      const timezone = config?.timezone ?? "America/Sao_Paulo";
+      const data = await appointments.findUpcomingByPatient(
+        ownerId,
+        patient.id,
+        hojeNoFuso(timezone),
+        horaNoFuso(timezone),
+      );
+      return { success: true, data };
     },
 
     async create(sessionId: string, input: AppointmentCreateInput, personaAlvoId?: string | null): Promise<CreateAppointmentResult> {
@@ -144,7 +172,10 @@ export function createAppointmentService({sessions, appointments, patients, lanc
         if (!patient) return { success: false, reason: "PATIENT_NOT_FOUND" };
       }
 
-      // Valida um novo paciente quando o campo é enviado com UUID.
+      // Troca de paciente: o nome e o contato exibidos na agenda vêm do
+      // cadastro do paciente, não do que foi digitado — sem isto o
+      // pacienteId mudava e o nome antigo continuava na tela.
+      let novoPaciente: { nome: string; contato: string | null } | null = null;
       if (input.pacienteId) {
         const patient = await patients.findPatientOwner(
           ownerId,
@@ -152,6 +183,7 @@ export function createAppointmentService({sessions, appointments, patients, lanc
         );
 
         if (!patient) return { success: false, reason: "PATIENT_NOT_FOUND" };
+        novoPaciente = patient;
       }
 
       const values = {
@@ -161,12 +193,44 @@ export function createAppointmentService({sessions, appointments, patients, lanc
         atendimento: input.atendimento ?? existing.atendimento,
         tipoConsulta: input.tipoConsulta ?? existing.tipoConsulta,
         local: input.local ?? existing.local,
-        note: input.note ?? existing.note,
+        // `note: null` limpa as observações: o `??` trataria null como
+        // ausente e manteria o valor antigo.
+        note: input.note === undefined ? existing.note : input.note,
         status: input.status ?? existing.status,
         ...(input.pacienteId !== undefined
-          ? { pacienteId: input.pacienteId }
+          ? {
+              pacienteId: input.pacienteId,
+              // Nome e contato sempre do cadastro do paciente novo.
+              ...(novoPaciente
+                ? {
+                    pacienteNome: novoPaciente.nome,
+                    contato: novoPaciente.contato ?? undefined,
+                  }
+                : {}),
+            }
+          : {}),
+        // Agendamento sem paciente vinculado: o nome é texto livre e pode
+        // ser editado direto (o contato, quando enviado, acompanha).
+        ...(input.pacienteId === undefined && input.pacienteNome !== undefined
+          ? { pacienteNome: input.pacienteNome }
+          : {}),
+        ...(input.pacienteId === undefined && input.contato !== undefined
+          ? { contato: input.contato }
           : {}),
       };
+
+      // Editar para um horário que colide com outra consulta é o mesmo
+      // conflito do agendamento (409); a própria consulta fica fora da
+      // comparação, então salvar sem mudar data/hora nunca conflita.
+      const hasConflict: boolean = await appointments
+        .findConflicts(
+          ownerId,
+          { data: values.data, horario: values.horario, duracao: values.duracao },
+          appointmentId,
+        )
+        .then((conflicts) => conflicts.length > 0);
+
+      if (hasConflict) return { success: false, reason: "SCHEDULE_CONFLICT" };
 
       const result = await appointments.updateAppointment(
         ownerId,

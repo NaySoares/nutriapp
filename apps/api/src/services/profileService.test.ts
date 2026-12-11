@@ -840,12 +840,11 @@ describe("profileService.getAcesso", () => {
 
     await expect(service.getAcesso(SESSION_ID)).resolves.toEqual({
       bloqueado: false,
-      bloqueioMotivo: null,
       assinaturaCancelada: false,
     });
   });
 
-  it("devolve bloqueado com o motivo quando o usuário está bloqueado", async () => {
+  it("devolve bloqueado quando o usuário está bloqueado", async () => {
     const service = serviceWithRow({
       ...baseRow,
       bloqueadoEm: new Date("2026-12-10T10:00:00.000Z"),
@@ -854,7 +853,6 @@ describe("profileService.getAcesso", () => {
 
     await expect(service.getAcesso(SESSION_ID)).resolves.toEqual({
       bloqueado: true,
-      bloqueioMotivo: "Uso indevido da conta.",
       assinaturaCancelada: false,
     });
   });
@@ -872,7 +870,6 @@ describe("profileService.getAcesso", () => {
 
     await expect(service.getAcesso(SESSION_ID)).resolves.toEqual({
       bloqueado: false,
-      bloqueioMotivo: null,
       assinaturaCancelada: true,
     });
   });

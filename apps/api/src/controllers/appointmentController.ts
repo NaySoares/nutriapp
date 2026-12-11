@@ -16,6 +16,20 @@ export function createAppointmentController(service: AppointmentService) {
       return reply.send({ agendamentos: result.data });
     },
 
+    // Próxima consulta futura válida de um paciente (aviso de agendamento
+    // duplicado no formulário de agendamento): null quando não há nenhuma.
+    upcomingByPatient: async (request: FastifyRequest, reply: FastifyReply) => {
+      const sessionId = requireSession(request);
+      const patientId = appointmentIdSchema.safeParse((request.params as { pacienteId?: string }).pacienteId);
+
+      if (!patientId.success) return sendErrorReply({ success: false, reason: "NOT_FOUND" }, reply);
+
+      const result = await service.findUpcomingByPatient(sessionId, patientId.data, personaAlvoId(request));
+      if (!result.success) return sendErrorReply(result, reply);
+
+      return reply.send({ proximo: result.data });
+    },
+
     create: async (request: FastifyRequest, reply: FastifyReply) => {
       const sessionId = requireSession(request);
       const patientName = (request.body as { paciente?: string }).paciente;

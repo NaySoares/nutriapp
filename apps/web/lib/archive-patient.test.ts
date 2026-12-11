@@ -6,6 +6,7 @@ import {
   filterFutureAppointments,
   isFutureAppointment,
   listFutureAppointments,
+  restorePatient,
 } from "./archive-patient";
 
 const { apiMock } = vi.hoisted(() => ({
@@ -155,5 +156,21 @@ describe("archiveSuccessMessage", () => {
     expect(archiveSuccessMessage(3)).toBe(
       "Paciente arquivado. 3 consultas futuras foram canceladas.",
     );
+  });
+});
+
+describe("restorePatient", () => {
+  it("chama o POST de restore e devolve o paciente atualizado", async () => {
+    apiMock.apiRequest.mockResolvedValue({
+      paciente: { id: "patient-1", arquivadoEm: null },
+    });
+
+    const result = await restorePatient("patient-1");
+
+    expect(apiMock.apiRequest).toHaveBeenCalledWith(
+      "/patients/patient-1/restore",
+      { method: "POST" },
+    );
+    expect(result.paciente.arquivadoEm).toBeNull();
   });
 });

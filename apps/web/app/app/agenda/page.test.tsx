@@ -8,8 +8,10 @@ import {
   type AppointmentRecord,
 } from "@salgaapp/shared";
 import { useHeaderStore } from "../../../stores/header-store";
+import { useModalStore } from "../../../stores/modal-store";
 import { usePersonaStore } from "../../../stores/persona-store";
 import { useSettingsStore } from "../../../stores/settings-store";
+import { ModalHost } from "../../../components/ui/modal/modal-host";
 import { getWeekDates } from "../../../utils/date";
 import AgendaPage from "./page";
 
@@ -43,6 +45,24 @@ vi.mock("next/navigation", () => ({
 function semanaAtual(): string[] {
   const hoje = new Date().toLocaleDateString("en-CA");
   return getWeekDates(hoje, "domingo");
+}
+
+/**
+ * Sexta-feira futura para a edição: a sexta da semana atual quando
+ * ainda está no futuro; senão, a sexta da semana seguinte. A data
+ * precisa ser futura e em dia útil — senão o formulário bloqueia o
+ * salvamento ("Só são permitidos agendamentos para datas futuras.") e
+ * o teste passa a depender do dia/hora em que roda (quebra na sexta
+ * após 09:00 e no sábado, quando a sexta da semana já passou).
+ */
+function sextaFutura(): string {
+  const semana = semanaAtual();
+  const sexta = semana[5]!;
+  const hoje = new Date().toLocaleDateString("en-CA");
+  if (sexta > hoje) return sexta;
+  const proxima = new Date(`${sexta}T12:00:00`);
+  proxima.setDate(proxima.getDate() + 7);
+  return proxima.toLocaleDateString("en-CA");
 }
 
 function agendamento(
@@ -243,9 +263,12 @@ describe("AgendaPage — excluir consulta cancelada", () => {
   });
 
   it("exclui a consulta cancelada após confirmar no diálogo", async () => {
+    // Lista com estado no mock (como o servidor): o DELETE tira a consulta
+    // da lista e o refetch após excluir devolve a lista sem ela.
+    let lista = agendamentosExemplo();
     apiMock.apiRequest.mockImplementation(async (url: string, config?: { method?: string }) => {
       if (url === "/appointments") {
-        return { agendamentos: agendamentosExemplo() };
+        return { agendamentos: lista };
       }
       if (url === "/me/settings") {
         return {
@@ -253,6 +276,9 @@ describe("AgendaPage — excluir consulta cancelada", () => {
         };
       }
       if (config?.method === "DELETE") {
+        lista = lista.filter(
+          (item) => item.id !== "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+        );
         return { status: "ok" };
       }
       throw new Error(`URL não mockada: ${url}`);
@@ -277,9 +303,57 @@ describe("AgendaPage — excluir consulta cancelada", () => {
         { method: "DELETE" },
       );
     });
+    // A exclusão recarrega a lista do servidor (reconciliação): o GET
+    // inicial mais o refetch após excluir = 2 chamadas.
+    await waitFor(() => {
+      expect(
+        apiMock.apiRequest.mock.calls.filter(
+          (call) => call[0] === "/appointments",
+        ),
+      ).toHaveLength(2);
+    });
     expect(screen.queryByText("Daniela Cancelada")).not.toBeInTheDocument();
     expect(toast.success).toHaveBeenCalledWith("Consulta excluída.");
   });
+
+  it("a exclusão traz a consulta de volta quando o servidor ainda a lista", async () => {
+    // Regressão do item 4: a remoção local é otimista; se o servidor
+    // ainda devolve a consulta no refetch, ela volta à tela em vez de
+    // sumir em silêncio (a lista do servidor é a fonte da verdade).
+    apiMock.apiRequest.mockImplementation(async (url: string, config?: { method?: string }) => {
+      if (url === "/appointments") {
+        return { agendamentos: agendamentosExemplo() };
+      }
+      if (url === "/me/settings") {
+        return {
+          configuracoes: { ...DEFAULT_SETTINGS, primeiroDiaSemana: "domingo" },
+        };
+      }
+      if (config?.method === "DELETE") {
+        return { status: "ok" };
+      }
+      throw new Error(`URL não mockada: ${url}`);
+    });
+
+    await abrirDetalhe("Daniela Cancelada");
+    fireEvent.click(screen.getByRole("button", { name: "Excluir consulta" }));
+
+    // O diálogo abre após a confirmação em persona (assíncrona mesmo
+    // fora de persona: `confirmarAcaoEmPersona` devolve uma promise).
+    const dialogo = await screen.findByRole("dialog", {
+      name: "Excluir consulta cancelada?",
+    });
+    fireEvent.click(
+      within(dialogo).getByRole("button", { name: "Excluir consulta" }),
+    );
+
+    await waitFor(() => {
+      expect(toast.success).toHaveBeenCalledWith("Consulta excluída.");
+    });
+    await waitFor(() => {
+      expect(screen.getByText("Daniela Cancelada")).toBeInTheDocument();
+    });
+  }, 15000);
 
   it("voltar no diálogo de confirmação não exclui", async () => {
     await abrirDetalhe("Daniela Cancelada");
@@ -395,9 +469,12 @@ describe("AgendaPage — modo persona", () => {
   });
 
   it("exclui a consulta confirmada após a confirmação dupla", async () => {
+    // Lista com estado no mock (como o servidor): o DELETE tira a consulta
+    // da lista e o refetch após excluir devolve a lista sem ela.
+    let lista = agendamentosExemplo();
     apiMock.apiRequest.mockImplementation(async (url: string, config?: { method?: string }) => {
       if (url === "/appointments") {
-        return { agendamentos: agendamentosExemplo() };
+        return { agendamentos: lista };
       }
       if (url === "/me/settings") {
         return {
@@ -405,6 +482,9 @@ describe("AgendaPage — modo persona", () => {
         };
       }
       if (config?.method === "DELETE") {
+        lista = lista.filter(
+          (item) => item.id !== "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        );
         return { status: "ok" };
       }
       throw new Error(`URL não mockada: ${url}`);
@@ -481,5 +561,164 @@ describe("AgendaPage — modo persona", () => {
         "Esta alteração muda os dados desse nutricionista",
       );
     });
+  });
+});
+
+describe("AgendaPage — editar consulta", () => {
+  const ANA_ID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+
+  beforeEach(() => {
+    useModalStore.setState({ modalStack: [] });
+  });
+
+  async function renderAgendaComModal() {
+    render(
+      <>
+        <AgendaPage />
+        <ModalHost />
+      </>,
+    );
+    await waitFor(() => {
+      expect(screen.getByText("Ana Confirmada")).toBeInTheDocument();
+    });
+  }
+
+  it("abre o formulário de edição no detalhe e atualiza a consulta com PATCH", async () => {
+    const sexta = sextaFutura();
+    const patched: unknown[] = [];
+    apiMock.apiRequest.mockImplementation(async (url: string, config?: { method?: string; data?: unknown }) => {
+      if (url === "/appointments") {
+        return { agendamentos: agendamentosExemplo() };
+      }
+      if (url === "/me/settings") {
+        return {
+          configuracoes: { ...DEFAULT_SETTINGS, primeiroDiaSemana: "domingo" },
+        };
+      }
+      if (url === "/patients/paciente-1") {
+        return {
+          paciente: {
+            id: "paciente-1",
+            nome: "Ana Confirmada",
+            dataNascimento: "1990-01-01",
+            sexo: "F",
+            contato: "ana@example.com",
+          },
+        };
+      }
+      if (url.startsWith("/patients?")) {
+        return { pacientes: { items: [], total: 0, page: 1, pageSize: 10 } };
+      }
+      if (url === `/appointments/${ANA_ID}` && config?.method === "PATCH") {
+        patched.push(config.data);
+        return {
+          agendamento: {
+            ...agendamentosExemplo()[0]!,
+            tipoConsulta: "acompanhamento",
+            data: sexta,
+          },
+        };
+      }
+      throw new Error(`URL não mockada: ${url}`);
+    });
+
+    await renderAgendaComModal();
+    fireEvent.click(screen.getByText("Ana Confirmada"));
+    await waitFor(() => {
+      expect(
+        screen.getByRole("dialog", { name: "Ana Confirmada" }),
+      ).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Editar" }));
+    await waitFor(() => {
+      expect(screen.getByText("Editar atendimento")).toBeInTheDocument();
+    });
+    // Nome pré-preenchido com o da consulta.
+    expect(screen.getByDisplayValue("Ana Confirmada")).toBeInTheDocument();
+
+    // A consulta é de domingo (fora do expediente): muda a data para
+    // uma sexta-feira futura antes de salvar.
+    const container = document;
+    const dateInput = container.querySelector(
+      "#appointment-date-input",
+    ) as HTMLInputElement;
+    fireEvent.change(dateInput, { target: { value: sexta } });
+    const kindSelect = container.querySelector(
+      "#appointment-kind-select",
+    ) as HTMLSelectElement;
+    fireEvent.change(kindSelect, { target: { value: "acompanhamento" } });
+    fireEvent.click(screen.getByRole("button", { name: /Salvar alterações/ }));
+
+    await waitFor(() => expect(patched).toHaveLength(1));
+    expect(patched[0]).toMatchObject({
+      data: sexta,
+      tipoConsulta: "acompanhamento",
+    });
+    expect(toast.success).toHaveBeenCalledWith("Consulta atualizada com sucesso.");
+    // O formulário fecha e o detalhe continua aberto com os dados novos.
+    await waitFor(() => {
+      expect(screen.queryByText("Editar atendimento")).not.toBeInTheDocument();
+    });
+    expect(
+      screen.getByRole("dialog", { name: "Ana Confirmada" }),
+    ).toBeInTheDocument();
+  }, 15000);
+
+  it("não mostra o botão Editar em modo persona", async () => {
+    usePersonaStore.setState({
+      persona: {
+        nutricionistaId: "00000000-0000-4000-8000-000000000010",
+        nome: "Ana Souza",
+        email: "ana@example.com",
+      },
+    });
+    await renderAgendaComModal();
+    fireEvent.click(screen.getByText("Ana Confirmada"));
+    await waitFor(() => {
+      expect(
+        screen.getByRole("dialog", { name: "Ana Confirmada" }),
+      ).toBeInTheDocument();
+    });
+    expect(
+      screen.queryByRole("button", { name: "Editar" }),
+    ).not.toBeInTheDocument();
+  });
+});
+
+describe("AgendaPage — atualização otimista de status", () => {
+  it("reverte o status na tela quando o PATCH falha", async () => {
+    apiMock.apiRequest.mockImplementation(async (url: string, config?: { method?: string }) => {
+      if (url === "/appointments") {
+        return { agendamentos: agendamentosExemplo() };
+      }
+      if (url === "/me/settings") {
+        return {
+          configuracoes: { ...DEFAULT_SETTINGS, primeiroDiaSemana: "domingo" },
+        };
+      }
+      if (config?.method === "PATCH") {
+        throw new Error("Falha de rede");
+      }
+      throw new Error(`URL não mockada: ${url}`);
+    });
+
+    await renderAgenda();
+    fireEvent.click(screen.getByText("Ana Confirmada"));
+    await waitFor(() => {
+      expect(
+        screen.getByRole("dialog", { name: "Ana Confirmada" }),
+      ).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Falta" }));
+
+    await waitFor(() => {
+      expect(toast.error).toHaveBeenCalledWith("Falha de rede");
+    });
+    // Sem o rollback, o cartão passava a mostrar "Falta" enquanto o
+    // servidor mantinha "Confirmada" — e o botão Excluir aparecia para
+    // uma consulta que a API recusa excluir.
+    const card = screen.getByText("Ana Confirmada").closest("button")!;
+    expect(within(card).getByText("Confirmada")).toBeInTheDocument();
+    expect(within(card).queryByText("Falta")).not.toBeInTheDocument();
   });
 });

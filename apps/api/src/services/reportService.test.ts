@@ -108,6 +108,7 @@ function appointmentsMock(
     deleteAppointment: async () => true,
     cancelUpcomingByPatient: async () => 0,
     findConflicts: async () => [],
+    findUpcomingByPatient: async () => null,
     findSummaryByPatientIds: async () => new Map(),
   };
 }
@@ -209,6 +210,7 @@ function patientsMock(
     findPatient: async () => patient,
     updatePatient: async () => patientRecord(),
     archivePatient: async () => true,
+    restorePatient: async () => patientRecord(),
     listPatients: async () => ({
       items: patient ? [patient] : [],
       total: patient ? 1 : 0,
