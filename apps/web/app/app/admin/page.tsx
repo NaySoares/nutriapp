@@ -15,7 +15,7 @@ import {
   UserCog,
   Users,
 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useHeaderStore } from '../../../stores/header-store';
 import { useAuthStore } from '../../../stores/auth-store';
@@ -40,6 +40,7 @@ import {
   type User,
 } from '@salgaapp/shared';
 import { TablePagination } from '../../../components/ui/table/table-pagination';
+import { Autocomplete } from '../../../components/ui/autocomplete';
 
 type Filters = {
   busca: string;
@@ -129,12 +130,48 @@ export default function AdminPage() {
   // nome dele (ver docs/decisoes.md). A seleção fica no topo da tela,
   // acima das abas, porque a persona é um modo que afeta outras telas
   // (a agenda), não uma seção do admin.
-  const [personaSelecionada, setPersonaSelecionada] = useState('');
+  //
+  // A escolha é um Autocomplete (o mesmo componente da busca de
+  // pacientes na agenda e de alimentos nas refeições): o texto digitado
+  // busca no backend por nome ou e-mail e o alvo só é fixado quando o
+  // admin clica numa sugestão — digitar sem selecionar, ou editar o
+  // texto depois de selecionar, limpa o alvo e desabilita o botão.
+  const [personaBusca, setPersonaBusca] = useState('');
+  const [personaAlvo, setPersonaAlvo] = useState<AdminUsuario | null>(null);
   const persona = usePersonaStore((state) => state.persona);
   const router = useRouter();
 
+  /** Rótulo da sugestão: o mesmo texto que o select antigo mostrava. */
+  function rotuloPersona(usuario: AdminUsuario): string {
+    return `${usuario.nome} (${usuario.email})`;
+  }
+
+  // Busca no backend (GET /admin/usuarios?busca=&papel=): a lista da
+  // aba Usuários é paginada, então filtrar só a página carregada no
+  // frontend deixaria de fora nutricionistas de outras páginas. O
+  // `busca` da API já casa nome ou e-mail, sem diferenciar maiúsculas
+  // de minúsculas (ver docs/decisoes.md).
+  const buscarNutricionistas = useCallback(
+    async (termo: string, signal: AbortSignal) => {
+      const response = await apiRequest('/admin/usuarios', {
+        schema: adminUsuariosResponseSchema,
+        params: {
+          page: 1,
+          pageSize: 10,
+          busca: termo,
+          papel: 'NUTRICIONISTA',
+        },
+        signal,
+      });
+      // O próprio admin nunca é alvo de persona (mesma regra do select
+      // antigo, que excluía o usuário logado da lista).
+      return response.usuarios.items.filter((item) => item.id !== user?.id);
+    },
+    [user?.id]
+  );
+
   async function entrarEmPersona() {
-    const alvo = items.find((item) => item.id === personaSelecionada);
+    const alvo = personaAlvo;
     if (!alvo) return;
     try {
       await iniciarPersona({
@@ -573,38 +610,35 @@ export default function AdminPage() {
               </div>
             ) : (
               <div className="mt-4 flex flex-wrap items-end gap-2">
-                <div>
-                  <label
-                    htmlFor="persona-nutricionista"
-                    className="mb-1 block text-[11px] font-semibold text-[var(--ink)]"
-                  >
+                <label className="block w-full sm:w-80">
+                  <span className="mb-1 block text-[11px] font-semibold text-[var(--ink)]">
                     Nutricionista
-                  </label>
-                  <select
-                    id="persona-nutricionista"
-                    value={personaSelecionada}
-                    onChange={(event) =>
-                      setPersonaSelecionada(event.target.value)
-                    }
-                    className="rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2 text-[12px] text-[var(--ink)] outline-none focus:border-[var(--line-strong)]"
-                  >
-                    <option value="">Escolha um nutricionista</option>
-                    {items
-                      .filter(
-                        (item) =>
-                          item.papel === 'NUTRICIONISTA' &&
-                          item.id !== user?.id
-                      )
-                      .map((item) => (
-                        <option key={item.id} value={item.id}>
-                          {item.nome} ({item.email})
-                        </option>
-                      ))}
-                  </select>
-                </div>
+                  </span>
+                  <Autocomplete<AdminUsuario>
+                    value={personaBusca}
+                    onChange={(value) => {
+                      setPersonaBusca(value);
+                      // O Autocomplete chama onChange com o rótulo logo
+                      // depois de onSelect: a atualização funcional lê o
+                      // alvo já fixado e o mantém quando o texto é o
+                      // rótulo dele; qualquer outro texto limpa o alvo.
+                      setPersonaAlvo((alvo) =>
+                        alvo && value !== rotuloPersona(alvo) ? null : alvo
+                      );
+                    }}
+                    onSelect={(usuario) => setPersonaAlvo(usuario)}
+                    fetchSuggestions={buscarNutricionistas}
+                    getOptionLabel={rotuloPersona}
+                    getOptionValue={(usuario) => usuario.id}
+                    placeholder="Busque por nome ou e-mail"
+                    minChars={3}
+                    debounce={300}
+                    emptyMessage="Nenhum nutricionista encontrado."
+                  />
+                </label>
                 <button
                   onClick={() => void entrarEmPersona()}
-                  disabled={!personaSelecionada}
+                  disabled={!personaAlvo}
                   className="btn-primary disabled:opacity-50"
                 >
                   Entrar no modo persona
