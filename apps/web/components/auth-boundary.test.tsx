@@ -33,6 +33,10 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ replace: vi.fn(), push: routerPushMock }),
 }));
 
+vi.mock("sonner", () => ({
+  toast: { error: vi.fn(), info: vi.fn(), success: vi.fn() },
+}));
+
 const user: User = {
   id: "nutri-1",
   nome: "Ana Souza",
@@ -55,6 +59,7 @@ describe("AuthBoundary", () => {
       acesso: {
         bloqueado: false,
         assinaturaCancelada: false,
+        deveTrocarSenha: false,
       },
     });
 
@@ -115,6 +120,7 @@ describe("AuthBoundary", () => {
       acesso: {
         bloqueado: false,
         assinaturaCancelada: true,
+        deveTrocarSenha: false,
       },
     });
 
@@ -141,6 +147,7 @@ describe("AuthBoundary", () => {
       acesso: {
         bloqueado: false,
         assinaturaCancelada: true,
+        deveTrocarSenha: false,
       },
     });
 
@@ -180,4 +187,105 @@ describe("AuthBoundary", () => {
       screen.getByRole("button", { name: "Ir para a página inicial" })
     ).toBeInTheDocument();
   });
+  it("mostra o modal de troca obrigatória quando o /me diz que a senha foi resetada", async () => {
+    apiMock.apiRequest.mockImplementation(async (path: string) => {
+      if (path === "/me") {
+        return {
+          nutricionista: user,
+          acesso: {
+            bloqueado: false,
+            assinaturaCancelada: false,
+            deveTrocarSenha: true,
+          },
+        };
+      }
+      if (path === "/me/password") return { status: "ok" };
+      throw new Error(`rota não mockada: ${path}`);
+    });
+
+    render(
+      <AuthBoundary>
+        <div>conteúdo</div>
+      </AuthBoundary>,
+    );
+
+    expect(
+      await screen.findByText("Troque sua senha para continuar")
+    ).toBeInTheDocument();
+    // Sem saída: o modal não tem botão de fechar nem de voltar.
+    expect(
+      screen.queryByRole("button", { name: /Fechar|Voltar|Continuar/ })
+    ).not.toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText(/Senha atual/), {
+      target: { value: "senha-padrao-123" },
+    });
+    fireEvent.change(screen.getByLabelText(/^Senha nova$/), {
+      target: { value: "senha-nova-12345" },
+    });
+    fireEvent.change(screen.getByLabelText("Confirmar senha nova"), {
+      target: { value: "senha-nova-12345" },
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: "Alterar senha e continuar" })
+    );
+
+    await waitFor(() =>
+      expect(apiMock.apiRequest).toHaveBeenCalledWith(
+        "/me/password",
+        expect.objectContaining({
+          method: "POST",
+          data: { senhaAtual: "senha-padrao-123", senhaNova: "senha-nova-12345" },
+        })
+      )
+    );
+    await waitFor(() =>
+      expect(
+        screen.queryByText("Troque sua senha para continuar")
+      ).not.toBeInTheDocument()
+    );
+  });
+
+  it("modal de troca obrigatória recusa senha nova curta sem chamar a API", async () => {
+    apiMock.apiRequest.mockResolvedValue({
+      nutricionista: user,
+      acesso: {
+        bloqueado: false,
+        assinaturaCancelada: false,
+        deveTrocarSenha: true,
+      },
+    });
+
+    render(
+      <AuthBoundary>
+        <div>conteúdo</div>
+      </AuthBoundary>,
+    );
+
+    expect(
+      await screen.findByText("Troque sua senha para continuar")
+    ).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText(/Senha atual/), {
+      target: { value: "senha-padrao-123" },
+    });
+    fireEvent.change(screen.getByLabelText(/^Senha nova$/), {
+      target: { value: "curta" },
+    });
+    fireEvent.change(screen.getByLabelText("Confirmar senha nova"), {
+      target: { value: "curta" },
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: "Alterar senha e continuar" })
+    );
+
+    expect(
+      await screen.findByText("A nova senha precisa ter ao menos 12 caracteres.")
+    ).toBeInTheDocument();
+    expect(apiMock.apiRequest).not.toHaveBeenCalledWith(
+      "/me/password",
+      expect.anything()
+    );
+  });
+
 });

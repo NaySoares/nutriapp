@@ -98,6 +98,7 @@ describe("LoginPage — conta bloqueada", () => {
       acesso: {
         bloqueado: false,
         assinaturaCancelada: false,
+        deveTrocarSenha: false,
       },
     });
 

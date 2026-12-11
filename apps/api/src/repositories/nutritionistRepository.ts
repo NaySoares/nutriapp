@@ -13,6 +13,7 @@ const adminUserSelect = {
   papel: true,
   bloqueadoEm: true,
   bloqueioMotivo: true,
+  deveTrocarSenhaEm: true,
   criadoEm: true,
   atualizadoEm: true,
   assinatura: {
@@ -38,6 +39,8 @@ export type AdminUserRow = {
   /** Bloqueio aplicado por um administrador (null quando não bloqueado). */
   bloqueadoEm: Date | null;
   bloqueioMotivo: string | null;
+  /** Reset de senha pelo admin pendente de troca (null quando não há). */
+  deveTrocarSenhaEm: Date | null;
   criadoEm: Date;
   atualizadoEm: Date;
   assinatura: {
@@ -81,6 +84,7 @@ function toAdminUserRow(row: AdminUserRowDb): AdminUserRow {
     papel: row.papel,
     bloqueadoEm: row.bloqueadoEm,
     bloqueioMotivo: row.bloqueioMotivo,
+    deveTrocarSenhaEm: row.deveTrocarSenhaEm,
     criadoEm: row.criadoEm,
     atualizadoEm: row.atualizadoEm,
     assinatura: row.assinatura
@@ -147,6 +151,7 @@ export function createNutritionistRepository(db: Db) {
           papel: true,
           bloqueadoEm: true,
           bloqueioMotivo: true,
+          deveTrocarSenhaEm: true,
           assinatura: { select: { status: true } },
         },
       }),
@@ -162,6 +167,31 @@ export function createNutritionistRepository(db: Db) {
       db.nutricionista.update({
         where: { id },
         data: { senhaHash },
+      }),
+
+    /**
+     * Reset de senha pelo admin (ver docs/decisoes.md): grava o hash da
+     * senha padrão e marca a troca obrigatória no próximo login, numa
+     * só escrita — nunca um sem o outro.
+     */
+    resetPasswordToDefault: async (
+      id: string,
+      senhaHash: string
+    ): Promise<AdminUserRow> => {
+      const row = await db.nutricionista.update({
+        where: { id },
+        data: { senhaHash, deveTrocarSenhaEm: new Date() },
+        select: adminUserSelect,
+      });
+      return toAdminUserRow(row);
+    },
+
+    /** Limpa a troca obrigatória (troca de senha bem-sucedida ou redefinição por token). */
+    clearDeveTrocarSenha: async (id: string) =>
+      db.nutricionista.update({
+        where: { id },
+        data: { deveTrocarSenhaEm: null },
+        select: { id: true },
       }),
 
     findProfile: async (id: string) =>

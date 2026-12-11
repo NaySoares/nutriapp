@@ -126,6 +126,10 @@ model Nutricionista {
   /** Bloqueio aplicado por um administrador (ver docs/decisoes.md). */
   bloqueadoEm   DateTime?         @map("bloqueado_em")
   bloqueioMotivo String?           @map("bloqueio_motivo")
+  /** Reset de senha pelo admin (ver docs/decisoes.md): enquanto não
+   * nulo, o usuário precisa trocar a senha no próximo login — a flag
+   * só é limpa na troca bem-sucedida (ou na redefinição por token). */
+  deveTrocarSenhaEm DateTime?     @map("deve_trocar_senha_em")
   criadoEm     DateTime           @default(now()) @map("criado_em")
   atualizadoEm DateTime           @updatedAt @map("atualizado_em")
 
@@ -578,6 +582,28 @@ model AuditoriaAcesso {
   @@index([ocorridoEm])
   @@index([acao])
   @@map("auditoria_acessos")
+}
+
+/**
+ * Configuração do sistema (linha única, id fixo "sistema"): hoje só a
+ * senha padrão do reset feito pelo admin (ver docs/decisoes.md).
+ * A senha é guardada EM TEXTO CLARO, de propósito: o administrador
+ * precisa vê-la na tela (para informá-la ao nutricionista) e o reset a
+ * usa como senha nova — um hash não serviria para nenhum dos dois usos.
+ * O acesso à tabela é só via rotas de admin (autenticadas + papel
+ * ADMINISTRADOR); a senha nunca vai para logs, auditoria ou para o web
+ * fora da área de admin. Começa NULL: sem senha padrão definida, o
+ * reset é recusado até um administrador definir uma — não existe senha
+ * padrão fixa em código (ver o relatório de segurança: credenciais
+ * fixas em seed foram achado crítico).
+ */
+model ConfiguracaoSistema {
+  id             String   @id @default("sistema")
+  senhaPadrao    String?  @map("senha_padrao")
+  atualizadoEm   DateTime @updatedAt @map("atualizado_em")
+  atualizadoPorId String? @map("atualizado_por_id") @db.Uuid
+
+  @@map("configuracoes_sistema")
 }
 
 model Agendamento {

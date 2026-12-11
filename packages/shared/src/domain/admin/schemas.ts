@@ -21,6 +21,9 @@ export const adminUsuarioSchema = z.object({
   bloqueioMotivo: z.string().nullable(),
   /** Motivo do cancelamento da assinatura feito por um administrador. */
   cancelamentoMotivo: z.string().nullable(),
+  /** True quando um administrador resetou a senha para a senha padrão:
+   * o usuário precisa criar uma senha própria no próximo login. */
+  deveTrocarSenha: z.boolean(),
 });
 
 export type AdminUsuario = z.infer<typeof adminUsuarioSchema>;
@@ -81,6 +84,41 @@ export const adminUsuarioResponseSchema = z.object({
 });
 
 export type AdminUsuarioResponse = z.infer<typeof adminUsuarioResponseSchema>;
+
+/**
+ * Senha padrão do sistema (ver docs/decisoes.md): a senha para a qual
+ * o reset do admin volta a senha de um nutricionista. Configuração do
+ * sistema, persistida no banco (tabela `configuracoes_sistema`) — não
+ * é variável de ambiente nem valor fixo em código. A senha viaja em
+ * texto claro nas respostas do admin porque o administrador precisa
+ * vê-la (para informá-la ao nutricionista) e o reset a usa como
+ * senha nova; só administradores leem/alteram. Regra de tamanho igual
+ * à do cadastro (mínimo 12 caracteres). Sem valor configurado, a
+ * senha é null e o reset é recusado até o admin definir uma.
+ */
+export const senhaPadraoSchema = z
+  .string()
+  .min(12, "A senha padrão deve ter ao menos 12 caracteres.")
+  .max(128);
+
+/** Corpo de PATCH /admin/configuracoes/senha-padrao. */
+export const senhaPadraoUpdateSchema = z.object({
+  senhaPadrao: senhaPadraoSchema,
+});
+
+export type SenhaPadraoUpdate = z.infer<typeof senhaPadraoUpdateSchema>;
+
+/** Resposta de GET/PATCH /admin/configuracoes/senha-padrao. */
+export const senhaPadraoResponseSchema = z.object({
+  senhaPadrao: z.string().nullable(),
+});
+
+export type SenhaPadraoResponse = z.infer<typeof senhaPadraoResponseSchema>;
+
+/** Resposta de POST /admin/usuarios/:id/senha/reset. */
+export const resetarSenhaResponseSchema = adminUsuarioResponseSchema;
+
+export type ResetarSenhaResponse = z.infer<typeof resetarSenhaResponseSchema>;
 
 /** Corpo de POST /admin/usuarios/:id/assinatura/cancelar. */
 export const cancelarAssinaturaInputSchema = observacoesAcaoAdminSchema;

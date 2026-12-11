@@ -28,10 +28,15 @@ export const resetPasswordSchema = z.object({
  * O motivo do bloqueio NÃO viaja aqui: ele fica só no admin e na
  * auditoria — o usuário bloqueado vê apenas o modal genérico com o
  * e-mail de contato do suporte.
+ * `deveTrocarSenha`: true quando um administrador resetou a senha do
+ * usuário para a senha padrão — o web exibe o modal de troca
+ * obrigatória e o usuário só usa o sistema depois de criar uma senha
+ * própria (a flag só é limpa na troca bem-sucedida).
  */
 export const acessoUsuarioSchema = z.object({
   bloqueado: z.boolean(),
   assinaturaCancelada: z.boolean(),
+  deveTrocarSenha: z.boolean(),
 });
 
 export type AcessoUsuario = z.infer<typeof acessoUsuarioSchema>;

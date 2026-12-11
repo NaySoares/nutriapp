@@ -242,6 +242,7 @@ export async function buildApp(
       sessions: repositories.sessions,
       nutritionists: repositories.nutritionists,
       subscriptions: repositories.subscriptions,
+      configuracoesSistema: repositories.configuracoesSistema,
       audit: auditService,
     }),
     notificacoes: notificationService,
@@ -425,6 +426,9 @@ export async function buildApp(
     adminApp.post("/admin/usuarios/:id/assinatura/cancelar", admin.cancelarAssinatura);
     adminApp.post("/admin/usuarios/:id/bloquear", admin.bloquearUsuario);
     adminApp.post("/admin/usuarios/:id/desbloquear", admin.desbloquearUsuario);
+    adminApp.post("/admin/usuarios/:id/senha/reset", admin.resetarSenha);
+    adminApp.get("/admin/configuracoes/senha-padrao", admin.getSenhaPadrao);
+    adminApp.patch("/admin/configuracoes/senha-padrao", admin.atualizarSenhaPadrao);
     adminApp.post("/admin/persona", admin.iniciarPersona);
     adminApp.delete("/admin/persona", admin.encerrarPersona);
     adminApp.get("/admin/metricas", admin.metrics);

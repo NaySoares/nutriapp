@@ -110,6 +110,7 @@ const usuariosResponse: AdminUsuariosResponse = {
         bloqueado: false,
         bloqueioMotivo: null,
         cancelamentoMotivo: null,
+        deveTrocarSenha: false,
       },
       {
         id: "nutri-1",
@@ -124,6 +125,7 @@ const usuariosResponse: AdminUsuariosResponse = {
         bloqueado: false,
         bloqueioMotivo: null,
         cancelamentoMotivo: null,
+        deveTrocarSenha: false,
       },
       {
         id: "nutri-2",
@@ -138,6 +140,7 @@ const usuariosResponse: AdminUsuariosResponse = {
         bloqueado: false,
         bloqueioMotivo: null,
         cancelamentoMotivo: null,
+        deveTrocarSenha: false,
       },
     ],
     page: 1,
@@ -180,7 +183,18 @@ describe("AdminPage — admin", () => {
     useAuthStore.setState({ user: adminUser, isAuthenticated: true });
     usePersonaStore.setState({ persona: null });
     apiMock.apiRequest.mockImplementation(
-      async (path: string, config?: { method?: string }) => {
+      async (
+        path: string,
+        config?: { method?: string; data?: { senhaPadrao?: string } }
+      ) => {
+        if (path === "/admin/configuracoes/senha-padrao") {
+          if (config?.method === "PATCH") {
+            return {
+              senhaPadrao: config.data?.senhaPadrao ?? "senha-padrao-123",
+            };
+          }
+          return { senhaPadrao: "senha-padrao-123" };
+        }
         if (path === "/me") return { nutricionista: adminUser };
         if (path === "/admin/metricas") return metricasResponse;
         if (path === "/admin/usuarios") return usuariosResponse;
@@ -194,6 +208,14 @@ describe("AdminPage — admin", () => {
           };
         }
         if (path.startsWith("/admin/usuarios/")) {
+          if (path.endsWith("/senha/reset")) {
+            return {
+              usuario: {
+                ...usuariosResponse.usuarios.items[1],
+                deveTrocarSenha: true,
+              },
+            };
+          }
           if (path.endsWith("/assinatura/cancelar")) {
             return {
               usuario: {
@@ -327,6 +349,66 @@ describe("AdminPage — admin", () => {
           data: { papel: "ADMINISTRADOR" },
         })
       )
+    );
+  });
+
+  it("exibe a senha padrão e salva a alteração", async () => {
+    renderPage();
+
+    const campo = (await screen.findByDisplayValue(
+      "senha-padrao-123"
+    )) as HTMLInputElement;
+    expect(campo.type).toBe("password");
+    expect(
+      screen.getByText("Senha padrão do reset")
+    ).toBeInTheDocument();
+
+    fireEvent.change(campo, { target: { value: "outra-senha-padrao" } });
+    fireEvent.click(screen.getByText("Salvar senha padrão"));
+
+    await waitFor(() =>
+      expect(apiMock.apiRequest).toHaveBeenCalledWith(
+        "/admin/configuracoes/senha-padrao",
+        expect.objectContaining({
+          method: "PATCH",
+          data: { senhaPadrao: "outra-senha-padrao" },
+        })
+      )
+    );
+  });
+
+  it("reseta a senha de um usuário após confirmar no modal", async () => {
+    renderPage();
+
+    await waitFor(() =>
+      expect(
+        screen.getAllByRole("button", { name: "Resetar senha" })
+      ).toHaveLength(3)
+    );
+
+    // O primeiro botão é o do próprio admin (desabilitado); o segundo é o da Ana.
+    fireEvent.click(
+      screen.getAllByRole("button", { name: "Resetar senha" })[1]!
+    );
+
+    const modal = screen.getByRole("dialog", { name: "Resetar senha" });
+    expect(
+      within(modal).getByText(/será redefinida para a senha padrão atual/)
+    ).toBeInTheDocument();
+    expect(within(modal).getByText("senha-padrao-123")).toBeInTheDocument();
+
+    fireEvent.click(
+      within(modal).getByRole("button", { name: "Resetar senha" })
+    );
+
+    await waitFor(() =>
+      expect(apiMock.apiRequest).toHaveBeenCalledWith(
+        "/admin/usuarios/nutri-1/senha/reset",
+        expect.objectContaining({ method: "POST" })
+      )
+    );
+    await waitFor(() =>
+      expect(screen.getByText("Troca de senha pendente")).toBeInTheDocument()
     );
   });
 

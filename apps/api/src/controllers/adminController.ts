@@ -10,6 +10,9 @@ import {
   desbloquearUsuarioInputSchema,
   personaInputSchema,
   personaResponseSchema,
+  resetarSenhaResponseSchema,
+  senhaPadraoResponseSchema,
+  senhaPadraoUpdateSchema,
 } from "@salgaapp/shared";
 import { requireSession } from "../middleware/authenticate.js";
 import { sendErrorReply } from "../utils/errorReply.js";
@@ -207,6 +210,49 @@ export function createAdminController(deps: {
       const result = await service.emailStatus(requireSession(request));
       if (!result.success) return sendErrorReply(result, reply);
       return reply.send(result.data);
+    },
+
+    // Senha padrão do sistema: lida e alterada só pelo admin (ver
+    // docs/decisoes.md). A senha viaja em texto claro porque o admin
+    // precisa vê-la e o reset a usa como senha nova.
+    getSenhaPadrao: async (request: FastifyRequest, reply: FastifyReply) => {
+      const result = await service.getSenhaPadrao(requireSession(request));
+      if (!result.success) return sendErrorReply(result, reply);
+      return reply.send(senhaPadraoResponseSchema.parse(result.data));
+    },
+
+    atualizarSenhaPadrao: async (request: FastifyRequest, reply: FastifyReply) => {
+      const input = senhaPadraoUpdateSchema.safeParse(request.body);
+      if (!input.success) {
+        return validacaoInvalida(reply, input.error.flatten());
+      }
+      const result = await service.atualizarSenhaPadrao(
+        requireSession(request),
+        input.data
+      );
+      if (!result.success) return sendErrorReply(result, reply);
+      return reply.send(senhaPadraoResponseSchema.parse(result.data));
+    },
+
+    // Reset de senha: volta a senha do usuário para a senha padrão e
+    // marca a troca obrigatória no próximo login.
+    resetarSenha: async (request: FastifyRequest, reply: FastifyReply) => {
+      const params = usuarioIdSchema.safeParse(request.params);
+      if (!params.success) {
+        return sendErrorReply({ success: false, reason: "NOT_FOUND" }, reply);
+      }
+      const result = await service.resetarSenha(
+        requireSession(request),
+        params.data.id
+      );
+      if (!result.success) {
+        return sendErrorReply(
+          result,
+          reply,
+          result.mensagem ? { erro: result.mensagem } : undefined
+        );
+      }
+      return reply.send(resetarSenhaResponseSchema.parse(result.data));
     },
 
     // Modo persona: valida o alvo e registra a entrada em auditoria.
