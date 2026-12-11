@@ -660,26 +660,44 @@ describe("AdminPage — admin", () => {
     expect(screen.queryByText("Manutenção programada")).not.toBeInTheDocument();
   });
 
-  it("mostra a seção de persona com os nutricionistas e entra no modo ao escolher um", async () => {
+  it("busca o nutricionista por nome ou e-mail e entra no modo ao escolher uma sugestão", async () => {
     renderPage();
 
     await screen.findByText("Ana Souza");
     expect(screen.getByText("Modo persona")).toBeInTheDocument();
 
-    const select = screen.getByLabelText("Nutricionista");
-    expect(select).toBeInTheDocument();
-    // Só nutricionistas entram no select (o admin não é alvo de persona).
-    const opcoes = within(select).getAllByRole("option");
-    expect(opcoes.map((opcao) => opcao.textContent)).toEqual([
-      "Escolha um nutricionista",
-      "Ana Souza (ana@example.com)",
-      "Bruno (bruno@example.com)",
-    ]);
-
+    const campo = screen.getByPlaceholderText("Busque por nome ou e-mail");
+    expect(campo).toBeInTheDocument();
     const entrar = screen.getByRole("button", { name: "Entrar no modo persona" });
     expect(entrar).toBeDisabled();
 
-    fireEvent.change(select, { target: { value: "nutri-1" } });
+    fireEvent.change(campo, { target: { value: "Ana" } });
+
+    // A busca vai ao backend (a lista da aba é paginada): casa nome ou
+    // e-mail, só nutricionistas.
+    await waitFor(() =>
+      expect(apiMock.apiRequest).toHaveBeenCalledWith(
+        "/admin/usuarios",
+        expect.objectContaining({
+          params: expect.objectContaining({
+            busca: "Ana",
+            papel: "NUTRICIONISTA",
+          }),
+        })
+      )
+    );
+
+    // O próprio admin nunca é sugestão (não é alvo de persona).
+    const sugestao = await screen.findByRole(
+      "button",
+      { name: "Ana Souza (ana@example.com)" },
+      { timeout: 5000 }
+    );
+    expect(
+      screen.queryByRole("button", { name: /Admin \(admin@salgaapp.local\)/ })
+    ).not.toBeInTheDocument();
+
+    fireEvent.click(sugestao);
     expect(entrar).not.toBeDisabled();
     fireEvent.click(entrar);
 
@@ -698,6 +716,33 @@ describe("AdminPage — admin", () => {
     expect(
       screen.getByRole("button", { name: "Ver agenda de Ana Souza" })
     ).toBeInTheDocument();
+  });
+
+  it("não habilita o botão sem escolher uma sugestão e limpa o alvo ao editar o texto", async () => {
+    renderPage();
+
+    await screen.findByText("Ana Souza");
+    const campo = screen.getByPlaceholderText("Busque por nome ou e-mail");
+    const entrar = screen.getByRole("button", { name: "Entrar no modo persona" });
+
+    fireEvent.change(campo, { target: { value: "Ana" } });
+    await screen.findByRole(
+      "button",
+      { name: "Ana Souza (ana@example.com)" },
+      { timeout: 5000 }
+    );
+    expect(entrar).toBeDisabled();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Ana Souza (ana@example.com)" })
+    );
+    expect(entrar).not.toBeDisabled();
+
+    // Editar o texto depois de selecionar limpa o alvo.
+    fireEvent.change(campo, {
+      target: { value: "Ana Souza (ana@example.com) " },
+    });
+    expect(entrar).toBeDisabled();
   });
 
   it("sai do modo persona e volta para a seleção", async () => {
