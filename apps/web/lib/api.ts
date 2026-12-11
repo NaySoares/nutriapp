@@ -1,5 +1,5 @@
 import axios, { AxiosError, type AxiosRequestConfig, type InternalAxiosRequestConfig,} from "axios";
-import type { ZodType } from "zod";
+import { ZodError, type ZodType } from "zod";
 import { API_BASE_URL, apiErrorSchema, PERSONA_HEADER } from "@salgaapp/shared";
 import { usePersonaStore } from "../stores/persona-store";
 
@@ -49,7 +49,12 @@ export async function apiRequest<T>(
     if (axios.isAxiosError(error)) {
       throw toApiError(error);
     }
-    throw error; // erro de validação do zod ou bug próprio
+    if (error instanceof ZodError) {
+      // Resposta fora do contrato (ex.: web com o shared desatualizado):
+      // o JSON cru do Zod nunca chega à UI — vira mensagem genérica.
+      throw new ApiError("Resposta inválida do servidor. Tente novamente.");
+    }
+    throw error; // bug próprio
   }
 }
 
