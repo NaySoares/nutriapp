@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  ajustarDistribuicaoMacros,
   calcularProgressoMeta,
   calculateAge,
   calculateGet,
@@ -145,16 +146,49 @@ describe("nutri-calc", () => {
     expect(calcularProgressoMeta(80, 75, 70)).toEqual({
       progressoPct: 50,
       restanteKg: 5,
+      atingida: false,
     });
     // Ganhar: de 60 kg para a meta de 65 kg; com 62 kg, 40% do caminho.
     expect(calcularProgressoMeta(60, 62, 65)).toEqual({
       progressoPct: 40,
       restanteKg: 3,
+      atingida: false,
     });
-    // Meta atingida ou ultrapassada: 100% e nada a faltar.
+    // Meta atingida ou ultrapassada na direção certa: 100% e nada a faltar.
     expect(calcularProgressoMeta(80, 69, 70)).toEqual({
       progressoPct: 100,
-      restanteKg: 1,
+      restanteKg: 0,
+      atingida: true,
+    });
+    // Ganhar: 67,9 kg ainda não chegou à meta de 68 kg — o peso não é
+    // arredondado antes de comparar.
+    expect(calcularProgressoMeta(60, 67.9, 68)?.atingida).toBe(false);
+    expect(calcularProgressoMeta(60, 67.9, 68)?.progressoPct).toBeCloseTo(
+      98.75,
+      10,
+    );
+    expect(calcularProgressoMeta(60, 67.9, 68)?.restanteKg).toBeCloseTo(
+      0.1,
+      10,
+    );
+    // Perder: 67,9 kg passou da meta de 68 kg na direção certa.
+    expect(calcularProgressoMeta(70, 67.9, 68)).toEqual({
+      progressoPct: 100,
+      restanteKg: 0,
+      atingida: true,
+    });
+    // Meta igual ao peso inicial: só é atingida com o peso atual na meta;
+    // afastar-se dela (67,9 kg) não marca como atingida.
+    expect(calcularProgressoMeta(68, 67.9, 68)?.atingida).toBe(false);
+    expect(calcularProgressoMeta(68, 67.9, 68)?.progressoPct).toBe(0);
+    expect(calcularProgressoMeta(68, 67.9, 68)?.restanteKg).toBeCloseTo(
+      0.1,
+      10,
+    );
+    expect(calcularProgressoMeta(68, 68, 68)).toEqual({
+      progressoPct: 100,
+      restanteKg: 0,
+      atingida: true,
     });
     // Sem peso inicial, sem peso atual ou sem meta: sem progresso.
     expect(calcularProgressoMeta(null, 75, 70)).toBeNull();
@@ -402,5 +436,63 @@ describe("distribuicaoMacrosSchema", () => {
         gorduraPct: -10,
       }).success,
     ).toBe(false);
+  });
+});
+
+describe("ajustarDistribuicaoMacros", () => {
+  const soma = (d: { carboidratoPct: number; proteinaPct: number; gorduraPct: number }) =>
+    d.carboidratoPct + d.proteinaPct + d.gorduraPct;
+
+  it("aumentar um campo acima de 100% diminui os outros dois para compensar", () => {
+    // 50/30/20, carboidrato para 70: sobram 30 para 30/20 → 18/12.
+    expect(
+      ajustarDistribuicaoMacros(
+        { carboidratoPct: 50, proteinaPct: 30, gorduraPct: 20 },
+        "carboidratoPct",
+        70,
+      ),
+    ).toEqual({ carboidratoPct: 70, proteinaPct: 18, gorduraPct: 12 });
+  });
+
+  it("diminuir um campo devolve a diferença aos outros, mantendo 100%", () => {
+    // 50/30/20, proteína para 10: sobram 90 para 50/20 → 64/26 (maior resto).
+    const resultado = ajustarDistribuicaoMacros(
+      { carboidratoPct: 50, proteinaPct: 30, gorduraPct: 20 },
+      "proteinaPct",
+      10,
+    );
+    expect(resultado).toEqual({ carboidratoPct: 64, proteinaPct: 10, gorduraPct: 26 });
+    expect(soma(resultado)).toBe(100);
+  });
+
+  it("permite 100% em um campo e zera os outros", () => {
+    expect(
+      ajustarDistribuicaoMacros(
+        { carboidratoPct: 50, proteinaPct: 30, gorduraPct: 20 },
+        "gorduraPct",
+        100,
+      ),
+    ).toEqual({ carboidratoPct: 0, proteinaPct: 0, gorduraPct: 100 });
+  });
+
+  it("distribui em partes iguais quando os outros dois estão em zero", () => {
+    expect(
+      ajustarDistribuicaoMacros(
+        { carboidratoPct: 100, proteinaPct: 0, gorduraPct: 0 },
+        "carboidratoPct",
+        60,
+      ),
+    ).toEqual({ carboidratoPct: 60, proteinaPct: 20, gorduraPct: 20 });
+  });
+
+  it("limita o valor a 0–100 e mantém a soma em 100 em todos os casos", () => {
+    const base = { carboidratoPct: 40, proteinaPct: 35, gorduraPct: 25 };
+    for (const campo of ["carboidratoPct", "proteinaPct", "gorduraPct"] as const) {
+      for (const valor of [-5, 0, 1, 33, 99, 100, 150]) {
+        const resultado = ajustarDistribuicaoMacros(base, campo, valor);
+        expect(soma(resultado)).toBe(100);
+        expect(resultado[campo]).toBe(Math.min(100, Math.max(0, valor)));
+      }
+    }
   });
 });

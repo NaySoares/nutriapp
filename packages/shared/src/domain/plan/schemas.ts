@@ -66,6 +66,11 @@ export const planoModeloIdSchema = uuidSchema;
 
 export const aplicarModeloSchema = z.object({
   pacienteId: uuidSchema,
+  /**
+   * Refeições do modelo a aplicar (ids das refeições do modelo). Sem
+   * o campo, aplicam-se todas; com a lista, só as selecionadas.
+   */
+  refeicaoIds: z.array(uuidSchema).optional(),
 });
 
 export const planoModeloFiltersSchema = z.object({

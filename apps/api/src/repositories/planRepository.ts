@@ -1,11 +1,13 @@
 import { Prisma, type CategoriaRefeicao, type PrismaClient } from "@prisma/client";
 import {
   somarNutrientes,
+  substitutoPlanoSchema,
   type ItemRefeicaoPlanoRecord,
   type PlanoModeloPage,
   type PlanoModeloRecord,
   type PlanoModeloTotais,
   type RefeicaoPlanoRecord,
+  type SubstitutoPlano,
 } from "@salgaapp/shared";
 
 type Db = Pick<
@@ -58,6 +60,7 @@ export type RefeicaoPlanoSnapshot = {
     carboidratoG: number | null;
     fibraG: number | null;
     sodioMg: number | null;
+    substitutos: SubstitutoPlano[];
   }[];
 };
 
@@ -111,6 +114,7 @@ const refeicaoPlanoSelect = {
       carboidratoG: true,
       fibraG: true,
       sodioMg: true,
+      substitutos: true,
     },
   },
 } satisfies Prisma.RefeicaoPlanoSelect;
@@ -138,6 +142,15 @@ type Row = Prisma.PlanoGetPayload<{ select: typeof planoSelect }>;
 
 const num = (value: Prisma.Decimal | null) => (value === null ? null : value.toNumber());
 
+/**
+ * Lê os substitutos gravados (JSON). Valor fora do formato esperado é
+ * tratado como lista vazia, nunca quebra a leitura do plano.
+ */
+const parseSubstitutosPlano = (value: unknown): SubstitutoPlano[] => {
+  const parsed = substitutoPlanoSchema.array().safeParse(value);
+  return parsed.success ? parsed.data : [];
+};
+
 const toItemRecord = (
   item: Row["refeicaoPlanos"][number]["itens"][number],
 ): ItemRefeicaoPlanoRecord => ({
@@ -150,6 +163,7 @@ const toItemRecord = (
   carboidratoG: num(item.carboidratoG),
   fibraG: num(item.fibraG),
   sodioMg: num(item.sodioMg),
+  substitutos: parseSubstitutosPlano(item.substitutos),
 });
 
 const toRefeicaoRecord = (
@@ -228,6 +242,7 @@ const toRefeicaoPlanoCreate = (refeicao: RefeicaoPlanoSnapshot) => ({
       carboidratoG: item.carboidratoG,
       fibraG: item.fibraG,
       sodioMg: item.sodioMg,
+      substitutos: item.substitutos ?? [],
     })),
   },
 });
@@ -372,9 +387,18 @@ export function createPlanRepository(db: Db) {
       id: string,
       pacienteId: string,
       ownerId: string,
+      refeicaoIds?: string[],
     ): Promise<{ planoId: string; nome: string } | null> {
       const original = await findTemplate(id);
       if (!original) return null;
+      // Seleção de refeições: sem a lista, aplicam-se todas; com a lista,
+      // só as refeições do modelo cujos ids foram selecionados.
+      const refeicoes =
+        refeicaoIds === undefined
+          ? original.refeicoes
+          : original.refeicoes.filter((refeicao) =>
+              refeicaoIds.includes(refeicao.id),
+            );
       const created = await db.plano.create({
         data: {
           modelo: false,
@@ -389,7 +413,7 @@ export function createPlanRepository(db: Db) {
           restricoes: original.restricoes,
           criadoPor: ownerId,
           refeicaoPlanos: {
-            create: original.refeicoes.map((refeicao) =>
+            create: refeicoes.map((refeicao) =>
               toRefeicaoPlanoCreate({
                 refeicaoId: refeicao.refeicaoId,
                 nome: refeicao.nome,

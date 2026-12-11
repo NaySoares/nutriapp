@@ -25,7 +25,9 @@ import { createFinanceController } from "./controllers/financeController.js";
 import { createReportService } from "./services/reportService.js";
 import { createReportController } from "./controllers/reportController.js";
 import { createFoodService } from "./services/foodService.js";
+import { createAlergicoService } from "./services/alergicoService.js";
 import { createFoodController } from "./controllers/foodController.js";
+import { createAlergicoController } from "./controllers/alergicoController.js";
 import { authenticate } from "./middleware/authenticate.js";
 import { createRepositories } from "./repositories/index.js";
 import { createMealService } from "./services/mealService.js";
@@ -189,6 +191,12 @@ export async function buildApp(
     sessions: repositories.sessions,
     foods: repositories.foods,
     nutritionists: repositories.nutritionists,
+    audit: auditService,
+  }));
+
+  const alergicos = createAlergicoController(createAlergicoService({
+    sessions: repositories.sessions,
+    alergicos: repositories.alergicos,
     audit: auditService,
   }));
 
@@ -360,6 +368,9 @@ export async function buildApp(
     privateApp.delete("/foods/:id", foods.remove);
     privateApp.post("/foods/:id/archive", foods.archive);
     privateApp.post("/foods/:id/restore", foods.restore);
+
+    privateApp.get("/alergicos", alergicos.list);
+    privateApp.post("/alergicos", alergicos.create);
 
     privateApp.get("/meals", meals.list);
     privateApp.post("/meals", meals.create);

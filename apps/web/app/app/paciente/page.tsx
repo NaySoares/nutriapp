@@ -35,7 +35,7 @@ import {
   ChevronRight,
 } from 'lucide-react';
 import Link from 'next/link';
-import { Suspense, useEffect, useState } from 'react';
+import { Suspense, useEffect, useRef, useState } from 'react';
 import { Button } from '../../../components/ui/button';
 import { useHeaderStore } from '../../../stores/header-store';
 import { toast } from 'sonner';
@@ -47,6 +47,8 @@ import { usePatientStore } from '../../../stores/patient-store';
 import { useSearchParams, useRouter } from 'next/navigation';
 import {
   AppointmentRecord,
+  AlergicoPage,
+  AlergicoRecord,
   CLASSIFICACAO_IMC_LABELS,
   DISTRIBUICAO_MACROS_PADRAO,
   ESPORTES_PRONTUARIO,
@@ -55,6 +57,7 @@ import {
   MeasurementRecord,
   metasMacros,
   NIVEIS_ATIVIDADE_PRONTUARIO,
+  normalizeSearchName,
   PatientRecord,
   PatientUpdateInput,
   PATIENT_STATUS,
@@ -69,6 +72,7 @@ import {
   calculateAgeByDate,
   formatarDataNascimento,
   parseDataPaciente,
+  toISODate,
 } from '../../../utils/date';
 import { InputSex } from '../../../components/ui/input';
 import MedicoesTab from '../../../components/paciente/medicoes';
@@ -158,19 +162,24 @@ function prontuarioParaForm(record: ProntuarioRecord | null): ProntuarioForm {
   };
 }
 
-/** DD/MM/AAAA com dia, mês e ano reais (mesmo critério do schema da API). */
-function dataBRValida(value: string): boolean {
-  const match = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(value);
+/** AAAA-MM-DD com dia, mês e ano reais e não futura (mesmo critério do schema da API, que valida DD/MM/AAAA). */
+function dataISOValida(value: string): boolean {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
   if (!match) return false;
-  const dia = Number(match[1]);
+  const ano = Number(match[1]);
   const mes = Number(match[2]);
-  const ano = Number(match[3]);
+  const dia = Number(match[3]);
   const data = new Date(ano, mes - 1, dia);
-  return (
-    data.getFullYear() === ano &&
-    data.getMonth() === mes - 1 &&
-    data.getDate() === dia
-  );
+  if (
+    data.getFullYear() !== ano ||
+    data.getMonth() !== mes - 1 ||
+    data.getDate() !== dia
+  ) {
+    return false;
+  }
+  const hoje = new Date();
+  hoje.setHours(0, 0, 0, 0);
+  return data.getTime() <= hoje.getTime();
 }
 
 function PatientDetailPageContent() {
@@ -197,7 +206,10 @@ function PatientDetailPageContent() {
   // Salvar envia só o que mudou para o PATCH /patients/:id.
   const [patient, setPatient] = useState<PatientRecord>();
   const [nome, setNome] = useState('');
-  const [dataNascimentoTexto, setDataNascimentoTexto] = useState('');
+  // Data de nascimento em AAAA-MM-DD: o campo é um datepicker nativo
+  // (mesmo padrão dos demais campos de data do sistema) e o valor só
+  // vira DD/MM/AAAA no PATCH, que é o formato que a API valida.
+  const [dataNascimentoISO, setDataNascimentoISO] = useState('');
   const [email, setEmail] = useState('');
   const [telefone, setTelefone] = useState('');
   const [profissao, setProfissao] = useState('');
@@ -219,6 +231,13 @@ function PatientDetailPageContent() {
   const [tempoSentado, setTempoSentado] = useState('');
   const [allergies, setAllergies] = useState<string[]>([]);
   const [newAllergy, setNewAllergy] = useState('');
+  // Busca de alérgicos no catálogo compartilhado (mesmo padrão da busca
+  // de alimentos, com debounce de 300 ms): o digitado pesquisa em
+  // GET /alergicos e o que não existe é criado com POST /alergicos ao
+  // adicionar — a lista do paciente continua no prontuário.
+  const [alergiaResultados, setAlergiaResultados] = useState<AlergicoRecord[]>([]);
+  const [alergiaBuscando, setAlergiaBuscando] = useState(false);
+  const alergiaTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [medications, setMedications] = useState('');
   const [precautions, setPrecautions] = useState('');
   const [anamneseTexto, setAnamneseTexto] = useState('');
@@ -231,7 +250,9 @@ function PatientDetailPageContent() {
   useEffect(() => {
     if (!patient) return;
     setNome(patient.nome);
-    setDataNascimentoTexto(formatarDataNascimento(patient.dataNascimento));
+    setDataNascimentoISO(
+      toISODate(formatarDataNascimento(patient.dataNascimento)) ?? '',
+    );
     setSexo(patient.sexo);
     setEmail(patient.email ?? '');
     setTelefone(patient.telefone ?? '');
@@ -384,9 +405,6 @@ function PatientDetailPageContent() {
   const distribuicao =
     ultimoPlano?.distribuicaoMacros ?? { ...DISTRIBUICAO_MACROS_PADRAO };
   const metas = alvoKcal !== null ? metasMacros(alvoKcal, distribuicao) : null;
-  const cinturaCm = ultimaMedicao?.circunferencias?.cintura;
-  const relacaoCinturaAltura =
-    ultimaMedicao && cinturaCm ? cinturaCm / ultimaMedicao.alturaCm : null;
   const variacaoPeso =
     ultimaMedicao && medicaoAnterior
       ? ultimaMedicao.pesoKg - medicaoAnterior.pesoKg
@@ -452,6 +470,70 @@ function PatientDetailPageContent() {
     });
   }
 
+  /**
+   * Pesquisa o digitado no catálogo de alérgicos (mesmo padrão da busca
+   * de alimentos: debounce de 300 ms, GET /alergicos com pageSize 20).
+   */
+  function buscarAlergicos(query: string) {
+    setNewAllergy(query);
+    if (alergiaTimer.current) clearTimeout(alergiaTimer.current);
+    if (!query.trim()) {
+      setAlergiaResultados([]);
+      return;
+    }
+    alergiaTimer.current = setTimeout(() => {
+      setAlergiaBuscando(true);
+      apiRequest<AlergicoPage>(
+        `/alergicos?q=${encodeURIComponent(query)}&pageSize=20`,
+      )
+        .then((response) => setAlergiaResultados(response.items))
+        .catch(() => setAlergiaResultados([]))
+        .finally(() => setAlergiaBuscando(false));
+    }, 300);
+  }
+
+  /**
+   * Adiciona um alérgico à lista do paciente (que só é salva no
+   * prontuário ao clicar em "Salvar alterações"). Se o nome já está no
+   * catálogo, só entra na lista; se não existe, é criado no catálogo
+   * (POST /alergicos, idempotente) antes de entrar na lista. Não duplica
+   * um nome que já está na lista do paciente.
+   */
+  async function adicionarAlergia(nomeInformado?: string) {
+    const nome = (nomeInformado ?? newAllergy).trim();
+    if (!nome) return;
+    if (
+      allergies.some(
+        (item) => normalizeSearchName(item) === normalizeSearchName(nome),
+      )
+    ) {
+      setNewAllergy('');
+      setAlergiaResultados([]);
+      return;
+    }
+    const noCatalogo = alergiaResultados.some(
+      (item) => normalizeSearchName(item.nome) === normalizeSearchName(nome),
+    );
+    if (!noCatalogo) {
+      try {
+        await apiRequest<{ alergico: AlergicoRecord }>('/alergicos', {
+          method: 'POST',
+          data: { nome },
+        });
+      } catch (reason) {
+        toast.error(
+          reason instanceof Error
+            ? reason.message
+            : 'Erro ao criar o alérgico.',
+        );
+        return;
+      }
+    }
+    setAllergies((current) => [...current, nome]);
+    setNewAllergy('');
+    setAlergiaResultados([]);
+  }
+
   /** Salva o cadastro (só o que mudou) e o prontuário (só se mudou). */
   async function salvarAlteracoes() {
     if (!patientId || !patient || salvando) return;
@@ -459,19 +541,21 @@ function PatientDetailPageContent() {
       toast.error('Informe o nome do paciente.');
       return;
     }
+    const nascimentoAtualISO =
+      toISODate(formatarDataNascimento(patient.dataNascimento)) ?? '';
     if (
-      dataNascimentoTexto !== formatarDataNascimento(patient.dataNascimento) &&
-      !dataBRValida(dataNascimentoTexto)
+      dataNascimentoISO !== nascimentoAtualISO &&
+      !dataISOValida(dataNascimentoISO)
     ) {
-      toast.error('Data de nascimento inválida. Use o formato DD/MM/AAAA.');
+      toast.error('Data de nascimento inválida.');
       return;
     }
     setSalvando(true);
     try {
       const patch: PatientUpdateInput = {};
       if (nome.trim() !== patient.nome) patch.nome = nome.trim();
-      if (dataNascimentoTexto !== formatarDataNascimento(patient.dataNascimento))
-        patch.dataNascimento = dataNascimentoTexto;
+      if (dataNascimentoISO !== nascimentoAtualISO)
+        patch.dataNascimento = formatarDataNascimento(dataNascimentoISO);
       if (sexo !== patient.sexo) patch.sexo = sexo;
       if (email.trim() !== (patient.email ?? ''))
         patch.email = email.trim() === '' ? null : email.trim();
@@ -764,6 +848,23 @@ function PatientDetailPageContent() {
                   trend="neutral"
                 />
                 <Metric
+                  icon={HeartPulse}
+                  label="Relação cintura/quadril"
+                  value={
+                    ultimaMedicao?.rcq === null ||
+                    ultimaMedicao?.rcq === undefined
+                      ? '—'
+                      : fmt(ultimaMedicao.rcq, 2)
+                  }
+                  detail={
+                    ultimaMedicao?.rcq === null ||
+                    ultimaMedicao?.rcq === undefined
+                      ? 'Informe cintura e quadril'
+                      : 'Indicador de triagem, não diagnóstico'
+                  }
+                  trend="neutral"
+                />
+                <Metric
                   icon={Flame}
                   label="Gasto energético estimado"
                   value={ultimaMedicao ? `${fmt(ultimaMedicao.getKcal)} kcal` : '—'}
@@ -773,25 +874,6 @@ function PatientDetailPageContent() {
                       : 'Registre uma medição na aba Antropometria'
                   }
                   trend="neutral"
-                />
-                <Metric
-                  icon={HeartPulse}
-                  label="Relação cintura/altura"
-                  value={relacaoCinturaAltura !== null ? fmt(relacaoCinturaAltura, 2) : '—'}
-                  detail={
-                    relacaoCinturaAltura !== null
-                      ? relacaoCinturaAltura < 0.5
-                        ? 'Abaixo do ponto de atenção de 0,50'
-                        : 'Requer avaliação contextual'
-                      : 'Sem medida de cintura registrada'
-                  }
-                  trend={
-                    relacaoCinturaAltura !== null
-                      ? relacaoCinturaAltura < 0.5
-                        ? 'good'
-                        : 'warning'
-                      : 'neutral'
-                  }
                 />
               </div>
               <div className="grid grid-cols-1 gap-5 xl:grid-cols-[1.15fr_.85fr]">
@@ -1072,10 +1154,10 @@ function PatientDetailPageContent() {
                     onChange={setNome}
                     editable={editing}
                   />
-                  <Field
+                  <DateField
                     label="Data de nascimento"
-                    value={dataNascimentoTexto}
-                    onChange={setDataNascimentoTexto}
+                    value={dataNascimentoISO}
+                    onChange={setDataNascimentoISO}
                     editable={editing}
                   />
                   <InputSex
@@ -1266,28 +1348,52 @@ function PatientDetailPageContent() {
                     <div className="mt-3 flex gap-2">
                       <input
                         value={newAllergy}
-                        onChange={(e) => setNewAllergy(e.target.value)}
+                        onChange={(e) => buscarAlergicos(e.target.value)}
                         disabled={!editing}
                         placeholder="Adicionar alergia ou intolerância"
+                        aria-label="Buscar ou adicionar alergia"
                         className="form-control flex-1 disabled:bg-[var(--panel-soft)]"
                       />
                       <button
                         disabled={!editing}
-                        onClick={() => {
-                          if (newAllergy.trim()) {
-                            setAllergies((current) => [
-                              ...current,
-                              newAllergy.trim(),
-                            ]);
-                            setNewAllergy('');
-                          }
-                        }}
+                        onClick={() => void adicionarAlergia()}
                         className="btn-secondary"
                       >
                         <Plus size={13} />
                         Adicionar
                       </button>
                     </div>
+                    {editing && newAllergy.trim() !== '' && (
+                      <div className="mt-2 max-h-56 space-y-1 overflow-y-auto">
+                        {alergiaBuscando && (
+                          <p className="p-2 text-[11px] text-[var(--muted)]">
+                            Buscando…
+                          </p>
+                        )}
+                        {!alergiaBuscando && alergiaResultados.length === 0 && (
+                          <p className="p-2 text-[11px] text-[var(--muted)]">
+                            Nenhum alérgico encontrado. Clique em Adicionar
+                            para criar “{newAllergy.trim()}” na lista.
+                          </p>
+                        )}
+                        {alergiaResultados.map((item) => (
+                          <button
+                            key={item.id}
+                            type="button"
+                            onClick={() => void adicionarAlergia(item.nome)}
+                            className="flex w-full items-center justify-between rounded-lg border border-[var(--line)] p-3 text-left hover:bg-[var(--panel-soft)]"
+                          >
+                            <span className="text-[11px] font-semibold">
+                              {item.nome}
+                            </span>
+                            <Plus
+                              size={13}
+                              className="text-[var(--green-text)]"
+                            />
+                          </button>
+                        ))}
+                      </div>
+                    )}
                   </div>
                   <div className="mb-4">
                     <label className="mb-1.5 block text-[11px] font-semibold text-[var(--muted)]">
@@ -1322,7 +1428,10 @@ function PatientDetailPageContent() {
           )}
 
           {tab === 'Antropometria' && (
-            <MedicoesTab pacienteId={patientId ?? ''} />
+            <MedicoesTab
+              pacienteId={patientId ?? ''}
+              onMedicoesChange={setMedicoes}
+            />
           )}
 
           {tab === 'Plano alimentar' && (
@@ -1574,6 +1683,41 @@ function Field({
       </label>
       <input
         value={value ?? ''}
+        onChange={(e) => onChange?.(e.target.value)}
+        disabled={!editable}
+        className="form-control disabled:bg-[var(--panel-soft)] disabled:text-[var(--ink-soft)]"
+      />
+    </div>
+  );
+}
+
+/**
+ * Campo de data com o datepicker nativo — o mesmo padrão dos demais
+ * campos de data do sistema (lembrete, financeiro, relatórios): input
+ * `type="date"` com `.form-control`, valor em AAAA-MM-DD. `max` impede
+ * data futura no próprio seletor (a validação no salvar cobre o resto).
+ */
+function DateField({
+  label,
+  value,
+  onChange,
+  editable,
+}: {
+  label: string;
+  value: string | undefined;
+  onChange?: (value: string) => void;
+  editable: boolean;
+}) {
+  const hojeISO = new Date().toLocaleDateString('en-CA');
+  return (
+    <div>
+      <label className="mb-1.5 block text-[11px] font-semibold text-[var(--muted)]">
+        {label}
+      </label>
+      <input
+        type="date"
+        value={value ?? ''}
+        max={hojeISO}
         onChange={(e) => onChange?.(e.target.value)}
         disabled={!editable}
         className="form-control disabled:bg-[var(--panel-soft)] disabled:text-[var(--ink-soft)]"

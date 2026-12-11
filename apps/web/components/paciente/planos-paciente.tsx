@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  ArrowLeftRight,
   Check,
   CheckCircle2,
   Clock3,
@@ -18,6 +19,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import {
+  ajustarDistribuicaoMacros,
   CATEGORIA_REFEICAO,
   calculateAge,
   calculateGet,
@@ -25,6 +27,7 @@ import {
   DEFAULT_ACTIVITY_FACTORS,
   DISTRIBUICAO_MACROS_PADRAO,
   metasMacros,
+  type CampoDistribuicaoMacros,
   type DistribuicaoMacros,
   type FoodPage,
   type FoodRecord,
@@ -147,13 +150,14 @@ function somarValores(
   );
 }
 
-interface Substitute {
-  name: string;
-  amount: number;
-  kcal100: number;
-  protein100: number;
-  carbs100: number;
-  fat100: number;
+/** Alimento substituto de um item, editável como um alimento normal. */
+interface SubstituteEdit {
+  key: string;
+  alimentoId: string | null;
+  alimentoNome: string;
+  gramas: number;
+  /** Valores por 100 g, para recalcular a porção localmente. */
+  por100: NutrientesPorcao | null;
 }
 
 interface ItemEdit {
@@ -168,6 +172,11 @@ interface ItemEdit {
   ordem: number;
   /** Valores por 100 g, para recalcular a porção localmente. */
   por100: NutrientesPorcao | null;
+  /**
+   * Substitutos do item, salvos no plano. Agem como alimentos normais
+   * (quantidade, macros), mas NÃO somam nos macros do prontuário.
+   */
+  substitutos: SubstituteEdit[];
 }
 
 interface MealEdit {
@@ -184,6 +193,35 @@ interface MealEdit {
   ordem: number;
   porcaoGramas: number | null;
   itens: ItemEdit[];
+}
+
+function substituteEditFromRecord(
+  substituto: PlanoPacienteRecord["refeicoes"][number]["itens"][number]["substitutos"][number],
+  key: string,
+): SubstituteEdit {
+  // Valor por 100 g a partir do snapshot da porção (null nunca vira zero).
+  const por100De = (valor: number | null | undefined): number | null =>
+    valor === null || valor === undefined
+      ? null
+      : (valor * 100) / substituto.gramas;
+  const por100: NutrientesPorcao | null =
+    substituto.gramas > 0
+      ? {
+          energiaKcal: por100De(substituto.energiaKcal),
+          proteinaG: por100De(substituto.proteinaG),
+          lipidiosG: por100De(substituto.lipidiosG),
+          carboidratoG: por100De(substituto.carboidratoG),
+          fibraG: por100De(substituto.fibraG),
+          sodioMg: por100De(substituto.sodioMg),
+        }
+      : null;
+  return {
+    key,
+    alimentoId: substituto.alimentoId ?? null,
+    alimentoNome: substituto.alimentoNome,
+    gramas: substituto.gramas,
+    por100,
+  };
 }
 
 function itemEditFromRecord(
@@ -220,6 +258,9 @@ function itemEditFromRecord(
     quantidadeMedida: item.quantidadeMedida,
     ordem: item.ordem,
     por100,
+    substitutos: (item.substitutos ?? []).map((substituto, index) =>
+      substituteEditFromRecord(substituto, `${key}-sub-${index}`),
+    ),
   };
 }
 
@@ -270,7 +311,6 @@ export function PlanosPacienteTab({ pacienteId }: { pacienteId: string }) {
   const [metodo, setMetodo] = useState<MetodoEstimativa>("mifflin");
   const [atividade, setAtividade] = useState<NivelAtividade>("moderado");
   const [meals, setMeals] = useState<MealEdit[]>([]);
-  const [substitutos, setSubstitutos] = useState<Record<string, Substitute[]>>({});
 
   // Modais.
   const [showAddFood, setShowAddFood] = useState<string | null>(null);
@@ -291,6 +331,7 @@ export function PlanosPacienteTab({ pacienteId }: { pacienteId: string }) {
   const [subQuery, setSubQuery] = useState("");
   const [subResults, setSubResults] = useState<FoodRecord[]>([]);
   const [subSelectedId, setSubSelectedId] = useState("");
+  const [subSelectedAmount, setSubSelectedAmount] = useState("100");
 
   const keyCounter = useRef(0);
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -362,6 +403,12 @@ export function PlanosPacienteTab({ pacienteId }: { pacienteId: string }) {
   // quando só a lista muda (eco do save), para não reconstruir a edição.
   useEffect(() => {
     if (planoId === syncedPlanoId.current) return;
+    // Corrida no carregamento: `setPlanoId` pode chegar antes de
+    // `setPlanos` — sem a lista, o plano não seria encontrado e o
+    // `syncedPlanoId` já marcado faria a sincronização nunca acontecer.
+    // Espera a lista chegar; plano removido da lista continua caindo no
+    // `atual = null` abaixo, como antes.
+    if (planoId && planos.length === 0) return;
     syncedPlanoId.current = planoId;
     if (!planoId) {
       setPlano(null);
@@ -371,7 +418,6 @@ export function PlanosPacienteTab({ pacienteId }: { pacienteId: string }) {
     const atual = planos.find((item) => item.id === planoId) ?? null;
     setPlano(atual);
     setDraft(false);
-    setSubstitutos({});
     setShowSubstitutes(null);
     if (atual) {
       setNome(atual.nome);
@@ -425,6 +471,8 @@ export function PlanosPacienteTab({ pacienteId }: { pacienteId: string }) {
     return { tmb, get };
   }, [ultimaMedicao, idade, paciente, metodo, atividade]);
 
+  // Totais do plano: somam só os itens normais. Os substitutos vivem
+  // dentro de cada item e NUNCA entram aqui (nem no resumo do servidor).
   const totaisLocais = useMemo(
     () =>
       somarValores(
@@ -459,6 +507,14 @@ export function PlanosPacienteTab({ pacienteId }: { pacienteId: string }) {
         medidaDescricao: item.medidaDescricao ?? undefined,
         quantidadeMedida: item.quantidadeMedida ?? undefined,
         ordem: ordemItem,
+        // Substitutos viajam junto com o item e são salvos no plano; os
+        // totais do plano somam só os itens normais (ver `totaisLocais`).
+        substitutos: item.substitutos.map((sub) => ({
+          alimentoId: sub.alimentoId ?? undefined,
+          alimentoNome: sub.alimentoNome,
+          gramas: sub.gramas,
+          ...valoresDaPorcao(sub.por100, sub.gramas),
+        })),
       })),
     }));
   }, []);
@@ -590,6 +646,19 @@ export function PlanosPacienteTab({ pacienteId }: { pacienteId: string }) {
     };
   }, [salvar]);
 
+  // ESC fecha os modais da aba (adicionar alimento e nova refeição).
+  useEffect(() => {
+    if (showAddFood === null && !showNewMeal) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setShowAddFood(null);
+        setShowNewMeal(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [showAddFood, showNewMeal]);
+
   function marcarMealsSujas() {
     mealsDirty.current = true;
   }
@@ -668,6 +737,7 @@ export function PlanosPacienteTab({ pacienteId }: { pacienteId: string }) {
                   quantidadeMedida: null,
                   ordem: meal.itens.length,
                   por100: por100DoAlimento(food),
+                  substitutos: [],
                 },
               ],
             }),
@@ -682,27 +752,94 @@ export function PlanosPacienteTab({ pacienteId }: { pacienteId: string }) {
   function addSubstitute(mealKey: string, itemKey: string) {
     const food = subResults.find((item) => item.id === subSelectedId);
     if (!food) return;
-    const alvo = meals
-      .find((meal) => meal.key === mealKey)
-      ?.itens.find((item) => item.key === itemKey);
-    if (!alvo) return;
-    const por100 = por100DoAlimento(food);
-    setSubstitutos((current) => ({
-      ...current,
-      [itemKey]: [
-        ...(current[itemKey] ?? []),
-        {
-          name: food.nome,
-          amount: alvo.gramas,
-          kcal100: por100.energiaKcal ?? 0,
-          protein100: por100.proteinaG ?? 0,
-          carbs100: por100.carboidratoG ?? 0,
-          fat100: por100.lipidiosG ?? 0,
-        },
-      ],
-    }));
+    const gramas = Math.max(1, Number(subSelectedAmount) || 100);
+    atualizarMeals((current) =>
+      current.map((meal) =>
+        meal.key !== mealKey
+          ? meal
+          : desvincularSePreciso({
+              ...meal,
+              itens: meal.itens.map((item) =>
+                item.key !== itemKey
+                  ? item
+                  : {
+                      ...item,
+                      substitutos: [
+                        ...item.substitutos,
+                        {
+                          key: nextKey("sub"),
+                          alimentoId: food.id,
+                          alimentoNome: food.nome,
+                          gramas,
+                          por100: por100DoAlimento(food),
+                        },
+                      ],
+                    },
+              ),
+            }),
+      ),
+    );
     setShowSubstitutes(null);
-    notify("Substituto adicionado para comparação nutricional.");
+    notify("Substituto adicionado. Ele fica salvo no plano, sem somar nos macros.");
+  }
+
+  function updateSubstituteAmount(
+    mealKey: string,
+    itemKey: string,
+    subKey: string,
+    amount: number,
+  ) {
+    const gramas = Number.isNaN(amount) ? 0 : Math.max(0, amount);
+    atualizarMeals((current) =>
+      current.map((meal) =>
+        meal.key !== mealKey
+          ? meal
+          : desvincularSePreciso({
+              ...meal,
+              itens: meal.itens.map((item) =>
+                item.key !== itemKey
+                  ? item
+                  : {
+                      ...item,
+                      substitutos: item.substitutos.map((sub) =>
+                        sub.key === subKey ? { ...sub, gramas } : sub,
+                      ),
+                    },
+              ),
+            }),
+      ),
+    );
+  }
+
+  function removeSubstitute(mealKey: string, itemKey: string, subKey: string) {
+    atualizarMeals((current) =>
+      current.map((meal) =>
+        meal.key !== mealKey
+          ? meal
+          : desvincularSePreciso({
+              ...meal,
+              itens: meal.itens.map((item) =>
+                item.key !== itemKey
+                  ? item
+                  : {
+                      ...item,
+                      substitutos: item.substitutos.filter(
+                        (sub) => sub.key !== subKey,
+                      ),
+                    },
+              ),
+            }),
+      ),
+    );
+  }
+
+  /**
+   * Sliders de macros: o valor informado é fixado e os outros dois
+   * compensam para a soma continuar em 100% (regra em `shared`).
+   */
+  function atualizarDistribuicao(campo: CampoDistribuicaoMacros, valor: number) {
+    setDistribuicao((current) => ajustarDistribuicaoMacros(current, campo, valor));
+    marcarPlanoSujo();
   }
 
   function createMeal(event: React.FormEvent<HTMLFormElement>) {
@@ -742,7 +879,6 @@ export function PlanosPacienteTab({ pacienteId }: { pacienteId: string }) {
     setMetaKcal(null);
     setDistribuicao({ ...DISTRIBUICAO_MACROS_PADRAO });
     setMeals([]);
-    setSubstitutos({});
     mealsDirty.current = false;
     planDirty.current = false;
   }
@@ -961,9 +1097,9 @@ export function PlanosPacienteTab({ pacienteId }: { pacienteId: string }) {
 
       <section className="panel p-4">
         <div className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <Utensils size={17} className="text-[var(--green-text)]" />
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-2">
+              <Utensils size={17} className="shrink-0 text-[var(--green-text)]" />
               <input
                 aria-label="Nome do plano"
                 value={nome}
@@ -973,16 +1109,18 @@ export function PlanosPacienteTab({ pacienteId }: { pacienteId: string }) {
                 }}
                 className="min-w-0 flex-1 bg-transparent text-[15px] font-bold outline-none"
               />
-              <span className="rounded-full bg-[var(--green-soft)] px-2 py-1 text-[10px] font-semibold text-[var(--green-text)]">
+            </div>
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              <span className="whitespace-nowrap rounded-full bg-[var(--green-soft)] px-2 py-1 text-[10px] font-semibold text-[var(--green-text)]">
                 Rascunho editável
               </span>
               {plano?.versaoDe && (
-                <span className="rounded-full bg-[var(--green-soft)] px-2 py-1 text-[10px] font-semibold text-[var(--green-text)]">
+                <span className="whitespace-nowrap rounded-full bg-[var(--green-soft)] px-2 py-1 text-[10px] font-semibold text-[var(--green-text)]">
                   Aplicado de modelo
                 </span>
               )}
               {draft && (
-                <span className="rounded-full bg-[var(--amber-soft)] px-2 py-1 text-[10px] font-semibold text-[var(--amber-text)]">
+                <span className="whitespace-nowrap rounded-full bg-[var(--amber-soft)] px-2 py-1 text-[10px] font-semibold text-[var(--amber-text)]">
                   Novo plano — não salvo
                 </span>
               )}
@@ -1213,37 +1351,19 @@ export function PlanosPacienteTab({ pacienteId }: { pacienteId: string }) {
               label="Carboidratos"
               value={distribuicao.carboidratoPct}
               color="text-[var(--green-text)]"
-              onChange={(value) => {
-                setDistribuicao((current) => ({
-                  ...current,
-                  carboidratoPct: value,
-                }));
-                marcarPlanoSujo();
-              }}
+              onChange={(value) => atualizarDistribuicao("carboidratoPct", value)}
             />
             <MacroSlider
               label="Proteínas"
               value={distribuicao.proteinaPct}
               color="text-[var(--amber-text)]"
-              onChange={(value) => {
-                setDistribuicao((current) => ({
-                  ...current,
-                  proteinaPct: value,
-                }));
-                marcarPlanoSujo();
-              }}
+              onChange={(value) => atualizarDistribuicao("proteinaPct", value)}
             />
             <MacroSlider
               label="Lipídios"
               value={distribuicao.gorduraPct}
               color="text-[var(--blue-text)]"
-              onChange={(value) => {
-                setDistribuicao((current) => ({
-                  ...current,
-                  gorduraPct: value,
-                }));
-                marcarPlanoSujo();
-              }}
+              onChange={(value) => atualizarDistribuicao("gorduraPct", value)}
             />
           </div>
           {metas && (
@@ -1332,8 +1452,8 @@ export function PlanosPacienteTab({ pacienteId }: { pacienteId: string }) {
                       {fmt(meal.total.energiaKcal)} kcal
                     </div>
                     <div className="text-[10px] text-[var(--muted)]">
-                      P {fmt(meal.total.proteinaG, 1)}g · C{" "}
-                      {fmt(meal.total.carboidratoG, 1)}g · L{" "}
+                      C {fmt(meal.total.carboidratoG, 1)}g · P{" "}
+                      {fmt(meal.total.proteinaG, 1)}g · L{" "}
                       {fmt(meal.total.lipidiosG, 1)}g
                     </div>
                   </div>
@@ -1350,7 +1470,6 @@ export function PlanosPacienteTab({ pacienteId }: { pacienteId: string }) {
                 <div className="space-y-2">
                   {meal.itens.map((food) => {
                     const valores = valoresDaPorcao(food.por100, food.gramas);
-                    const subs = substitutos[food.key] ?? [];
                     return (
                       <div
                         key={food.key}
@@ -1365,14 +1484,14 @@ export function PlanosPacienteTab({ pacienteId }: { pacienteId: string }) {
                               {valores.energiaKcal === null
                                 ? "—"
                                 : `${fmt(valores.energiaKcal)} kcal`}{" "}
-                              · P{" "}
-                              {valores.proteinaG === null
-                                ? "—"
-                                : `${fmt(valores.proteinaG, 1)}g`}{" "}
                               · C{" "}
                               {valores.carboidratoG === null
                                 ? "—"
                                 : `${fmt(valores.carboidratoG, 1)}g`}{" "}
+                              · P{" "}
+                              {valores.proteinaG === null
+                                ? "—"
+                                : `${fmt(valores.proteinaG, 1)}g`}{" "}
                               · L{" "}
                               {valores.lipidiosG === null
                                 ? "—"
@@ -1402,16 +1521,23 @@ export function PlanosPacienteTab({ pacienteId }: { pacienteId: string }) {
                           </label>
                           <button
                             className="rounded-md p-1.5 text-[var(--muted)] hover:bg-[var(--green-soft)] hover:text-[var(--green-text)] print:hidden"
-                            onClick={() =>
-                              setShowSubstitutes(
-                                showSubstitutes?.itemKey === food.key
-                                  ? null
-                                  : { mealKey: meal.key, itemKey: food.key },
-                              )
-                            }
+                            onClick={() => {
+                              if (showSubstitutes?.itemKey === food.key) {
+                                setShowSubstitutes(null);
+                              } else {
+                                setShowSubstitutes({
+                                  mealKey: meal.key,
+                                  itemKey: food.key,
+                                });
+                                setSubQuery("");
+                                setSubResults([]);
+                                setSubSelectedId("");
+                                setSubSelectedAmount(String(food.gramas));
+                              }
+                            }}
                             title="Adicionar substituto"
                           >
-                            <Copy size={13} />
+                            <ArrowLeftRight size={13} />
                           </button>
                           <button
                             className="rounded-md p-1.5 text-[var(--muted)] hover:bg-[var(--red-soft)] hover:text-[var(--red-text)] print:hidden"
@@ -1421,36 +1547,109 @@ export function PlanosPacienteTab({ pacienteId }: { pacienteId: string }) {
                             <Trash2 size={13} />
                           </button>
                         </div>
-                        {subs.length > 0 && (
-                          <div className="mt-2 space-y-1 border-t border-dashed border-[var(--line)] pt-2">
-                            {subs.map((sub, i) => {
+                        {food.substitutos.length > 0 && (
+                          <div className="mt-2 space-y-2 border-t border-dashed border-[var(--line)] pt-2">
+                            {food.substitutos.map((sub) => {
+                              const valoresSub = valoresDaPorcao(
+                                sub.por100,
+                                sub.gramas,
+                              );
                               const por100 = food.por100;
                               const diff = (a: number, b: number) =>
                                 Math.abs(a - b) / Math.max(b, 1);
                               const compatible =
                                 por100 !== null &&
+                                sub.por100 !== null &&
                                 [
-                                  diff(sub.kcal100, por100.energiaKcal ?? 0),
-                                  diff(sub.protein100, por100.proteinaG ?? 0),
-                                  diff(sub.carbs100, por100.carboidratoG ?? 0),
-                                  diff(sub.fat100, por100.lipidiosG ?? 0),
+                                  diff(
+                                    sub.por100.energiaKcal ?? 0,
+                                    por100.energiaKcal ?? 0,
+                                  ),
+                                  diff(
+                                    sub.por100.proteinaG ?? 0,
+                                    por100.proteinaG ?? 0,
+                                  ),
+                                  diff(
+                                    sub.por100.carboidratoG ?? 0,
+                                    por100.carboidratoG ?? 0,
+                                  ),
+                                  diff(
+                                    sub.por100.lipidiosG ?? 0,
+                                    por100.lipidiosG ?? 0,
+                                  ),
                                 ].every((d) => d <= 0.2);
                               return (
                                 <div
-                                  key={`${sub.name}-${i}`}
-                                  className="flex flex-wrap items-center justify-between gap-2 text-[10px]"
+                                  key={sub.key}
+                                  className="rounded-lg border border-[var(--line)] bg-[var(--panel-soft)] p-2"
                                 >
-                                  <span className="text-[var(--ink-soft)]">
-                                    ↳ Substituto: {sub.name} ({fmt(sub.amount)}{" "}
-                                    g)
-                                  </span>
-                                  <span
-                                    className={`rounded-full px-2 py-1 font-semibold ${compatible ? "bg-[var(--green-soft)] text-[var(--green-text)]" : "bg-[var(--amber-soft)] text-[var(--amber-text)]"}`}
-                                  >
-                                    {compatible
-                                      ? "✓ Alimento compatível"
-                                      : "Comparar porções"}
-                                  </span>
+                                  <div className="flex flex-wrap items-center gap-3">
+                                    <div className="min-w-0 flex-1">
+                                      <div className="text-[11px] font-semibold">
+                                        ↳ Substituto: {sub.alimentoNome}
+                                      </div>
+                                      <div className="mt-1 text-[10px] text-[var(--muted)]">
+                                        {valoresSub.energiaKcal === null
+                                          ? "—"
+                                          : `${fmt(valoresSub.energiaKcal)} kcal`}{" "}
+                                        · C{" "}
+                                        {valoresSub.carboidratoG === null
+                                          ? "—"
+                                          : `${fmt(valoresSub.carboidratoG, 1)}g`}{" "}
+                                        · P{" "}
+                                        {valoresSub.proteinaG === null
+                                          ? "—"
+                                          : `${fmt(valoresSub.proteinaG, 1)}g`}{" "}
+                                        · L{" "}
+                                        {valoresSub.lipidiosG === null
+                                          ? "—"
+                                          : `${fmt(valoresSub.lipidiosG, 1)}g`}
+                                      </div>
+                                    </div>
+                                    <label className="flex items-center gap-1 text-[10px] text-[var(--muted)]">
+                                      Porção{" "}
+                                      <input
+                                        aria-label={`Porção do substituto ${sub.alimentoNome} em gramas`}
+                                        type="number"
+                                        min="0"
+                                        value={sub.gramas}
+                                        onChange={(e) =>
+                                          updateSubstituteAmount(
+                                            meal.key,
+                                            food.key,
+                                            sub.key,
+                                            Number(e.target.value),
+                                          )
+                                        }
+                                        className="w-16 rounded-md border border-[var(--line)] bg-[var(--panel)] px-2 py-1 text-[11px] text-[var(--ink)] print:hidden"
+                                      />
+                                      <span className="hidden print:inline">
+                                        {sub.gramas} g
+                                      </span>
+                                      <span>g</span>
+                                    </label>
+                                    <span
+                                      className={`rounded-full px-2 py-1 text-[10px] font-semibold ${compatible ? "bg-[var(--green-soft)] text-[var(--green-text)]" : "bg-[var(--amber-soft)] text-[var(--amber-text)]"}`}
+                                    >
+                                      {compatible
+                                        ? "✓ Alimento compatível"
+                                        : "Comparar porções"}
+                                    </span>
+                                    <button
+                                      className="rounded-md p-1.5 text-[var(--muted)] hover:bg-[var(--red-soft)] hover:text-[var(--red-text)] print:hidden"
+                                      onClick={() =>
+                                        removeSubstitute(
+                                          meal.key,
+                                          food.key,
+                                          sub.key,
+                                        )
+                                      }
+                                      title="Remover substituto"
+                                      aria-label={`Remover substituto ${sub.alimentoNome}`}
+                                    >
+                                      <Trash2 size={13} />
+                                    </button>
+                                  </div>
                                 </div>
                               );
                             })}
@@ -1491,22 +1690,40 @@ export function PlanosPacienteTab({ pacienteId }: { pacienteId: string }) {
                                   </button>
                                 ))}
                               </div>
-                              <button
-                                onClick={() =>
-                                  addSubstitute(meal.key, food.key)
-                                }
-                                className="btn-secondary mt-2"
-                                disabled={!subSelectedId}
-                              >
-                                <Plus size={12} />
-                                Comparar
-                              </button>
+                              <div className="mt-4 flex items-end gap-3">
+                                <div className="flex-1">
+                                  <label className="mb-1.5 block text-[11px] font-semibold text-[var(--muted)]">
+                                    Porção (g)
+                                  </label>
+                                  <input
+                                    type="number"
+                                    min="1"
+                                    aria-label="Porção do substituto em gramas"
+                                    value={subSelectedAmount}
+                                    onChange={(e) =>
+                                      setSubSelectedAmount(e.target.value)
+                                    }
+                                    className="form-control"
+                                  />
+                                </div>
+                                <button
+                                  onClick={() =>
+                                    addSubstitute(meal.key, food.key)
+                                  }
+                                  className="btn-secondary"
+                                  disabled={!subSelectedId}
+                                >
+                                  <Plus size={12} />
+                                  Adicionar substituto
+                                </button>
+                              </div>
                               <p className="mt-2 text-[10px] text-[var(--muted)]">
                                 A compatibilidade usa uma tolerância de ±20% em
                                 energia e macronutrientes por 100 g. A porção
                                 equivalente deve ser revisada pelo
-                                nutricionista. Substitutos não são salvos no
-                                plano — servem só para comparação.
+                                nutricionista. Substitutos ficam salvos no
+                                plano e aparecem no prontuário, mas não somam
+                                nos macros do plano.
                               </p>
                             </div>
                           )}
@@ -1548,12 +1765,12 @@ export function PlanosPacienteTab({ pacienteId }: { pacienteId: string }) {
             </div>
             <div className="grid grid-cols-3 gap-2">
               <Derived
-                label="Proteínas"
-                value={`${fmt(totaisLocais.proteinaG, 1)} g`}
-              />
-              <Derived
                 label="Carboidratos"
                 value={`${fmt(totaisLocais.carboidratoG, 1)} g`}
+              />
+              <Derived
+                label="Proteínas"
+                value={`${fmt(totaisLocais.proteinaG, 1)} g`}
               />
               <Derived
                 label="Lipídios"
@@ -1599,13 +1816,13 @@ export function PlanosPacienteTab({ pacienteId }: { pacienteId: string }) {
             <div className="relative mb-3">
               <Search
                 size={14}
-                className="absolute left-3 top-3 text-[var(--muted)]"
+                className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--muted)]"
               />
               <input
                 value={foodQuery}
                 onChange={(e) => buscarAlimentos(e.target.value)}
                 placeholder="Buscar alimento..."
-                className="form-control pl-9"
+                className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel)] py-2 pl-9 pr-3 text-[12px] text-[var(--ink)] outline-none focus:border-[var(--line-strong)]"
               />
             </div>
             <div className="max-h-56 space-y-1 overflow-y-auto">
@@ -1784,13 +2001,29 @@ function AplicarModeloPanel({
   const [modelos, setModelos] = useState<PlanoModeloPage["items"]>([]);
   const [loading, setLoading] = useState(false);
   const [aplicandoId, setAplicandoId] = useState<string | null>(null);
+  // Refeições expandidas por modelo (para selecionar) e refeições
+  // selecionadas por modelo: todas começam selecionadas.
+  const [expandidoId, setExpandidoId] = useState<string | null>(null);
+  const [selecionadas, setSelecionadas] = useState<Record<string, string[]>>(
+    {},
+  );
 
   useEffect(() => {
     setLoading(true);
     apiRequest<{ modelos: PlanoModeloPage }>(
       "/plan-templates?publicado=true&pageSize=50",
     )
-      .then((response) => setModelos(response.modelos.items))
+      .then((response) => {
+        setModelos(response.modelos.items);
+        setSelecionadas(
+          Object.fromEntries(
+            response.modelos.items.map((modelo) => [
+              modelo.id,
+              modelo.refeicoes.map((refeicao) => refeicao.id),
+            ]),
+          ),
+        );
+      })
       .catch((error) =>
         toast.error(
           error instanceof Error ? error.message : "Erro ao buscar modelos.",
@@ -1802,11 +2035,17 @@ function AplicarModeloPanel({
   async function aplicar(modeloId: string, nome: string) {
     setAplicandoId(modeloId);
     try {
+      const modelo = modelos.find((item) => item.id === modeloId);
+      const escolhidas = selecionadas[modeloId] ?? [];
+      const parcial =
+        modelo !== undefined && escolhidas.length < modelo.refeicoes.length;
       const response = await apiRequest<{
         plano: { planoId: string; nome: string };
       }>(`/plan-templates/${modeloId}/aplicar`, {
         method: "POST",
-        data: { pacienteId },
+        // Sem a lista, aplicam-se todas as refeições do modelo; com a
+        // lista, só as selecionadas.
+        data: parcial ? { pacienteId, refeicaoIds: escolhidas } : { pacienteId },
       });
       toast.success(`Modelo "${nome}" aplicado ao paciente.`);
       onApplied(response.plano.planoId);
@@ -1851,36 +2090,98 @@ function AplicarModeloPanel({
       )}
 
       <div className="space-y-3">
-        {modelos.map((modelo) => (
-          <article key={modelo.id} className="panel p-4">
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <div>
-                <div className="text-[13px] font-bold text-[var(--ink)]">
-                  {modelo.nome}
-                </div>
-                <p className="mt-0.5 text-[11px] text-[var(--muted)]">
-                  {modelo.refeicoes.length}{" "}
-                  {modelo.refeicoes.length === 1 ? "refeição" : "refeições"} ·{" "}
-                  {fmt(modelo.totais.energiaKcal)} kcal/dia
-                  {modelo.metaKcal ? ` · meta ${fmt(modelo.metaKcal)} kcal` : ""}
-                </p>
-                {modelo.descricao && (
-                  <p className="mt-1 text-[11px] text-[var(--ink-soft)]">
-                    {modelo.descricao}
+        {modelos.map((modelo) => {
+          const escolhidas = selecionadas[modelo.id] ?? [];
+          const expandido = expandidoId === modelo.id;
+          return (
+            <article key={modelo.id} className="panel p-4">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <div className="text-[13px] font-bold text-[var(--ink)]">
+                    {modelo.nome}
+                  </div>
+                  <p className="mt-0.5 text-[11px] text-[var(--muted)]">
+                    {modelo.refeicoes.length}{" "}
+                    {modelo.refeicoes.length === 1 ? "refeição" : "refeições"}{" "}
+                    · {fmt(modelo.totais.energiaKcal)} kcal/dia
+                    {modelo.metaKcal
+                      ? ` · meta ${fmt(modelo.metaKcal)} kcal`
+                      : ""}
                   </p>
-                )}
+                  {modelo.descricao && (
+                    <p className="mt-1 text-[11px] text-[var(--ink-soft)]">
+                      {modelo.descricao}
+                    </p>
+                  )}
+                </div>
+                <button
+                  className="btn-primary"
+                  disabled={
+                    aplicandoId === modelo.id || escolhidas.length === 0
+                  }
+                  onClick={() => void aplicar(modelo.id, modelo.nome)}
+                >
+                  <Copy size={14} />
+                  Aplicar ao paciente
+                </button>
               </div>
               <button
-                className="btn-primary"
-                disabled={aplicandoId === modelo.id}
-                onClick={() => void aplicar(modelo.id, modelo.nome)}
+                type="button"
+                onClick={() =>
+                  setExpandidoId(expandido ? null : modelo.id)
+                }
+                aria-expanded={expandido}
+                className="mt-3 text-[11px] font-semibold text-[var(--green-text)]"
               >
-                <Copy size={14} />
-                Aplicar ao paciente
+                {expandido ? "Ocultar refeições" : "Selecionar refeições"} (
+                {escolhidas.length} de {modelo.refeicoes.length} selecionadas)
               </button>
-            </div>
-          </article>
-        ))}
+              {expandido && (
+                <ul className="mt-3 divide-y divide-[var(--line)] border-t border-[var(--line)]">
+                  {modelo.refeicoes.map((refeicao) => {
+                    const marcada = escolhidas.includes(refeicao.id);
+                    return (
+                      <li key={refeicao.id} className="py-2">
+                        <label className="flex cursor-pointer flex-wrap items-center gap-2 text-[12px]">
+                          <input
+                            type="checkbox"
+                            checked={marcada}
+                            onChange={() =>
+                              setSelecionadas((current) => ({
+                                ...current,
+                                [modelo.id]: marcada
+                                  ? escolhidas.filter(
+                                      (id) => id !== refeicao.id,
+                                    )
+                                  : [...escolhidas, refeicao.id],
+                              }))
+                            }
+                            className="h-4 w-4 accent-[var(--green)]"
+                          />
+                          <span className="font-semibold text-[var(--ink)]">
+                            {refeicao.nome}
+                          </span>
+                          <span className="text-[var(--muted)]">
+                            {CATEGORIA_LABELS[
+                              refeicao.categoria as CategoriaRefeicao
+                            ] ?? refeicao.categoria}
+                          </span>
+                          <span className="ml-auto text-[11px] text-[var(--muted)]">
+                            {refeicao.itens.length}{" "}
+                            {refeicao.itens.length === 1
+                              ? "alimento"
+                              : "alimentos"}{" "}
+                            · {fmt(refeicao.energiaKcal ?? 0)} kcal
+                          </span>
+                        </label>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </article>
+          );
+        })}
       </div>
     </div>
   );
@@ -2011,6 +2312,7 @@ function MacroSlider({
         type="range"
         min="0"
         max="100"
+        aria-label={`Distribuição de ${label}`}
         value={value}
         onChange={(e) => onChange(Number(e.target.value))}
         className="w-full accent-[var(--green)]"
