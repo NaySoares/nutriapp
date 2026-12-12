@@ -30,14 +30,8 @@
   --purple-text: #8664a7;
   --pink-soft: #f4eaf2;
   --pink-text: #925a80;
-  /* Atalho de teclado (kbd): cor do texto fixa nos dois temas, a pedido
-     do usuário (a cor do dark, #acb7b1). Sem fundo no kbd (o chip escuro
-     foi removido a pedido do usuário): o contraste direto sobre o botão
-     verde fica abaixo de 4.5:1 nos dois modos (ver docs/decisoes.md). */
   --kbd-text: #acb7b1;
-  /* Só claro na raiz: com "light dark" o navegador pintava os inputs
-     nativos de escuro nas rotas públicas quando o SO estava em dark. O
-     esquema escuro de controles vive só dentro de .app-theme (abaixo). */
+ 
   color-scheme: light;
 }
 * { box-sizing: border-box; }
@@ -49,11 +43,6 @@ button { cursor: pointer; }
 
 .sidebar { width: 244px; background: var(--panel); border-right: 1px solid var(--line); position: fixed; inset: 0 auto 0 0; display: flex; flex-direction: column; padding: 27px 16px 18px; z-index: 20; }
 
-/* Região rolável da sidebar: só a lista de navegação rola — cabeçalho e
-   rodapé (aviso de pagamento, Configurações, Sair, usuário) ficam fixos.
-   Sem ela, com muitos itens (administrador: Auditoria e Administração
-   extras) a lista passava da viewport e não havia como rolar, porque o
-   <aside> é flex com altura da viewport e sem overflow. */
 .sidebar-nav { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 
 .brand-mark {
@@ -76,10 +65,6 @@ button { cursor: pointer; }
 
 .topbar { margin-left: 244px; min-height: 82px; padding: 17px 34px; background: rgba(255,255,255,.82); border-bottom: 1px solid var(--line); display: flex; align-items: center; justify-content: space-between; gap: 18px; }
 
-/* Banner do modo persona: fica entre o header e o conteúdo e precisa
-   do mesmo recuo da sidebar que .topbar e .main. Sem ele, o banner
-   começava no x=0 e o texto passava por trás da sidebar fixa (que tem
-   z-index 20), ficando ilegível (ver docs/decisoes.md). */
 .persona-banner { margin-left: 244px; }
 
 .content { max-width: 1500px; padding: 30px 34px 42px; margin: 0 auto; }
@@ -88,9 +73,7 @@ button { cursor: pointer; }
 
 /* Destaque temporário do card de pacientes em risco (Relatórios →
    "Retomar contato"): brilho discreto em âmbar para dar feedback visual
-   mesmo quando o usuário já está na aba Pacientes. A transição vive na
-   classe permanente para o brilho sumir suavemente quando a classe de
-   destaque sai (após alguns segundos). */
+*/
 .painel-destaque { transition: box-shadow .5s ease, border-color .5s ease; }
 .painel-destaque.destaque-risco { border-color: var(--amber); box-shadow: 0 0 0 3px color-mix(in srgb, var(--amber) 28%, transparent), 0 0 26px color-mix(in srgb, var(--amber) 28%, transparent); }
 
@@ -132,28 +115,6 @@ button { cursor: pointer; }
 
 .bar-fill { height: 100%; border-radius: 6px; background: #4b956a; }
 
-/* Sliders (input[type="range"]) da ficha do paciente: o trilho usa o
-   mesmo fundo cinza-esverdeado das barras dessa tela
-   (var(--panel-soft), igual ao trilho do componente Progress), para não
-   ficar branco no tema escuro; o polegar usa o verde de destaque. É o
-   único range do web, então a regra vale para todos.
-   A altura do input é a do polegar (16px): o polegar precisa caber
-   dentro da caixa do input — a #87 usou height: 6px, e o polegar de
-   16px ficava fora da caixa e era cortado, deixando só o trilho
-   visível. O fundo do input é transparente: a barra visível é só o
-   trilho de 6px, centrado na caixa. No WebKit o polegar nasce alinhado
-   ao topo do trilho, por isso o margin-top negativo o recentraliza
-   ((6 - 16) / 2 = -5px); o Firefox já centraliza sozinho.
-   O preenchimento (parte 3, do início até o valor atual) usa a cor
-   ORIGINAL do slider: antes da #87 o input era nativo, com
-   `accent-[var(--green)]`, e o navegador pintava o trecho preenchido
-   com o verde de destaque (var(--green)); o restyle da #87, com
-   `appearance: none` e trilho de cor única, tirou esse preenchimento.
-   Ele volta como gradiente no trilho, da cor original var(--green) até
-   a posição do valor e var(--panel-soft) depois dela — sem cor nova nem
-   mais forte. Cada slider informa a posição pelo custom property
-   `--range-fill` (ex.: "50%"), que o componente define inline a partir
-   do valor atual; sem ele o preenchimento é 0%. */
 input[type="range"] { -webkit-appearance: none; appearance: none; width: 100%; height: 16px; background: transparent; outline: none; cursor: pointer; }
 input[type="range"]::-webkit-slider-runnable-track { height: 6px; border-radius: 999px; background: linear-gradient(to right, var(--green) 0%, var(--green) var(--range-fill, 0%), var(--panel-soft) var(--range-fill, 0%), var(--panel-soft) 100%); }
 input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 16px; height: 16px; margin-top: -5px; border-radius: 50%; background: var(--green); border: none; cursor: pointer; }
@@ -355,37 +316,9 @@ input[type="range"]:focus-visible { outline: 2px solid var(--line-strong); outli
 /* Fundo do <body> no dark (só na área logada): o `body { background:
    var(--bg) }` acima resolve --bg no :root (claro, #f6f8f5), porque o
    bloco escuro redefine as variáveis só dentro de
-   [data-theme="dark"] .app-theme — e o body está fora desse escopo. O
-   .app-theme cobre a viewport (min-h-screen), mas o fundo do body é o
-   que o navegador propaga para o canvas: numa página curta ou no
-   overscroll, a borda clara aparecia por trás do container escuro.
-   `:has(.app-theme)` mantém o escopo restrito à área logada: rotas
-   públicas não têm .app-theme e o body segue claro (o fundo escuro de
-   login/cadastro é o bg-slate-950 do AuthShell, não o body). O valor é
-   o mesmo --bg escuro da #37 (#070d09) — não pode ser var(--bg),
-   porque fora de .app-theme ele resolveria para o claro; se o token
-   mudar, atualize aqui junto (o teste em lib/theme-scope.test.ts
-   afirma que os dois valores são iguais). */
+   [data-theme="dark"] .app-theme — e o body está fora desse escopo.
+*/
 html[data-theme="dark"]:has(.app-theme) body { background: #070d09; }
-
-/* ------------------------------------------------------------------ */
-/* Tema escuro Hallmark: ativado por [data-theme="dark"] no <html>    */
-/* e com escopo restrito a .app-theme (só a área logada /app).     */
-/* Rotas públicas (login, cadastro, landing) não têm .app-theme e  */
-/* ficam sempre claras, mesmo com data-theme="dark" no <html>.     */
-/* (ver stores/theme-store.ts e o script anti-flash em               */
-/* app/layout.tsx). Cada token abaixo foi re-derivado do valor claro  */
-/* pela receita de dark-mode.md (Nutlope/hallmark): o matiz âncora    */
-/* (verde #287653, h≈160°) nunca muda; paper L 12-18% com chroma     */
-/* 0.008-0.015; elevação clareia +3% L por nível; ink L 92-96%;      */
-/* acentos com chroma -0.02..-0.04 e L +5-10%; contraste de cada par  */
-/* verificado numericamente (ver docs/decisoes.md, "Dark mode        */
-/* (Hallmark)"). Sem #000 e sem #fff no bloco escuro.                */
-/* Disciplina Hallmark: sombras desligadas (elevação é claridade ou   */
-/* anel hairline interno); cards mais claros que o canvas; um só      */
-/* tom de título (--ink); font-weight do corpo -50 no escuro; sem     */
-/* invert/brightness em imagens.                                      */
-/* ------------------------------------------------------------------ */
 
 [data-theme="dark"] .app-theme {
   --bg: #070d09;
