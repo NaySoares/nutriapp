@@ -174,7 +174,7 @@ describe("asaasGateway — checkout", () => {
     );
   });
 
-  it("lança erro amigável com a descrição do Asaas quando a assinatura falha", async () => {
+  it("lança erro amigável com a descrição do gateway quando a assinatura falha", async () => {
     const { fetchFn } = fetchStub(
       {
         "POST https://sandbox.asaas.com/api/v3/subscriptions": {
@@ -193,7 +193,7 @@ describe("asaasGateway — checkout", () => {
         value: 35,
         nutricionistaId: "nutri-1",
       }),
-    ).rejects.toThrow("Asaas: Cliente inválido.");
+    ).rejects.toThrow("Pagamento: Cliente inválido.");
   });
 
   it("lança erro amigável sem JSON cru quando a cobrança não tem link", async () => {
@@ -270,6 +270,27 @@ describe("asaasGateway — portal e leitura", () => {
     await expect(
       gateway.getSubscription("sub_ausente"),
     ).resolves.toBeNull();
+  });
+
+  it("troca a forma de pagamento da assinatura com PUT", async () => {
+    const { calls, fetchFn } = fetchStub({
+      "PUT https://sandbox.asaas.com/api/v3/subscriptions/sub_123": {},
+    });
+    const gateway = createAsaasHttpGateway(config(), fetchFn);
+
+    await gateway.updateBillingType({
+      subscriptionId: "sub_123",
+      billingType: "CREDIT_CARD",
+    });
+
+    expect(calls).toHaveLength(1);
+    expect(calls[0]!.init.method).toBe("PUT");
+    expect(calls[0]!.url).toBe(
+      "https://sandbox.asaas.com/api/v3/subscriptions/sub_123",
+    );
+    expect(JSON.parse(String(calls[0]!.init.body))).toEqual({
+      billingType: "CREDIT_CARD",
+    });
   });
 });
 

@@ -1,11 +1,21 @@
 import {
   PLANOS_ASSINATURA,
+  mapAsaasBillingType,
+  mapAsaasPaymentStatus,
   mapAsaasStatus,
+  statusAssinaturaEfetivo,
+  tipoPlanoDeStatus,
   type Assinatura,
+  type CobrancaAssinatura,
+  type FormaPagamentoAssinatura,
   type PlanoAssinatura,
   type PlanoAssinaturaId,
 } from "@salgaapp/shared";
 import type { SessionRepository } from "../repositories/sessionRepository.js";
+import type {
+  ChargeRepository,
+  ChargeRow,
+} from "../repositories/chargeRepository.js";
 import type {
   SubscriptionRepository,
   SubscriptionRow,
@@ -28,6 +38,8 @@ type SubscriptionServiceDependencies = {
   // Opcional: sem ele não dá para validar a persona — um header de
   // persona é rejeitado com PERSONA_INVALIDA (ver personaService.ts).
   nutritionists?: NutritionistRepository;
+  // Opcional: sem ele o histórico de cobranças vem vazio.
+  cobrancas?: ChargeRepository;
 };
 
 function planosPublicos(): PlanoAssinatura[] {
@@ -48,51 +60,110 @@ function planoPorId(planoId: string | null): PlanoCatalogo | undefined {
   return PLANOS_ASSINATURA.find((plano) => plano.id === planoId);
 }
 
+function toCobranca(row: ChargeRow): CobrancaAssinatura {
+  return {
+    id: row.id,
+    valor: row.valor,
+    vencimento: row.vencimento.toISOString(),
+    formaPagamento: row.formaPagamento,
+    status: row.status,
+    pagoEm: row.pagoEm ? row.pagoEm.toISOString() : null,
+  };
+}
+
 function toAssinatura(
   row: SubscriptionRow | null,
-  asaasConfigurado: boolean,
+  cobrancas: ChargeRow[],
+  cobrancaConfigurada: boolean,
+  agora = new Date(),
 ): Assinatura {
-  if (!row) {
-    return {
-      planoId: null,
-      planoNome: null,
-      status: "sem_plano",
-      renovacaoEm: null,
-      cancelamentoAgendado: false,
-      asaasConfigurado,
-    };
-  }
+  const semPlano: Assinatura = {
+    planoId: null,
+    planoNome: null,
+    status: "sem_plano",
+    tipoPlano: null,
+    inicioEm: null,
+    renovacaoEm: null,
+    cancelamentoAgendado: false,
+    cobrancaConfigurada,
+    trialInicioEm: null,
+    trialFimEm: null,
+    testeExpirado: false,
+    proximaFormaPagamento: null,
+    proximaCobranca: null,
+    cobrancas: [],
+  };
+  if (!row) return semPlano;
   const plano = planoPorId(row.planoId);
+  const status = statusAssinaturaEfetivo(row.status, row.trialFimEm, agora);
+  const testeExpirado =
+    row.status === "teste" && status === "sem_plano";
+  // Próxima cobrança: só em assinatura paga com período vigente. O
+  // valor é o do catálogo; a data é o fim do período sincronizado.
+  const proximaCobranca =
+    (status === "ativa" || status === "inadimplente") &&
+    row.currentPeriodEnd
+      ? {
+          data: row.currentPeriodEnd.toISOString(),
+          valor: plano ? plano.valorMensal : 0,
+        }
+      : null;
   return {
     planoId: plano ? plano.id : null,
     planoNome: plano ? plano.nome : null,
-    status: row.status,
+    status,
+    tipoPlano: tipoPlanoDeStatus(status),
+    inicioEm: row.criadoEm.toISOString(),
     renovacaoEm: row.currentPeriodEnd
       ? row.currentPeriodEnd.toISOString()
       : null,
     cancelamentoAgendado: row.cancelAtPeriodEnd,
-    asaasConfigurado,
+    cobrancaConfigurada,
+    trialInicioEm: row.trialInicioEm
+      ? row.trialInicioEm.toISOString()
+      : null,
+    trialFimEm: row.trialFimEm ? row.trialFimEm.toISOString() : null,
+    testeExpirado,
+    proximaFormaPagamento:
+      status === "ativa" || status === "inadimplente"
+        ? row.proximaFormaPagamento
+        : null,
+    proximaCobranca,
+    cobrancas: cobrancas.map(toCobranca),
   };
 }
 
 /**
- * Status do Asaas que pode ser gravado em `assinaturas`. Status
+ * Status do gateway que pode ser gravado em `assinaturas`. Status
  * desconhecido devolve null: sem ele, a sincronização mantém o status
  * gravado em vez de inventar um.
  */
 function toStoredStatus(
   status: string,
 ): "ativa" | "inadimplente" | "cancelada" | "teste" | null {
-  const mapped = mapAsaasStatus(status);
-  return mapped === "sem_plano" ? null : mapped;
+  // O gateway só devolve status de assinatura paga; "vip" e "teste"
+  // são locais e nunca vêm daqui.
+  switch (mapAsaasStatus(status)) {
+    case "ativa":
+      return "ativa";
+    case "inadimplente":
+      return "inadimplente";
+    case "cancelada":
+      return "cancelada";
+    default:
+      return null;
+  }
 }
 
 /**
- * Sincroniza a linha local com a assinatura do Asaas (fonte da verdade
- * do status). Devolve a linha atualizada, ou a linha existente quando o
- * Asaas não responde ou o valor não é um dos nossos — nunca quebra a
- * leitura por falha de sincronização. O Asaas não tem cancelamento
- * agendado para o fim do período: `cancelAtPeriodEnd` não é tocado.
+ * Sincroniza a linha local com a assinatura do gateway (fonte da
+ * verdade do status das assinaturas pagas). Devolve a linha atualizada,
+ * ou a linha existente quando o gateway não responde ou o valor não é
+ * um dos nossos — nunca quebra a leitura por falha de sincronização.
+ * Um VIP nunca é sobrescrito pela sincronização: ele é local, dado
+ * pelo admin, e o gateway não sabe dele. O gateway não tem
+ * cancelamento agendado para o fim do período: `cancelAtPeriodEnd`
+ * não é tocado.
  */
 async function syncFromAsaas(
   deps: SubscriptionServiceDependencies,
@@ -100,6 +171,7 @@ async function syncFromAsaas(
   remote: AsaasSubscriptionData | null,
 ): Promise<SubscriptionRow> {
   if (!remote) return row;
+  if (row.status === "vip") return row;
   const planoId = deps.gateway.planIdForValue(remote.value) ?? row.planoId;
   const status = toStoredStatus(remote.status) ?? row.status;
   const mudou =
@@ -117,10 +189,10 @@ async function syncFromAsaas(
 }
 
 /**
- * Sincroniza a assinatura pelo ID do Asaas, buscando o estado atual na
- * API. Sem resposta da API, usa o `fallbackStatus` quando informado
+ * Sincroniza a assinatura pelo ID do gateway, buscando o estado atual
+ * na API. Sem resposta da API, usa o `fallbackStatus` quando informado
  * (o evento do webhook já diz o que aconteceu); sem fallback, devolve
- * false e o chamador ignora o evento.
+ * false e o chamador ignora o evento. VIP nunca é sincronizado.
  */
 async function syncSubscriptionById(
   deps: SubscriptionServiceDependencies,
@@ -134,6 +206,7 @@ async function syncSubscriptionById(
   const row =
     await deps.subscriptions.findByAsaasSubscriptionId(subscriptionId);
   if (!row) return false;
+  if (row.status === "vip") return true;
   let remote: AsaasSubscriptionData | null = null;
   try {
     remote = await deps.gateway.getSubscription(subscriptionId);
@@ -157,14 +230,28 @@ export function createSubscriptionService({
   subscriptions,
   gateway,
   nutritionists,
+  cobrancas,
 }: SubscriptionServiceDependencies) {
+  async function carregarCobrancas(
+    row: SubscriptionRow | null,
+  ): Promise<ChargeRow[]> {
+    if (!row || !cobrancas) return [];
+    try {
+      return await cobrancas.listByAssinaturaId(row.id);
+    } catch {
+      // Histórico indisponível não quebra a aba.
+      return [];
+    }
+  }
+
   return {
     /**
-     * Plano ativo do nutricionista da sessão. Quando o Asaas está
-     * configurado e há uma assinatura, o status é atualizado a partir
-     * do Asaas (best-effort: falha de rede mantém o dado gravado).
-     * Em modo persona, a assinatura do alvo (só leitura — checkout e
-     * portal são bloqueados no controller, ver personaHeader.ts).
+     * Plano ativo do nutricionista da sessão. Quando o gateway está
+     * configurado e há uma assinatura paga, o status é atualizado a
+     * partir do gateway (best-effort: falha de rede mantém o dado
+     * gravado). Em modo persona, a assinatura do alvo (só leitura —
+     * checkout, portal e troca de forma de pagamento são bloqueados no
+     * controller, ver personaHeader.ts).
      */
     async getSubscription(
       sessionId: string,
@@ -187,24 +274,28 @@ export function createSubscriptionService({
             remote,
           );
         } catch {
-          // Asaas fora do ar: devolve o dado gravado, sem falhar a tela.
+          // Gateway fora do ar: devolve o dado gravado, sem falhar a tela.
         }
       }
+      const historico = await carregarCobrancas(row);
       return {
         success: true,
         data: {
-          assinatura: toAssinatura(row, gateway.configured),
+          assinatura: toAssinatura(row, historico, gateway.configured),
           planos: planosPublicos(),
         },
       };
     },
 
     /**
-     * Cria a assinatura no Asaas (Pix, cobrança mensal) e devolve a URL
-     * da primeira cobrança para o nutricionista pagar. O cliente do
-     * Asaas é criado quando ainda não existe (nome e e-mail do perfil)
-     * e reutilizado depois. Sem Pix Automático: o Pix é o QR comum de
-     * cada ciclo — decisão do usuário, ver docs/decisoes.md.
+     * Cria a assinatura no gateway (Pix, cobrança mensal) e devolve a
+     * URL da primeira cobrança para o nutricionista pagar. O cliente
+     * do gateway é criado quando ainda não existe (nome e e-mail do
+     * perfil) e reutilizado depois. Sem Pix Automático: o Pix é o QR
+     * comum de cada ciclo — decisão do usuário, ver docs/decisoes.md.
+     * Um teste ativo vira assinatura paga (as datas do teste são
+     * limpas); um VIP não assina — o acesso já é gratuito e a saída
+     * do VIP é pela revogação no admin.
      */
     async createCheckout(
       sessionId: string,
@@ -219,6 +310,14 @@ export function createSubscriptionService({
         return { success: false, reason: "ASAAS_NAO_CONFIGURADO" };
       }
       const row = await subscriptions.findByNutritionistId(nutritionistId);
+      if (row?.status === "vip") {
+        return {
+          success: false,
+          reason: "INVALID_INPUT",
+          mensagem:
+            "Você já tem acesso VIP sem cobrança. Para assinar o plano pago, peça a um administrador para revogar o VIP.",
+        };
+      }
       let customerName: string | null = null;
       let customerEmail: string | null = null;
       if (!row?.asaasCustomerId) {
@@ -252,26 +351,91 @@ export function createSubscriptionService({
           status: status ?? "ativa",
           currentPeriodEnd: subscription.nextDueDate,
           cancelAtPeriodEnd: false,
+          trialInicioEm: null,
+          trialFimEm: null,
+          // O checkout cria a assinatura com Pix.
+          proximaFormaPagamento: "pix",
         });
         return { success: true, data: { url } };
       } catch (error) {
-        // Falha do Asaas vira mensagem amigável, nunca JSON cru.
+        // Falha do gateway vira mensagem amigável, nunca JSON cru.
         return {
           success: false,
           reason: "GATEWAY_ERRO",
           mensagem:
             error instanceof Error
               ? error.message
-              : "Não foi possível criar a cobrança no Asaas. Tente novamente mais tarde.",
+              : "Não foi possível criar a cobrança. Tente novamente mais tarde.",
         };
       }
     },
 
     /**
+     * Troca a forma de pagamento da próxima cobrança (cartão ou Pix).
+     * Só em assinatura paga: VIP não tem cobrança e teste ainda não
+     * tem. Com o gateway configurado e assinatura nele, a troca é
+     * aplicada lá também; sem ele, só fica salva no sistema e vale
+     * para a próxima cobrança assim que a cobrança existir — a
+     * resposta diz se sincronizou (`gatewaySincronizado`).
+     */
+    async updatePaymentMethod(
+      sessionId: string,
+      metodo: FormaPagamentoAssinatura,
+    ): Promise<
+      SubscriptionResult<{ metodo: FormaPagamentoAssinatura; gatewaySincronizado: boolean }>
+    > {
+      const nutritionistId = await sessions.findSessionOwner(sessionId);
+      if (!nutritionistId) {
+        return { success: false, reason: "UNAUTHORIZED" };
+      }
+      const row = await subscriptions.findByNutritionistId(nutritionistId);
+      if (!row) {
+        return { success: false, reason: "SEM_ASSINATURA" };
+      }
+      const status = statusAssinaturaEfetivo(row.status, row.trialFimEm);
+      if (status !== "ativa" && status !== "inadimplente") {
+        return {
+          success: false,
+          reason: "INVALID_INPUT",
+          mensagem:
+            "A forma de pagamento só pode ser trocada numa assinatura paga ativa.",
+        };
+      }
+      let gatewaySincronizado = false;
+      if (gateway.configured && row.asaasSubscriptionId) {
+        try {
+          await gateway.updateBillingType({
+            subscriptionId: row.asaasSubscriptionId,
+            billingType: metodo === "pix" ? "PIX" : "CREDIT_CARD",
+          });
+          gatewaySincronizado = true;
+        } catch (error) {
+          return {
+            success: false,
+            reason: "GATEWAY_ERRO",
+            mensagem:
+              error instanceof Error
+                ? error.message
+                : "Não foi possível trocar a forma de pagamento. Tente novamente mais tarde.",
+          };
+        }
+      }
+      await subscriptions.upsertByNutritionistId(nutritionistId, {
+        planoId: row.planoId as PlanoAssinaturaId,
+        status: row.status,
+        proximaFormaPagamento: metodo,
+      });
+      return {
+        success: true,
+        data: { metodo, gatewaySincronizado },
+      };
+    },
+
+    /**
      * Devolve a URL da cobrança mais recente da assinatura (página do
-     * Asaas para ver e pagar a fatura). O Asaas não tem um portal do
-     * cliente: troca de cartão e cancelamento pelo nutricionista ficam
-     * para depois — o cancelamento hoje é feito pelo admin.
+     * gateway para ver e pagar a fatura). O gateway não tem um portal
+     * do cliente: troca de cartão e cancelamento pelo nutricionista
+     * ficam para depois — o cancelamento hoje é feito pelo admin.
      */
     async createPortal(
       sessionId: string,
@@ -299,16 +463,18 @@ export function createSubscriptionService({
           mensagem:
             error instanceof Error
               ? error.message
-              : "Não foi possível abrir a cobrança no Asaas. Tente novamente mais tarde.",
+              : "Não foi possível abrir a cobrança. Tente novamente mais tarde.",
         };
       }
     },
 
     /**
-     * Recebe um evento de webhook do Asaas (já com o token verificado).
-     * Eventos desconhecidos são ignorados com 200 — o Asaas não deve
-     * reenviar o que não nos diz respeito. O webhook é a fonte da
-     * verdade do status — nunca a página de retorno do navegador.
+     * Recebe um evento de webhook do gateway (já com o token
+     * verificado). Eventos desconhecidos são ignorados com 200 — o
+     * gateway não deve reenviar o que não nos diz respeito. O webhook
+     * é a fonte da verdade do status — nunca a página de retorno do
+     * navegador. Eventos de pagamento também registram a cobrança no
+     * histórico da aba.
      */
     async handleWebhook(
       event: unknown,
@@ -351,8 +517,8 @@ export function createSubscriptionService({
         type === "SUBSCRIPTION_INACTIVATED" ||
         type === "SUBSCRIPTION_EXPIRED"
       ) {
-        // Assinatura encerrada no Asaas: marca cancelada sem buscar na
-        // API (a assinatura pode já não existir lá).
+        // Assinatura encerrada no gateway: marca cancelada sem buscar na
+        // API (a assinatura pode já não existir lá). VIP não é tocado.
         const subscriptionId =
           typeof payload.subscription?.id === "string"
             ? payload.subscription.id
@@ -363,6 +529,9 @@ export function createSubscriptionService({
         const row =
           await subscriptions.findByAsaasSubscriptionId(subscriptionId);
         if (!row) return { success: true, data: { handled: false } };
+        if (row.status === "vip") {
+          return { success: true, data: { handled: true } };
+        }
         await subscriptions.upsertByNutritionistId(row.nutricionistaId, {
           planoId: row.planoId as PlanoAssinaturaId,
           status: "cancelada",
@@ -375,9 +544,10 @@ export function createSubscriptionService({
         type === "PAYMENT_CONFIRMED" ||
         type === "PAYMENT_OVERDUE"
       ) {
+        const payment = payload.payment ?? null;
         const subscriptionId =
-          typeof payload.payment?.subscription === "string"
-            ? payload.payment.subscription
+          typeof payment?.subscription === "string"
+            ? payment.subscription
             : null;
         if (!subscriptionId) {
           return { success: true, data: { handled: false } };
@@ -387,6 +557,50 @@ export function createSubscriptionService({
           subscriptionId,
           type === "PAYMENT_OVERDUE" ? "inadimplente" : "ativa",
         );
+        // Registra a cobrança no histórico (idempotente pelo id do
+        // pagamento; o webhook pode reenviar o mesmo evento).
+        if (handled && cobrancas && payment) {
+          const row =
+            await subscriptions.findByAsaasSubscriptionId(subscriptionId);
+          const paymentId =
+            typeof payment.id === "string" ? payment.id : null;
+          const valor =
+            typeof payment.value === "number" ? payment.value : null;
+          const vencimento =
+            typeof payment.dueDate === "string"
+              ? new Date(`${payment.dueDate}T00:00:00.000Z`)
+              : null;
+          const statusPagamento =
+            typeof payment.status === "string" ? payment.status : "";
+          if (row && paymentId && valor !== null && vencimento) {
+            const pagoEmRaw =
+              typeof payment.confirmedDate === "string"
+                ? payment.confirmedDate
+                : typeof payment.paymentDate === "string"
+                  ? payment.paymentDate
+                  : null;
+            try {
+              await cobrancas.upsertByGatewayPaymentId(
+                row.id,
+                paymentId,
+                {
+                  valor,
+                  vencimento,
+                  formaPagamento: mapAsaasBillingType(
+                    typeof payment.billingType === "string"
+                      ? payment.billingType
+                      : null,
+                  ),
+                  status: mapAsaasPaymentStatus(statusPagamento),
+                  pagoEm: pagoEmRaw ? new Date(pagoEmRaw) : null,
+                },
+              );
+            } catch {
+              // O histórico não pode derrubar o webhook: o status já
+              // foi sincronizado acima.
+            }
+          }
+        }
         return { success: true, data: { handled } };
       }
 

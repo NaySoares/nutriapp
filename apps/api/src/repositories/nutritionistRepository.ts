@@ -22,6 +22,8 @@ const adminUserSelect = {
       status: true,
       currentPeriodEnd: true,
       cancelamentoMotivo: true,
+      trialInicioEm: true,
+      trialFimEm: true,
     },
   },
 } as const;
@@ -45,17 +47,26 @@ export type AdminUserRow = {
   atualizadoEm: Date;
   assinatura: {
     planoId: string;
-    status: "ativa" | "inadimplente" | "cancelada" | "teste";
+    status: "ativa" | "inadimplente" | "cancelada" | "teste" | "vip";
     currentPeriodEnd: Date | null;
     /** Motivo do cancelamento feito por um administrador. */
     cancelamentoMotivo: string | null;
+    /** Início/fim do teste gratuito (só quando status = teste). */
+    trialInicioEm: Date | null;
+    trialFimEm: Date | null;
   } | null;
 };
 
 export type AdminUserFilters = {
   busca?: string;
   papel?: "NUTRICIONISTA" | "ADMINISTRADOR";
-  statusPagamento?: "sem_plano" | "ativa" | "inadimplente" | "cancelada" | "teste";
+  statusPagamento?:
+    | "sem_plano"
+    | "ativa"
+    | "inadimplente"
+    | "cancelada"
+    | "teste"
+    | "vip";
 };
 
 function adminWhere(filters: AdminUserFilters): Prisma.NutricionistaWhereInput {
@@ -93,6 +104,8 @@ function toAdminUserRow(row: AdminUserRowDb): AdminUserRow {
           status: row.assinatura.status,
           currentPeriodEnd: row.assinatura.currentPeriodEnd,
           cancelamentoMotivo: row.assinatura.cancelamentoMotivo,
+          trialInicioEm: row.assinatura.trialInicioEm,
+          trialFimEm: row.assinatura.trialFimEm,
         }
       : null,
   };

@@ -137,6 +137,26 @@ export type CancelarAssinaturaResponse = z.infer<
 /** Corpo de POST /admin/usuarios/:id/bloquear. */
 export const bloquearUsuarioInputSchema = observacoesAcaoAdminSchema;
 
+/** Corpo de POST /admin/usuarios/:id/assinatura/vip (conceder VIP). */
+export const concederVipInputSchema = observacoesAcaoAdminSchema;
+
+export type ConcederVipInput = z.infer<typeof concederVipInputSchema>;
+
+/** Resposta de POST /admin/usuarios/:id/assinatura/vip. */
+export const concederVipResponseSchema = adminUsuarioResponseSchema;
+
+export type ConcederVipResponse = z.infer<typeof concederVipResponseSchema>;
+
+/** Corpo de POST /admin/usuarios/:id/assinatura/vip/revogar. */
+export const revogarVipInputSchema = observacoesAcaoAdminSchema;
+
+export type RevogarVipInput = z.infer<typeof revogarVipInputSchema>;
+
+/** Resposta de POST /admin/usuarios/:id/assinatura/vip/revogar. */
+export const revogarVipResponseSchema = adminUsuarioResponseSchema;
+
+export type RevogarVipResponse = z.infer<typeof revogarVipResponseSchema>;
+
 export type BloquearUsuarioInput = z.infer<typeof bloquearUsuarioInputSchema>;
 
 /** Resposta de POST /admin/usuarios/:id/bloquear. */

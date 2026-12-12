@@ -203,6 +203,77 @@ describe("authService.register", () => {
       tokenHash(result.session.refreshToken)
     );
   });
+
+  it("inicia o teste gratuito de 15 dias na conta nova", async () => {
+    const upserts: Array<{ id: string; data: unknown }> = [];
+    const service = createAuthService(
+      {
+        nutritionists: nutritionistsMock(),
+        sessions: sessionsMock(),
+        passwordResets: passwordResetsMock(),
+        subscriptions: {
+          upsertByNutritionistId: async (id: string, data: unknown) => {
+            upserts.push({ id, data });
+            return null as never;
+          },
+        } as never,
+      },
+      noEmail()
+    );
+
+    const antes = new Date();
+    await service.register({
+      email: EMAIL,
+      senha: "senha-secreta",
+      nome: "Maria",
+    });
+    const depois = new Date();
+
+    expect(upserts).toHaveLength(1);
+    expect(upserts[0]?.id).toBe(OWNER_ID);
+    const data = upserts[0]?.data as {
+      planoId: string;
+      status: string;
+      trialInicioEm: Date;
+      trialFimEm: Date;
+    };
+    expect(data.planoId).toBe("unico");
+    expect(data.status).toBe("teste");
+    expect(data.trialInicioEm.getTime()).toBeGreaterThanOrEqual(
+      antes.getTime()
+    );
+    expect(data.trialInicioEm.getTime()).toBeLessThanOrEqual(
+      depois.getTime()
+    );
+    expect(data.trialFimEm.getTime() - data.trialInicioEm.getTime()).toBe(
+      15 * 24 * 60 * 60 * 1000
+    );
+  });
+
+  it("cria a conta mesmo quando o teste gratuito não pode ser gravado", async () => {
+    const service = createAuthService(
+      {
+        nutritionists: nutritionistsMock(),
+        sessions: sessionsMock(),
+        passwordResets: passwordResetsMock(),
+        subscriptions: {
+          upsertByNutritionistId: async () => {
+            throw new Error("banco fora do ar");
+          },
+        } as never,
+      },
+      noEmail()
+    );
+
+    const result = await service.register({
+      email: EMAIL,
+      senha: "senha-secreta",
+      nome: "Maria",
+    });
+
+    expect(result.nutricionist.email).toBe(EMAIL);
+    expect(result.session.id).toBe(SESSION_ID);
+  });
 });
 
 describe("authService.login", () => {

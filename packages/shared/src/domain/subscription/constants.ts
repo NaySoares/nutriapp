@@ -1,7 +1,10 @@
 import type { PlanoAssinaturaId } from "./types.js";
 
+/** Duração do teste gratuito, em dias (ver docs/decisoes.md). */
+export const DURACAO_TESTE_DIAS = 15;
+
 /**
- * Catálogo de planos de assinatura do SalgaApp (valores cobrados no Asaas).
+ * Catálogo de planos de assinatura do SalgaApp (valores cobrados no gateway).
  * Plano único: R$ 35/mês com acesso a tudo no sistema (decisão do usuário
  * em 2026-12-09, substituindo Essencial/Profissional da PR #34).
  */
@@ -12,7 +15,7 @@ export const PLANOS_ASSINATURA: {
   recursos: string[];
   /** Preço mensal exibido na tela. */
   preco: string;
-  /** Valor mensal em reais cobrado na assinatura do Asaas. */
+  /** Valor mensal em reais cobrado na assinatura. */
   valorMensal: number;
 }[] = [
   {

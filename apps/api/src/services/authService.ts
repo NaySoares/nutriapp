@@ -1,14 +1,23 @@
 import argon2 from "argon2";
 import { createHash, randomBytes } from "node:crypto";
+import { DURACAO_TESTE_DIAS } from "@salgaapp/shared";
 import type { PasswordResetEmail } from "../email.js";
 import { NutritionistRepository } from "../repositories/nutritionistRepository.js";
 import { SessionRepository } from "../repositories/sessionRepository.js";
 import { PasswordResetRepository } from "../repositories/passwordResetRepository.js";
+import type { SubscriptionRepository } from "../repositories/subscriptionRepository.js";
 import type { AuditRecorder } from "./auditService.js";
 
 export const ACCESS_TTL_SECONDS = 15 * 60;
 export const REFRESH_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const PASSWORD_RESET_TTL_MS = 60 * 60 * 1000;
+
+/** Fim do teste gratuito de uma conta nova (hoje + 15 dias). */
+export function fimTesteGratuito(inicio = new Date()): Date {
+  const fim = new Date(inicio);
+  fim.setDate(fim.getDate() + DURACAO_TESTE_DIAS);
+  return fim;
+}
 
 export const tokenHash = (token: string): string => createHash("sha256").update(token).digest("hex");
 
@@ -17,9 +26,11 @@ type AuthServiceDependencies = {
   sessions: SessionRepository;
   passwordResets: PasswordResetRepository;
   audit?: AuditRecorder;
+  // Opcional: sem ele o cadastro não inicia o teste gratuito.
+  subscriptions?: SubscriptionRepository;
 };
 
-export function createAuthService({ nutritionists, sessions, passwordResets, audit }: AuthServiceDependencies, sendResetEmail: (email: PasswordResetEmail) => Promise<void>) {
+export function createAuthService({ nutritionists, sessions, passwordResets, audit, subscriptions }: AuthServiceDependencies, sendResetEmail: (email: PasswordResetEmail) => Promise<void>) {
   return {
     async register(input: { email: string; senha: string; nome: string }) {
       const senhaHash = await argon2.hash(input.senha, { type: argon2.argon2id });
@@ -28,6 +39,24 @@ export function createAuthService({ nutritionists, sessions, passwordResets, aud
         senhaHash,
         nome: input.nome,
       });
+
+      // Conta nova começa o teste gratuito de 15 dias (ver
+      // docs/decisoes.md). Best-effort: se a gravação falhar, o
+      // cadastro continua e o usuário fica sem plano — o teste não
+      // pode impedir ninguém de criar a conta.
+      if (subscriptions) {
+        try {
+          const inicio = new Date();
+          await subscriptions.upsertByNutritionistId(nutricionist.id, {
+            planoId: "unico",
+            status: "teste",
+            trialInicioEm: inicio,
+            trialFimEm: fimTesteGratuito(inicio),
+          });
+        } catch {
+          // Sem teste: a conta existe e funciona como sem plano.
+        }
+      }
 
       await audit?.record({
         nutricionistaId: nutricionist.id,

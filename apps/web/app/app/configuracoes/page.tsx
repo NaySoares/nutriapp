@@ -36,12 +36,14 @@ import {
   FUSOS_HORARIOS_BRASIL,
   LEMBRETE_CANAL_LABELS,
   formatarExpediente,
+  metodoPagamentoResponseSchema,
   parseFoodCsv,
   settingsResponseSchema,
   subscriptionResponseSchema,
   type Assinatura,
   type CsvImportRow,
   type FoodImportSummary,
+  type FormaPagamentoAssinatura,
   type LembreteCanal,
   type PlanoAssinatura,
   type Settings,
@@ -75,7 +77,71 @@ const STATUS_ASSINATURA_LABELS: Record<
   inadimplente: { label: 'Inadimplente', className: 'bg-[var(--red-soft)] text-[var(--red-text)]' },
   cancelada: { label: 'Cancelada', className: 'bg-[var(--panel-soft)] text-[var(--muted)]' },
   teste: { label: 'Em teste', className: 'bg-[var(--blue-soft)] text-[var(--blue-text)]' },
+  vip: { label: 'VIP', className: 'bg-[var(--purple-soft)] text-[var(--purple-text)]' },
 };
+
+/** Tipo do plano, como a aba mostra. */
+const TIPO_PLANO_LABELS: Record<
+  NonNullable<Assinatura['tipoPlano']>,
+  string
+> = {
+  assinatura: 'Assinatura',
+  teste: 'Teste gratuito',
+  vip: 'VIP',
+};
+
+/** Rótulo e cor do status de uma cobrança no histórico. */
+const STATUS_COBRANCA_LABELS: Record<
+  Assinatura['cobrancas'][number]['status'],
+  { label: string; className: string }
+> = {
+  paga: { label: 'Paga', className: 'bg-[var(--green-soft)] text-[var(--green-text)]' },
+  pendente: { label: 'Pendente', className: 'bg-[var(--panel-soft)] text-[var(--muted)]' },
+  vencida: { label: 'Vencida', className: 'bg-[var(--red-soft)] text-[var(--red-text)]' },
+  cancelada: { label: 'Cancelada', className: 'bg-[var(--panel-soft)] text-[var(--muted)]' },
+};
+
+/** Forma de pagamento, como a aba mostra. */
+const FORMA_PAGAMENTO_LABELS: Record<
+  NonNullable<Assinatura['proximaFormaPagamento']>,
+  string
+> = {
+  pix: 'Pix',
+  cartao: 'Cartão',
+};
+
+function formatarReais(valor: number): string {
+  return valor.toLocaleString('pt-BR', {
+    style: 'currency',
+    currency: 'BRL',
+  });
+}
+
+/**
+ * Dias inteiros até uma data (negativo quando já passou). Compara só o
+ * dia, para "faltam N dias" não virar N-1 por causa da hora.
+ */
+function diasAte(dataIso: string): number {
+  const alvo = new Date(dataIso);
+  const hoje = new Date();
+  const inicioHoje = new Date(
+    hoje.getFullYear(),
+    hoje.getMonth(),
+    hoje.getDate(),
+  );
+  const inicioAlvo = new Date(
+    alvo.getFullYear(),
+    alvo.getMonth(),
+    alvo.getDate(),
+  );
+  return Math.round(
+    (inicioAlvo.getTime() - inicioHoje.getTime()) / (24 * 60 * 60 * 1000),
+  );
+}
+
+function formatarData(dataIso: string): string {
+  return new Date(dataIso).toLocaleDateString('pt-BR');
+}
 
 const TAB_IMPORTACAO: { name: TabName; icon: typeof Database; desc: string } = {
   name: 'Importação de dados',
@@ -274,7 +340,7 @@ function SettingsPageContent() {
     };
   }, [persona?.nutricionistaId]);
 
-  /** Abre o checkout do Asaas para assinar ou trocar de plano. */
+  /** Abre o checkout para assinar ou trocar de plano. */
   async function handleCheckout(planoId: PlanoAssinatura['id']) {
     setPlanoAction(`checkout:${planoId}`);
     try {
@@ -293,7 +359,7 @@ function SettingsPageContent() {
     }
   }
 
-  /** Abre a cobrança mais recente no Asaas para ver e pagar a fatura. */
+  /** Abre a cobrança mais recente para ver e pagar a fatura. */
   async function handlePortal() {
     setPlanoAction('portal');
     try {
@@ -308,6 +374,40 @@ function SettingsPageContent() {
           ? reason.message
           : 'Não foi possível abrir o portal de cobrança.',
       );
+      setPlanoAction(null);
+    }
+  }
+
+  /** Troca a forma de pagamento da próxima cobrança (cartão ou Pix). */
+  async function handleMetodoPagamento(metodo: FormaPagamentoAssinatura) {
+    if (planoAction !== null) return;
+    setPlanoAction('metodo');
+    try {
+      const { gatewaySincronizado } = await apiRequest(
+        '/me/subscription/metodo-pagamento',
+        {
+          method: 'POST',
+          data: { metodo },
+          schema: metodoPagamentoResponseSchema,
+        },
+      );
+      setAssinatura((current) =>
+        current
+          ? { ...current, proximaFormaPagamento: metodo }
+          : current,
+      );
+      toast.success(
+        gatewaySincronizado
+          ? 'Forma de pagamento atualizada para a próxima cobrança.'
+          : 'Forma de pagamento salva no sistema. Ela vale para a próxima cobrança.',
+      );
+    } catch (reason) {
+      toast.error(
+        reason instanceof Error
+          ? reason.message
+          : 'Não foi possível trocar a forma de pagamento.',
+      );
+    } finally {
       setPlanoAction(null);
     }
   }
@@ -1375,7 +1475,7 @@ function SettingsPageContent() {
                     <div className="border-b border-[var(--line)] p-5">
                       <h2 className="section-title">Plano</h2>
                       <p className="section-subtitle">
-                        Seu plano ativo e a cobrança, gerenciados pelo Asaas.
+                        Seu plano e as cobranças.
                       </p>
                     </div>
                     <div className="divide-y divide-[var(--line)] px-5">
@@ -1404,19 +1504,76 @@ function SettingsPageContent() {
                                 Plano ativo
                               </div>
                               <div className="mt-1 text-[11px] text-[var(--muted)]">
-                                {assinatura.planoNome ??
-                                  'Você ainda não tem um plano ativo.'}
+                                {assinatura.planoNome
+                                  ? `${assinatura.planoNome} — ${assinatura.tipoPlano ? TIPO_PLANO_LABELS[assinatura.tipoPlano] : 'Assinatura'}`
+                                  : 'Você ainda não tem um plano ativo.'}
                               </div>
-                              {assinatura.renovacaoEm && (
+                              {assinatura.tipoPlano === 'vip' && (
                                 <div className="mt-1 text-[11px] text-[var(--muted)]">
-                                  {assinatura.cancelamentoAgendado
-                                    ? 'Encerra em '
-                                    : 'Renova em '}
-                                  {new Date(
-                                    assinatura.renovacaoEm,
-                                  ).toLocaleDateString('pt-BR')}
+                                  Sem cobrança — acesso liberado pelo
+                                  administrador.
                                 </div>
                               )}
+                              {assinatura.tipoPlano === 'assinatura' && (
+                                <div className="mt-1 text-[11px] text-[var(--muted)]">
+                                  R$ 35/mês
+                                </div>
+                              )}
+                              {assinatura.inicioEm && (
+                                <div className="mt-1 text-[11px] text-[var(--muted)]">
+                                  Desde {formatarData(assinatura.inicioEm)}
+                                </div>
+                              )}
+                              {assinatura.renovacaoEm &&
+                                assinatura.tipoPlano === 'assinatura' && (
+                                  <div className="mt-1 text-[11px] text-[var(--muted)]">
+                                    {assinatura.cancelamentoAgendado
+                                      ? 'Encerra em '
+                                      : 'Renova em '}
+                                    {formatarData(assinatura.renovacaoEm)}
+                                  </div>
+                                )}
+                              {assinatura.proximaCobranca && (
+                                <div className="mt-1 text-[11px] text-[var(--muted)]">
+                                  Próxima cobrança:{' '}
+                                  {formatarData(assinatura.proximaCobranca.data)}{' '}
+                                  ·{' '}
+                                  {formatarReais(assinatura.proximaCobranca.valor)}
+                                </div>
+                              )}
+                              {assinatura.proximaCobranca &&
+                                diasAte(assinatura.proximaCobranca.data) >= 0 &&
+                                diasAte(assinatura.proximaCobranca.data) <= 5 && (
+                                  <div className="mt-1 text-[11px] text-[var(--amber-text)]">
+                                    {diasAte(assinatura.proximaCobranca.data) ===
+                                    0
+                                      ? 'A próxima cobrança é hoje.'
+                                      : diasAte(assinatura.proximaCobranca.data) ===
+                                          1
+                                        ? 'A próxima cobrança é amanhã.'
+                                        : `A próxima cobrança é em ${diasAte(assinatura.proximaCobranca.data)} dias.`}
+                                  </div>
+                                )}
+                              {assinatura.status === 'teste' &&
+                                assinatura.trialFimEm && (
+                                  <div className="mt-1 text-[11px] text-[var(--muted)]">
+                                    Teste gratuito até{' '}
+                                    {formatarData(assinatura.trialFimEm)}
+                                    {diasAte(assinatura.trialFimEm) > 0 &&
+                                      ` · faltam ${diasAte(assinatura.trialFimEm)} dia${diasAte(assinatura.trialFimEm) === 1 ? '' : 's'}`}
+                                    {diasAte(assinatura.trialFimEm) === 0 &&
+                                      ' · termina hoje'}
+                                  </div>
+                                )}
+                              {assinatura.testeExpirado &&
+                                assinatura.trialFimEm && (
+                                  <div className="mt-1 text-[11px] text-[var(--muted)]">
+                                    Seu teste gratuito terminou em{' '}
+                                    {formatarData(assinatura.trialFimEm)}.
+                                    Assine o plano para continuar com acesso a
+                                    tudo no sistema.
+                                  </div>
+                                )}
                               {assinatura.status === 'inadimplente' && (
                                 <div className="mt-1 text-[11px] text-[var(--red-text)]">
                                   O pagamento está em atraso. Regularize no
@@ -1430,7 +1587,7 @@ function SettingsPageContent() {
                               {STATUS_ASSINATURA_LABELS[assinatura.status].label}
                             </span>
                           </div>
-                          {!assinatura.asaasConfigurado && (
+                          {!assinatura.cobrancaConfigurada && (
                             <div className="py-5">
                               <div className="flex items-start gap-2 rounded-xl border border-[var(--line)] bg-[var(--panel-soft)] p-3 text-[11px] text-[var(--ink-soft)]">
                                 <Info
@@ -1439,14 +1596,15 @@ function SettingsPageContent() {
                                 />
                                 <span>
                                   A cobrança ainda não foi configurada. A
-                                  assinatura pelo Asaas ficará disponível
-                                  quando as chaves forem configuradas.
+                                  assinatura ficará disponível quando a
+                                  cobrança for configurada.
                                 </span>
                               </div>
                             </div>
                           )}
-                          {assinatura.asaasConfigurado &&
-                            assinatura.status !== 'sem_plano' &&
+                          {assinatura.cobrancaConfigurada &&
+                            (assinatura.status === 'ativa' ||
+                              assinatura.status === 'inadimplente') &&
                             !persona && (
                               <div className="flex flex-col gap-3 py-5 sm:flex-row sm:items-center sm:justify-between">
                                 <div>
@@ -1454,8 +1612,7 @@ function SettingsPageContent() {
                                     Cobrança
                                   </div>
                                   <div className="mt-1 text-[11px] text-[var(--muted)]">
-                                    Veja e pague a fatura atual na página do
-                                    Asaas.
+                                    Veja e pague a fatura atual.
                                   </div>
                                 </div>
                                 <button
@@ -1470,18 +1627,123 @@ function SettingsPageContent() {
                                 </button>
                               </div>
                             )}
+                          {(assinatura.status === 'ativa' ||
+                            assinatura.status === 'inadimplente') &&
+                            !persona && (
+                              <div className="py-5">
+                                <div className="text-[12px] font-semibold text-[var(--ink)]">
+                                  Forma de pagamento
+                                </div>
+                                <p className="mt-1 text-[11px] text-[var(--muted)]">
+                                  Vale para a próxima cobrança.
+                                </p>
+                                <div className="mt-3 flex flex-wrap gap-2">
+                                  {(['pix', 'cartao'] as const).map(
+                                    (metodo) => {
+                                      const isCurrent =
+                                        assinatura.proximaFormaPagamento ===
+                                        metodo;
+                                      return (
+                                        <button
+                                          key={metodo}
+                                          type="button"
+                                          onClick={() =>
+                                            void handleMetodoPagamento(metodo)
+                                          }
+                                          disabled={
+                                            planoAction !== null || isCurrent
+                                          }
+                                          className={`rounded-lg border px-3 py-2 text-[11px] font-semibold disabled:cursor-not-allowed disabled:opacity-50 ${
+                                            isCurrent
+                                              ? 'border-[var(--green)] bg-[var(--green-soft)] text-[var(--green-text)]'
+                                              : 'border-[var(--line)] bg-[var(--panel)] text-[var(--ink-soft)]'
+                                          }`}
+                                        >
+                                          {FORMA_PAGAMENTO_LABELS[metodo]}
+                                          {isCurrent &&
+                                            ' · para a próxima cobrança'}
+                                        </button>
+                                      );
+                                    },
+                                  )}
+                                </div>
+                                {!assinatura.proximaFormaPagamento && (
+                                  <p className="mt-2 text-[11px] text-[var(--muted)]">
+                                    Nenhuma forma de pagamento definida para a
+                                    próxima cobrança.
+                                  </p>
+                                )}
+                              </div>
+                            )}
+                          {assinatura.status !== 'sem_plano' && (
+                            <div className="py-5">
+                              <div className="text-[12px] font-semibold text-[var(--ink)]">
+                                Histórico de cobranças
+                              </div>
+                              {assinatura.cobrancas.length === 0 ? (
+                                <p className="mt-1 text-[11px] text-[var(--muted)]">
+                                  Nenhuma cobrança registrada ainda.
+                                </p>
+                              ) : (
+                                <ul className="mt-3 divide-y divide-[var(--line)]">
+                                  {assinatura.cobrancas.map((cobranca) => (
+                                    <li
+                                      key={cobranca.id}
+                                      className="flex flex-wrap items-center gap-2 py-2 text-[12px]"
+                                    >
+                                      <span className="font-semibold text-[var(--ink)]">
+                                        {formatarData(cobranca.vencimento)}
+                                      </span>
+                                      <span className="text-[var(--muted)]">
+                                        {cobranca.formaPagamento
+                                          ? FORMA_PAGAMENTO_LABELS[
+                                              cobranca.formaPagamento
+                                            ]
+                                          : '—'}
+                                      </span>
+                                      {cobranca.pagoEm && (
+                                        <span className="text-[var(--muted)]">
+                                          Pago em{' '}
+                                          {formatarData(cobranca.pagoEm)}
+                                        </span>
+                                      )}
+                                      <span className="ml-auto flex items-center gap-2">
+                                        <span className="text-[12px] font-semibold text-[var(--ink)]">
+                                          {formatarReais(cobranca.valor)}
+                                        </span>
+                                        <span
+                                          className={`pill ${STATUS_COBRANCA_LABELS[cobranca.status].className}`}
+                                        >
+                                          {
+                                            STATUS_COBRANCA_LABELS[
+                                              cobranca.status
+                                            ].label
+                                          }
+                                        </span>
+                                      </span>
+                                    </li>
+                                  ))}
+                                </ul>
+                              )}
+                            </div>
+                          )}
                           <div className="py-5">
                             <div className="text-[12px] font-semibold text-[var(--ink)]">
                               Plano disponível
                             </div>
                             <p className="mt-1 text-[11px] text-[var(--muted)]">
                               Assinatura única com acesso a tudo no sistema.
-                              A cobrança é gerenciada pelo Asaas.
                             </p>
                             <div className="mt-4 grid gap-3">
                               {planosAssinatura.map((plano) => {
+                                // Plano atual só com assinatura vigente
+                                // (ativa, em teste, inadimplente ou VIP):
+                                // sem plano ou cancelada, o botão volta a
+                                // ser "Assinar plano".
                                 const isCurrent =
-                                  assinatura.planoId === plano.id;
+                                  assinatura.planoId === plano.id &&
+                                  assinatura.status !== 'sem_plano' &&
+                                  assinatura.status !== 'cancelada';
                                 return (
                                   <div
                                     key={plano.id}
@@ -1525,7 +1787,7 @@ function SettingsPageContent() {
                                         void handleCheckout(plano.id)
                                       }
                                       disabled={
-                                        !assinatura.asaasConfigurado ||
+                                        !assinatura.cobrancaConfigurada ||
                                         planoAction !== null ||
                                         isCurrent
                                       }

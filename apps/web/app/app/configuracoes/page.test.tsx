@@ -397,7 +397,7 @@ describe("SettingsPage — logo do consultório", () => {
   });
 });
 
-describe("SettingsPage — plano e cobrança (Asaas)", () => {
+describe("SettingsPage — plano e cobrança", () => {
   const assignMock = vi.fn();
   const originalLocation = window.location;
 
@@ -419,23 +419,48 @@ describe("SettingsPage — plano e cobrança (Asaas)", () => {
     planoId: null,
     planoNome: null,
     status: "sem_plano",
+    tipoPlano: null,
+    inicioEm: null,
     renovacaoEm: null,
     cancelamentoAgendado: false,
-    asaasConfigurado: false,
+    cobrancaConfigurada: false,
+    trialInicioEm: null,
+    trialFimEm: null,
+    testeExpirado: false,
+    proximaFormaPagamento: null,
+    proximaCobranca: null,
+    cobrancas: [],
   };
 
   const unicoAtivo: Assinatura = {
     planoId: "unico",
     planoNome: "Único",
     status: "ativa",
+    tipoPlano: "assinatura",
+    inicioEm: "2026-01-09T10:00:00.000Z",
     renovacaoEm: "2026-02-09T10:00:00.000Z",
     cancelamentoAgendado: false,
-    asaasConfigurado: true,
+    cobrancaConfigurada: true,
+    trialInicioEm: null,
+    trialFimEm: null,
+    testeExpirado: false,
+    proximaFormaPagamento: "pix",
+    proximaCobranca: { data: "2026-02-09T10:00:00.000Z", valor: 35 },
+    cobrancas: [
+      {
+        id: "00000000-0000-4000-8000-000000000001",
+        valor: 35,
+        vencimento: "2026-01-09T00:00:00.000Z",
+        formaPagamento: "pix",
+        status: "paga",
+        pagoEm: "2026-01-09T10:00:00.000Z",
+      },
+    ],
   };
 
   const semPlanoConfigurado: Assinatura = {
     ...semPlano,
-    asaasConfigurado: true,
+    cobrancaConfigurada: true,
   };
 
   function mockApi(assinatura: Assinatura | null) {
@@ -448,6 +473,11 @@ describe("SettingsPage — plano e cobrança (Asaas)", () => {
           return { url: "https://asaas.com/fatura/abc" };
         if (path === "/me/subscription/portal" && options?.method === "POST")
           return { url: "https://asaas.com/fatura/atual" };
+        if (
+          path === "/me/subscription/metodo-pagamento" &&
+          options?.method === "POST"
+        )
+          return { metodo: "cartao", gatewaySincronizado: true };
         throw new Error(`rota não mockada: ${path}`);
       },
     );
@@ -479,7 +509,7 @@ describe("SettingsPage — plano e cobrança (Asaas)", () => {
     );
   }
 
-  it("mostra 'Sem plano ativo' e desabilita a assinatura sem Asaas configurado", async () => {
+  it("mostra 'Sem plano ativo' e desabilita a assinatura sem cobrança configurada", async () => {
     await openPlanoTab();
 
     expect(screen.getByText("Sem plano ativo")).toBeInTheDocument();
@@ -503,12 +533,20 @@ describe("SettingsPage — plano e cobrança (Asaas)", () => {
     mockApi(unicoAtivo);
     await openPlanoTab();
 
-    // "Único" aparece no plano ativo e no card do plano.
-    expect(screen.getAllByText("Único")).toHaveLength(2);
+    // "Único — Assinatura" no plano ativo e "Único" no card do plano.
+    expect(screen.getByText("Único — Assinatura")).toBeInTheDocument();
     expect(screen.getByText("Ativa")).toBeInTheDocument();
     expect(screen.getByText("Renova em 09/02/2026")).toBeInTheDocument();
+    expect(screen.getByText("Desde 09/01/2026")).toBeInTheDocument();
+    expect(
+      screen.getByText("Próxima cobrança: 09/02/2026 · R$ 35,00"),
+    ).toBeInTheDocument();
     // "Plano atual" aparece no selo do card e no botão desabilitado dele.
     expect(screen.getAllByText("Plano atual")).toHaveLength(2);
+    // Histórico de cobranças com a cobrança paga do mock.
+    expect(screen.getByText("Histórico de cobranças")).toBeInTheDocument();
+    expect(screen.getByText("Paga")).toBeInTheDocument();
+    expect(screen.getByText("Pago em 09/01/2026")).toBeInTheDocument();
 
     fireEvent.click(
       screen.getByRole("button", { name: "Gerenciar cobrança" }),
@@ -524,7 +562,7 @@ describe("SettingsPage — plano e cobrança (Asaas)", () => {
     );
   });
 
-  it("assinar o plano único abre o checkout do Asaas", async () => {
+  it("assinar o plano único abre o checkout", async () => {
     mockApi(semPlanoConfigurado);
     await openPlanoTab();
 
@@ -539,6 +577,132 @@ describe("SettingsPage — plano e cobrança (Asaas)", () => {
     );
     expect(assignMock).toHaveBeenCalledWith(
       "https://asaas.com/fatura/abc",
+    );
+  });
+
+  it("mostra o VIP sem cobrança, sem fatura e sem troca de pagamento", async () => {
+    mockApi({
+      planoId: "unico",
+      planoNome: "Único",
+      status: "vip",
+      tipoPlano: "vip",
+      inicioEm: "2026-01-09T10:00:00.000Z",
+      renovacaoEm: null,
+      cancelamentoAgendado: false,
+      cobrancaConfigurada: true,
+      trialInicioEm: null,
+      trialFimEm: null,
+      testeExpirado: false,
+      proximaFormaPagamento: null,
+      proximaCobranca: null,
+      cobrancas: [],
+    });
+    await openPlanoTab();
+
+    expect(screen.getByText("Único — VIP")).toBeInTheDocument();
+    expect(screen.getByText("VIP")).toBeInTheDocument();
+    expect(
+      screen.getByText("Sem cobrança — acesso liberado pelo administrador."),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Gerenciar cobrança" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByText("Forma de pagamento"),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByText("Nenhuma cobrança registrada ainda."),
+    ).toBeInTheDocument();
+  });
+
+  it("mostra o teste gratuito com o fim do teste e os dias restantes", async () => {
+    const fim = new Date(Date.now() + 10 * 24 * 60 * 60 * 1000);
+    const fimIso = fim.toISOString();
+    const fimBr = fim.toLocaleDateString("pt-BR");
+    mockApi({
+      planoId: "unico",
+      planoNome: "Único",
+      status: "teste",
+      tipoPlano: "teste",
+      inicioEm: new Date(Date.now() - 5 * 24 * 60 * 60 * 1000).toISOString(),
+      renovacaoEm: null,
+      cancelamentoAgendado: false,
+      cobrancaConfigurada: true,
+      trialInicioEm: new Date(
+        Date.now() - 5 * 24 * 60 * 60 * 1000,
+      ).toISOString(),
+      trialFimEm: fimIso,
+      testeExpirado: false,
+      proximaFormaPagamento: null,
+      proximaCobranca: null,
+      cobrancas: [],
+    });
+    await openPlanoTab();
+
+    expect(screen.getByText("Único — Teste gratuito")).toBeInTheDocument();
+    expect(screen.getByText("Em teste")).toBeInTheDocument();
+    expect(
+      screen.getByText(`Teste gratuito até ${fimBr} · faltam 10 dias`),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Gerenciar cobrança" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("mostra quando o teste terminou sem assinatura paga", async () => {
+    mockApi({
+      planoId: "unico",
+      planoNome: "Único",
+      status: "sem_plano",
+      tipoPlano: null,
+      inicioEm: "2026-11-20T10:00:00.000Z",
+      renovacaoEm: null,
+      cancelamentoAgendado: false,
+      cobrancaConfigurada: true,
+      trialInicioEm: "2026-11-20T10:00:00.000Z",
+      trialFimEm: "2026-12-05T10:00:00.000Z",
+      testeExpirado: true,
+      proximaFormaPagamento: null,
+      proximaCobranca: null,
+      cobrancas: [],
+    });
+    await openPlanoTab();
+
+    expect(screen.getByText("Sem plano ativo")).toBeInTheDocument();
+    expect(
+      screen.getByText(/Seu teste gratuito terminou em 05\/12\/2026/),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Assinar plano" }),
+    ).not.toBeDisabled();
+  });
+
+  it("troca a forma de pagamento da próxima cobrança para cartão", async () => {
+    mockApi(unicoAtivo);
+    await openPlanoTab();
+
+    expect(screen.getByText("Forma de pagamento")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /Pix · para a próxima cobrança/ }),
+    ).toBeDisabled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Cartão" }));
+    await waitFor(() =>
+      expect(apiMock.apiRequest).toHaveBeenCalledWith(
+        "/me/subscription/metodo-pagamento",
+        {
+          method: "POST",
+          data: { metodo: "cartao" },
+          schema: expect.anything(),
+        },
+      ),
+    );
+    await waitFor(() =>
+      expect(
+        screen.getByRole("button", {
+          name: /Cartão · para a próxima cobrança/,
+        }),
+      ).toBeDisabled(),
     );
   });
 
@@ -616,9 +780,17 @@ describe("SettingsPage — aba por query string (?aba=)", () => {
     planoId: null,
     planoNome: null,
     status: "sem_plano",
+    tipoPlano: null,
+    inicioEm: null,
     renovacaoEm: null,
     cancelamentoAgendado: false,
-    asaasConfigurado: false,
+    cobrancaConfigurada: false,
+    trialInicioEm: null,
+    trialFimEm: null,
+    testeExpirado: false,
+    proximaFormaPagamento: null,
+    proximaCobranca: null,
+    cobrancas: [],
   };
 
   beforeEach(() => {

@@ -70,7 +70,7 @@ export default function PricingPage() {
             </div>
             <div className="space-y-3">
               {[
-                { q: "Posso conhecer a plataforma antes de pagar?", a: "Ainda não oferecemos período de teste. Você pode criar a conta gratuitamente e usar a plataforma; a assinatura única de R$ 35 por mês é ativada na área de assinatura das Configurações, quando a cobrança estiver disponível." },
+                { q: "Posso conhecer a plataforma antes de pagar?", a: "Sim. Toda conta nova começa com 15 dias gratuitos para testar a plataforma, com acesso a tudo. Quando o teste termina, você assina o plano único de R$ 35 por mês na área de assinatura das Configurações, quando a cobrança estiver disponível." },
                 { q: "O que está incluído no plano único?", a: "Tudo no sistema: pacientes e histórico, medições e evolução, planos alimentares, agenda, financeiro e relatórios — sem módulos pagos à parte." },
                 { q: "Posso cancelar quando quiser?", a: "Sim. A assinatura pode ser cancelada a qualquer momento na área de assinatura das Configurações e o acesso continua até o fim do período já pago." },
               ].map((item) => (

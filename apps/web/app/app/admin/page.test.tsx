@@ -841,6 +841,23 @@ describe("AdminPage — cancelar assinatura e bloquear usuário", () => {
             },
           };
         }
+        if (path.endsWith("/assinatura/vip/revogar")) {
+          return {
+            usuario: {
+              ...usuariosResponse.usuarios.items[1],
+              statusPagamento: "cancelada",
+              cancelamentoMotivo: "Fim da parceria.",
+            },
+          };
+        }
+        if (path.endsWith("/assinatura/vip")) {
+          return {
+            usuario: {
+              ...usuariosResponse.usuarios.items[1],
+              statusPagamento: "vip",
+            },
+          };
+        }
         if (path.endsWith("/bloquear")) {
           return {
             usuario: {
@@ -965,6 +982,102 @@ describe("AdminPage — cancelar assinatura e bloquear usuário", () => {
     );
     expect(screen.queryByText(/Bloqueado:/)).not.toBeInTheDocument();
     expect(screen.getAllByText("Cancelada")).toHaveLength(2);
+  });
+
+  it("concede o VIP com o motivo obrigatório", async () => {
+    const dialog = await abrirAcao("Conceder VIP");
+
+    expect(
+      within(dialog).getByText(/sem cobrança/),
+    ).toBeInTheDocument();
+    const confirmar = within(dialog).getByRole("button", {
+      name: "Conceder VIP",
+    });
+    expect(confirmar).toBeDisabled();
+
+    fireEvent.change(within(dialog).getByLabelText("Observações (motivo)"), {
+      target: { value: "Parceira do lançamento." },
+    });
+    expect(confirmar).not.toBeDisabled();
+    fireEvent.click(confirmar);
+
+    await waitFor(() =>
+      expect(apiMock.apiRequest).toHaveBeenCalledWith(
+        "/admin/usuarios/nutri-1/assinatura/vip",
+        expect.objectContaining({
+          method: "POST",
+          data: { observacoes: "Parceira do lançamento." },
+        }),
+      ),
+    );
+    await waitFor(() =>
+      expect(screen.getAllByText("VIP").length).toBeGreaterThan(0),
+    );
+  });
+
+  it("revoga o VIP de quem tem VIP", async () => {
+    apiMock.apiRequest.mockImplementation(async (path: string) => {
+      if (path === "/me") return { nutricionista: adminUser };
+      if (path === "/admin/metricas") return metricasResponse;
+      if (path === "/admin/usuarios") {
+        return {
+          usuarios: {
+            ...usuariosResponse.usuarios,
+            items: [
+              {
+                ...usuariosResponse.usuarios.items[1]!,
+                statusPagamento: "vip",
+              },
+            ],
+            total: 1,
+          },
+        };
+      }
+      if (path.endsWith("/assinatura/vip/revogar")) {
+        return {
+          usuario: {
+            ...usuariosResponse.usuarios.items[1],
+            statusPagamento: "cancelada",
+            cancelamentoMotivo: "Fim da parceria.",
+          },
+        };
+      }
+      if (path === "/admin/notificacoes") return avisosResponse;
+      if (path === "/admin/email/status") return { configurado: false };
+      throw new Error(`rota não mockada: ${path}`);
+    });
+
+    renderPage();
+    await screen.findByText("Ana Souza");
+    expect(screen.getByText("VIP")).toBeInTheDocument();
+    expect(screen.queryByText("Conceder VIP")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByText("Revogar VIP"));
+    const dialog = screen.getByRole("dialog");
+    expect(
+      within(dialog).getByText(/a assinatura fica cancelada/),
+    ).toBeInTheDocument();
+    fireEvent.change(within(dialog).getByLabelText("Observações (motivo)"), {
+      target: { value: "Fim da parceria." },
+    });
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Revogar VIP" }),
+    );
+
+    await waitFor(() =>
+      expect(apiMock.apiRequest).toHaveBeenCalledWith(
+        "/admin/usuarios/nutri-1/assinatura/vip/revogar",
+        expect.objectContaining({
+          method: "POST",
+          data: { observacoes: "Fim da parceria." },
+        }),
+      ),
+    );
+    await waitFor(() =>
+      expect(
+        screen.getByText("Cancelamento: Fim da parceria."),
+      ).toBeInTheDocument(),
+    );
   });
 
   it("não mostra o botão de cancelar para quem não tem assinatura", async () => {
