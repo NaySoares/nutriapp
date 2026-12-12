@@ -35,11 +35,11 @@ import {
   FORMAS_PAGAMENTO_LABELS,
   FUSOS_HORARIOS_BRASIL,
   LEMBRETE_CANAL_LABELS,
+  PLANOS_ASSINATURA,
   formatarExpediente,
   metodoPagamentoResponseSchema,
   parseFoodCsv,
   settingsResponseSchema,
-  subscriptionResponseSchema,
   type Assinatura,
   type CsvImportRow,
   type FoodImportSummary,
@@ -49,6 +49,7 @@ import {
   type Settings,
   type User,
 } from '@salgaapp/shared';
+import { parsearRespostaAssinatura } from '../../../lib/assinatura-legada';
 import { somenteDigitos } from '../../../utils/crn';
 
 type TabName =
@@ -195,6 +196,117 @@ function Toggle({
   );
 }
 
+/** Catálogo de planos a partir da constante do shared: o catálogo é
+ * estático e não depende da API — é o que a aba mostra quando a
+ * assinatura não carrega (ver docs/decisoes.md). */
+function planosEstaticos(): PlanoAssinatura[] {
+  return PLANOS_ASSINATURA.map(
+    ({ id, nome, descricao, recursos, preco }) => ({
+      id,
+      nome,
+      descricao,
+      recursos,
+      preco,
+    }),
+  );
+}
+
+function CatalogoPlanos({
+  planos,
+  assinatura,
+  planoAction,
+  emPersona,
+  onCheckout,
+}: {
+  planos: PlanoAssinatura[];
+  /** null quando a assinatura não carregou: nada é "plano atual" e a
+   * assinatura fica desabilitada (não se assina sem a API responder). */
+  assinatura: Assinatura | null;
+  planoAction: string | null;
+  emPersona: boolean;
+  onCheckout: (planoId: PlanoAssinatura['id']) => void;
+}) {
+  return (
+    <div className="py-5">
+      <div className="text-[12px] font-semibold text-[var(--ink)]">
+        Plano disponível
+      </div>
+      <p className="mt-1 text-[11px] text-[var(--muted)]">
+        Assinatura única com acesso a tudo no sistema.
+      </p>
+      <div className="mt-4 grid gap-3">
+        {planos.map((plano) => {
+          // Plano atual só com assinatura vigente
+          // (ativa, em teste, inadimplente ou VIP):
+          // sem plano ou cancelada, o botão volta a
+          // ser "Assinar plano".
+          const isCurrent =
+            assinatura !== null &&
+            assinatura.planoId === plano.id &&
+            assinatura.status !== 'sem_plano' &&
+            assinatura.status !== 'cancelada';
+          return (
+            <div
+              key={plano.id}
+              className="rounded-xl border border-[var(--line)] p-4"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[13px] font-bold text-[var(--ink)]">
+                  {plano.nome}
+                </span>
+                {isCurrent && (
+                  <span className="pill bg-[var(--green-soft)] text-[var(--green-text)]">
+                    Plano atual
+                  </span>
+                )}
+              </div>
+              <p className="mt-1 text-[11px] leading-5 text-[var(--muted)]">
+                {plano.descricao}
+              </p>
+              <p className="mt-2 text-[13px] font-bold text-[var(--ink)]">
+                {plano.preco}
+              </p>
+              <ul className="mt-3 space-y-1.5">
+                {plano.recursos.map((recurso) => (
+                  <li
+                    key={recurso}
+                    className="flex items-start gap-2 text-[11px] text-[var(--ink-soft)]"
+                  >
+                    <Check
+                      size={13}
+                      className="mt-0.5 shrink-0 text-[var(--green-text)]"
+                    />
+                    {recurso}
+                  </li>
+                ))}
+              </ul>
+              {!emPersona && (
+                <button
+                  type="button"
+                  className="mt-4 w-full rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2.5 text-[11px] font-semibold text-[var(--ink-soft)] disabled:cursor-not-allowed disabled:opacity-50"
+                  onClick={() => void onCheckout(plano.id)}
+                  disabled={
+                    assinatura === null ||
+                    !assinatura.cobrancaConfigurada ||
+                    planoAction !== null ||
+                    isCurrent
+                  }
+                >
+                  {planoAction === `checkout:${plano.id}`
+                    ? 'Abrindo...'
+                    : isCurrent
+                      ? 'Plano atual'
+                      : 'Assinar plano'}
+                </button>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 function SettingsPageContent() {
   const [activeTab, setActiveTab] = useState<TabName>('Consultório');
   const [loading, setLoading] = useState(true);
@@ -316,17 +428,24 @@ function SettingsPageContent() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [persona?.nutricionistaId]);
 
-  // Plano ativo e catálogo de planos (aba Plano).
+  // Plano ativo e catálogo de planos (aba Plano). A resposta é validada
+  // por parsearRespostaAssinatura, que aceita o contrato atual (#85)
+  // e o anterior: contra uma API que ainda serve o contrato antigo, a
+  // aba mostra o conteúdo novo adaptado em vez de cair no erro (ver
+  // docs/decisoes.md). Sem resposta válida, a aba mostra o erro mais o
+  // catálogo estático, nunca só o erro.
   useEffect(() => {
     let ignore = false;
-    apiRequest<{ assinatura: Assinatura; planos: PlanoAssinatura[] }>(
-      '/me/subscription',
-      { schema: subscriptionResponseSchema },
-    )
-      .then(({ assinatura, planos }) => {
+    apiRequest<unknown>('/me/subscription')
+      .then((data) => {
         if (ignore) return;
-        setAssinatura(assinatura);
-        setPlanosAssinatura(planos);
+        const parsed = parsearRespostaAssinatura(data);
+        if (!parsed) {
+          setPlanoError(true);
+          return;
+        }
+        setAssinatura(parsed.assinatura);
+        setPlanosAssinatura(parsed.planos);
       })
       .catch(() => {
         if (ignore) return;
@@ -1484,18 +1603,29 @@ function SettingsPageContent() {
                           Carregando plano...
                         </div>
                       ) : planoError || !assinatura ? (
-                        <div className="py-5">
-                          <div className="flex items-start gap-2 rounded-xl border border-[var(--line)] bg-[var(--red-soft)] p-3 text-[11px] text-[var(--red-text)]">
-                            <CircleAlert
-                              size={15}
-                              className="mt-0.5 shrink-0 text-[var(--red-text)]"
-                            />
-                            <span>
-                              Não foi possível carregar o plano. Tente
-                              novamente mais tarde.
-                            </span>
+                        <>
+                          <div className="py-5">
+                            <div className="flex items-start gap-2 rounded-xl border border-[var(--line)] bg-[var(--red-soft)] p-3 text-[11px] text-[var(--red-text)]">
+                              <CircleAlert
+                                size={15}
+                                className="mt-0.5 shrink-0 text-[var(--red-text)]"
+                              />
+                              <span>
+                                Não foi possível carregar o plano. Tente
+                                novamente mais tarde.
+                              </span>
+                            </div>
                           </div>
-                        </div>
+                          <CatalogoPlanos
+                            planos={planosEstaticos()}
+                            assinatura={null}
+                            planoAction={planoAction}
+                            emPersona={!!persona}
+                            onCheckout={(planoId) =>
+                              void handleCheckout(planoId)
+                            }
+                          />
+                        </>
                       ) : (
                         <>
                           <div className="flex flex-col gap-3 py-5 sm:flex-row sm:items-center sm:justify-between">
@@ -1727,84 +1857,15 @@ function SettingsPageContent() {
                               )}
                             </div>
                           )}
-                          <div className="py-5">
-                            <div className="text-[12px] font-semibold text-[var(--ink)]">
-                              Plano disponível
-                            </div>
-                            <p className="mt-1 text-[11px] text-[var(--muted)]">
-                              Assinatura única com acesso a tudo no sistema.
-                            </p>
-                            <div className="mt-4 grid gap-3">
-                              {planosAssinatura.map((plano) => {
-                                // Plano atual só com assinatura vigente
-                                // (ativa, em teste, inadimplente ou VIP):
-                                // sem plano ou cancelada, o botão volta a
-                                // ser "Assinar plano".
-                                const isCurrent =
-                                  assinatura.planoId === plano.id &&
-                                  assinatura.status !== 'sem_plano' &&
-                                  assinatura.status !== 'cancelada';
-                                return (
-                                  <div
-                                    key={plano.id}
-                                    className="rounded-xl border border-[var(--line)] p-4"
-                                  >
-                                    <div className="flex items-center justify-between gap-2">
-                                      <span className="text-[13px] font-bold text-[var(--ink)]">
-                                        {plano.nome}
-                                      </span>
-                                      {isCurrent && (
-                                        <span className="pill bg-[var(--green-soft)] text-[var(--green-text)]">
-                                          Plano atual
-                                        </span>
-                                      )}
-                                    </div>
-                                    <p className="mt-1 text-[11px] leading-5 text-[var(--muted)]">
-                                      {plano.descricao}
-                                    </p>
-                                    <p className="mt-2 text-[13px] font-bold text-[var(--ink)]">
-                                      {plano.preco}
-                                    </p>
-                                    <ul className="mt-3 space-y-1.5">
-                                      {plano.recursos.map((recurso) => (
-                                        <li
-                                          key={recurso}
-                                          className="flex items-start gap-2 text-[11px] text-[var(--ink-soft)]"
-                                        >
-                                          <Check
-                                            size={13}
-                                            className="mt-0.5 shrink-0 text-[var(--green-text)]"
-                                          />
-                                          {recurso}
-                                        </li>
-                                      ))}
-                                    </ul>
-                                    {!persona && (
-                                    <button
-                                      type="button"
-                                      className="mt-4 w-full rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2.5 text-[11px] font-semibold text-[var(--ink-soft)] disabled:cursor-not-allowed disabled:opacity-50"
-                                      onClick={() =>
-                                        void handleCheckout(plano.id)
-                                      }
-                                      disabled={
-                                        !assinatura.cobrancaConfigurada ||
-                                        planoAction !== null ||
-                                        isCurrent
-                                      }
-                                    >
-                                      {planoAction ===
-                                      `checkout:${plano.id}`
-                                        ? 'Abrindo...'
-                                        : isCurrent
-                                          ? 'Plano atual'
-                                          : 'Assinar plano'}
-                                    </button>
-                                    )}
-                                  </div>
-                                );
-                              })}
-                            </div>
-                          </div>
+                          <CatalogoPlanos
+                            planos={planosAssinatura}
+                            assinatura={assinatura}
+                            planoAction={planoAction}
+                            emPersona={!!persona}
+                            onCheckout={(planoId) =>
+                              void handleCheckout(planoId)
+                            }
+                          />
                         </>
                       )}
                     </div>
