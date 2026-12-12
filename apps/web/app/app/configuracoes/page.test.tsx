@@ -604,6 +604,18 @@ describe("SettingsPage — plano e cobrança", () => {
     expect(
       screen.getByText("Sem cobrança — acesso liberado pelo administrador."),
     ).toBeInTheDocument();
+    // Com VIP, o card do plano único não aparece: o plano atual é um
+    // banner, sem botão de assinatura.
+    expect(screen.getByText("Único — Assinatura VIP")).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Concedida pelo administrador — não exige pagamentos.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Plano disponível")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Assinar plano" }),
+    ).not.toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: "Gerenciar cobrança" }),
     ).not.toBeInTheDocument();
@@ -644,6 +656,18 @@ describe("SettingsPage — plano e cobrança", () => {
     expect(
       screen.getByText(`Teste gratuito até ${fimBr} · faltam 10 dias`),
     ).toBeInTheDocument();
+    // Em teste, o card do plano único não aparece: o plano atual é um
+    // banner com a validade do teste, sem botão de assinatura.
+    expect(
+      screen.getByText("Único — Assinatura de teste"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(`Válida até ${fimBr} sem cobrança.`),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Plano disponível")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Assinar plano" }),
+    ).not.toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: "Gerenciar cobrança" }),
     ).not.toBeInTheDocument();
@@ -752,6 +776,36 @@ describe("SettingsPage — plano e cobrança", () => {
     expect(
       screen.queryByText(/Não foi possível carregar o plano/),
     ).not.toBeInTheDocument();
+  });
+
+  it("mostra o banner de teste sem data quando a API antiga devolve teste", async () => {
+    apiMock.apiRequest.mockImplementation(async (path: string) => {
+      if (path === "/me/settings") return { configuracoes: settings };
+      if (path === "/me/subscription")
+        return {
+          assinatura: {
+            planoId: "unico",
+            planoNome: "Único",
+            status: "teste",
+            renovacaoEm: null,
+            cancelamentoAgendado: false,
+            asaasConfigurado: true,
+          },
+          planos,
+        };
+      throw new Error(`rota não mockada: ${path}`);
+    });
+    await openPlanoTab();
+
+    // O contrato antigo não tinha o fim do teste: o banner usa a
+    // duração do teste do shared em vez de uma data.
+    expect(
+      screen.getByText("Único — Assinatura de teste"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("Válida por 15 dias sem cobrança."),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Plano disponível")).not.toBeInTheDocument();
   });
 
   it("mostra o catálogo mesmo quando a assinatura não carrega", async () => {

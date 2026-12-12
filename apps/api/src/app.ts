@@ -244,6 +244,8 @@ export async function buildApp(
       sessions: repositories.sessions,
       nutritionists: repositories.nutritionists,
       subscriptions: repositories.subscriptions,
+      cobrancas: repositories.cobrancas,
+      plataforma: repositories.plataforma,
       configuracoesSistema: repositories.configuracoesSistema,
       audit: auditService,
     }),
@@ -436,6 +438,8 @@ export async function buildApp(
     adminApp.post("/admin/persona", admin.iniciarPersona);
     adminApp.delete("/admin/persona", admin.encerrarPersona);
     adminApp.get("/admin/metricas", admin.metrics);
+    adminApp.get("/admin/financeiro", admin.financeiroAdmin);
+    adminApp.get("/admin/relatorios", admin.relatorioPlataforma);
     adminApp.post("/admin/notificacoes", admin.criarAviso);
     adminApp.get("/admin/notificacoes", admin.listarAvisos);
     adminApp.delete("/admin/notificacoes/:id", admin.removerAviso);

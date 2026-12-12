@@ -302,7 +302,39 @@ describe("AdminPage — admin", () => {
     expect(screen.getAllByText("Único")).toHaveLength(3);
     expect(screen.getAllByText("Inadimplente")).toHaveLength(2);
     expect(screen.getAllByText("Bruno")).toHaveLength(2);
-    expect(screen.getAllByText("Tornar admin")).toHaveLength(2);
+    // A listagem não tem mais botões de ação: eles vivem no modal do usuário.
+    expect(screen.queryByText("Tornar admin")).not.toBeInTheDocument();
+    expect(screen.queryByText("Resetar senha")).not.toBeInTheDocument();
+    expect(screen.queryByText("Bloquear")).not.toBeInTheDocument();
+  });
+
+  it("abre o modal do usuário ao clicar na linha, com informações e ações", async () => {
+    renderPage();
+
+    await screen.findByText("Ana Souza");
+    fireEvent.click(screen.getByText("Ana Souza"));
+
+    const modal = screen.getByRole("dialog", {
+      name: "Detalhes de Ana Souza",
+    });
+    expect(within(modal).getByText("ana@example.com")).toBeInTheDocument();
+    expect(within(modal).getByText("CRN-123")).toBeInTheDocument();
+    expect(within(modal).getByText("Único")).toBeInTheDocument();
+    expect(within(modal).getByText("Ativa")).toBeInTheDocument();
+    expect(within(modal).getByText("01/12/2026")).toBeInTheDocument();
+    expect(within(modal).getByText("Tornar admin")).toBeInTheDocument();
+    expect(
+      within(modal).getByText("Cancelar assinatura")
+    ).toBeInTheDocument();
+    expect(within(modal).getByText("Conceder VIP")).toBeInTheDocument();
+    expect(within(modal).getByText("Bloquear")).toBeInTheDocument();
+    expect(within(modal).getByText("Resetar senha")).toBeInTheDocument();
+    expect(within(modal).getByText("Entrar em persona")).toBeInTheDocument();
+
+    fireEvent.click(within(modal).getByRole("button", { name: "Fechar" }));
+    expect(
+      screen.queryByRole("dialog", { name: "Detalhes de Ana Souza" })
+    ).not.toBeInTheDocument();
   });
 
   it("lista os inadimplentes e filtra ao clicar em ver inadimplentes", async () => {
@@ -332,14 +364,16 @@ describe("AdminPage — admin", () => {
   it("concede administrador em dois cliques", async () => {
     renderPage();
 
-    await waitFor(() =>
-      expect(screen.getAllByText("Tornar admin")).toHaveLength(2)
-    );
+    await screen.findByText("Ana Souza");
+    fireEvent.click(screen.getByText("Ana Souza"));
+    const modal = screen.getByRole("dialog", {
+      name: "Detalhes de Ana Souza",
+    });
 
-    fireEvent.click(screen.getAllByText("Tornar admin")[0]!);
-    expect(screen.getByText("Confirmar?")).toBeInTheDocument();
+    fireEvent.click(within(modal).getByText("Tornar admin"));
+    expect(within(modal).getByText("Confirmar?")).toBeInTheDocument();
 
-    fireEvent.click(screen.getByText("Confirmar?"));
+    fireEvent.click(within(modal).getByText("Confirmar?"));
 
     await waitFor(() =>
       expect(apiMock.apiRequest).toHaveBeenCalledWith(
@@ -380,15 +414,13 @@ describe("AdminPage — admin", () => {
   it("reseta a senha de um usuário após confirmar no modal", async () => {
     renderPage();
 
-    await waitFor(() =>
-      expect(
-        screen.getAllByRole("button", { name: "Resetar senha" })
-      ).toHaveLength(3)
-    );
-
-    // O primeiro botão é o do próprio admin (desabilitado); o segundo é o da Ana.
+    await screen.findByText("Ana Souza");
+    fireEvent.click(screen.getByText("Ana Souza"));
+    const modalUsuario = screen.getByRole("dialog", {
+      name: "Detalhes de Ana Souza",
+    });
     fireEvent.click(
-      screen.getAllByRole("button", { name: "Resetar senha" })[1]!
+      within(modalUsuario).getByRole("button", { name: "Resetar senha" })
     );
 
     const modal = screen.getByRole("dialog", { name: "Resetar senha" });
@@ -408,19 +440,52 @@ describe("AdminPage — admin", () => {
       )
     );
     await waitFor(() =>
-      expect(screen.getByText("Troca de senha pendente")).toBeInTheDocument()
+      expect(
+        within(modalUsuario).getByText("Troca de senha pendente")
+      ).toBeInTheDocument()
     );
   });
 
   it("não permite alterar o próprio papel", async () => {
     renderPage();
 
-    await waitFor(() =>
-      expect(screen.getByText("Ana Souza")).toBeInTheDocument()
+    await screen.findByText("Ana Souza");
+    fireEvent.click(screen.getByText("Admin"));
+    const modal = screen.getByRole("dialog", {
+      name: "Detalhes de Admin",
+    });
+
+    const selfButton = within(modal).getByText("Você");
+    expect(selfButton).toBeDisabled();
+  });
+
+  it("entra em persona a partir do modal do usuário", async () => {
+    renderPage();
+
+    await screen.findByText("Ana Souza");
+    fireEvent.click(screen.getByText("Ana Souza"));
+    const modal = screen.getByRole("dialog", {
+      name: "Detalhes de Ana Souza",
+    });
+    fireEvent.click(
+      within(modal).getByRole("button", { name: "Entrar em persona" })
     );
 
-    const selfButton = screen.getByText("Você");
-    expect(selfButton).toBeDisabled();
+    await waitFor(() =>
+      expect(apiMock.apiRequest).toHaveBeenCalledWith(
+        "/admin/persona",
+        expect.objectContaining({
+          method: "POST",
+          data: { nutricionistaId: "nutri-1" },
+        })
+      )
+    );
+    expect(
+      screen.queryByRole("dialog", { name: "Detalhes de Ana Souza" })
+    ).not.toBeInTheDocument();
+    expect(
+      await screen.findByText(/Você está agindo como/)
+    ).toBeInTheDocument();
   });
 
   it("exibe a central de notificações com os avisos enviados", async () => {
@@ -886,16 +951,24 @@ describe("AdminPage — cancelar assinatura e bloquear usuário", () => {
   async function abrirAcao(botao: string) {
     renderPage();
     await screen.findByText("Ana Souza");
-    // O primeiro botão com o texto pode ser o do próprio admin
-    // (desabilitado) — clica no primeiro habilitado (o da Ana).
-    const botoes = screen.getAllByText(botao);
-    const habilitado = botoes.find(
-      (elemento) =>
-        elemento.closest("button") &&
-        !(elemento.closest("button") as HTMLButtonElement).disabled
+    // As ações vivem no modal do usuário: abre o modal clicando na linha.
+    fireEvent.click(screen.getByText("Ana Souza"));
+    const modalUsuario = screen.getByRole("dialog", {
+      name: "Detalhes de Ana Souza",
+    });
+    fireEvent.click(within(modalUsuario).getByText(botao));
+    // O modal de confirmação abre por cima do modal do usuário.
+    const dialogs = screen.getAllByRole("dialog");
+    return dialogs[dialogs.length - 1]!;
+  }
+
+  async function fecharModalUsuario() {
+    fireEvent.click(screen.getByRole("button", { name: "Fechar" }));
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("dialog", { name: "Detalhes de Ana Souza" })
+      ).not.toBeInTheDocument()
     );
-    fireEvent.click(habilitado!);
-    return screen.getByRole("dialog");
   }
 
   it("cancela a assinatura com o motivo obrigatório", async () => {
@@ -924,11 +997,11 @@ describe("AdminPage — cancelar assinatura e bloquear usuário", () => {
         })
       )
     );
-    await waitFor(() =>
-      expect(
-        screen.getByText("Cancelamento: Inadimplência reiterada.")
-      ).toBeInTheDocument()
-    );
+    // O motivo aparece no modal e na linha; fecha o modal para afirmar só a listagem.
+    await fecharModalUsuario();
+    expect(
+      screen.getByText("Cancelamento: Inadimplência reiterada.")
+    ).toBeInTheDocument();
     // "Cancelada" aparece na <option> do filtro e no selo da linha.
     expect(screen.getAllByText("Cancelada")).toHaveLength(2);
   });
@@ -958,11 +1031,11 @@ describe("AdminPage — cancelar assinatura e bloquear usuário", () => {
         })
       )
     );
-    await waitFor(() =>
-      expect(
-        screen.getByText("Bloqueado: Uso indevido da conta.")
-      ).toBeInTheDocument()
-    );
+    // O motivo aparece no modal e na linha; fecha o modal para afirmar só a listagem.
+    await fecharModalUsuario();
+    expect(
+      screen.getByText("Bloqueado: Uso indevido da conta.")
+    ).toBeInTheDocument();
     expect(screen.getAllByText("Bloqueado").length).toBeGreaterThan(0);
   });
 
@@ -976,10 +1049,18 @@ describe("AdminPage — cancelar assinatura e bloquear usuário", () => {
     );
 
     await waitFor(() =>
-      expect(
-        screen.getByText("Cancelamento: Inadimplência reiterada.")
-      ).toBeInTheDocument()
+      expect(apiMock.apiRequest).toHaveBeenCalledWith(
+        "/admin/usuarios/nutri-1/assinatura/cancelar",
+        expect.objectContaining({
+          method: "POST",
+          data: { observacoes: "Inadimplência reiterada." },
+        })
+      )
     );
+    await fecharModalUsuario();
+    expect(
+      screen.getByText("Cancelamento: Inadimplência reiterada.")
+    ).toBeInTheDocument();
     expect(screen.queryByText(/Bloqueado:/)).not.toBeInTheDocument();
     expect(screen.getAllByText("Cancelada")).toHaveLength(2);
   });
@@ -1050,10 +1131,17 @@ describe("AdminPage — cancelar assinatura e bloquear usuário", () => {
     renderPage();
     await screen.findByText("Ana Souza");
     expect(screen.getByText("VIP")).toBeInTheDocument();
-    expect(screen.queryByText("Conceder VIP")).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByText("Revogar VIP"));
-    const dialog = screen.getByRole("dialog");
+    fireEvent.click(screen.getByText("Ana Souza"));
+    const modalUsuario = screen.getByRole("dialog", {
+      name: "Detalhes de Ana Souza",
+    });
+    expect(
+      within(modalUsuario).queryByText("Conceder VIP")
+    ).not.toBeInTheDocument();
+
+    fireEvent.click(within(modalUsuario).getByText("Revogar VIP"));
+    const dialog = screen.getByRole("dialog", { name: "Revogar assinatura VIP" });
     expect(
       within(dialog).getByText(/a assinatura fica cancelada/),
     ).toBeInTheDocument();
@@ -1073,20 +1161,35 @@ describe("AdminPage — cancelar assinatura e bloquear usuário", () => {
         }),
       ),
     );
-    await waitFor(() =>
-      expect(
-        screen.getByText("Cancelamento: Fim da parceria."),
-      ).toBeInTheDocument(),
-    );
+    await fecharModalUsuario();
+    expect(
+      screen.getByText("Cancelamento: Fim da parceria."),
+    ).toBeInTheDocument();
   });
 
   it("não mostra o botão de cancelar para quem não tem assinatura", async () => {
     renderPage();
     await screen.findByText("Ana Souza");
 
-    // Só Ana (ativa) e Bruno (inadimplente) têm assinatura cancelável;
-    // o admin (sem plano) não tem o botão.
-    expect(screen.getAllByText("Cancelar assinatura")).toHaveLength(2);
+    // Ana (ativa) tem assinatura cancelável; o admin (sem plano) não tem.
+    fireEvent.click(screen.getByText("Ana Souza"));
+    let modalUsuario = screen.getByRole("dialog", {
+      name: "Detalhes de Ana Souza",
+    });
+    expect(
+      within(modalUsuario).getByText("Cancelar assinatura")
+    ).toBeInTheDocument();
+    fireEvent.click(
+      within(modalUsuario).getByRole("button", { name: "Fechar" })
+    );
+
+    fireEvent.click(screen.getByText("Admin"));
+    modalUsuario = screen.getByRole("dialog", {
+      name: "Detalhes de Admin",
+    });
+    expect(
+      within(modalUsuario).queryByText("Cancelar assinatura")
+    ).not.toBeInTheDocument();
   });
 
   it("desbloqueia um usuário bloqueado", async () => {
@@ -1126,8 +1229,14 @@ describe("AdminPage — cancelar assinatura e bloquear usuário", () => {
     await screen.findByText("Bloqueado: Uso indevido da conta.");
     expect(screen.getByText("Bloqueado")).toBeInTheDocument();
 
-    fireEvent.click(screen.getByText("Desbloquear"));
-    const dialog = screen.getByRole("dialog");
+    fireEvent.click(screen.getByText("Ana Souza"));
+    const modalUsuario = screen.getByRole("dialog", {
+      name: "Detalhes de Ana Souza",
+    });
+    fireEvent.click(within(modalUsuario).getByText("Desbloquear"));
+    const dialog = screen.getByRole("dialog", {
+      name: "Desbloquear usuário",
+    });
     fireEvent.change(within(dialog).getByLabelText("Observações (motivo)"), {
       target: { value: "Regularizado." },
     });
@@ -1144,11 +1253,10 @@ describe("AdminPage — cancelar assinatura e bloquear usuário", () => {
         })
       )
     );
-    await waitFor(() =>
-      expect(
-        screen.queryByText("Bloqueado: Uso indevido da conta.")
-      ).not.toBeInTheDocument()
-    );
+    await fecharModalUsuario();
+    expect(
+      screen.queryByText("Bloqueado: Uso indevido da conta.")
+    ).not.toBeInTheDocument();
   });
 
   it("Voltar no modal não chama a API", async () => {
@@ -1158,7 +1266,13 @@ describe("AdminPage — cancelar assinatura e bloquear usuário", () => {
     });
     fireEvent.click(within(dialog).getByRole("button", { name: "Voltar" }));
 
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    // O modal de confirmação fecha, mas o modal do usuário continua aberto.
+    expect(
+      screen.queryByRole("dialog", { name: "Bloquear usuário" })
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("dialog", { name: "Detalhes de Ana Souza" })
+    ).toBeInTheDocument();
     expect(apiMock.apiRequest).not.toHaveBeenCalledWith(
       expect.stringContaining("/bloquear"),
       expect.anything()
