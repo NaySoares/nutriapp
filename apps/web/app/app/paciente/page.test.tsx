@@ -347,7 +347,7 @@ describe("PatientDetailPage — aba Resumo", () => {
     expect(
       screen.getAllByText("Emagrecimento — semana 1").length,
     ).toBeGreaterThan(0);
-    expect(screen.getByText("Meta de proteína diária")).toBeInTheDocument();
+    expect(screen.getByText("Meta de proteína")).toBeInTheDocument();
     expect(screen.getByText("Meta de carboidratos")).toBeInTheDocument();
     expect(screen.getByText("Meta de lipídios")).toBeInTheDocument();
     expect(
@@ -445,11 +445,11 @@ describe("PatientDetailPage — aba Resumo", () => {
     // Metas na ordem C / P / L.
     expect(
       screen.getByText("Meta de carboidratos").compareDocumentPosition(
-        screen.getByText("Meta de proteína diária"),
+        screen.getByText("Meta de proteína"),
       ) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
     expect(
-      screen.getByText("Meta de proteína diária").compareDocumentPosition(
+      screen.getByText("Meta de proteína").compareDocumentPosition(
         screen.getByText("Meta de lipídios"),
       ) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();

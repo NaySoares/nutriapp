@@ -984,7 +984,7 @@ function PatientDetailPageContent() {
                         unit="g"
                       />
                       <Progress
-                        label="Meta de proteína diária"
+                        label="Meta de proteína"
                         value={ultimoPlano.totais.proteinaG}
                         target={metas.proteinaG}
                         unit="g"

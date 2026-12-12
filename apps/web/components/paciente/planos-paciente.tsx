@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeftRight,
+  Apple,
   Check,
   CheckCircle2,
   ChevronDown,
@@ -14,7 +15,6 @@ import {
   Plus,
   Printer,
   Search,
-  Soup,
   Target,
   Trash2,
   Utensils,
@@ -2260,7 +2260,7 @@ export function PlanosPacienteTab({
                     }}
                     className="flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-dashed border-[var(--line-strong)] py-2.5 text-[11px] font-semibold text-[var(--green-text)] hover:bg-[var(--panel-soft)]"
                   >
-                    <Soup size={13} />
+                    <Apple size={13} />
                     Adicionar alimento
                   </button>
                   <button
@@ -3133,7 +3133,7 @@ function MacroSlider({
         aria-label={`Distribuição de ${label}`}
         value={value}
         onChange={(e) => onChange(Number(e.target.value))}
-        className="w-full accent-[var(--green)]"
+        className="w-full"
       />
     </div>
   );
