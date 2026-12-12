@@ -4,7 +4,12 @@ export const planoAssinaturaIdSchema = z.enum(["unico"]);
 
 /**
  * Status da assinatura como a API devolve. `sem_plano` é a ausência de
- * assinatura (nenhuma linha em `assinaturas`); os demais vêm do Asaas.
+ * assinatura (nenhuma linha em `assinaturas`); os demais vêm do gateway
+ * ou são gerenciados no sistema (`teste` e `vip`).
+ *
+ * Um teste com `trialFimEm` no passado é devolvido como `sem_plano`
+ * (ver `statusAssinaturaEfetivo` em helpers.ts) — o fim do teste fica
+ * registrado em `trialFimEm` e a aba mostra a data em que ele terminou.
  */
 export const statusAssinaturaSchema = z.enum([
   "sem_plano",
@@ -12,6 +17,29 @@ export const statusAssinaturaSchema = z.enum([
   "inadimplente",
   "cancelada",
   "teste",
+  "vip",
+]);
+
+/**
+ * Tipo do plano, como a aba mostra: a assinatura paga, o teste gratuito
+ * ou o VIP dado pelo admin. Derivado do status (ver `tipoPlanoDeStatus`
+ * em helpers.ts); null sem assinatura.
+ */
+export const tipoPlanoAssinaturaSchema = z.enum([
+  "assinatura",
+  "teste",
+  "vip",
+]);
+
+/** Forma de pagamento da próxima cobrança (cartão ou Pix). */
+export const formaPagamentoAssinaturaSchema = z.enum(["pix", "cartao"]);
+
+/** Status de uma cobrança da assinatura. */
+export const statusCobrancaAssinaturaSchema = z.enum([
+  "pendente",
+  "paga",
+  "vencida",
+  "cancelada",
 ]);
 
 export const planoAssinaturaSchema = z.object({
@@ -19,20 +47,56 @@ export const planoAssinaturaSchema = z.object({
   nome: z.string(),
   descricao: z.string(),
   recursos: z.array(z.string()),
-  /** Preço mensal exibido na tela (o Asaas cobra o `valorMensal`). */
+  /** Preço mensal exibido na tela (o gateway cobra o `valorMensal`). */
   preco: z.string(),
+});
+
+/** Uma cobrança da assinatura, persistida a partir do webhook. */
+export const cobrancaAssinaturaSchema = z.object({
+  id: z.string().uuid(),
+  /** Valor em reais. */
+  valor: z.number(),
+  /** Vencimento (ISO). */
+  vencimento: z.string(),
+  /** Forma de pagamento da cobrança, null quando desconhecida. */
+  formaPagamento: formaPagamentoAssinaturaSchema.nullable(),
+  status: statusCobrancaAssinaturaSchema,
+  /** Data do pagamento (ISO), null enquanto não paga. */
+  pagoEm: z.string().nullable(),
 });
 
 export const assinaturaSchema = z.object({
   planoId: planoAssinaturaIdSchema.nullable(),
   planoNome: z.string().nullable(),
   status: statusAssinaturaSchema,
+  /** Tipo do plano (assinatura, teste ou VIP); null sem assinatura. */
+  tipoPlano: tipoPlanoAssinaturaSchema.nullable(),
+  /** Início do plano atual (ISO), null sem assinatura. */
+  inicioEm: z.string().nullable(),
   /** Fim do período atual (ISO), null sem assinatura ou sem período. */
   renovacaoEm: z.string().nullable(),
   /** True quando o cancelamento já está agendado para o fim do período. */
   cancelamentoAgendado: z.boolean(),
-  /** False quando o Asaas não está configurado (sem ASAAS_API_KEY). */
-  asaasConfigurado: z.boolean(),
+  /** False quando a cobrança não está configurada (sem chave do gateway). */
+  cobrancaConfigurada: z.boolean(),
+  /** Início do teste gratuito (ISO), null fora do teste. */
+  trialInicioEm: z.string().nullable(),
+  /** Fim do teste gratuito (ISO), null fora do teste. Também guardado
+   * depois que o teste termina, para a aba mostrar quando ele acabou. */
+  trialFimEm: z.string().nullable(),
+  /** True quando o teste terminou sem assinatura paga. */
+  testeExpirado: z.boolean(),
+  /** Forma de pagamento da próxima cobrança; null sem assinatura paga. */
+  proximaFormaPagamento: formaPagamentoAssinaturaSchema.nullable(),
+  /** Próxima cobrança (data e valor), null sem cobrança futura. */
+  proximaCobranca: z
+    .object({
+      data: z.string(),
+      valor: z.number(),
+    })
+    .nullable(),
+  /** Cobranças registradas (mais recentes primeiro). */
+  cobrancas: z.array(cobrancaAssinaturaSchema),
 });
 
 /** Resposta de GET /me/subscription. */
@@ -52,3 +116,22 @@ export const checkoutResponseSchema = z.object({
   url: z.string().url(),
 });
 export type CheckoutResponse = z.infer<typeof checkoutResponseSchema>;
+
+/** Corpo de POST /me/subscription/metodo-pagamento. */
+export const metodoPagamentoInputSchema = z.object({
+  metodo: formaPagamentoAssinaturaSchema,
+});
+export type MetodoPagamentoInput = z.infer<typeof metodoPagamentoInputSchema>;
+
+/** Resposta de POST /me/subscription/metodo-pagamento. */
+export const metodoPagamentoResponseSchema = z.object({
+  metodo: formaPagamentoAssinaturaSchema,
+  /** True quando a troca também foi aplicada no gateway; false quando
+   * só ficou salva no sistema (gateway sem configuração ou sem
+   * assinatura nele — a troca vale para a próxima cobrança assim que a
+   * cobrança existir). */
+  gatewaySincronizado: z.boolean(),
+});
+export type MetodoPagamentoResponse = z.infer<
+  typeof metodoPagamentoResponseSchema
+>;

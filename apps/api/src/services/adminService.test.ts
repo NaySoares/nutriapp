@@ -101,6 +101,9 @@ function subscriptionsMock(
       throw new Error("upsert não mockado neste teste");
     },
     cancelar: async () => null,
+    concederVip: async () => {
+      throw new Error("concederVip não mockado neste teste");
+    },
     ...overrides,
   } as unknown as SubscriptionRepository;
 }
@@ -133,6 +136,8 @@ describe("adminService.listUsers", () => {
           status: "ativa",
           currentPeriodEnd: new Date("2027-01-01T00:00:00.000Z"),
           cancelamentoMotivo: null,
+          trialInicioEm: null,
+          trialFimEm: null,
         },
       }),
       adminRow({
@@ -511,6 +516,8 @@ describe("calcularMetricasAdmin", () => {
           status: "ativa",
           currentPeriodEnd: new Date("2027-01-01T00:00:00.000Z"),
           cancelamentoMotivo: null,
+          trialInicioEm: null,
+          trialFimEm: null,
         },
       }),
       adminRow({
@@ -524,6 +531,8 @@ describe("calcularMetricasAdmin", () => {
           status: "inadimplente",
           currentPeriodEnd: new Date("2026-12-20T00:00:00.000Z"),
           cancelamentoMotivo: null,
+          trialInicioEm: null,
+          trialFimEm: null,
         },
       }),
       adminRow({
@@ -537,6 +546,8 @@ describe("calcularMetricasAdmin", () => {
           status: "cancelada",
           currentPeriodEnd: null,
           cancelamentoMotivo: null,
+          trialInicioEm: null,
+          trialFimEm: null,
         },
       }),
       adminRow({
@@ -572,6 +583,7 @@ describe("calcularMetricasAdmin", () => {
       { status: "inadimplente", total: 1 },
       { status: "cancelada", total: 1 },
       { status: "teste", total: 0 },
+      { status: "vip", total: 0 },
     ]);
     expect(metricas.canceladosRecentes).toEqual([
       {
@@ -581,6 +593,63 @@ describe("calcularMetricasAdmin", () => {
         planoNome: "Único",
         atualizadoEm: "2026-12-03T10:00:00.000Z",
       },
+    ]);
+  });
+
+  it("conta o VIP como ativo e o teste expirado como sem plano", () => {
+    const rows = [
+      adminRow({
+        id: "00000000-0000-4000-8000-000000000101",
+        assinatura: {
+          planoId: "unico",
+          status: "vip",
+          currentPeriodEnd: null,
+          cancelamentoMotivo: null,
+          trialInicioEm: null,
+          trialFimEm: null,
+        },
+      }),
+      adminRow({
+        id: "00000000-0000-4000-8000-000000000102",
+        nome: "Bruno",
+        email: "bruno@example.com",
+        assinatura: {
+          planoId: "unico",
+          status: "teste",
+          currentPeriodEnd: null,
+          cancelamentoMotivo: null,
+          trialInicioEm: new Date("2026-11-20T00:00:00.000Z"),
+          trialFimEm: new Date("2026-12-05T00:00:00.000Z"),
+        },
+      }),
+      adminRow({
+        id: "00000000-0000-4000-8000-000000000103",
+        nome: "Carla",
+        email: "carla@example.com",
+        assinatura: {
+          planoId: "unico",
+          status: "teste",
+          currentPeriodEnd: null,
+          cancelamentoMotivo: null,
+          trialInicioEm: new Date("2026-12-01T00:00:00.000Z"),
+          trialFimEm: new Date("2026-12-16T00:00:00.000Z"),
+        },
+      }),
+    ];
+
+    const metricas = calcularMetricasAdmin(
+      rows,
+      new Date("2026-12-09T12:00:00.000Z"),
+    );
+
+    expect(metricas.usuariosAtivos).toBe(2);
+    expect(metricas.porStatus).toEqual([
+      { status: "sem_plano", total: 1 },
+      { status: "ativa", total: 0 },
+      { status: "inadimplente", total: 0 },
+      { status: "cancelada", total: 0 },
+      { status: "teste", total: 1 },
+      { status: "vip", total: 1 },
     ]);
   });
 
@@ -596,6 +665,8 @@ describe("calcularMetricasAdmin", () => {
           status: "cancelada",
           currentPeriodEnd: null,
           cancelamentoMotivo: null,
+          trialInicioEm: null,
+          trialFimEm: null,
         },
       })
     );
@@ -620,6 +691,8 @@ describe("adminService.metrics", () => {
           status: "ativa",
           currentPeriodEnd: new Date("2027-01-01T00:00:00.000Z"),
           cancelamentoMotivo: null,
+          trialInicioEm: null,
+          trialFimEm: null,
         },
       }),
     ];
@@ -684,6 +757,8 @@ describe("adminService.cancelarAssinatura", () => {
         status: "ativa",
         currentPeriodEnd: new Date("2027-01-01T00:00:00.000Z"),
         cancelamentoMotivo: null,
+        trialInicioEm: null,
+        trialFimEm: null,
       },
       ...overrides,
     });
@@ -697,6 +772,8 @@ describe("adminService.cancelarAssinatura", () => {
         status: "cancelada",
         currentPeriodEnd: new Date("2027-01-01T00:00:00.000Z"),
         cancelamentoMotivo: MOTIVO,
+        trialInicioEm: null,
+        trialFimEm: null,
       },
     });
     const { service, record, cancelar } = setup({
@@ -751,6 +828,8 @@ describe("adminService.cancelarAssinatura", () => {
             status: "cancelada",
             currentPeriodEnd: null,
             cancelamentoMotivo: MOTIVO,
+            trialInicioEm: null,
+            trialFimEm: null,
           },
         }),
     });
@@ -816,6 +895,160 @@ describe("adminService.cancelarAssinatura", () => {
     });
 
     expect(result).toEqual({ success: false, reason: "UNAUTHORIZED" });
+  });
+});
+
+describe("adminService.concederVip e revogarVip", () => {
+  const TARGET_ID = "00000000-0000-4000-8000-000000000101";
+  const MOTIVO = "Parceira do lançamento.";
+
+  function setup(overrides: Partial<NutritionistRepository> = {}) {
+    const record = vi.fn(async () => undefined);
+    const audit: AuditRecorder = { record };
+    const concederVip = vi.fn(
+      async () => null as unknown as import("../repositories/subscriptionRepository.js").SubscriptionRow,
+    );
+    const cancelar = vi.fn(async () => null);
+    const service = createAdminService({
+      sessions: sessionsMock(OWNER_ID),
+      nutritionists: nutritionistsMock(overrides),
+      subscriptions: subscriptionsMock({ concederVip, cancelar }),
+      configuracoesSistema: configuracoesSistemaMock(),
+      audit,
+    });
+    return { service, record, concederVip, cancelar };
+  }
+
+  function alvoVip(): AdminUserRow {
+    return adminRow({
+      id: TARGET_ID,
+      assinatura: {
+        planoId: "unico",
+        status: "vip",
+        currentPeriodEnd: null,
+        cancelamentoMotivo: null,
+        trialInicioEm: null,
+        trialFimEm: null,
+      },
+    });
+  }
+
+  it("concede o VIP e registra VIP_CONCEDIDO com o nome e o motivo", async () => {
+    const alvo = adminRow({ id: TARGET_ID });
+    const vip = alvoVip();
+    const { service, record, concederVip } = setup({
+      findWithSubscription: vi
+        .fn()
+        .mockResolvedValueOnce(alvo)
+        .mockResolvedValueOnce(vip),
+    });
+
+    const result = await service.concederVip(SESSION_ID, TARGET_ID, {
+      observacoes: MOTIVO,
+    });
+
+    expect(result.success).toBe(true);
+    if (!result.success) return;
+    expect(result.data.usuario.statusPagamento).toBe("vip");
+    expect(concederVip).toHaveBeenCalledWith(TARGET_ID);
+    expect(record).toHaveBeenCalledWith({
+      nutricionistaId: OWNER_ID,
+      acao: "VIP_CONCEDIDO",
+      entidade: "nutricionista",
+      entidadeId: TARGET_ID,
+      detalhes: `Assinatura VIP concedida a Ana Souza. Motivo: ${MOTIVO}`,
+    });
+  });
+
+  it("recusa conceder VIP a quem já tem VIP", async () => {
+    const { service, record, concederVip } = setup({
+      findWithSubscription: async () => alvoVip(),
+    });
+
+    const result = await service.concederVip(SESSION_ID, TARGET_ID, {
+      observacoes: MOTIVO,
+    });
+
+    expect(result).toEqual({
+      success: false,
+      reason: "INVALID_INPUT",
+      mensagem: "Este usuário já tem assinatura VIP.",
+    });
+    expect(concederVip).not.toHaveBeenCalled();
+    expect(record).not.toHaveBeenCalled();
+  });
+
+  it("recusa conceder VIP a si mesmo", async () => {
+    const { service, record, concederVip } = setup({
+      findWithSubscription: async () => adminRow({ id: OWNER_ID }),
+    });
+
+    const result = await service.concederVip(SESSION_ID, OWNER_ID, {
+      observacoes: MOTIVO,
+    });
+
+    expect(result).toEqual({
+      success: false,
+      reason: "INVALID_INPUT",
+      mensagem: "Você não pode conceder VIP a si mesmo.",
+    });
+    expect(concederVip).not.toHaveBeenCalled();
+    expect(record).not.toHaveBeenCalled();
+  });
+
+  it("revoga o VIP, marca cancelada e registra VIP_REVOGADO", async () => {
+    const vip = alvoVip();
+    const cancelado = adminRow({
+      id: TARGET_ID,
+      assinatura: {
+        planoId: "unico",
+        status: "cancelada",
+        currentPeriodEnd: null,
+        cancelamentoMotivo: MOTIVO,
+        trialInicioEm: null,
+        trialFimEm: null,
+      },
+    });
+    const { service, record, cancelar } = setup({
+      findWithSubscription: vi
+        .fn()
+        .mockResolvedValueOnce(vip)
+        .mockResolvedValueOnce(cancelado),
+    });
+
+    const result = await service.revogarVip(SESSION_ID, TARGET_ID, {
+      observacoes: MOTIVO,
+    });
+
+    expect(result.success).toBe(true);
+    if (!result.success) return;
+    expect(result.data.usuario.statusPagamento).toBe("cancelada");
+    expect(cancelar).toHaveBeenCalledWith(TARGET_ID, MOTIVO);
+    expect(record).toHaveBeenCalledWith({
+      nutricionistaId: OWNER_ID,
+      acao: "VIP_REVOGADO",
+      entidade: "nutricionista",
+      entidadeId: TARGET_ID,
+      detalhes: `Assinatura VIP revogada de Ana Souza. Motivo: ${MOTIVO}`,
+    });
+  });
+
+  it("recusa revogar VIP de quem não tem VIP", async () => {
+    const { service, record, cancelar } = setup({
+      findWithSubscription: async () => adminRow({ id: TARGET_ID }),
+    });
+
+    const result = await service.revogarVip(SESSION_ID, TARGET_ID, {
+      observacoes: MOTIVO,
+    });
+
+    expect(result).toEqual({
+      success: false,
+      reason: "INVALID_INPUT",
+      mensagem: "Este usuário não tem assinatura VIP para revogar.",
+    });
+    expect(cancelar).not.toHaveBeenCalled();
+    expect(record).not.toHaveBeenCalled();
   });
 });
 
@@ -974,6 +1207,8 @@ describe("adminService.bloquearUsuario e desbloquearUsuario", () => {
         status: "ativa",
         currentPeriodEnd: new Date("2027-01-01T00:00:00.000Z"),
         cancelamentoMotivo: null,
+        trialInicioEm: null,
+        trialFimEm: null,
       },
     });
     const cancelado = adminRow({
@@ -983,6 +1218,8 @@ describe("adminService.bloquearUsuario e desbloquearUsuario", () => {
         status: "cancelada",
         currentPeriodEnd: new Date("2027-01-01T00:00:00.000Z"),
         cancelamentoMotivo: MOTIVO,
+        trialInicioEm: null,
+        trialFimEm: null,
       },
     });
     const serviceCancelar = createAdminService({

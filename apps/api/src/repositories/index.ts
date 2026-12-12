@@ -17,6 +17,7 @@ import { createAuditRepository } from "./auditRepository";
 import { createFinanceRepository } from "./financeRepository";
 import { createReportRepository } from "./reportRepository";
 import { createSubscriptionRepository } from "./subscriptionRepository";
+import { createChargeRepository } from "./chargeRepository";
 import { createNotificationRepository } from "./notificationRepository";
 import { createProntuarioRepository } from "./prontuarioRepository";
 import { createLembreteRepository } from "./lembreteRepository";
@@ -40,6 +41,7 @@ export function createRepositories(prisma: PrismaClient) {
     lancamentos: createFinanceRepository(prisma),
     reports: createReportRepository(prisma),
     subscriptions: createSubscriptionRepository(prisma),
+    cobrancas: createChargeRepository(prisma),
     notificacoes: createNotificationRepository(prisma),
     prontuarios: createProntuarioRepository(prisma),
     lembretes: createLembreteRepository(prisma),

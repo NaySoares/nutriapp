@@ -21,6 +21,8 @@ export const AUDIT_ACTIONS = {
   LEMBRETE_EXCLUIDO: "Lembrete excluído",
   PAPEL_ALTERADO: "Papel alterado",
   ASSINATURA_CANCELADA: "Assinatura cancelada",
+  VIP_CONCEDIDO: "Assinatura VIP concedida",
+  VIP_REVOGADO: "Assinatura VIP revogada",
   USUARIO_BLOQUEADO: "Usuário bloqueado",
   USUARIO_DESBLOQUEADO: "Usuário desbloqueado",
   CONSULTA_CRIADA: "Consulta criada",

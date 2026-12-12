@@ -34,8 +34,10 @@ import {
   atualizarPapelResponseSchema,
   bloquearUsuarioResponseSchema,
   cancelarAssinaturaResponseSchema,
+  concederVipResponseSchema,
   desbloquearUsuarioResponseSchema,
   resetarSenhaResponseSchema,
+  revogarVipResponseSchema,
   senhaPadraoResponseSchema,
   type AdminAviso,
   type AdminMetricasResponse,
@@ -72,6 +74,7 @@ const STATUS_PAGAMENTO_LABELS: Record<
   inadimplente: { label: 'Inadimplente', className: 'bg-[var(--red-soft)] text-[var(--red-text)]' },
   cancelada: { label: 'Cancelada', className: 'bg-[var(--panel-soft)] text-[var(--muted)]' },
   teste: { label: 'Em teste', className: 'bg-[var(--blue-soft)] text-[var(--blue-text)]' },
+  vip: { label: 'VIP', className: 'bg-[var(--purple-soft)] text-[var(--purple-text)]' },
 };
 
 const PAPEL_LABELS: Record<AdminUsuario['papel'], string> = {
@@ -100,10 +103,15 @@ export default function AdminPage() {
   const [loading, setLoading] = useState(false);
   const [confirmingId, setConfirmingId] = useState<string | null>(null);
 
-  // Cancelar assinatura / bloquear / desbloquear (ver docs/decisoes.md):
-  // ações independentes, cada uma com o campo de observações (motivo)
-  // obrigatório, confirmado num modal próprio.
-  type AcaoUsuario = 'cancelar' | 'bloquear' | 'desbloquear';
+  // Cancelar assinatura / VIP / bloquear / desbloquear (ver
+  // docs/decisoes.md): ações independentes, cada uma com o campo de
+  // observações (motivo) obrigatório, confirmado num modal próprio.
+  type AcaoUsuario =
+    | 'cancelar'
+    | 'concederVip'
+    | 'revogarVip'
+    | 'bloquear'
+    | 'desbloquear';
   const [acaoAlvo, setAcaoAlvo] = useState<{
     usuario: AdminUsuario;
     tipo: AcaoUsuario;
@@ -552,10 +560,26 @@ export default function AdminPage() {
     cancelar: {
       titulo: 'Cancelar assinatura',
       descricao:
-        'A assinatura será cancelada no sistema e o usuário verá um aviso ao entrar, com um atalho para a tela de assinatura. A cobrança é demonstrativa — nada muda no Asaas.',
+        'A assinatura será cancelada no sistema e o usuário verá um aviso ao entrar, com um atalho para a tela de assinatura. A cobrança é demonstrativa — nada muda fora do sistema.',
       confirmar: 'Cancelar assinatura',
       sucesso: 'Assinatura cancelada.',
       erro: 'Não foi possível cancelar a assinatura.',
+    },
+    concederVip: {
+      titulo: 'Conceder assinatura VIP',
+      descricao:
+        'O usuário passa a ter acesso a tudo no sistema sem cobrança. O VIP não gera cobrança e só pode ser revogado por um administrador, aqui mesmo.',
+      confirmar: 'Conceder VIP',
+      sucesso: 'Assinatura VIP concedida.',
+      erro: 'Não foi possível conceder o VIP.',
+    },
+    revogarVip: {
+      titulo: 'Revogar assinatura VIP',
+      descricao:
+        'O acesso VIP termina e a assinatura fica cancelada. O usuário pode assinar o plano pago na aba Plano, em Configurações.',
+      confirmar: 'Revogar VIP',
+      sucesso: 'Assinatura VIP revogada.',
+      erro: 'Não foi possível revogar o VIP.',
     },
     bloquear: {
       titulo: 'Bloquear usuário',
@@ -585,15 +609,23 @@ export default function AdminPage() {
       const rota =
         tipo === 'cancelar'
           ? `/admin/usuarios/${usuario.id}/assinatura/cancelar`
-          : tipo === 'bloquear'
-            ? `/admin/usuarios/${usuario.id}/bloquear`
-            : `/admin/usuarios/${usuario.id}/desbloquear`;
+          : tipo === 'concederVip'
+            ? `/admin/usuarios/${usuario.id}/assinatura/vip`
+            : tipo === 'revogarVip'
+              ? `/admin/usuarios/${usuario.id}/assinatura/vip/revogar`
+              : tipo === 'bloquear'
+                ? `/admin/usuarios/${usuario.id}/bloquear`
+                : `/admin/usuarios/${usuario.id}/desbloquear`;
       const schema =
         tipo === 'cancelar'
           ? cancelarAssinaturaResponseSchema
-          : tipo === 'bloquear'
-            ? bloquearUsuarioResponseSchema
-            : desbloquearUsuarioResponseSchema;
+          : tipo === 'concederVip'
+            ? concederVipResponseSchema
+            : tipo === 'revogarVip'
+              ? revogarVipResponseSchema
+              : tipo === 'bloquear'
+                ? bloquearUsuarioResponseSchema
+                : desbloquearUsuarioResponseSchema;
       const response = await apiRequest(rota, {
         method: 'POST',
         data: { observacoes: motivo },
@@ -1154,6 +1186,39 @@ export default function AdminPage() {
                                 Cancelar assinatura
                               </button>
                             )}
+                            {item.statusPagamento === 'vip' ? (
+                              <button
+                                onClick={() => {
+                                  setAcaoAlvo({ usuario: item, tipo: 'revogarVip' });
+                                  setObservacoes('');
+                                }}
+                                disabled={isSelf}
+                                title={
+                                  isSelf
+                                    ? 'Você não pode revogar o próprio VIP.'
+                                    : undefined
+                                }
+                                className="text-[11px] font-semibold text-[var(--green-text)] hover:text-[var(--green-dark)] disabled:cursor-not-allowed disabled:text-[var(--muted)]"
+                              >
+                                Revogar VIP
+                              </button>
+                            ) : (
+                              <button
+                                onClick={() => {
+                                  setAcaoAlvo({ usuario: item, tipo: 'concederVip' });
+                                  setObservacoes('');
+                                }}
+                                disabled={isSelf}
+                                title={
+                                  isSelf
+                                    ? 'Você não pode conceder VIP a si mesmo.'
+                                    : undefined
+                                }
+                                className="text-[11px] font-semibold text-[var(--green-text)] hover:text-[var(--green-dark)] disabled:cursor-not-allowed disabled:text-[var(--muted)]"
+                              >
+                                Conceder VIP
+                              </button>
+                            )}
                             {item.bloqueado ? (
                               <button
                                 onClick={() => {
@@ -1239,7 +1304,7 @@ export default function AdminPage() {
             />
           </section>
 
-          {/* Modal de cancelar assinatura / bloquear / desbloquear: o
+          {/* Modal de cancelar assinatura / VIP / bloquear / desbloquear: o
               motivo é obrigatório e fica registrado em auditoria. */}
           {acaoAlvo && (
             <div className="fixed inset-0 z-40 flex items-center justify-center bg-[#17251d]/35 p-4">

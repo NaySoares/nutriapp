@@ -97,6 +97,7 @@ export async function buildApp(
     sessions: repositories.sessions,
     passwordResets: repositories.passwordResets,
     audit: auditService,
+    subscriptions: repositories.subscriptions,
   }, sendResetEmail));
 
   const audit = createAuditController(auditService);
@@ -235,6 +236,7 @@ export async function buildApp(
     subscriptions: repositories.subscriptions,
     gateway: createAsaasHttpGateway(),
     nutritionists: repositories.nutritionists,
+    cobrancas: repositories.cobrancas,
   }));
 
   const admin = createAdminController({
@@ -320,6 +322,10 @@ export async function buildApp(
     privateApp.get("/me/subscription", subscriptions.get);
     privateApp.post("/me/subscription/checkout", subscriptions.checkout);
     privateApp.post("/me/subscription/portal", subscriptions.portal);
+    privateApp.post(
+      "/me/subscription/metodo-pagamento",
+      subscriptions.metodoPagamento,
+    );
 
     privateApp.get("/patients", patients.list);
     privateApp.post("/patients", patients.create);
@@ -420,6 +426,8 @@ export async function buildApp(
     adminApp.get("/admin/usuarios", admin.listUsers);
     adminApp.patch("/admin/usuarios/:id/papel", admin.updateRole);
     adminApp.post("/admin/usuarios/:id/assinatura/cancelar", admin.cancelarAssinatura);
+    adminApp.post("/admin/usuarios/:id/assinatura/vip", admin.concederVip);
+    adminApp.post("/admin/usuarios/:id/assinatura/vip/revogar", admin.revogarVip);
     adminApp.post("/admin/usuarios/:id/bloquear", admin.bloquearUsuario);
     adminApp.post("/admin/usuarios/:id/desbloquear", admin.desbloquearUsuario);
     adminApp.post("/admin/usuarios/:id/senha/reset", admin.resetarSenha);

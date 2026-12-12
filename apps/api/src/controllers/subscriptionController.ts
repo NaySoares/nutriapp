@@ -1,5 +1,8 @@
 import type { FastifyReply, FastifyRequest } from "fastify";
-import { checkoutInputSchema } from "@salgaapp/shared";
+import {
+  checkoutInputSchema,
+  metodoPagamentoInputSchema,
+} from "@salgaapp/shared";
 import type { SubscriptionService } from "../services/subscriptionService.js";
 import { requireSession } from "../middleware/authenticate.js";
 import { personaAlvoId, bloquearEmPersona } from "../utils/personaHeader.js";
@@ -37,6 +40,36 @@ export function createSubscriptionController(service: SubscriptionService) {
       if (bloquearEmPersona(request, reply)) return;
       const result = await service.createPortal(sessionId);
       if (!result.success) return sendErrorReply(result, reply);
+      return reply.send(result.data);
+    },
+
+    /**
+     * Troca a forma de pagamento da próxima cobrança (cartão ou Pix).
+     * Bloqueado em modo persona, como checkout e portal: o admin nunca
+     * movimenta dinheiro na assinatura do nutricionista-alvo.
+     */
+    metodoPagamento: async (request: FastifyRequest, reply: FastifyReply) => {
+      const sessionId = requireSession(request);
+      if (bloquearEmPersona(request, reply)) return;
+      const input = metodoPagamentoInputSchema.safeParse(request.body);
+      if (!input.success) {
+        return sendErrorReply(
+          { success: false, reason: "INVALID_INPUT" },
+          reply,
+          input.error.flatten(),
+        );
+      }
+      const result = await service.updatePaymentMethod(
+        sessionId,
+        input.data.metodo,
+      );
+      if (!result.success) {
+        return sendErrorReply(
+          result,
+          reply,
+          result.mensagem ? { erro: result.mensagem } : undefined,
+        );
+      }
       return reply.send(result.data);
     },
 

@@ -7,10 +7,12 @@ import {
   atualizarPapelInputSchema,
   bloquearUsuarioInputSchema,
   cancelarAssinaturaInputSchema,
+  concederVipInputSchema,
   desbloquearUsuarioInputSchema,
   personaInputSchema,
   personaResponseSchema,
   resetarSenhaResponseSchema,
+  revogarVipInputSchema,
   senhaPadraoResponseSchema,
   senhaPadraoUpdateSchema,
 } from "@salgaapp/shared";
@@ -93,6 +95,60 @@ export function createAdminController(deps: {
       }
 
       const result = await service.cancelarAssinatura(
+        requireSession(request),
+        params.data.id,
+        input.data
+      );
+      if (!result.success) {
+        return sendErrorReply(
+          result,
+          reply,
+          result.mensagem ? { erro: result.mensagem } : undefined
+        );
+      }
+      return reply.send(result.data);
+    },
+
+    // Conceder VIP: acesso como plano pago, sem cobrança, com motivo
+    // obrigatório (ver docs/decisoes.md).
+    concederVip: async (request: FastifyRequest, reply: FastifyReply) => {
+      const params = usuarioIdSchema.safeParse(request.params);
+      if (!params.success) {
+        return sendErrorReply({ success: false, reason: "NOT_FOUND" }, reply);
+      }
+      const input = concederVipInputSchema.safeParse(request.body);
+      if (!input.success) {
+        return validacaoInvalida(reply, input.error.flatten());
+      }
+
+      const result = await service.concederVip(
+        requireSession(request),
+        params.data.id,
+        input.data
+      );
+      if (!result.success) {
+        return sendErrorReply(
+          result,
+          reply,
+          result.mensagem ? { erro: result.mensagem } : undefined
+        );
+      }
+      return reply.send(result.data);
+    },
+
+    // Revogar VIP: o acesso VIP termina e a assinatura fica cancelada,
+    // com motivo obrigatório (ver docs/decisoes.md).
+    revogarVip: async (request: FastifyRequest, reply: FastifyReply) => {
+      const params = usuarioIdSchema.safeParse(request.params);
+      if (!params.success) {
+        return sendErrorReply({ success: false, reason: "NOT_FOUND" }, reply);
+      }
+      const input = revogarVipInputSchema.safeParse(request.body);
+      if (!input.success) {
+        return validacaoInvalida(reply, input.error.flatten());
+      }
+
+      const result = await service.revogarVip(
         requireSession(request),
         params.data.id,
         input.data

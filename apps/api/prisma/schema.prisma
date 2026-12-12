@@ -17,6 +17,19 @@ enum StatusAssinatura {
   inadimplente
   cancelada
   teste
+  vip
+}
+
+enum FormaPagamentoAssinatura {
+  pix
+  cartao
+}
+
+enum StatusCobrancaAssinatura {
+  pendente
+  paga
+  vencida
+  cancelada
 }
 
 enum FormulaPadrao {
@@ -645,10 +658,13 @@ model Agendamento {
 }
 
 /**
- * Assinatura do plano do nutricionista no Asaas (1:1 com Nutricionista).
- * Sem linha aqui, o nutricionista está "sem plano" — o status não é
- * gravado como tal. O Asaas é a fonte da verdade do status; a API
- * sincroniza na leitura (GET /me/subscription) e via webhook.
+ * Assinatura do plano do nutricionista (1:1 com Nutricionista). Sem
+ * linha aqui, o nutricionista está "sem plano" — o status não é
+ * gravado como tal. O gateway é a fonte da verdade do status das
+ * assinaturas pagas; a API sincroniza na leitura (GET /me/subscription)
+ * e via webhook. O VIP é local (dado pelo admin, sem cobrança) e a
+ * sincronização nunca o sobrescreve; o teste gratuito é local também
+ * (15 dias a partir do cadastro) e expira por derivação na leitura.
  * Sem bloqueio de acesso nesta versão: o status só fica disponível (a
  * lógica de inadimplência é da área de admin).
  */
@@ -663,12 +679,44 @@ model Assinatura {
   cancelAtPeriodEnd    Boolean          @default(false) @map("cancel_at_period_end")
   /** Motivo do cancelamento feito por um administrador (ver docs/decisoes.md). */
   cancelamentoMotivo   String?          @map("cancelamento_motivo")
+  /** Início do teste gratuito (só quando status = teste). */
+  trialInicioEm        DateTime?        @map("trial_inicio_em")
+  /** Fim do teste gratuito. Guardado também depois que o teste
+   * termina, para a aba mostrar quando ele acabou. */
+  trialFimEm           DateTime?        @map("trial_fim_em")
+  /** Forma de pagamento da próxima cobrança (só em assinatura paga). */
+  proximaFormaPagamento FormaPagamentoAssinatura? @map("proxima_forma_pagamento")
   criadoEm             DateTime         @default(now()) @map("criado_em")
   atualizadoEm         DateTime         @updatedAt @map("atualizado_em")
 
   nutricionista Nutricionista @relation(fields: [nutricionistaId], references: [id], onDelete: Cascade)
+  cobrancas     CobrancaAssinatura[]
 
   @@map("assinaturas")
+}
+
+/**
+ * Cobrança de uma assinatura, persistida a partir dos eventos de
+ * pagamento do webhook do gateway (PAYMENT_RECEIVED / CONFIRMED /
+ * OVERDUE). É o histórico que a aba Plano exibe; sem credenciais do
+ * gateway, só existe o que o webhook registrou.
+ */
+model CobrancaAssinatura {
+  id              String                  @id @default(uuid()) @db.Uuid
+  assinaturaId    String                  @map("assinatura_id") @db.Uuid
+  asaasPaymentId  String?                 @unique @map("asaas_payment_id")
+  valor           Decimal                 @db.Decimal(10, 2)
+  vencimento      DateTime                @db.Date
+  formaPagamento  FormaPagamentoAssinatura? @map("forma_pagamento")
+  status          StatusCobrancaAssinatura
+  pagoEm          DateTime?               @map("pago_em")
+  criadoEm        DateTime                @default(now()) @map("criado_em")
+  atualizadoEm    DateTime                @updatedAt @map("atualizado_em")
+
+  assinatura Assinatura @relation(fields: [assinaturaId], references: [id], onDelete: Cascade)
+
+  @@index([assinaturaId, vencimento])
+  @@map("cobrancas_assinatura")
 }
 
 model ConfiguracaoNutricionista {

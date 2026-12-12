@@ -1,6 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 import type { SessionRepository } from "../repositories/sessionRepository.js";
 import type {
+  ChargeRepository,
+  ChargeRow,
+  ChargeUpsert,
+} from "../repositories/chargeRepository.js";
+import type {
   SubscriptionRepository,
   SubscriptionRow,
   SubscriptionUpsert,
@@ -37,7 +42,43 @@ function subscriptionRow(
     currentPeriodEnd: new Date("2026-02-09T00:00:00.000Z"),
     cancelAtPeriodEnd: false,
     cancelamentoMotivo: null,
+    trialInicioEm: null,
+    trialFimEm: null,
+    proximaFormaPagamento: null,
+    criadoEm: new Date("2026-01-09T10:00:00.000Z"),
     ...overrides,
+  };
+}
+
+function chargeRow(overrides: Partial<ChargeRow> = {}): ChargeRow {
+  return {
+    id: "cobranca-1",
+    assinaturaId: "assinatura-1",
+    asaasPaymentId: "pay_123",
+    valor: 35,
+    vencimento: new Date("2026-01-09T00:00:00.000Z"),
+    formaPagamento: "pix",
+    status: "paga",
+    pagoEm: new Date("2026-01-09T10:00:00.000Z"),
+    ...overrides,
+  };
+}
+
+function cobrancasMock(
+  initial: ChargeRow[] = [],
+): ChargeRepository & { upserts: { asaasPaymentId: string; data: ChargeUpsert }[] } {
+  const upserts: { asaasPaymentId: string; data: ChargeUpsert }[] = [];
+  return {
+    upserts,
+    upsertByGatewayPaymentId: async (
+      assinaturaId: string,
+      asaasPaymentId: string,
+      data: ChargeUpsert,
+    ) => {
+      upserts.push({ asaasPaymentId, data });
+      return chargeRow({ assinaturaId, asaasPaymentId, ...data });
+    },
+    listByAssinaturaId: async () => initial,
   };
 }
 
@@ -82,6 +123,21 @@ function subscriptionsMock(
       };
       return current;
     },
+    concederVip: async (nutricionistaId: string) => {
+      current = {
+        ...(current ?? subscriptionRow({ asaasCustomerId: null, asaasSubscriptionId: null })),
+        nutricionistaId,
+        planoId: "unico",
+        status: "vip",
+        currentPeriodEnd: null,
+        cancelAtPeriodEnd: false,
+        cancelamentoMotivo: null,
+        trialInicioEm: null,
+        trialFimEm: null,
+        proximaFormaPagamento: null,
+      };
+      return current;
+    },
     ...overrides,
   };
 }
@@ -110,6 +166,7 @@ function gatewayMock(overrides: Partial<AsaasGateway> = {}): AsaasGateway {
       nextDueDate: new Date("2026-02-09T00:00:00.000Z"),
       value: 35,
     }),
+    updateBillingType: async () => {},
     verifyWebhookToken: (token) => token === WEBHOOK_TOKEN,
     ...overrides,
   };
@@ -157,9 +214,17 @@ describe("subscriptionService.getSubscription", () => {
           planoId: null,
           planoNome: null,
           status: "sem_plano",
+          tipoPlano: null,
+          inicioEm: null,
           renovacaoEm: null,
           cancelamentoAgendado: false,
-          asaasConfigurado: false,
+          cobrancaConfigurada: false,
+          trialInicioEm: null,
+          trialFimEm: null,
+          testeExpirado: false,
+          proximaFormaPagamento: null,
+          proximaCobranca: null,
+          cobrancas: [],
         },
         planos: [
           {
@@ -199,10 +264,96 @@ describe("subscriptionService.getSubscription", () => {
       planoId: "unico",
       planoNome: "Único",
       status: "ativa",
+      tipoPlano: "assinatura",
+      inicioEm: "2026-01-09T10:00:00.000Z",
       renovacaoEm: "2026-02-09T00:00:00.000Z",
       cancelamentoAgendado: true,
-      asaasConfigurado: true,
+      cobrancaConfigurada: true,
+      trialInicioEm: null,
+      trialFimEm: null,
+      testeExpirado: false,
+      proximaFormaPagamento: null,
+      proximaCobranca: { data: "2026-02-09T00:00:00.000Z", valor: 35 },
+      cobrancas: [],
     });
+  });
+
+  it("devolve o VIP sem próxima cobrança e sem deixar o gateway sobrescrevê-lo", async () => {
+    const subscriptions = subscriptionsMock(
+      subscriptionRow({ status: "vip", currentPeriodEnd: null }),
+    );
+    const service = createSubscriptionService({
+      sessions: sessionsMock(OWNER_ID),
+      subscriptions,
+      gateway: gatewayMock({
+        getSubscription: async (id: string) => ({
+          id,
+          status: "OVERDUE",
+          customerId: "cus_123",
+          nextDueDate: new Date("2026-02-09T00:00:00.000Z"),
+          value: 35,
+        }),
+      }),
+    });
+
+    const result = await service.getSubscription(SESSION_ID);
+
+    expect(result.success).toBe(true);
+    if (!result.success) return;
+    expect(result.data.assinatura.status).toBe("vip");
+    expect(result.data.assinatura.tipoPlano).toBe("vip");
+    expect(result.data.assinatura.proximaCobranca).toBeNull();
+    expect(subscriptions.upserts).toHaveLength(0);
+  });
+
+  it("devolve sem plano com o fim do teste quando o teste expirou", async () => {
+    const service = createSubscriptionService({
+      sessions: sessionsMock(OWNER_ID),
+      subscriptions: subscriptionsMock(
+        subscriptionRow({
+          status: "teste",
+          asaasSubscriptionId: null,
+          currentPeriodEnd: null,
+          trialInicioEm: new Date("2026-01-01T00:00:00.000Z"),
+          trialFimEm: new Date("2026-01-16T00:00:00.000Z"),
+        }),
+      ),
+      gateway: gatewayMock(),
+    });
+
+    const result = await service.getSubscription(SESSION_ID);
+
+    expect(result.success).toBe(true);
+    if (!result.success) return;
+    expect(result.data.assinatura.status).toBe("sem_plano");
+    expect(result.data.assinatura.testeExpirado).toBe(true);
+    expect(result.data.assinatura.trialFimEm).toBe(
+      "2026-01-16T00:00:00.000Z",
+    );
+  });
+
+  it("devolve o histórico de cobranças com a assinatura", async () => {
+    const service = createSubscriptionService({
+      sessions: sessionsMock(OWNER_ID),
+      subscriptions: subscriptionsMock(subscriptionRow()),
+      gateway: gatewayMock(),
+      cobrancas: cobrancasMock([chargeRow()]),
+    });
+
+    const result = await service.getSubscription(SESSION_ID);
+
+    expect(result.success).toBe(true);
+    if (!result.success) return;
+    expect(result.data.assinatura.cobrancas).toEqual([
+      {
+        id: "cobranca-1",
+        valor: 35,
+        vencimento: "2026-01-09T00:00:00.000Z",
+        formaPagamento: "pix",
+        status: "paga",
+        pagoEm: "2026-01-09T10:00:00.000Z",
+      },
+    ]);
   });
 
   it("sincroniza o status com o Asaas quando ele mudou", async () => {
@@ -339,13 +490,13 @@ describe("subscriptionService.createCheckout", () => {
     });
   });
 
-  it("devolve GATEWAY_ERRO com mensagem amigável quando o Asaas falha", async () => {
+  it("devolve GATEWAY_ERRO com mensagem amigável quando o gateway falha", async () => {
     const service = createSubscriptionService({
       sessions: sessionsMock(OWNER_ID),
       subscriptions: subscriptionsMock(subscriptionRow()),
       gateway: gatewayMock({
         createCheckoutSession: async () => {
-          throw new Error("Asaas: Cliente inválido.");
+          throw new Error("Pagamento: Cliente inválido.");
         },
       }),
       nutritionists: nutritionistsMock(),
@@ -356,8 +507,141 @@ describe("subscriptionService.createCheckout", () => {
     expect(result).toEqual({
       success: false,
       reason: "GATEWAY_ERRO",
-      mensagem: "Asaas: Cliente inválido.",
+      mensagem: "Pagamento: Cliente inválido.",
     });
+  });
+
+  it("recusa o checkout de quem já tem VIP", async () => {
+    const service = createSubscriptionService({
+      sessions: sessionsMock(OWNER_ID),
+      subscriptions: subscriptionsMock(
+        subscriptionRow({ status: "vip", currentPeriodEnd: null }),
+      ),
+      gateway: gatewayMock(),
+      nutritionists: nutritionistsMock(),
+    });
+
+    const result = await service.createCheckout(SESSION_ID, "unico");
+
+    expect(result.success).toBe(false);
+    if (result.success) return;
+    expect(result.reason).toBe("INVALID_INPUT");
+  });
+
+  it("converte o teste em assinatura paga e limpa as datas do teste", async () => {
+    const subscriptions = subscriptionsMock(
+      subscriptionRow({
+        status: "teste",
+        asaasSubscriptionId: null,
+        trialInicioEm: new Date("2026-01-01T00:00:00.000Z"),
+        trialFimEm: new Date("2026-01-16T00:00:00.000Z"),
+      }),
+    );
+    const service = createSubscriptionService({
+      sessions: sessionsMock(OWNER_ID),
+      subscriptions,
+      gateway: gatewayMock(),
+      nutritionists: nutritionistsMock(),
+    });
+
+    const result = await service.createCheckout(SESSION_ID, "unico");
+
+    expect(result.success).toBe(true);
+    expect(subscriptions.upserts[0]).toMatchObject({
+      status: "ativa",
+      trialInicioEm: null,
+      trialFimEm: null,
+      proximaFormaPagamento: "pix",
+    });
+  });
+});
+
+describe("subscriptionService.updatePaymentMethod", () => {
+  it("troca a forma no gateway e salva no sistema", async () => {
+    const updateBillingType = vi.fn(async () => {});
+    const subscriptions = subscriptionsMock(
+      subscriptionRow({ proximaFormaPagamento: "pix" }),
+    );
+    const service = createSubscriptionService({
+      sessions: sessionsMock(OWNER_ID),
+      subscriptions,
+      gateway: gatewayMock({ updateBillingType }),
+    });
+
+    const result = await service.updatePaymentMethod(SESSION_ID, "cartao");
+
+    expect(result).toEqual({
+      success: true,
+      data: { metodo: "cartao", gatewaySincronizado: true },
+    });
+    expect(updateBillingType).toHaveBeenCalledWith({
+      subscriptionId: "sub_123",
+      billingType: "CREDIT_CARD",
+    });
+    expect(subscriptions.upserts[0]).toMatchObject({
+      proximaFormaPagamento: "cartao",
+    });
+  });
+
+  it("salva só no sistema quando o gateway não está configurado", async () => {
+    const updateBillingType = vi.fn(async () => {});
+    const subscriptions = subscriptionsMock(subscriptionRow());
+    const service = createSubscriptionService({
+      sessions: sessionsMock(OWNER_ID),
+      subscriptions,
+      gateway: gatewayMock({ configured: false, updateBillingType }),
+    });
+
+    const result = await service.updatePaymentMethod(SESSION_ID, "pix");
+
+    expect(result).toEqual({
+      success: true,
+      data: { metodo: "pix", gatewaySincronizado: false },
+    });
+    expect(updateBillingType).not.toHaveBeenCalled();
+  });
+
+  it("recusa a troca para VIP e para teste", async () => {
+    for (const status of ["vip", "teste"] as const) {
+      const service = createSubscriptionService({
+        sessions: sessionsMock(OWNER_ID),
+        subscriptions: subscriptionsMock(
+          subscriptionRow({
+            status,
+            currentPeriodEnd: null,
+            trialInicioEm: new Date("2026-12-01T00:00:00.000Z"),
+            trialFimEm: new Date("2026-12-16T00:00:00.000Z"),
+          }),
+        ),
+        gateway: gatewayMock(),
+      });
+      const result = await service.updatePaymentMethod(SESSION_ID, "cartao");
+      expect(result.success).toBe(false);
+      if (result.success) continue;
+      expect(result.reason).toBe("INVALID_INPUT");
+    }
+  });
+
+  it("devolve GATEWAY_ERRO sem salvar quando o gateway falha", async () => {
+    const subscriptions = subscriptionsMock(subscriptionRow());
+    const service = createSubscriptionService({
+      sessions: sessionsMock(OWNER_ID),
+      subscriptions,
+      gateway: gatewayMock({
+        updateBillingType: async () => {
+          throw new Error("Pagamento: Assinatura inválida.");
+        },
+      }),
+    });
+
+    const result = await service.updatePaymentMethod(SESSION_ID, "cartao");
+
+    expect(result).toEqual({
+      success: false,
+      reason: "GATEWAY_ERRO",
+      mensagem: "Pagamento: Assinatura inválida.",
+    });
+    expect(subscriptions.upserts).toHaveLength(0);
   });
 });
 
@@ -482,6 +766,65 @@ describe("subscriptionService.handleWebhook", () => {
 
     expect(result).toEqual({ success: true, data: { handled: true } });
     expect(subscriptions.upserts[0]!.status).toBe("inadimplente");
+  });
+
+  it("registra a cobrança no PAYMENT_RECEIVED", async () => {
+    const subscriptions = subscriptionsMock(subscriptionRow());
+    const cobrancas = cobrancasMock();
+    const service = createSubscriptionService({
+      sessions: sessionsMock(OWNER_ID),
+      subscriptions,
+      gateway: gatewayMock(),
+      cobrancas,
+    });
+
+    const result = await service.handleWebhook(
+      {
+        event: "PAYMENT_RECEIVED",
+        payment: {
+          id: "pay_123",
+          subscription: "sub_123",
+          value: 35,
+          dueDate: "2026-01-09",
+          billingType: "PIX",
+          status: "RECEIVED",
+          confirmedDate: "2026-01-09T10:00:00.000Z",
+        },
+      },
+      WEBHOOK_TOKEN,
+    );
+
+    expect(result).toEqual({ success: true, data: { handled: true } });
+    expect(cobrancas.upserts).toHaveLength(1);
+    expect(cobrancas.upserts[0]).toEqual({
+      asaasPaymentId: "pay_123",
+      data: {
+        valor: 35,
+        vencimento: new Date("2026-01-09T00:00:00.000Z"),
+        formaPagamento: "pix",
+        status: "paga",
+        pagoEm: new Date("2026-01-09T10:00:00.000Z"),
+      },
+    });
+  });
+
+  it("não deixa o webhook apagar um VIP no SUBSCRIPTION_DELETED", async () => {
+    const subscriptions = subscriptionsMock(
+      subscriptionRow({ status: "vip", currentPeriodEnd: null }),
+    );
+    const service = createSubscriptionService({
+      sessions: sessionsMock(OWNER_ID),
+      subscriptions,
+      gateway: gatewayMock(),
+    });
+
+    const result = await service.handleWebhook(
+      { event: "SUBSCRIPTION_DELETED", subscription: { id: "sub_123" } },
+      WEBHOOK_TOKEN,
+    );
+
+    expect(result).toEqual({ success: true, data: { handled: true } });
+    expect(subscriptions.upserts).toHaveLength(0);
   });
 
   it("ignora eventos desconhecidos sem erro", async () => {

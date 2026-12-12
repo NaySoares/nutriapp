@@ -59,10 +59,10 @@ describe("Página pública de preços — plano único de R$ 35", () => {
     expect(botao).toHaveAttribute("href", "/cadastro");
   });
 
-  it("o FAQ não promete período de teste nem aplicativo móvel incluído", () => {
+  it("o FAQ oferece os 15 dias gratuitos e não promete aplicativo móvel incluído", () => {
     const { container } = render(<PricingPage />);
 
-    expect(container.textContent).not.toMatch(/15 dias/);
+    expect(container.textContent).toMatch(/15 dias gratuitos/);
     expect(container.textContent).not.toMatch(/demonstração completa/);
     expect(container.textContent).not.toMatch(/aplicativo móvel é incluído/);
     expect(screen.getByText("Posso conhecer a plataforma antes de pagar?")).toBeInTheDocument();

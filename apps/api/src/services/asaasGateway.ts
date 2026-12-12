@@ -66,6 +66,15 @@ export type AsaasGateway = {
   }) => Promise<{ url: string }>;
   getSubscription: (id: string) => Promise<AsaasSubscriptionData | null>;
   /**
+   * Troca a forma de pagamento da assinatura (`PIX` ou `CREDIT_CARD`):
+   * vale para a próxima cobrança em diante. Sem teste real sem
+   * credenciais (ver docs/decisoes.md).
+   */
+  updateBillingType: (input: {
+    subscriptionId: string;
+    billingType: "PIX" | "CREDIT_CARD";
+  }) => Promise<void>;
+  /**
    * Verifica o token do webhook (`asaas-access-token`, configurado no
    * painel do Asaas) com comparação em tempo constante. False sem
    * token configurado, sem header ou com token diferente.
@@ -101,13 +110,13 @@ export function createAsaasHttpGateway(
       | undefined;
     const description = errors?.[0]?.description;
     if (typeof description === "string" && description.trim() !== "") {
-      return `Asaas: ${description}`;
+      return `Pagamento: ${description}`;
     }
-    return `Asaas: a requisição falhou (${status}). Tente novamente mais tarde.`;
+    return `Pagamento: a requisição falhou (${status}). Tente novamente mais tarde.`;
   }
 
   async function request(
-    method: "GET" | "POST",
+    method: "GET" | "POST" | "PUT",
     path: string,
     body?: Record<string, unknown>,
   ): Promise<Record<string, unknown>> {
@@ -178,7 +187,7 @@ export function createAsaasHttpGateway(
       if (!customer) {
         if (!customerName || !customerEmail) {
           throw new Error(
-            "Asaas: não foi possível identificar o nutricionista para criar a cobrança.",
+            "Não foi possível identificar o nutricionista para criar a cobrança.",
           );
         }
         const created = await request("POST", "/customers", {
@@ -188,7 +197,7 @@ export function createAsaasHttpGateway(
         });
         if (typeof created.id !== "string") {
           throw new Error(
-            "Asaas: a criação do cliente não devolveu um identificador.",
+            "A criação do cliente não devolveu um identificador.",
           );
         }
         customer = created.id;
@@ -211,7 +220,7 @@ export function createAsaasHttpGateway(
       );
       if (!first?.invoiceUrl) {
         throw new Error(
-          "Asaas: a assinatura foi criada, mas a cobrança não devolveu um link de pagamento. Procure a cobrança no painel do Asaas.",
+          "A assinatura foi criada, mas a cobrança não devolveu um link de pagamento.",
         );
       }
       return { url: first.invoiceUrl, subscription: subscriptionData };
@@ -230,7 +239,7 @@ export function createAsaasHttpGateway(
       const latest = list[list.length - 1];
       if (!latest?.invoiceUrl) {
         throw new Error(
-          "Asaas: a assinatura não tem nenhuma cobrança com link de pagamento.",
+          "A assinatura não tem nenhuma cobrança com link de pagamento.",
         );
       }
       return { url: latest.invoiceUrl };
@@ -250,6 +259,12 @@ export function createAsaasHttpGateway(
         throw new Error(friendlyError(data, response.status));
       }
       return toSubscriptionData(data);
+    },
+
+    async updateBillingType({ subscriptionId, billingType }) {
+      await request("PUT", `/subscriptions/${subscriptionId}`, {
+        billingType,
+      });
     },
 
     verifyWebhookToken(token) {

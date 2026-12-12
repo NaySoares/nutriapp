@@ -831,9 +831,11 @@ describe("profileService.getAcesso", () => {
       atualizadoEm: Date;
       assinatura: {
         planoId: string;
-        status: "ativa" | "inadimplente" | "cancelada" | "teste";
+        status: "ativa" | "inadimplente" | "cancelada" | "teste" | "vip";
         currentPeriodEnd: Date | null;
         cancelamentoMotivo: string | null;
+        trialInicioEm: Date | null;
+        trialFimEm: Date | null;
       } | null;
     } | null
   ) {
@@ -863,6 +865,8 @@ describe("profileService.getAcesso", () => {
       status: "ativa" as const,
       currentPeriodEnd: null,
       cancelamentoMotivo: null,
+      trialInicioEm: null,
+      trialFimEm: null,
     },
   };
 
@@ -910,6 +914,8 @@ describe("profileService.getAcesso", () => {
         status: "cancelada" as const,
         currentPeriodEnd: null,
         cancelamentoMotivo: "Inadimplência reiterada.",
+        trialInicioEm: null,
+        trialFimEm: null,
       },
     });
 

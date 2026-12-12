@@ -100,7 +100,7 @@ function asaasNotConfigured(reply: FastifyReply) {
   return reply.status(400).send({
     codigo: "ASAAS_NAO_CONFIGURADO",
     mensagem:
-      "A cobrança ainda não foi configurada. Configure a chave do Asaas para gerenciar o plano.",
+      "A cobrança ainda não foi configurada. Fale com o administrador do sistema.",
   });
 }
 

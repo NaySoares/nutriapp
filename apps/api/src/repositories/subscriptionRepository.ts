@@ -1,7 +1,17 @@
 import type { Prisma, PrismaClient } from "@prisma/client";
-import type { PlanoAssinaturaId } from "@salgaapp/shared";
+import type {
+  FormaPagamentoAssinatura,
+  PlanoAssinaturaId,
+} from "@salgaapp/shared";
 
 type Db = Pick<PrismaClient, "assinatura">;
+
+export type SubscriptionStatus =
+  | "ativa"
+  | "inadimplente"
+  | "cancelada"
+  | "teste"
+  | "vip";
 
 export type SubscriptionRow = {
   id: string;
@@ -9,20 +19,31 @@ export type SubscriptionRow = {
   asaasCustomerId: string | null;
   asaasSubscriptionId: string | null;
   planoId: string;
-  status: "ativa" | "inadimplente" | "cancelada" | "teste";
+  status: SubscriptionStatus;
   currentPeriodEnd: Date | null;
   cancelAtPeriodEnd: boolean;
   /** Motivo do cancelamento feito por um administrador. */
   cancelamentoMotivo: string | null;
+  /** Início do teste gratuito (só quando status = teste). */
+  trialInicioEm: Date | null;
+  /** Fim do teste gratuito; guardado também depois que o teste termina. */
+  trialFimEm: Date | null;
+  /** Forma de pagamento da próxima cobrança (só em assinatura paga). */
+  proximaFormaPagamento: FormaPagamentoAssinatura | null;
+  /** Início do plano atual (criação da linha). */
+  criadoEm: Date;
 };
 
 export type SubscriptionUpsert = {
   asaasCustomerId?: string | null;
   asaasSubscriptionId?: string | null;
   planoId: PlanoAssinaturaId;
-  status: SubscriptionRow["status"];
+  status: SubscriptionStatus;
   currentPeriodEnd?: Date | null;
   cancelAtPeriodEnd?: boolean;
+  trialInicioEm?: Date | null;
+  trialFimEm?: Date | null;
+  proximaFormaPagamento?: FormaPagamentoAssinatura | null;
 };
 
 const subscriptionSelect = {
@@ -35,6 +56,10 @@ const subscriptionSelect = {
   currentPeriodEnd: true,
   cancelAtPeriodEnd: true,
   cancelamentoMotivo: true,
+  trialInicioEm: true,
+  trialFimEm: true,
+  proximaFormaPagamento: true,
+  criadoEm: true,
 } as const;
 
 type SubscriptionRowDb = Prisma.AssinaturaGetPayload<{
@@ -52,6 +77,10 @@ function toRow(row: SubscriptionRowDb): SubscriptionRow {
     currentPeriodEnd: row.currentPeriodEnd,
     cancelAtPeriodEnd: row.cancelAtPeriodEnd,
     cancelamentoMotivo: row.cancelamentoMotivo,
+    trialInicioEm: row.trialInicioEm,
+    trialFimEm: row.trialFimEm,
+    proximaFormaPagamento: row.proximaFormaPagamento,
+    criadoEm: row.criadoEm,
   };
 }
 
@@ -95,6 +124,9 @@ export function createSubscriptionRepository(db: Db) {
           status: data.status,
           currentPeriodEnd: data.currentPeriodEnd ?? null,
           cancelAtPeriodEnd: data.cancelAtPeriodEnd ?? false,
+          trialInicioEm: data.trialInicioEm ?? null,
+          trialFimEm: data.trialFimEm ?? null,
+          proximaFormaPagamento: data.proximaFormaPagamento ?? null,
           // Uma assinatura nova ou atualizada substitui um cancelamento
           // anterior feito pelo admin — o motivo não vale mais.
           cancelamentoMotivo: null,
@@ -114,6 +146,15 @@ export function createSubscriptionRepository(db: Db) {
           ...(data.cancelAtPeriodEnd !== undefined
             ? { cancelAtPeriodEnd: data.cancelAtPeriodEnd }
             : {}),
+          ...(data.trialInicioEm !== undefined
+            ? { trialInicioEm: data.trialInicioEm }
+            : {}),
+          ...(data.trialFimEm !== undefined
+            ? { trialFimEm: data.trialFimEm }
+            : {}),
+          ...(data.proximaFormaPagamento !== undefined
+            ? { proximaFormaPagamento: data.proximaFormaPagamento }
+            : {}),
           cancelamentoMotivo: null,
         },
         select: subscriptionSelect,
@@ -124,8 +165,9 @@ export function createSubscriptionRepository(db: Db) {
     /**
      * Cancelamento feito por um administrador: marca a assinatura como
      * cancelada e guarda o motivo. Devolve null quando o usuário não
-     * tem assinatura. Não toca no Asaas — a cobrança é demonstrativa
-     * (ver docs/decisoes.md).
+     * tem assinatura. Não toca no gateway — a cobrança é demonstrativa
+     * (ver docs/decisoes.md). Também é o que revoga um VIP: sem
+     * assinatura paga por trás, o usuário volta a ficar sem plano.
      */
     cancelar: async (
       nutricionistaId: string,
@@ -142,6 +184,44 @@ export function createSubscriptionRepository(db: Db) {
           status: "cancelada",
           cancelAtPeriodEnd: false,
           cancelamentoMotivo: motivo,
+        },
+        select: subscriptionSelect,
+      });
+      return toRow(row);
+    },
+
+    /**
+     * Concede o VIP a um usuário: acesso como plano pago, sem cobrança
+     * e sem vínculo com o gateway. Substitui qualquer assinatura
+     * anterior (paga ou teste) — o vínculo com o gateway é mantido
+     * gravado, mas a sincronização nunca sobrescreve um VIP (ver
+     * subscriptionService.ts). Devolve a linha atualizada.
+     */
+    concederVip: async (
+      nutricionistaId: string,
+    ): Promise<SubscriptionRow> => {
+      const row = await db.assinatura.upsert({
+        where: { nutricionistaId },
+        create: {
+          nutricionistaId,
+          planoId: "unico",
+          status: "vip",
+          currentPeriodEnd: null,
+          cancelAtPeriodEnd: false,
+          cancelamentoMotivo: null,
+          trialInicioEm: null,
+          trialFimEm: null,
+          proximaFormaPagamento: null,
+        },
+        update: {
+          planoId: "unico",
+          status: "vip",
+          currentPeriodEnd: null,
+          cancelAtPeriodEnd: false,
+          cancelamentoMotivo: null,
+          trialInicioEm: null,
+          trialFimEm: null,
+          proximaFormaPagamento: null,
         },
         select: subscriptionSelect,
       });

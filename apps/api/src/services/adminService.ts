@@ -1,13 +1,17 @@
 import {
   PLANOS_ASSINATURA,
+  statusAssinaturaEfetivo,
   type AdminMetricasResponse,
   type AdminUsuario,
   type AdminUsuariosQuery,
   type AtualizarPapelInput,
   type BloquearUsuarioInput,
   type CancelarAssinaturaInput,
+  type ConcederVipInput,
   type DesbloquearUsuarioInput,
+  type RevogarVipInput,
   type SenhaPadraoUpdate,
+  type StatusAssinatura,
 } from "@salgaapp/shared";
 import argon2 from "argon2";
 import type { SessionRepository } from "../repositories/sessionRepository.js";
@@ -51,12 +55,29 @@ function toAdminUsuario(row: AdminUserRow): AdminUsuario {
     criadoEm: row.criadoEm.toISOString(),
     planoId: plano ? plano.id : null,
     planoNome: plano ? plano.nome : null,
-    statusPagamento: row.assinatura ? row.assinatura.status : "sem_plano",
+    statusPagamento: statusEfetivoDaLinha(row),
     bloqueado: row.bloqueadoEm !== null,
     bloqueioMotivo: row.bloqueioMotivo,
     cancelamentoMotivo: row.assinatura?.cancelamentoMotivo ?? null,
     deveTrocarSenha: row.deveTrocarSenhaEm !== null,
   };
+}
+
+/**
+ * Status de pagamento efetivo de um usuário: um teste expirado conta
+ * como `sem_plano` (ver `statusAssinaturaEfetivo` em shared); sem
+ * assinatura, também `sem_plano`.
+ */
+function statusEfetivoDaLinha(
+  row: AdminUserRow,
+  agora = new Date(),
+): StatusAssinatura {
+  if (!row.assinatura) return "sem_plano";
+  return statusAssinaturaEfetivo(
+    row.assinatura.status,
+    row.assinatura.trialFimEm,
+    agora,
+  );
 }
 
 function rotuloPapel(papel: "NUTRICIONISTA" | "ADMINISTRADOR"): string {
@@ -65,9 +86,9 @@ function rotuloPapel(papel: "NUTRICIONISTA" | "ADMINISTRADOR"): string {
 
 /**
  * Agrega as métricas da área de admin a partir de todos os usuários com
- * assinatura. "Ativo" é quem tem assinatura ativa ou em teste; "novo no
- * mês" usa o mês corrente em UTC; cancelamentos recentes são os 5 com
- * atualização mais recente.
+ * assinatura. "Ativo" é quem tem assinatura ativa, VIP ou em teste
+ * (teste expirado não conta); "novo no mês" usa o mês corrente em UTC;
+ * cancelamentos recentes são os 5 com atualização mais recente.
  */
 export function calcularMetricasAdmin(
   rows: AdminUserRow[],
@@ -78,22 +99,19 @@ export function calcularMetricasAdmin(
   );
 
   const porStatus = (
-    ["sem_plano", "ativa", "inadimplente", "cancelada", "teste"] as const
+    ["sem_plano", "ativa", "inadimplente", "cancelada", "teste", "vip"] as const
   ).map((status) => ({
     status,
-    total:
-      status === "sem_plano"
-        ? rows.filter((row) => !row.assinatura).length
-        : rows.filter((row) => row.assinatura?.status === status).length,
+    total: rows.filter((row) => statusEfetivoDaLinha(row, agora) === status)
+      .length,
   }));
 
   return {
     totalUsuarios: rows.length,
-    usuariosAtivos: rows.filter(
-      (row) =>
-        row.assinatura?.status === "ativa" ||
-        row.assinatura?.status === "teste"
-    ).length,
+    usuariosAtivos: rows.filter((row) => {
+      const status = statusEfetivoDaLinha(row, agora);
+      return status === "ativa" || status === "teste" || status === "vip";
+    }).length,
     novosNoMes: rows.filter((row) => row.criadoEm >= inicioMes).length,
     inadimplentes: {
       total: rows.filter((row) => row.assinatura?.status === "inadimplente")
@@ -277,6 +295,94 @@ export function createAdminService({
         entidade: "nutricionista",
         entidadeId: targetId,
         detalhes: `Assinatura cancelada. Motivo: ${input.observacoes}`,
+      });
+
+      const updated = await nutritionists.findWithSubscription(targetId);
+      if (!updated) return { success: false, reason: "NOT_FOUND" };
+      return { success: true, data: { usuario: toAdminUsuario(updated) } };
+    },
+
+    // Conceder VIP (ver docs/decisoes.md): o usuário passa a ter acesso
+    // como plano pago, sem cobrança e sem vínculo com o gateway. Não
+    // toca no gateway e a sincronização nunca sobrescreve um VIP.
+    // Independente do bloqueio; não pode ser aplicado a si mesmo.
+    async concederVip(
+      sessionId: string,
+      targetId: string,
+      input: ConcederVipInput
+    ): Promise<AdminServiceResult<{ usuario: AdminUsuario }>> {
+      const ownerId = await sessions.findSessionOwner(sessionId);
+      if (!ownerId) return { success: false, reason: "UNAUTHORIZED" };
+
+      const target = await nutritionists.findWithSubscription(targetId);
+      if (!target) return { success: false, reason: "NOT_FOUND" };
+
+      if (target.id === ownerId) {
+        return {
+          success: false,
+          reason: "INVALID_INPUT",
+          mensagem: "Você não pode conceder VIP a si mesmo.",
+        };
+      }
+      if (target.assinatura?.status === "vip") {
+        return {
+          success: false,
+          reason: "INVALID_INPUT",
+          mensagem: "Este usuário já tem assinatura VIP.",
+        };
+      }
+
+      await subscriptions.concederVip(targetId);
+      await audit.record({
+        nutricionistaId: ownerId,
+        acao: "VIP_CONCEDIDO",
+        entidade: "nutricionista",
+        entidadeId: targetId,
+        detalhes: `Assinatura VIP concedida a ${target.nome}. Motivo: ${input.observacoes}`,
+      });
+
+      const updated = await nutritionists.findWithSubscription(targetId);
+      if (!updated) return { success: false, reason: "NOT_FOUND" };
+      return { success: true, data: { usuario: toAdminUsuario(updated) } };
+    },
+
+    // Revogar VIP (ver docs/decisoes.md): o acesso VIP termina e a
+    // assinatura fica cancelada — o usuário pode assinar o plano pago
+    // na aba Plano. Reusa o cancelamento do admin (mesmo status e
+    // motivo guardado); não toca no gateway.
+    async revogarVip(
+      sessionId: string,
+      targetId: string,
+      input: RevogarVipInput
+    ): Promise<AdminServiceResult<{ usuario: AdminUsuario }>> {
+      const ownerId = await sessions.findSessionOwner(sessionId);
+      if (!ownerId) return { success: false, reason: "UNAUTHORIZED" };
+
+      const target = await nutritionists.findWithSubscription(targetId);
+      if (!target) return { success: false, reason: "NOT_FOUND" };
+
+      if (target.id === ownerId) {
+        return {
+          success: false,
+          reason: "INVALID_INPUT",
+          mensagem: "Você não pode revogar o próprio VIP.",
+        };
+      }
+      if (target.assinatura?.status !== "vip") {
+        return {
+          success: false,
+          reason: "INVALID_INPUT",
+          mensagem: "Este usuário não tem assinatura VIP para revogar.",
+        };
+      }
+
+      await subscriptions.cancelar(targetId, input.observacoes);
+      await audit.record({
+        nutricionistaId: ownerId,
+        acao: "VIP_REVOGADO",
+        entidade: "nutricionista",
+        entidadeId: targetId,
+        detalhes: `Assinatura VIP revogada de ${target.nome}. Motivo: ${input.observacoes}`,
       });
 
       const updated = await nutritionists.findWithSubscription(targetId);

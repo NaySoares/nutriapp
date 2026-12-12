@@ -34,9 +34,11 @@ type StubUser = {
   atualizadoEm: Date;
   assinatura: {
     planoId: string;
-    status: "ativa" | "inadimplente" | "cancelada" | "teste";
+    status: "ativa" | "inadimplente" | "cancelada" | "teste" | "vip";
     currentPeriodEnd: Date | null;
     cancelamentoMotivo: string | null;
+    trialInicioEm: Date | null;
+    trialFimEm: Date | null;
   } | null;
 };
 
@@ -71,6 +73,8 @@ function baseUsers(): StubUser[] {
         status: "ativa",
         currentPeriodEnd: new Date("2027-01-01T00:00:00.000Z"),
         cancelamentoMotivo: null,
+        trialInicioEm: null,
+        trialFimEm: null,
       },
     },
   ];
@@ -158,7 +162,60 @@ function prismaStub(): PrismaClient {
           currentPeriodEnd: user.assinatura.currentPeriodEnd,
           cancelAtPeriodEnd: args.data.cancelAtPeriodEnd,
           cancelamentoMotivo: args.data.cancelamentoMotivo,
+          trialInicioEm: user.assinatura.trialInicioEm,
+          trialFimEm: user.assinatura.trialFimEm,
+          proximaFormaPagamento: null,
+          criadoEm: new Date("2026-12-01T10:00:00.000Z"),
         };
+      },
+      upsert: async (args: {
+        where: { nutricionistaId: string };
+        create: Record<string, unknown>;
+        update: Record<string, unknown>;
+      }) => {
+        const user = stubUsers.find(
+          (item) => item.id === args.where.nutricionistaId
+        );
+        if (!user) throw new Error("registro não encontrado");
+        const data = { ...args.create, ...args.update } as {
+          planoId: string;
+          status: "ativa" | "inadimplente" | "cancelada" | "teste" | "vip";
+          currentPeriodEnd: Date | null;
+          cancelAtPeriodEnd: boolean;
+          cancelamentoMotivo: string | null;
+          trialInicioEm: Date | null;
+          trialFimEm: Date | null;
+          proximaFormaPagamento: string | null;
+        };
+        user.assinatura = {
+          planoId: data.planoId,
+          status: data.status,
+          currentPeriodEnd: data.currentPeriodEnd,
+          cancelamentoMotivo: data.cancelamentoMotivo,
+          trialInicioEm: data.trialInicioEm,
+          trialFimEm: data.trialFimEm,
+        };
+        return {
+          id: "assinatura-1",
+          nutricionistaId: user.id,
+          asaasCustomerId: null,
+          asaasSubscriptionId: null,
+          planoId: data.planoId,
+          status: data.status,
+          currentPeriodEnd: data.currentPeriodEnd,
+          cancelAtPeriodEnd: data.cancelAtPeriodEnd,
+          cancelamentoMotivo: data.cancelamentoMotivo,
+          trialInicioEm: data.trialInicioEm,
+          trialFimEm: data.trialFimEm,
+          proximaFormaPagamento: data.proximaFormaPagamento,
+          criadoEm: new Date("2026-12-01T10:00:00.000Z"),
+        };
+      },
+    },
+    cobrancaAssinatura: {
+      findMany: async () => [],
+      upsert: async () => {
+        throw new Error("cobrancaAssinatura.upsert não mockado neste teste");
       },
     },
     resetSenha: {
@@ -772,6 +829,67 @@ describe("POST /admin/usuarios/:id/assinatura/cancelar, /bloquear e /desbloquear
     });
 
     expect(response.statusCode).toBe(401);
+  });
+
+  it("concede o VIP com motivo e registra VIP_CONCEDIDO", async () => {
+    const response = await app.inject({
+      method: "POST",
+      url: `/admin/usuarios/${NUTRI_ID}/assinatura/vip`,
+      headers: authHeaders(),
+      payload: { observacoes: "Parceira do lançamento." },
+    });
+
+    expect(response.statusCode).toBe(200);
+    const body = response.json();
+    expect(body.usuario.statusPagamento).toBe("vip");
+    expect(stubAuditoria).toHaveLength(1);
+    expect(stubAuditoria[0]).toMatchObject({
+      nutricionistaId: ADMIN_ID,
+      acao: "VIP_CONCEDIDO",
+      entidade: "nutricionista",
+      entidadeId: NUTRI_ID,
+      detalhes:
+        "Assinatura VIP concedida a Ana Souza. Motivo: Parceira do lançamento.",
+    });
+  });
+
+  it("revoga o VIP com motivo e registra VIP_REVOGADO", async () => {
+    stubUsers[1]!.assinatura = {
+      planoId: "unico",
+      status: "vip",
+      currentPeriodEnd: null,
+      cancelamentoMotivo: null,
+      trialInicioEm: null,
+      trialFimEm: null,
+    };
+
+    const response = await app.inject({
+      method: "POST",
+      url: `/admin/usuarios/${NUTRI_ID}/assinatura/vip/revogar`,
+      headers: authHeaders(),
+      payload: { observacoes: "Fim da parceria." },
+    });
+
+    expect(response.statusCode).toBe(200);
+    const body = response.json();
+    expect(body.usuario.statusPagamento).toBe("cancelada");
+    expect(stubAuditoria).toHaveLength(1);
+    expect(stubAuditoria[0]).toMatchObject({
+      acao: "VIP_REVOGADO",
+      detalhes: "Assinatura VIP revogada de Ana Souza. Motivo: Fim da parceria.",
+    });
+  });
+
+  it("responde 400 ao revogar VIP de quem não tem VIP", async () => {
+    const response = await app.inject({
+      method: "POST",
+      url: `/admin/usuarios/${NUTRI_ID}/assinatura/vip/revogar`,
+      headers: authHeaders(),
+      payload: { observacoes: "Teste." },
+    });
+
+    expect(response.statusCode).toBe(400);
+    expect(stubAuditoria).toHaveLength(0);
   });
 });
 
