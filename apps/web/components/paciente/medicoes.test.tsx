@@ -2,6 +2,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
+import { toast } from "sonner";
 import type { MeasurementRecord } from "@salgaapp/shared";
 import MedicoesTab from "./medicoes";
 
@@ -20,7 +21,7 @@ vi.mock("../../lib/persona", () => ({
 }));
 
 vi.mock("sonner", () => ({
-  toast: { error: vi.fn(), info: vi.fn(), success: vi.fn() },
+  toast: { error: vi.fn(), info: vi.fn(), success: vi.fn(), warning: vi.fn() },
 }));
 
 const PACIENTE_ID = "33333333-3333-4333-8333-333333333333";
@@ -301,9 +302,33 @@ describe("MedicoesTab", () => {
     expect(screen.getByText(/Faltam:/)).toBeInTheDocument();
   });
 
-  it("marca a meta como atingida ao passar dela na direção certa (perder peso)", async () => {
+  it("não marca a meta como atingida com 67,9 kg para a meta de 68 kg (perder peso)", async () => {
+    // Passar da meta não conta como atingida: só o peso exatamente na
+    // meta bate a meta. De 70 kg para 68 kg, com 67,9 kg o paciente
+    // passou do ponto — falta a distância até a meta (0,10 kg).
     const medicoes = [
       medicaoExemplo({ pesoKg: 67.9, imc: 24.94 }),
+      medicaoExemplo({
+        id: "77777777-7777-4777-8777-000000000002",
+        data: "2026-11-08",
+        pesoKg: 70,
+        imc: 25.71,
+        percentualGordura: null,
+        rcq: null,
+      }),
+    ];
+    mockApi(medicoes, { metaPesoKg: 68, metaPesoData: "2027-03-08" });
+    const { container } = render(<MedicoesTab pacienteId={PACIENTE_ID} />);
+
+    await screen.findByText("Meta de peso");
+    expect(screen.queryByText(/meta atingida/)).not.toBeInTheDocument();
+    expect(screen.getByText(/99,9% da meta/)).toBeInTheDocument();
+    expect(container.textContent).toContain("Faltam: 0,10 kg");
+  });
+
+  it("marca a meta como atingida com o peso exatamente na meta", async () => {
+    const medicoes = [
+      medicaoExemplo({ pesoKg: 68, imc: 25.0 }),
       medicaoExemplo({
         id: "77777777-7777-4777-8777-000000000002",
         data: "2026-11-08",
@@ -634,42 +659,34 @@ describe("MedicoesTab", () => {
     expect(screen.getAllByText("-2,0 kg").length).toBeGreaterThan(0);
   });
 
-  it("avisa no primeiro clique que excluir pede confirmação, e cancela", async () => {
+  it("no primeiro clique o botão fica vermelho e um toast pede o segundo clique; o segundo exclui", async () => {
     mockApi([medicaoExemplo()]);
     render(<MedicoesTab pacienteId={PACIENTE_ID} />);
     await screen.findAllByText("70,0 kg");
 
-    const botaoExcluir = screen.getByTitle(
-      "Excluir medição — pede confirmação antes de excluir",
-    );
+    const botaoExcluir = screen.getByTitle("Excluir medição");
     fireEvent.click(botaoExcluir);
-    // Nada foi excluído: o botão virou "Confirmar exclusão" e um aviso
-    // inline diz o que o segundo clique faz.
+    // Nada foi excluído: o botão ficou vermelho (mesmo botão, sem
+    // trocar de lugar) e o toast avisa que é preciso clicar de novo —
+    // sem banner e sem empurrar a tabela.
     expect(apiMock.apiRequest).not.toHaveBeenCalledWith(
       "/measurements/77777777-7777-4777-8777-000000000001",
       { method: "DELETE" },
     );
-    expect(screen.getByText("Confirmar exclusão")).toBeInTheDocument();
+    expect(toast.warning).toHaveBeenCalledWith(
+      "Clique novamente para confirmar a exclusão.",
+    );
     expect(
-      screen.getByText(/A exclusão não pode ser desfeita/),
+      screen.getByTitle("Clique novamente para confirmar a exclusão"),
     ).toBeInTheDocument();
-
-    // Cancelar desarma sem excluir.
-    fireEvent.click(screen.getByTitle("Cancelar exclusão"));
     expect(screen.queryByText("Confirmar exclusão")).not.toBeInTheDocument();
-    expect(apiMock.apiRequest).not.toHaveBeenCalledWith(
-      "/measurements/77777777-7777-4777-8777-000000000001",
-      { method: "DELETE" },
-    );
+    expect(
+      screen.queryByText(/A exclusão não pode ser desfeita/),
+    ).not.toBeInTheDocument();
 
-    // Armar de novo e confirmar exclui.
+    // O segundo clique no mesmo botão exclui.
     fireEvent.click(
-      screen.getByTitle(
-        "Excluir medição — pede confirmação antes de excluir",
-      ),
-    );
-    fireEvent.click(
-      screen.getByRole("button", { name: "Confirmar exclusão" }),
+      screen.getByTitle("Clique novamente para confirmar a exclusão"),
     );
     await waitFor(() => {
       expect(apiMock.apiRequest).toHaveBeenCalledWith(
