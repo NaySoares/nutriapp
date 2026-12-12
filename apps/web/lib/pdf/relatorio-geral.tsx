@@ -30,8 +30,7 @@ function textoUltimaConsulta(paciente: {
 /**
  * Relatório da visão geral no layout padrão dos PDFs: consultório em
  * cartão, receita por mês e por forma de pagamento em tabelas,
- * financeiro em cartão e pacientes em risco em tabela. O conteúdo é o
- * mesmo do gerador antigo em jsPDF — só a apresentação mudou.
+ * financeiro em cartão e pacientes em risco em tabela.
  */
 export function DocumentoRelatorioGeral({
   relatorio,

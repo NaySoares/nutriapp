@@ -10,6 +10,3 @@ allowBuilds:
   argon2: true
   prisma: true
   unrs-resolver: true
-  # jspdf depende de core-js, cujo postinstall só imprime um banner —
-  # sem efeito funcional. Build explicitamente não aprovado.
-  core-js: false
