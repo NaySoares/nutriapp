@@ -8,6 +8,12 @@
 // ((trilho - polegar) / 2); o Firefox já centraliza sozinho.
 // Segue o precedente dos testes de tema: afirmação estática sobre o
 // texto do globals.css (jsdom não faz layout de pseudo-elementos).
+// Rodada 7, PR 1: o preenchimento (parte 3) também é afirmado aqui —
+// antes da #87 o slider era nativo com accent-[var(--green)] e o
+// navegador pintava o trecho até o valor com o verde de destaque; o
+// restyle da #87 tirou o preenchimento e ele volta como gradiente no
+// trilho, na cor original var(--green), com a posição vinda do custom
+// property `--range-fill` que o componente define a partir do valor.
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
@@ -63,7 +69,26 @@ describe("sliders da ficha do paciente (input[type=\"range\"])", () => {
     ]) {
       const body = ruleBody(css, selector);
       expect(body).toContain("height: 6px");
-      expect(body).toContain("background: var(--panel-soft)");
+      // Gradiente do preenchimento: var(--green) até a posição do valor
+      // (--range-fill) e var(--panel-soft) depois dela.
+      expect(body).toContain(
+        "background: linear-gradient(to right, var(--green) 0%, var(--green) var(--range-fill, 0%), var(--panel-soft) var(--range-fill, 0%), var(--panel-soft) 100%)",
+      );
+    }
+  });
+
+  it("o preenchimento usa a cor original var(--green), não uma cor nova", () => {
+    // Antes da #87 o slider era nativo com accent-[var(--green)] e o
+    // navegador pintava o trecho preenchido com o verde de destaque; o
+    // restyle da #87 tirou esse preenchimento. A cor restaurada é essa
+    // mesma — nunca um verde mais forte nem um literal novo.
+    for (const selector of [
+      'input[type="range"]::-webkit-slider-runnable-track',
+      'input[type="range"]::-moz-range-track',
+    ]) {
+      const body = ruleBody(css, selector);
+      expect(body).toContain("var(--green)");
+      expect(body).toContain("var(--range-fill");
     }
   });
 

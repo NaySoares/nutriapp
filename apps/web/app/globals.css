@@ -143,11 +143,21 @@ button { cursor: pointer; }
    visível. O fundo do input é transparente: a barra visível é só o
    trilho de 6px, centrado na caixa. No WebKit o polegar nasce alinhado
    ao topo do trilho, por isso o margin-top negativo o recentraliza
-   ((6 - 16) / 2 = -5px); o Firefox já centraliza sozinho. */
+   ((6 - 16) / 2 = -5px); o Firefox já centraliza sozinho.
+   O preenchimento (parte 3, do início até o valor atual) usa a cor
+   ORIGINAL do slider: antes da #87 o input era nativo, com
+   `accent-[var(--green)]`, e o navegador pintava o trecho preenchido
+   com o verde de destaque (var(--green)); o restyle da #87, com
+   `appearance: none` e trilho de cor única, tirou esse preenchimento.
+   Ele volta como gradiente no trilho, da cor original var(--green) até
+   a posição do valor e var(--panel-soft) depois dela — sem cor nova nem
+   mais forte. Cada slider informa a posição pelo custom property
+   `--range-fill` (ex.: "50%"), que o componente define inline a partir
+   do valor atual; sem ele o preenchimento é 0%. */
 input[type="range"] { -webkit-appearance: none; appearance: none; width: 100%; height: 16px; background: transparent; outline: none; cursor: pointer; }
-input[type="range"]::-webkit-slider-runnable-track { height: 6px; border-radius: 999px; background: var(--panel-soft); }
+input[type="range"]::-webkit-slider-runnable-track { height: 6px; border-radius: 999px; background: linear-gradient(to right, var(--green) 0%, var(--green) var(--range-fill, 0%), var(--panel-soft) var(--range-fill, 0%), var(--panel-soft) 100%); }
 input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 16px; height: 16px; margin-top: -5px; border-radius: 50%; background: var(--green); border: none; cursor: pointer; }
-input[type="range"]::-moz-range-track { height: 6px; border-radius: 999px; background: var(--panel-soft); }
+input[type="range"]::-moz-range-track { height: 6px; border-radius: 999px; background: linear-gradient(to right, var(--green) 0%, var(--green) var(--range-fill, 0%), var(--panel-soft) var(--range-fill, 0%), var(--panel-soft) 100%); }
 input[type="range"]::-moz-range-thumb { width: 16px; height: 16px; border-radius: 50%; background: var(--green); border: none; cursor: pointer; }
 input[type="range"]:focus-visible { outline: 2px solid var(--line-strong); outline-offset: 2px; }
 

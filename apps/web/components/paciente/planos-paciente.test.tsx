@@ -1361,6 +1361,25 @@ describe("PlanosPacienteTab — rodada 3 (ficha/plano alimentar)", () => {
     expect(screen.getByText(/70% · parcial/)).toBeInTheDocument();
   });
 
+  it("o preenchimento do slider acompanha o valor (--range-fill)", async () => {
+    // Rodada 7, PR 1: o trilho é pintado pelo gradiente do globals.css,
+    // que lê a posição do preenchimento no custom property --range-fill
+    // definido inline pelo componente a partir do valor atual.
+    mockPadraoComPlano(planoExemplo());
+    render(<PlanosPacienteTab pacienteId={PACIENTE_ID} />);
+    await screen.findByText("Arroz branco");
+
+    const { carbs, proteins, fats } = sliders();
+    expect(carbs.style.getPropertyValue("--range-fill")).toBe("50%");
+    expect(proteins.style.getPropertyValue("--range-fill")).toBe("30%");
+    expect(fats.style.getPropertyValue("--range-fill")).toBe("20%");
+
+    fireEvent.change(carbs, { target: { value: "20" } });
+    expect(carbs.style.getPropertyValue("--range-fill")).toBe("20%");
+    expect(proteins.style.getPropertyValue("--range-fill")).toBe("30%");
+    expect(fats.style.getPropertyValue("--range-fill")).toBe("20%");
+  });
+
   it("aumentar um slider sem estourar 100% também não move os outros", async () => {
     mockPadraoComPlano(planoExemplo());
     render(<PlanosPacienteTab pacienteId={PACIENTE_ID} />);
