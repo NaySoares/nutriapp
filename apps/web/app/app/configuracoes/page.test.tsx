@@ -720,6 +720,61 @@ describe("SettingsPage — plano e cobrança", () => {
       ).toBeInTheDocument(),
     );
   });
+
+  it("mostra a aba nova contra a API antiga (contrato pré-#85)", async () => {
+    apiMock.apiRequest.mockImplementation(async (path: string) => {
+      if (path === "/me/settings") return { configuracoes: settings };
+      if (path === "/me/subscription")
+        return {
+          assinatura: {
+            planoId: null,
+            planoNome: null,
+            status: "sem_plano",
+            renovacaoEm: null,
+            cancelamentoAgendado: false,
+            asaasConfigurado: false,
+          },
+          planos,
+        };
+      throw new Error(`rota não mockada: ${path}`);
+    });
+    await openPlanoTab();
+
+    expect(screen.getByText("Sem plano ativo")).toBeInTheDocument();
+    expect(
+      screen.getByText("Você ainda não tem um plano ativo."),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Único")).toBeInTheDocument();
+    expect(screen.getByText("R$ 35/mês")).toBeInTheDocument();
+    expect(
+      screen.getByText(/A cobrança ainda não foi configurada/),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText(/Não foi possível carregar o plano/),
+    ).not.toBeInTheDocument();
+  });
+
+  it("mostra o catálogo mesmo quando a assinatura não carrega", async () => {
+    apiMock.apiRequest.mockImplementation(async (path: string) => {
+      if (path === "/me/settings") return { configuracoes: settings };
+      throw new Error("falha de rede");
+    });
+    renderPage();
+    await waitForLoaded();
+    fireEvent.click(screen.getByRole("button", { name: /Plano/ }));
+    await waitFor(() =>
+      expect(
+        screen.getByText(/Não foi possível carregar o plano/),
+      ).toBeInTheDocument(),
+    );
+
+    expect(screen.getByText("Plano disponível")).toBeInTheDocument();
+    expect(screen.getByText("Único")).toBeInTheDocument();
+    expect(screen.getByText("R$ 35/mês")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Assinar plano" }),
+    ).toBeDisabled();
+  });
 });
 
 describe("SettingsPage — lembretes", () => {
@@ -773,7 +828,13 @@ describe("SettingsPage — lembretes", () => {
 
 describe("SettingsPage — aba por query string (?aba=)", () => {
   const planos = PLANOS_ASSINATURA.map(
-    ({ id, nome, descricao, recursos }) => ({ id, nome, descricao, recursos }),
+    ({ id, nome, descricao, recursos, preco }) => ({
+      id,
+      nome,
+      descricao,
+      recursos,
+      preco,
+    }),
   );
 
   const semPlano: Assinatura = {
