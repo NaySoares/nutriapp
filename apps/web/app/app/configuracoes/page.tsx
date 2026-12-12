@@ -7,6 +7,7 @@ import {
   CheckCircle2,
   ChevronRight,
   CircleAlert,
+  Clock,
   CreditCard,
   Database,
   Download,
@@ -32,6 +33,7 @@ import { toast } from 'sonner';
 import {
   DEFAULT_SETTINGS,
   DIAS_SEMANA_LABELS,
+  DURACAO_TESTE_DIAS,
   FORMAS_PAGAMENTO_LABELS,
   FUSOS_HORARIOS_BRASIL,
   LEMBRETE_CANAL_LABELS,
@@ -302,6 +304,53 @@ function CatalogoPlanos({
             </div>
           );
         })}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Banner do plano atual, no lugar do card do plano único, quando a
+ * assinatura vigente não é paga: VIP ou teste. O card só faz sentido
+ * para assinar o plano; quem já tem VIP ou teste não assina nada —
+ * o banner só diz qual é o plano atual e por que não há cobrança.
+ * Os demais blocos da aba (plano ativo, histórico etc.) continuam
+ * como estão; nenhum estado muda de comportamento.
+ */
+function BannerPlanoAtual({ assinatura }: { assinatura: Assinatura }) {
+  const isVip = assinatura.tipoPlano === 'vip';
+  const Icone = isVip ? ShieldCheck : Clock;
+  const titulo = assinatura.planoNome
+    ? `${assinatura.planoNome} — ${isVip ? 'Assinatura VIP' : 'Assinatura de teste'}`
+    : isVip
+      ? 'Assinatura VIP'
+      : 'Assinatura de teste';
+  const texto = isVip
+    ? 'Concedida pelo administrador — não exige pagamentos.'
+    : assinatura.trialFimEm
+      ? `Válida até ${formatarData(assinatura.trialFimEm)} sem cobrança.`
+      : `Válida por ${DURACAO_TESTE_DIAS} dias sem cobrança.`;
+  return (
+    <div className="py-5">
+      <div
+        className={`flex items-start gap-2 rounded-xl border border-[var(--line)] p-4 ${
+          isVip ? 'bg-[var(--purple-soft)]' : 'bg-[var(--blue-soft)]'
+        }`}
+      >
+        <Icone
+          size={15}
+          className={`mt-0.5 shrink-0 ${
+            isVip ? 'text-[var(--purple-text)]' : 'text-[var(--blue-text)]'
+          }`}
+        />
+        <div>
+          <div className="text-[12px] font-semibold text-[var(--ink)]">
+            {titulo}
+          </div>
+          <p className="mt-1 text-[11px] leading-5 text-[var(--ink-soft)]">
+            {texto}
+          </p>
+        </div>
       </div>
     </div>
   );
@@ -1857,15 +1906,20 @@ function SettingsPageContent() {
                               )}
                             </div>
                           )}
-                          <CatalogoPlanos
-                            planos={planosAssinatura}
-                            assinatura={assinatura}
-                            planoAction={planoAction}
-                            emPersona={!!persona}
-                            onCheckout={(planoId) =>
-                              void handleCheckout(planoId)
-                            }
-                          />
+                          {assinatura.tipoPlano === 'vip' ||
+                          assinatura.tipoPlano === 'teste' ? (
+                            <BannerPlanoAtual assinatura={assinatura} />
+                          ) : (
+                            <CatalogoPlanos
+                              planos={planosAssinatura}
+                              assinatura={assinatura}
+                              planoAction={planoAction}
+                              emPersona={!!persona}
+                              onCheckout={(planoId) =>
+                                void handleCheckout(planoId)
+                              }
+                            />
+                          )}
                         </>
                       )}
                     </div>

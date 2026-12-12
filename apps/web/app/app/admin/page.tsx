@@ -46,6 +46,7 @@ import {
 } from '@salgaapp/shared';
 import { TablePagination } from '../../../components/ui/table/table-pagination';
 import { Autocomplete } from '../../../components/ui/autocomplete';
+import { UserDetailModal } from '../../../components/admin/user-detail-modal';
 
 type Filters = {
   busca: string;
@@ -102,6 +103,21 @@ export default function AdminPage() {
   const [totalItems, setTotalItems] = useState(0);
   const [loading, setLoading] = useState(false);
   const [confirmingId, setConfirmingId] = useState<string | null>(null);
+
+  // Modal de usuário: a listagem fica só com a identificação (nome,
+  // e-mail, status) e o clique na linha abre o modal com as informações
+  // e as ações. Guarda só o id — o usuário é derivado de `items`, então
+  // o modal reflete cada ação aplicada (bloqueio, VIP, papel, reset).
+  const [usuarioSelecionadoId, setUsuarioSelecionadoId] = useState<
+    string | null
+  >(null);
+  const usuarioSelecionado =
+    items.find((item) => item.id === usuarioSelecionadoId) ?? null;
+
+  function fecharModalUsuario() {
+    setUsuarioSelecionadoId(null);
+    setConfirmingId(null);
+  }
 
   // Cancelar assinatura / VIP / bloquear / desbloquear (ver
   // docs/decisoes.md): ações independentes, cada uma com o campo de
@@ -207,6 +223,26 @@ export default function AdminPage() {
         email: alvo.email,
       });
       toast.success(`Modo persona ativado: você está agindo como ${alvo.nome}.`);
+    } catch (reason) {
+      toast.error(
+        reason instanceof Error
+          ? reason.message
+          : 'Não foi possível entrar no modo persona.'
+      );
+    }
+  }
+
+  // Entrar em persona a partir do modal do usuário: mesmo fluxo da
+  // seleção no topo da tela; fecha o modal quando a persona ativa.
+  async function entrarEmPersonaCom(alvo: AdminUsuario) {
+    try {
+      await iniciarPersona({
+        nutricionistaId: alvo.id,
+        nome: alvo.nome,
+        email: alvo.email,
+      });
+      toast.success(`Modo persona ativado: você está agindo como ${alvo.nome}.`);
+      fecharModalUsuario();
     } catch (reason) {
       toast.error(
         reason instanceof Error
@@ -873,8 +909,8 @@ export default function AdminPage() {
           {tab === 'Usuários' && (
             <>
           {/* Senha padrão do reset (ver docs/decisoes.md): fica nesta aba
-              porque o botão de reset vive na tabela abaixo — o admin vê e
-              altera a senha aqui e reseta logo em seguida, sem trocar de
+              porque o botão de reset vive no modal do usuário — o admin vê
+              e altera a senha aqui e reseta logo em seguida, sem trocar de
               aba. A senha é exibida porque o admin precisa informá-la ao
               nutricionista; só administradores veem esta tela. */}
           <section className="panel mb-5 p-4 sm:p-5">
@@ -1004,7 +1040,8 @@ export default function AdminPage() {
                   <h2 className="section-title">Usuários</h2>
                   <p className="section-subtitle">
                     {totalItems}{' '}
-                    {totalItems === 1 ? 'usuário' : 'usuários'}
+                    {totalItems === 1 ? 'usuário' : 'usuários'} — clique num
+                    usuário para ver os detalhes e as ações.
                   </p>
                 </div>
               </div>
@@ -1071,7 +1108,7 @@ export default function AdminPage() {
               </div>
             </div>
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[880px] border-collapse text-left">
+              <table className="w-full min-w-[720px] border-collapse text-left">
                 <thead>
                   <tr className="bg-[var(--panel-soft)] text-[10px] font-semibold uppercase tracking-[.65px] text-[var(--muted)]">
                     <th className="px-5 py-3">Usuário</th>
@@ -1079,17 +1116,23 @@ export default function AdminPage() {
                     <th className="px-4 py-3">Plano</th>
                     <th className="px-4 py-3">Pagamento</th>
                     <th className="px-4 py-3">Desde</th>
-                    <th className="px-4 py-3">Ações</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[var(--line)]">
                   {items.map((item) => {
-                    const isSelf = user?.id === item.id;
-                    const confirming = confirmingId === item.id;
                     return (
                       <tr
                         key={item.id}
-                        className="group transition-colors hover:bg-[var(--panel-soft)]"
+                        onClick={() => setUsuarioSelecionadoId(item.id)}
+                        onKeyDown={(event) => {
+                          if (event.key === 'Enter' || event.key === ' ') {
+                            event.preventDefault();
+                            setUsuarioSelecionadoId(item.id);
+                          }
+                        }}
+                        tabIndex={0}
+                        title="Clique para ver os detalhes e as ações"
+                        className="group cursor-pointer transition-colors hover:bg-[var(--panel-soft)]"
                       >
                         <td className="px-5 py-3.5">
                           <span className="block text-[12px] font-semibold text-[var(--ink)]">
@@ -1147,123 +1190,6 @@ export default function AdminPage() {
                         <td className="whitespace-nowrap px-4 py-3.5 text-[11px] text-[var(--ink-soft)]">
                           {formatDate(item.criadoEm)}
                         </td>
-                        <td className="px-4 py-3.5">
-                          <div className="flex flex-col items-start gap-1">
-                            <button
-                              onClick={() => void changeRole(item)}
-                              disabled={isSelf}
-                              title={
-                                isSelf
-                                  ? 'Você não pode alterar o próprio papel.'
-                                  : undefined
-                              }
-                              className="text-[11px] font-semibold text-[var(--green-text)] hover:text-[var(--green-dark)] disabled:cursor-not-allowed disabled:text-[var(--muted)]"
-                            >
-                              {isSelf
-                                ? 'Você'
-                                : confirming
-                                  ? 'Confirmar?'
-                                  : item.papel === 'ADMINISTRADOR'
-                                    ? 'Remover admin'
-                                    : 'Tornar admin'}
-                            </button>
-                            {(item.statusPagamento === 'ativa' ||
-                              item.statusPagamento === 'teste' ||
-                              item.statusPagamento === 'inadimplente') && (
-                              <button
-                                onClick={() => {
-                                  setAcaoAlvo({ usuario: item, tipo: 'cancelar' });
-                                  setObservacoes('');
-                                }}
-                                disabled={isSelf}
-                                title={
-                                  isSelf
-                                    ? 'Você não pode cancelar a própria assinatura.'
-                                    : undefined
-                                }
-                                className="text-[11px] font-semibold text-[var(--green-text)] hover:text-[var(--green-dark)] disabled:cursor-not-allowed disabled:text-[var(--muted)]"
-                              >
-                                Cancelar assinatura
-                              </button>
-                            )}
-                            {item.statusPagamento === 'vip' ? (
-                              <button
-                                onClick={() => {
-                                  setAcaoAlvo({ usuario: item, tipo: 'revogarVip' });
-                                  setObservacoes('');
-                                }}
-                                disabled={isSelf}
-                                title={
-                                  isSelf
-                                    ? 'Você não pode revogar o próprio VIP.'
-                                    : undefined
-                                }
-                                className="text-[11px] font-semibold text-[var(--green-text)] hover:text-[var(--green-dark)] disabled:cursor-not-allowed disabled:text-[var(--muted)]"
-                              >
-                                Revogar VIP
-                              </button>
-                            ) : (
-                              <button
-                                onClick={() => {
-                                  setAcaoAlvo({ usuario: item, tipo: 'concederVip' });
-                                  setObservacoes('');
-                                }}
-                                disabled={isSelf}
-                                title={
-                                  isSelf
-                                    ? 'Você não pode conceder VIP a si mesmo.'
-                                    : undefined
-                                }
-                                className="text-[11px] font-semibold text-[var(--green-text)] hover:text-[var(--green-dark)] disabled:cursor-not-allowed disabled:text-[var(--muted)]"
-                              >
-                                Conceder VIP
-                              </button>
-                            )}
-                            {item.bloqueado ? (
-                              <button
-                                onClick={() => {
-                                  setAcaoAlvo({ usuario: item, tipo: 'desbloquear' });
-                                  setObservacoes('');
-                                }}
-                                disabled={isSelf}
-                                className="text-[11px] font-semibold text-[var(--green-text)] hover:text-[var(--green-dark)] disabled:cursor-not-allowed disabled:text-[var(--muted)]"
-                              >
-                                Desbloquear
-                              </button>
-                            ) : (
-                              <button
-                                onClick={() => {
-                                  setAcaoAlvo({ usuario: item, tipo: 'bloquear' });
-                                  setObservacoes('');
-                                }}
-                                disabled={isSelf}
-                                title={
-                                  isSelf
-                                    ? 'Você não pode bloquear a si mesmo.'
-                                    : undefined
-                                }
-                                className="text-[11px] font-semibold text-[var(--red-text)] hover:underline disabled:cursor-not-allowed disabled:text-[var(--muted)]"
-                              >
-                                Bloquear
-                              </button>
-                            )}
-                            <button
-                              onClick={() => setResetAlvo(item)}
-                              disabled={isSelf || senhaPadrao === null}
-                              title={
-                                isSelf
-                                  ? 'Você não pode resetar a própria senha. Troque-a na aba Conta, em Configurações.'
-                                  : senhaPadrao === null
-                                    ? 'Defina a senha padrão acima antes de resetar.'
-                                    : undefined
-                              }
-                              className="flex items-center gap-1 text-[11px] font-semibold text-[var(--green-text)] hover:text-[var(--green-dark)] disabled:cursor-not-allowed disabled:text-[var(--muted)]"
-                            >
-                              <KeyRound size={11} />
-                              Resetar senha
-                            </button>
-                          </div>
-                        </td>
                       </tr>
                     );
                   })}
@@ -1304,10 +1230,48 @@ export default function AdminPage() {
             />
           </section>
 
+          {/* Modal de usuário: informações e todas as ações que antes
+              viviam na listagem (papel, assinatura, VIP, bloqueio, reset
+              de senha e persona). Os modais de confirmação abrem por cima
+              dele (z-50). */}
+          {usuarioSelecionado && (
+            <UserDetailModal
+              usuario={usuarioSelecionado}
+              isSelf={user?.id === usuarioSelecionado.id}
+              personaAtiva={persona !== null}
+              senhaPadraoDefinida={senhaPadrao !== null}
+              confirmandoPapel={confirmingId === usuarioSelecionado.id}
+              onClose={fecharModalUsuario}
+              onAlterarPapel={() => void changeRole(usuarioSelecionado)}
+              onCancelarAssinatura={() => {
+                setAcaoAlvo({ usuario: usuarioSelecionado, tipo: 'cancelar' });
+                setObservacoes('');
+              }}
+              onConcederVip={() => {
+                setAcaoAlvo({ usuario: usuarioSelecionado, tipo: 'concederVip' });
+                setObservacoes('');
+              }}
+              onRevogarVip={() => {
+                setAcaoAlvo({ usuario: usuarioSelecionado, tipo: 'revogarVip' });
+                setObservacoes('');
+              }}
+              onBloquear={() => {
+                setAcaoAlvo({ usuario: usuarioSelecionado, tipo: 'bloquear' });
+                setObservacoes('');
+              }}
+              onDesbloquear={() => {
+                setAcaoAlvo({ usuario: usuarioSelecionado, tipo: 'desbloquear' });
+                setObservacoes('');
+              }}
+              onResetarSenha={() => setResetAlvo(usuarioSelecionado)}
+              onEntrarPersona={() => void entrarEmPersonaCom(usuarioSelecionado)}
+            />
+          )}
+
           {/* Modal de cancelar assinatura / VIP / bloquear / desbloquear: o
               motivo é obrigatório e fica registrado em auditoria. */}
           {acaoAlvo && (
-            <div className="fixed inset-0 z-40 flex items-center justify-center bg-[#17251d]/35 p-4">
+            <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#17251d]/35 p-4">
               <div
                 role="dialog"
                 aria-modal="true"
@@ -1373,7 +1337,7 @@ export default function AdminPage() {
           {/* Modal de reset de senha: mostra qual senha padrão será usada
               e avisa que a troca é obrigatória no próximo login. */}
           {resetAlvo && (
-            <div className="fixed inset-0 z-40 flex items-center justify-center bg-[#17251d]/35 p-4">
+            <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#17251d]/35 p-4">
               <div
                 role="dialog"
                 aria-modal="true"

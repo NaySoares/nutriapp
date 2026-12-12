@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { CSSProperties } from "react";
 import {
   ArrowLeftRight,
   Apple,
@@ -3133,6 +3134,15 @@ function MacroSlider({
         aria-label={`Distribuição de ${label}`}
         value={value}
         onChange={(e) => onChange(Number(e.target.value))}
+        // Posição do preenchimento do trilho: o CSS pinta de
+        // var(--green) (cor original, do accent nativo pré-#87) do início
+        // até aqui e de var(--panel-soft) depois. O valor é limitado a
+        // 0–100 para o gradiente nunca passar do trilho.
+        style={
+          {
+            "--range-fill": `${Math.min(100, Math.max(0, value))}%`,
+          } as CSSProperties
+        }
         className="w-full"
       />
     </div>
