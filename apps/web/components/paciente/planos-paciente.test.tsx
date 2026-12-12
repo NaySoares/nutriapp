@@ -1691,4 +1691,198 @@ describe("PlanosPacienteTab — rodada 4 (ficha/plano alimentar)", () => {
       { timeout: 4000 },
     );
   }, 10000);
+
+  it("rodada 5 ponto 5: remover todos os alimentos do especial remove o especial junto", async () => {
+    mockPadrao(planoComEspecial(), (url) => {
+      if (url === "/plans/plan-1/meals") {
+        return { plano: planoComEspecial() };
+      }
+      return undefined;
+    });
+    render(<PlanosPacienteTab pacienteId={PACIENTE_ID} />);
+    await screen.findByText("Omelete com queijo");
+
+    // Sai o primeiro alimento: o especial continua, com 1 alimento dentro.
+    fireEvent.click(
+      screen.getByRole("button", { name: "Remover Ovo da refeição" }),
+    );
+    expect(screen.queryByText("Ovo")).not.toBeInTheDocument();
+    expect(screen.getByText("Omelete com queijo")).toBeInTheDocument();
+
+    // Sai o último: o especial sai junto, em vez de ficar com a porção
+    // em 0 g (que o servidor recusaria: gramas precisa ser positivo).
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Remover Queijo minas da refeição",
+      }),
+    );
+    expect(screen.queryByText("Omelete com queijo")).not.toBeInTheDocument();
+
+    // O autosave (mesmo debounce de 800 ms) envia o Almoço sem o
+    // especial: só o Feijão cozido continua nele.
+    await waitFor(
+      () => {
+        const chamada = apiMock.apiRequest.mock.calls.find(
+          (call) => call[0] === "/plans/plan-1/meals",
+        );
+        expect(chamada).toBeDefined();
+        const refeicoes = (
+          chamada?.[1]?.data as { refeicoes: unknown[] }
+        ).refeicoes;
+        const almoco = refeicoes.find(
+          (refeicao) =>
+            (refeicao as { nome?: string }).nome === "Almoço",
+        ) as { itens: { alimentoNome: string }[] };
+        expect(almoco.itens).toHaveLength(1);
+        expect(almoco.itens[0]?.alimentoNome).toBe("Feijão cozido");
+      },
+      { timeout: 4000 },
+    );
+  }, 10000);
+});
+
+describe("PlanosPacienteTab — rodada 5 (ficha/Resumo)", () => {
+  function mockComPlanos(
+    planos: PlanoPacienteRecord[],
+    extra?: (url: string, config?: { method?: string; data?: unknown }) => unknown,
+  ) {
+    apiMock.apiRequest.mockImplementation(
+      async (url: string, config?: { method?: string; data?: unknown }) => {
+        if (extra) {
+          const resultado = extra(url, config);
+          if (resultado !== undefined) return resultado as never;
+        }
+        if (url === `/patients/${PACIENTE_ID}`) {
+          return { paciente: pacienteExemplo() };
+        }
+        if (url === `/patients/${PACIENTE_ID}/measurements`) {
+          return { medicoes: [medicaoExemplo()] };
+        }
+        if (url.startsWith("/patients/") && url.endsWith("/plans")) {
+          return {
+            planos: { items: planos, total: planos.length, page: 1, pageSize: 50 },
+          };
+        }
+        if (url === "/plans/plan-1/summary") {
+          return { resumo: resumoExemplo };
+        }
+        throw new Error(`URL não mockada: ${url}`);
+      },
+    );
+  }
+
+  it("o autosave avisa a ficha: onPlanosChange recebe a lista com o plano salvo", async () => {
+    const aoMudar = vi.fn();
+    // Arroz de 200 g para 100 g: 260 → 130 kcal, total 336 → 206 kcal.
+    const atualizado = planoExemplo({
+      totais: {
+        energiaKcal: 206,
+        proteinaG: 7.5,
+        lipidiosG: 0.8,
+        carboidratoG: 41.6,
+        fibraG: 2,
+        sodioMg: 2,
+      },
+    });
+    mockComPlanos([planoExemplo()], (url) => {
+      if (url === "/plans/plan-1/meals") return { plano: atualizado };
+      return undefined;
+    });
+
+    render(
+      <PlanosPacienteTab pacienteId={PACIENTE_ID} onPlanosChange={aoMudar} />,
+    );
+    await screen.findByText("Arroz branco");
+
+    fireEvent.change(
+      screen.getByLabelText("Porção de Arroz branco em gramas"),
+      { target: { value: "100" } },
+    );
+
+    await waitFor(
+      () => {
+        expect(aoMudar).toHaveBeenLastCalledWith([atualizado]);
+      },
+      { timeout: 4000 },
+    );
+  });
+
+  it("o plano editado vai para o começo da lista: é ele o vigente do Resumo", async () => {
+    const aoMudar = vi.fn();
+    const plano2 = planoExemplo({ id: "plan-2", nome: "Manutenção" });
+    const plano2Atualizado = planoExemplo({
+      id: "plan-2",
+      nome: "Manutenção",
+      totais: {
+        energiaKcal: 206,
+        proteinaG: 7.5,
+        lipidiosG: 0.8,
+        carboidratoG: 41.6,
+        fibraG: 2,
+        sodioMg: 2,
+      },
+    });
+    mockComPlanos([planoExemplo(), plano2], (url) => {
+      if (url === "/plans/plan-2/meals") return { plano: plano2Atualizado };
+      return undefined;
+    });
+
+    render(
+      <PlanosPacienteTab pacienteId={PACIENTE_ID} onPlanosChange={aoMudar} />,
+    );
+    await screen.findByText("Arroz branco");
+
+    fireEvent.change(screen.getByLabelText("Plano alimentar"), {
+      target: { value: "plan-2" },
+    });
+    await waitFor(() => {
+      expect(
+        screen.getByLabelText("Nome do plano") as HTMLInputElement,
+      ).toHaveValue("Manutenção");
+    });
+
+    fireEvent.change(
+      screen.getByLabelText("Porção de Arroz branco em gramas"),
+      { target: { value: "100" } },
+    );
+
+    await waitFor(
+      () => {
+        // A lista que a ficha recebe já vem ordenada como a API ordena
+        // (atualização desc): o plano salvo — o vigente — é o primeiro.
+        expect(aoMudar).toHaveBeenLastCalledWith([
+          plano2Atualizado,
+          planoExemplo(),
+        ]);
+      },
+      { timeout: 4000 },
+    );
+  });
+
+  it("excluir avisa a ficha com a lista sem o plano", async () => {
+    const aoMudar = vi.fn();
+    mockComPlanos([planoExemplo()], (url, config) => {
+      if (url === "/plans/plan-1" && config?.method === "DELETE") {
+        return { status: "ok" };
+      }
+      return undefined;
+    });
+
+    render(
+      <PlanosPacienteTab pacienteId={PACIENTE_ID} onPlanosChange={aoMudar} />,
+    );
+    await screen.findByText("Arroz branco");
+
+    fireEvent.click(screen.getByRole("button", { name: "Excluir" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Confirmar exclusão" }),
+    );
+
+    await waitFor(
+      () => {
+        expect(aoMudar).toHaveBeenLastCalledWith([]);
+      },
+      { timeout: 4000 },
+    );
+  });
 });

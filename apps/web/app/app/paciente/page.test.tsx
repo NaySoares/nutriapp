@@ -355,6 +355,106 @@ describe("PatientDetailPage — aba Resumo", () => {
     ).toBeInTheDocument();
   });
 
+  it("o Resumo e o header refletem o plano salvo no Plano alimentar sem recarregar a página", async () => {
+    // A lista de planos é a mesma fonte das duas abas: o autosave da aba
+    // Plano alimentar entra na lista que o Resumo e o header leem.
+    apiMock.apiRequest.mockImplementation(
+      async (url: string, config?: { method?: string; data?: unknown }) => {
+        if (url === `/patients/${PACIENTE_ID}`) {
+          return { paciente: pacienteExemplo() };
+        }
+        if (url === `/patients/${PACIENTE_ID}/measurements`) {
+          return {
+            medicoes: [
+              medicaoExemplo(),
+              medicaoExemplo({
+                id: "77777777-7777-4777-8777-000000000002",
+                data: "2026-12-01",
+                pesoKg: 72,
+                getKcal: 2200,
+                tmbKcal: 1420,
+                imc: 26.45,
+              }),
+            ],
+          };
+        }
+        if (url === `/patients/${PACIENTE_ID}/plans`) {
+          return {
+            planos: { items: [planoExemplo()], total: 1, page: 1, pageSize: 50 },
+          };
+        }
+        if (url === `/patients/${PACIENTE_ID}/prontuario`) {
+          return { prontuario: null };
+        }
+        if (url === `/patients/${PACIENTE_ID}/lembretes`) {
+          return { lembretes: [] };
+        }
+        if (url === "/appointments") {
+          return { agendamentos: [agendamentoExemplo()] };
+        }
+        // O autosave devolve o eco do servidor com a meta nova.
+        if (url === "/plans/plan-1" && config?.method === "PATCH") {
+          const data = config.data as { metaKcal: number | null };
+          return {
+            plano: { ...planoExemplo(), metaKcal: data.metaKcal },
+          };
+        }
+        throw new Error(`URL não mockada: ${url}`);
+      },
+    );
+
+    render(<PatientDetailPage />);
+    await screen.findAllByText("Maria Silva");
+    expect(screen.getByText("1.800 kcal/dia")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Plano alimentar" }));
+    await screen.findByText("Aplicar estimativa", {}, { timeout: 5000 });
+    fireEvent.click(screen.getByRole("button", { name: "Aplicar estimativa" }));
+
+    // Autosave (debounce de 800 ms) → PATCH → a lista da ficha atualiza.
+    await waitFor(
+      () => {
+        expect(apiMock.apiRequest).toHaveBeenCalledWith(
+          "/plans/plan-1",
+          expect.objectContaining({ method: "PATCH" }),
+        );
+      },
+      { timeout: 5000 },
+    );
+    const chamadaPatch = apiMock.apiRequest.mock.calls.find(
+      (call) => call[0] === "/plans/plan-1" && call[1]?.method === "PATCH",
+    );
+    const metaSalva = (
+      chamadaPatch?.[1]?.data as { metaKcal: number }
+    ).metaKcal;
+    const metaFmt = metaSalva.toLocaleString("pt-BR");
+
+    fireEvent.click(screen.getByRole("button", { name: "Resumo" }));
+    await waitFor(
+      () => {
+        expect(screen.getByText(`${metaFmt} kcal/dia`)).toBeInTheDocument();
+      },
+      { timeout: 5000 },
+    );
+    expect(
+      screen.getByText(
+        new RegExp(`alvo de ${metaFmt.replace(".", "\\.")} kcal com distribuição 50/30/20%`),
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("1.800 kcal/dia")).not.toBeInTheDocument();
+    // Metas na ordem C / P / L.
+    expect(
+      screen.getByText("Meta de carboidratos").compareDocumentPosition(
+        screen.getByText("Meta de proteína diária"),
+      ) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      screen.getByText("Meta de proteína diária").compareDocumentPosition(
+        screen.getByText("Meta de lipídios"),
+      ) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  }, 20000);
+
   it("exibe os dados do paciente no card superior (nome, idade, telefone, e-mail)", async () => {
     // Regressão: a API devolve `{ paciente }` e a página lia
     // `response.patient` — o card ficava vazio (sem nome, idade,

@@ -14,6 +14,7 @@ import {
   Plus,
   Printer,
   Search,
+  Soup,
   Target,
   Trash2,
   Utensils,
@@ -436,7 +437,21 @@ function mealEditFromRecord(
   };
 }
 
-export function PlanosPacienteTab({ pacienteId }: { pacienteId: string }) {
+export function PlanosPacienteTab({
+  pacienteId,
+  onPlanosChange,
+}: {
+  pacienteId: string;
+  /**
+   * Chamado com a lista atualizada sempre que os planos mudam nesta aba
+   * (criação, autosave, duplicação, exclusão ou modelo aplicado) — a
+   * ficha (Resumo e header) usa a mesma lista, em vez de uma cópia
+   * própria que só carrega ao abrir a página. Sem ele, o plano vigente
+   * do Resumo só mudava com recarregamento da página. Mesmo padrão do
+   * `onMedicoesChange` da aba Antropometria.
+   */
+  onPlanosChange?: (planos: PlanoPacienteRecord[]) => void;
+}) {
   const [planos, setPlanos] = useState<PlanoPacienteRecord[]>([]);
   const [loading, setLoading] = useState(false);
   const [planoId, setPlanoId] = useState<string | null>(null);
@@ -556,6 +571,14 @@ export function PlanosPacienteTab({ pacienteId }: { pacienteId: string }) {
       setLoading(false);
     }
   }, [pacienteId]);
+
+  // A lista de planos é a mesma da ficha: cada mudança aqui (o save
+  // atualiza a lista com o eco do servidor, o carregamento inicial e o
+  // modelo aplicado recarregam do servidor) chega ao Resumo e ao header
+  // sem recarregar a página.
+  useEffect(() => {
+    onPlanosChange?.(planos);
+  }, [planos, onPlanosChange]);
 
   // Carrega planos, paciente e última medição (para a estimativa de TMB/GET).
   useEffect(() => {
@@ -797,11 +820,13 @@ export function PlanosPacienteTab({ pacienteId }: { pacienteId: string }) {
               { method: "PUT", data: { refeicoes: refeicoesParaApi(validas) } },
             );
             setPlano(response.plano);
-            setPlanos((current) =>
-              current.map((item) =>
-                item.id === response.plano.id ? response.plano : item,
-              ),
-            );
+            // O plano salvo é o mais recente: vai para o começo da lista,
+            // que a API ordena por atualização desc — é ele o plano vigente
+            // do Resumo e do header.
+            setPlanos((current) => [
+              response.plano,
+              ...current.filter((item) => item.id !== response.plano.id),
+            ]);
             if (temVazias) {
               notify("Refeições sem alimentos não foram salvas.");
             }
@@ -821,11 +846,13 @@ export function PlanosPacienteTab({ pacienteId }: { pacienteId: string }) {
             },
           );
           setPlano(response.plano);
-          setPlanos((current) =>
-            current.map((item) =>
-              item.id === response.plano.id ? response.plano : item,
-            ),
-          );
+          // O plano salvo é o mais recente: vai para o começo da lista,
+          // que a API ordena por atualização desc — é ele o plano vigente
+          // do Resumo e do header.
+          setPlanos((current) => [
+            response.plano,
+            ...current.filter((item) => item.id !== response.plano.id),
+          ]);
           planDirty.current = false;
         }
         void carregarResumo(plano.id);
@@ -974,7 +1001,13 @@ export function PlanosPacienteTab({ pacienteId }: { pacienteId: string }) {
     );
   }
 
-  /** Remove um alimento de dentro de um "alimento especial". */
+  /**
+   * Remove um alimento de dentro de um "alimento especial". Quando o
+   * último alimento de uma receita composta sai, o especial sai junto:
+   * sem alimentos ele ficaria com a porção em 0 g, e o servidor recusa
+   * gramas zero (o schema exige positivo). Receita preparada não tem
+   * alimentos dentro por desenho, então nunca cai aqui por falta deles.
+   */
   function removeEspecialFood(mealKey: string, itemKey: string, subKey: string) {
     atualizarMeals((current) =>
       current.map((meal) =>
@@ -982,17 +1015,27 @@ export function PlanosPacienteTab({ pacienteId }: { pacienteId: string }) {
           ? meal
           : desvincularSePreciso({
               ...meal,
-              itens: meal.itens.map((item) => {
-                if (item.key !== itemKey || !item.refeicaoEspecial) return item;
-                return recalcularEspecial({
-                  ...item,
-                  refeicaoEspecial: {
-                    ...item.refeicaoEspecial,
-                    itens: item.refeicaoEspecial.itens.filter(
-                      (sub) => sub.key !== subKey,
-                    ),
-                  },
-                });
+              itens: meal.itens.flatMap((item) => {
+                if (item.key !== itemKey || !item.refeicaoEspecial)
+                  return [item];
+                const restantes = item.refeicaoEspecial.itens.filter(
+                  (sub) => sub.key !== subKey,
+                );
+                if (
+                  item.refeicaoEspecial.tipo === "composta" &&
+                  restantes.length === 0
+                ) {
+                  return [];
+                }
+                return [
+                  recalcularEspecial({
+                    ...item,
+                    refeicaoEspecial: {
+                      ...item.refeicaoEspecial,
+                      itens: restantes,
+                    },
+                  }),
+                ];
               }),
             }),
       ),
@@ -2217,7 +2260,7 @@ export function PlanosPacienteTab({ pacienteId }: { pacienteId: string }) {
                     }}
                     className="flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-dashed border-[var(--line-strong)] py-2.5 text-[11px] font-semibold text-[var(--green-text)] hover:bg-[var(--panel-soft)]"
                   >
-                    <Plus size={13} />
+                    <Soup size={13} />
                     Adicionar alimento
                   </button>
                   <button
@@ -2228,7 +2271,7 @@ export function PlanosPacienteTab({ pacienteId }: { pacienteId: string }) {
                       setSelectedMealId("");
                     }}
                     aria-label={`Adicionar refeição em ${meal.nome}`}
-                    className="flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-dashed border-[var(--blue)] py-2.5 text-[11px] font-semibold text-[var(--blue-text)] hover:bg-[var(--blue-soft)]"
+                    className="flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-dashed border-[var(--blue-text)] py-2.5 text-[11px] font-semibold text-[var(--blue-text)] hover:bg-[var(--blue-soft)]"
                   >
                     <Utensils size={13} />
                     Adicionar refeição
@@ -2566,7 +2609,7 @@ export function PlanosPacienteTab({ pacienteId }: { pacienteId: string }) {
       {mostrarSalvo && ultimoSalvoEm && (
         <div
           role="status"
-          className="fixed bottom-5 left-5 z-40 flex items-center gap-1.5 rounded-full border border-[var(--line)] bg-[var(--panel)] px-3 py-1.5 text-[11px] text-[var(--muted)] shadow-lg print:hidden"
+          className="fixed bottom-5 right-5 z-40 flex items-center gap-1.5 rounded-full border border-[var(--line)] bg-[var(--panel)] px-3 py-1.5 text-[11px] text-[var(--muted)] shadow-lg print:hidden"
         >
           <Check size={13} className="shrink-0 text-[var(--green-text)]" />
           Salvo às{" "}
