@@ -437,7 +437,21 @@ function mealEditFromRecord(
   };
 }
 
-export function PlanosPacienteTab({ pacienteId }: { pacienteId: string }) {
+export function PlanosPacienteTab({
+  pacienteId,
+  onPlanosChange,
+}: {
+  pacienteId: string;
+  /**
+   * Chamado com a lista atualizada sempre que os planos mudam nesta aba
+   * (criação, autosave, duplicação, exclusão ou modelo aplicado) — a
+   * ficha (Resumo e header) usa a mesma lista, em vez de uma cópia
+   * própria que só carrega ao abrir a página. Sem ele, o plano vigente
+   * do Resumo só mudava com recarregamento da página. Mesmo padrão do
+   * `onMedicoesChange` da aba Antropometria.
+   */
+  onPlanosChange?: (planos: PlanoPacienteRecord[]) => void;
+}) {
   const [planos, setPlanos] = useState<PlanoPacienteRecord[]>([]);
   const [loading, setLoading] = useState(false);
   const [planoId, setPlanoId] = useState<string | null>(null);
@@ -557,6 +571,14 @@ export function PlanosPacienteTab({ pacienteId }: { pacienteId: string }) {
       setLoading(false);
     }
   }, [pacienteId]);
+
+  // A lista de planos é a mesma da ficha: cada mudança aqui (o save
+  // atualiza a lista com o eco do servidor, o carregamento inicial e o
+  // modelo aplicado recarregam do servidor) chega ao Resumo e ao header
+  // sem recarregar a página.
+  useEffect(() => {
+    onPlanosChange?.(planos);
+  }, [planos, onPlanosChange]);
 
   // Carrega planos, paciente e última medição (para a estimativa de TMB/GET).
   useEffect(() => {
@@ -798,11 +820,13 @@ export function PlanosPacienteTab({ pacienteId }: { pacienteId: string }) {
               { method: "PUT", data: { refeicoes: refeicoesParaApi(validas) } },
             );
             setPlano(response.plano);
-            setPlanos((current) =>
-              current.map((item) =>
-                item.id === response.plano.id ? response.plano : item,
-              ),
-            );
+            // O plano salvo é o mais recente: vai para o começo da lista,
+            // que a API ordena por atualização desc — é ele o plano vigente
+            // do Resumo e do header.
+            setPlanos((current) => [
+              response.plano,
+              ...current.filter((item) => item.id !== response.plano.id),
+            ]);
             if (temVazias) {
               notify("Refeições sem alimentos não foram salvas.");
             }
@@ -822,11 +846,13 @@ export function PlanosPacienteTab({ pacienteId }: { pacienteId: string }) {
             },
           );
           setPlano(response.plano);
-          setPlanos((current) =>
-            current.map((item) =>
-              item.id === response.plano.id ? response.plano : item,
-            ),
-          );
+          // O plano salvo é o mais recente: vai para o começo da lista,
+          // que a API ordena por atualização desc — é ele o plano vigente
+          // do Resumo e do header.
+          setPlanos((current) => [
+            response.plano,
+            ...current.filter((item) => item.id !== response.plano.id),
+          ]);
           planDirty.current = false;
         }
         void carregarResumo(plano.id);
