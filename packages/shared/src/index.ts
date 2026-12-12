@@ -163,6 +163,7 @@ export type {
   RefeicaoPlanoRecord,
   ItemRefeicaoPlanoRecord,
   SubstitutoPlano,
+  RefeicaoEspecialPlano,
 } from "./domain/plan-meal/index.js";
 export {
   TIPO_REFEICAO,
@@ -172,6 +173,7 @@ export {
   ItemRefeicaoPlanoCreateSchema,
   ItemRefeicaoPlanoUpdateSchema,
   substitutoPlanoSchema,
+  refeicaoEspecialPlanoSchema,
 } from "./domain/plan-meal/index.js";
 
 export type {

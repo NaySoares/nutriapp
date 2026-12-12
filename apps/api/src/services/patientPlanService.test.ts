@@ -70,6 +70,7 @@ function planoPacienteRecord(
             fibraG: null,
             sodioMg: 2,
             substitutos: [],
+            refeicaoEspecial: null,
           },
         ],
       },
@@ -613,6 +614,79 @@ describe("patientPlanService.replaceMeals", () => {
 
     expect(result.success).toBe(true);
     expect(replaced).toHaveLength(1);
+  });
+
+  it("mantém o alimento especial ao substituir as refeições", async () => {
+    const replaced: unknown[] = [];
+    const svc = service({
+      patientPlans: patientPlansMock({
+        findFoodsForSnapshot: async () => [alimentoSnapshot() as never],
+        replacePatientPlanMeals: async (_id, _owner, refeicoes) => {
+          replaced.push(refeicoes);
+          return planoPacienteRecord();
+        },
+      }),
+    });
+
+    const result = await svc.replaceMeals(SESSION_ID, PLAN_ID, {
+      refeicoes: [
+        {
+          nome: "Almoço",
+          tipo: "composta",
+          categoria: "almoco",
+          ordem: 0,
+          itens: [
+            {
+              alimentoNome: "Omelete com queijo",
+              gramas: 150,
+              ordem: 0,
+              energiaKcal: 220,
+              proteinaG: 16,
+              lipidiosG: 15,
+              carboidratoG: 2,
+              fibraG: 0,
+              sodioMg: 300,
+              refeicaoEspecial: {
+                refeicaoId: RECIPE_ID,
+                nome: "Omelete com queijo",
+                tipo: "composta",
+                itens: [
+                  {
+                    alimentoId: FOOD_ID,
+                    alimentoNome: "Ovo",
+                    gramas: 100,
+                    energiaKcal: 150,
+                    proteinaG: 12,
+                    lipidiosG: 10,
+                    carboidratoG: 1,
+                    fibraG: 0,
+                    sodioMg: 140,
+                  },
+                ],
+              },
+            },
+          ],
+        },
+      ],
+    });
+
+    expect(result.success).toBe(true);
+    expect(replaced).toHaveLength(1);
+    const snapshots = replaced[0] as {
+      itens: { refeicaoEspecial: unknown; energiaKcal: number }[];
+    }[];
+    expect(snapshots).toHaveLength(1);
+    // A refeição do dia continua sendo o Almoço (sem refeicaoId): a
+    // receita vive dentro do item, não como refeição nova.
+    expect(snapshots[0]!.itens).toHaveLength(1);
+    expect(snapshots[0]!.itens[0]!.refeicaoEspecial).toEqual(
+      expect.objectContaining({
+        refeicaoId: RECIPE_ID,
+        nome: "Omelete com queijo",
+      }),
+    );
+    // Os macros do item são os enviados (soma da receita na porção).
+    expect(snapshots[0]!.itens[0]!.energiaKcal).toBe(220);
   });
 
   it("responde NOT_FOUND ao trocar refeições de plano de outro nutricionista", async () => {
