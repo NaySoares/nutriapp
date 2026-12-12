@@ -978,15 +978,15 @@ function PatientDetailPageContent() {
                   {ultimoPlano && metas ? (
                     <div className="mt-5 space-y-4">
                       <Progress
-                        label="Meta de proteína diária"
-                        value={ultimoPlano.totais.proteinaG}
-                        target={metas.proteinaG}
-                        unit="g"
-                      />
-                      <Progress
                         label="Meta de carboidratos"
                         value={ultimoPlano.totais.carboidratoG}
                         target={metas.carboidratoG}
+                        unit="g"
+                      />
+                      <Progress
+                        label="Meta de proteína diária"
+                        value={ultimoPlano.totais.proteinaG}
+                        target={metas.proteinaG}
                         unit="g"
                       />
                       <Progress
@@ -1485,7 +1485,10 @@ function PatientDetailPageContent() {
           )}
 
           {tab === 'Plano alimentar' && (
-            <PlanosPacienteTab pacienteId={patientId ?? ''} />
+            <PlanosPacienteTab
+              pacienteId={patientId ?? ''}
+              onPlanosChange={setPlanos}
+            />
           )}
 
           <div className="mt-5 flex flex-wrap items-center justify-between gap-3 print:hidden">
