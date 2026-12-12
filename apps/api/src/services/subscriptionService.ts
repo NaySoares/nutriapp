@@ -1,6 +1,6 @@
 import {
   PLANOS_ASSINATURA,
-  mapStripeStatus,
+  mapAsaasStatus,
   type Assinatura,
   type PlanoAssinatura,
   type PlanoAssinaturaId,
@@ -11,9 +11,9 @@ import type {
   SubscriptionRow,
 } from "../repositories/subscriptionRepository.js";
 import type {
-  StripeGateway,
-  StripeSubscriptionData,
-} from "./stripeGateway.js";
+  AsaasGateway,
+  AsaasSubscriptionData,
+} from "./asaasGateway.js";
 import type { NutritionistRepository } from "../repositories/nutritionistRepository.js";
 import { resolvePersonaOwner } from "./personaService.js";
 
@@ -24,7 +24,7 @@ export type SubscriptionResult<T> =
 type SubscriptionServiceDependencies = {
   sessions: SessionRepository;
   subscriptions: SubscriptionRepository;
-  gateway: StripeGateway;
+  gateway: AsaasGateway;
   // Opcional: sem ele não dá para validar a persona — um header de
   // persona é rejeitado com PERSONA_INVALIDA (ver personaService.ts).
   nutritionists?: NutritionistRepository;
@@ -42,13 +42,15 @@ function planosPublicos(): PlanoAssinatura[] {
   );
 }
 
-function planoPorId(planoId: string | null): PlanoAssinatura | undefined {
+type PlanoCatalogo = (typeof PLANOS_ASSINATURA)[number];
+
+function planoPorId(planoId: string | null): PlanoCatalogo | undefined {
   return PLANOS_ASSINATURA.find((plano) => plano.id === planoId);
 }
 
 function toAssinatura(
   row: SubscriptionRow | null,
-  stripeConfigurado: boolean,
+  asaasConfigurado: boolean,
 ): Assinatura {
   if (!row) {
     return {
@@ -57,7 +59,7 @@ function toAssinatura(
       status: "sem_plano",
       renovacaoEm: null,
       cancelamentoAgendado: false,
-      stripeConfigurado,
+      asaasConfigurado,
     };
   }
   const plano = planoPorId(row.planoId);
@@ -69,51 +71,85 @@ function toAssinatura(
       ? row.currentPeriodEnd.toISOString()
       : null,
     cancelamentoAgendado: row.cancelAtPeriodEnd,
-    stripeConfigurado,
+    asaasConfigurado,
   };
 }
 
 /**
- * Status do Stripe que pode ser gravado em `assinaturas`. Status
+ * Status do Asaas que pode ser gravado em `assinaturas`. Status
  * desconhecido devolve null: sem ele, a sincronização mantém o status
  * gravado em vez de inventar um.
  */
 function toStoredStatus(
   status: string,
 ): "ativa" | "inadimplente" | "cancelada" | "teste" | null {
-  const mapped = mapStripeStatus(status);
+  const mapped = mapAsaasStatus(status);
   return mapped === "sem_plano" ? null : mapped;
 }
 
 /**
- * Sincroniza a linha local com a assinatura do Stripe (fonte da verdade
+ * Sincroniza a linha local com a assinatura do Asaas (fonte da verdade
  * do status). Devolve a linha atualizada, ou a linha existente quando o
- * Stripe não responde ou o preço não é um dos nossos — nunca quebra a
- * leitura por falha de sincronização.
+ * Asaas não responde ou o valor não é um dos nossos — nunca quebra a
+ * leitura por falha de sincronização. O Asaas não tem cancelamento
+ * agendado para o fim do período: `cancelAtPeriodEnd` não é tocado.
  */
-async function syncFromStripe(
+async function syncFromAsaas(
   deps: SubscriptionServiceDependencies,
   row: SubscriptionRow,
-  remote: StripeSubscriptionData | null,
+  remote: AsaasSubscriptionData | null,
 ): Promise<SubscriptionRow> {
   if (!remote) return row;
-  const planoId = deps.gateway.planIdForPrice(remote.priceId) ?? row.planoId;
+  const planoId = deps.gateway.planIdForValue(remote.value) ?? row.planoId;
   const status = toStoredStatus(remote.status) ?? row.status;
   const mudou =
     planoId !== row.planoId ||
     status !== row.status ||
-    remote.currentPeriodEnd?.getTime() !==
-      row.currentPeriodEnd?.getTime() ||
-    remote.cancelAtPeriodEnd !== row.cancelAtPeriodEnd;
+    remote.nextDueDate?.getTime() !== row.currentPeriodEnd?.getTime();
   if (!mudou) return row;
   return deps.subscriptions.upsertByNutritionistId(row.nutricionistaId, {
-    stripeCustomerId: remote.customerId,
-    stripeSubscriptionId: remote.id,
+    asaasCustomerId: remote.customerId,
+    asaasSubscriptionId: remote.id,
     planoId: planoId as PlanoAssinaturaId,
     status,
-    currentPeriodEnd: remote.currentPeriodEnd,
-    cancelAtPeriodEnd: remote.cancelAtPeriodEnd,
+    currentPeriodEnd: remote.nextDueDate,
   });
+}
+
+/**
+ * Sincroniza a assinatura pelo ID do Asaas, buscando o estado atual na
+ * API. Sem resposta da API, usa o `fallbackStatus` quando informado
+ * (o evento do webhook já diz o que aconteceu); sem fallback, devolve
+ * false e o chamador ignora o evento.
+ */
+async function syncSubscriptionById(
+  deps: SubscriptionServiceDependencies,
+  subscriptionId: string,
+  fallbackStatus?:
+    | "ativa"
+    | "inadimplente"
+    | "cancelada"
+    | "teste",
+): Promise<boolean> {
+  const row =
+    await deps.subscriptions.findByAsaasSubscriptionId(subscriptionId);
+  if (!row) return false;
+  let remote: AsaasSubscriptionData | null = null;
+  try {
+    remote = await deps.gateway.getSubscription(subscriptionId);
+  } catch {
+    remote = null;
+  }
+  if (remote) {
+    await syncFromAsaas(deps, row, remote);
+    return true;
+  }
+  if (!fallbackStatus) return false;
+  await deps.subscriptions.upsertByNutritionistId(row.nutricionistaId, {
+    planoId: row.planoId as PlanoAssinaturaId,
+    status: fallbackStatus,
+  });
+  return true;
 }
 
 export function createSubscriptionService({
@@ -124,9 +160,9 @@ export function createSubscriptionService({
 }: SubscriptionServiceDependencies) {
   return {
     /**
-     * Plano ativo do nutricionista da sessão. Quando o Stripe está
+     * Plano ativo do nutricionista da sessão. Quando o Asaas está
      * configurado e há uma assinatura, o status é atualizado a partir
-     * do Stripe (best-effort: falha de rede mantém o dado gravado).
+     * do Asaas (best-effort: falha de rede mantém o dado gravado).
      * Em modo persona, a assinatura do alvo (só leitura — checkout e
      * portal são bloqueados no controller, ver personaHeader.ts).
      */
@@ -140,18 +176,18 @@ export function createSubscriptionService({
       if (!dono.success) return dono;
       const nutritionistId = dono.ownerId;
       let row = await subscriptions.findByNutritionistId(nutritionistId);
-      if (row?.stripeSubscriptionId && gateway.configured) {
+      if (row?.asaasSubscriptionId && gateway.configured) {
         try {
           const remote = await gateway.getSubscription(
-            row.stripeSubscriptionId,
+            row.asaasSubscriptionId,
           );
-          row = await syncFromStripe(
+          row = await syncFromAsaas(
             { sessions, subscriptions, gateway },
             row,
             remote,
           );
         } catch {
-          // Stripe fora do ar: devolve o dado gravado, sem falhar a tela.
+          // Asaas fora do ar: devolve o dado gravado, sem falhar a tela.
         }
       }
       return {
@@ -163,7 +199,13 @@ export function createSubscriptionService({
       };
     },
 
-    /** Cria uma sessão de Checkout do Stripe para assinar/trocar de plano. */
+    /**
+     * Cria a assinatura no Asaas (Pix, cobrança mensal) e devolve a URL
+     * da primeira cobrança para o nutricionista pagar. O cliente do
+     * Asaas é criado quando ainda não existe (nome e e-mail do perfil)
+     * e reutilizado depois. Sem Pix Automático: o Pix é o QR comum de
+     * cada ciclo — decisão do usuário, ver docs/decisoes.md.
+     */
     async createCheckout(
       sessionId: string,
       planoId: PlanoAssinaturaId,
@@ -172,20 +214,65 @@ export function createSubscriptionService({
       if (!nutritionistId) {
         return { success: false, reason: "UNAUTHORIZED" };
       }
-      const priceId = gateway.priceIdForPlan(planoId);
-      if (!gateway.configured || !priceId) {
-        return { success: false, reason: "STRIPE_NAO_CONFIGURADO" };
+      const plano = planoPorId(planoId);
+      if (!gateway.configured || !plano) {
+        return { success: false, reason: "ASAAS_NAO_CONFIGURADO" };
       }
       const row = await subscriptions.findByNutritionistId(nutritionistId);
-      const { url } = await gateway.createCheckoutSession({
-        customerId: row?.stripeCustomerId ?? null,
-        priceId,
-        nutricionistaId: nutritionistId,
-      });
-      return { success: true, data: { url } };
+      let customerName: string | null = null;
+      let customerEmail: string | null = null;
+      if (!row?.asaasCustomerId) {
+        const profile = nutritionists
+          ? await nutritionists.findProfile(nutritionistId)
+          : null;
+        if (!profile) {
+          return {
+            success: false,
+            reason: "GATEWAY_ERRO",
+            mensagem:
+              "Não foi possível identificar o nutricionista para criar a cobrança.",
+          };
+        }
+        customerName = profile.nome;
+        customerEmail = profile.email;
+      }
+      try {
+        const { url, subscription } = await gateway.createCheckoutSession({
+          customerId: row?.asaasCustomerId ?? null,
+          customerName,
+          customerEmail,
+          value: plano.valorMensal,
+          nutricionistaId: nutritionistId,
+        });
+        const status = toStoredStatus(subscription.status);
+        await subscriptions.upsertByNutritionistId(nutritionistId, {
+          asaasCustomerId: subscription.customerId,
+          asaasSubscriptionId: subscription.id,
+          planoId,
+          status: status ?? "ativa",
+          currentPeriodEnd: subscription.nextDueDate,
+          cancelAtPeriodEnd: false,
+        });
+        return { success: true, data: { url } };
+      } catch (error) {
+        // Falha do Asaas vira mensagem amigável, nunca JSON cru.
+        return {
+          success: false,
+          reason: "GATEWAY_ERRO",
+          mensagem:
+            error instanceof Error
+              ? error.message
+              : "Não foi possível criar a cobrança no Asaas. Tente novamente mais tarde.",
+        };
+      }
     },
 
-    /** Cria uma sessão do Portal do Cliente para gerenciar a cobrança. */
+    /**
+     * Devolve a URL da cobrança mais recente da assinatura (página do
+     * Asaas para ver e pagar a fatura). O Asaas não tem um portal do
+     * cliente: troca de cartão e cancelamento pelo nutricionista ficam
+     * para depois — o cancelamento hoje é feito pelo admin.
+     */
     async createPortal(
       sessionId: string,
     ): Promise<SubscriptionResult<{ url: string }>> {
@@ -194,95 +281,113 @@ export function createSubscriptionService({
         return { success: false, reason: "UNAUTHORIZED" };
       }
       if (!gateway.configured) {
-        return { success: false, reason: "STRIPE_NAO_CONFIGURADO" };
+        return { success: false, reason: "ASAAS_NAO_CONFIGURADO" };
       }
       const row = await subscriptions.findByNutritionistId(nutritionistId);
-      if (!row?.stripeCustomerId) {
+      if (!row?.asaasSubscriptionId) {
         return { success: false, reason: "SEM_ASSINATURA" };
       }
-      const { url } = await gateway.createPortalSession({
-        customerId: row.stripeCustomerId,
-      });
-      return { success: true, data: { url } };
+      try {
+        const { url } = await gateway.createPortalSession({
+          subscriptionId: row.asaasSubscriptionId,
+        });
+        return { success: true, data: { url } };
+      } catch (error) {
+        return {
+          success: false,
+          reason: "GATEWAY_ERRO",
+          mensagem:
+            error instanceof Error
+              ? error.message
+              : "Não foi possível abrir a cobrança no Asaas. Tente novamente mais tarde.",
+        };
+      }
     },
 
     /**
-     * Recebe um evento de webhook do Stripe (já com a assinatura
-     * verificada). Eventos desconhecidos são ignorados com 200 — o
-     * Stripe não deve reenviar o que não nos diz respeito.
+     * Recebe um evento de webhook do Asaas (já com o token verificado).
+     * Eventos desconhecidos são ignorados com 200 — o Asaas não deve
+     * reenviar o que não nos diz respeito. O webhook é a fonte da
+     * verdade do status — nunca a página de retorno do navegador.
      */
     async handleWebhook(
-      payload: string,
-      signature: string | undefined,
+      event: unknown,
+      token: string | undefined,
     ): Promise<SubscriptionResult<{ handled: boolean }>> {
-      const event = gateway.verifyWebhookSignature(payload, signature);
-      if (!event) {
+      if (!gateway.verifyWebhookToken(token)) {
         return { success: false, reason: "INVALID_WEBHOOK_SIGNATURE" };
       }
-      const object = event.data.object as Record<string, unknown>;
+      if (!event || typeof event !== "object") {
+        return { success: true, data: { handled: false } };
+      }
+      const payload = event as {
+        event?: unknown;
+        subscription?: Record<string, unknown>;
+        payment?: Record<string, unknown>;
+      };
+      const type = typeof payload.event === "string" ? payload.event : null;
+      if (!type) return { success: true, data: { handled: false } };
 
-      if (event.type === "checkout.session.completed") {
-        const nutricionistaId =
-          typeof object.client_reference_id === "string"
-            ? object.client_reference_id
-            : null;
+      if (
+        type === "SUBSCRIPTION_CREATED" ||
+        type === "SUBSCRIPTION_UPDATED"
+      ) {
         const subscriptionId =
-          typeof object.subscription === "string"
-            ? object.subscription
+          typeof payload.subscription?.id === "string"
+            ? payload.subscription.id
             : null;
-        if (!nutricionistaId || !subscriptionId) {
+        if (!subscriptionId) {
           return { success: true, data: { handled: false } };
         }
-        const remote = await gateway.getSubscription(subscriptionId);
-        if (!remote) return { success: true, data: { handled: false } };
-        const planoId = gateway.planIdForPrice(remote.priceId);
-        const status = toStoredStatus(remote.status);
-        if (!planoId || !status) {
+        const handled = await syncSubscriptionById(
+          { sessions, subscriptions, gateway },
+          subscriptionId,
+        );
+        return { success: true, data: { handled } };
+      }
+
+      if (
+        type === "SUBSCRIPTION_DELETED" ||
+        type === "SUBSCRIPTION_INACTIVATED" ||
+        type === "SUBSCRIPTION_EXPIRED"
+      ) {
+        // Assinatura encerrada no Asaas: marca cancelada sem buscar na
+        // API (a assinatura pode já não existir lá).
+        const subscriptionId =
+          typeof payload.subscription?.id === "string"
+            ? payload.subscription.id
+            : null;
+        if (!subscriptionId) {
           return { success: true, data: { handled: false } };
         }
-        await subscriptions.upsertByNutritionistId(nutricionistaId, {
-          stripeCustomerId: remote.customerId,
-          stripeSubscriptionId: remote.id,
-          planoId,
-          status,
-          currentPeriodEnd: remote.currentPeriodEnd,
-          cancelAtPeriodEnd: remote.cancelAtPeriodEnd,
+        const row =
+          await subscriptions.findByAsaasSubscriptionId(subscriptionId);
+        if (!row) return { success: true, data: { handled: false } };
+        await subscriptions.upsertByNutritionistId(row.nutricionistaId, {
+          planoId: row.planoId as PlanoAssinaturaId,
+          status: "cancelada",
         });
         return { success: true, data: { handled: true } };
       }
 
       if (
-        event.type === "customer.subscription.updated" ||
-        event.type === "customer.subscription.deleted"
+        type === "PAYMENT_RECEIVED" ||
+        type === "PAYMENT_CONFIRMED" ||
+        type === "PAYMENT_OVERDUE"
       ) {
         const subscriptionId =
-          typeof object.id === "string" ? object.id : null;
-        if (!subscriptionId) {
-          return { success: true, data: { handled: false } };
-        }
-        const row =
-          await subscriptions.findByStripeSubscriptionId(subscriptionId);
-        if (!row) return { success: true, data: { handled: false } };
-        const remote = await gateway.getSubscription(subscriptionId);
-        if (!remote) return { success: true, data: { handled: false } };
-        await syncFromStripe({ sessions, subscriptions, gateway }, row, remote);
-        return { success: true, data: { handled: true } };
-      }
-
-      if (event.type === "invoice.payment_failed") {
-        const subscriptionId =
-          typeof object.subscription === "string"
-            ? object.subscription
+          typeof payload.payment?.subscription === "string"
+            ? payload.payment.subscription
             : null;
         if (!subscriptionId) {
           return { success: true, data: { handled: false } };
         }
-        const row =
-          await subscriptions.findByStripeSubscriptionId(subscriptionId);
-        if (!row) return { success: true, data: { handled: false } };
-        const remote = await gateway.getSubscription(subscriptionId);
-        await syncFromStripe({ sessions, subscriptions, gateway }, row, remote);
-        return { success: true, data: { handled: true } };
+        const handled = await syncSubscriptionById(
+          { sessions, subscriptions, gateway },
+          subscriptionId,
+          type === "PAYMENT_OVERDUE" ? "inadimplente" : "ativa",
+        );
+        return { success: true, data: { handled } };
       }
 
       return { success: true, data: { handled: false } };

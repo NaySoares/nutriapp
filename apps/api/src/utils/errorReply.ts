@@ -96,11 +96,20 @@ function inUse(result: ServiceError, reply: FastifyReply) {
   });
 }
 
-function stripeNotConfigured(reply: FastifyReply) {
+function asaasNotConfigured(reply: FastifyReply) {
   return reply.status(400).send({
-    codigo: "STRIPE_NAO_CONFIGURADO",
+    codigo: "ASAAS_NAO_CONFIGURADO",
     mensagem:
-      "A cobrança ainda não foi configurada. Configure as chaves do Stripe para gerenciar o plano.",
+      "A cobrança ainda não foi configurada. Configure a chave do Asaas para gerenciar o plano.",
+  });
+}
+
+function gatewayError(result: ServiceError, reply: FastifyReply) {
+  return reply.status(502).send({
+    codigo: "GATEWAY_ERRO",
+    mensagem:
+      result.mensagem ??
+      "Não foi possível falar com o gateway de pagamento. Tente novamente mais tarde.",
   });
 }
 
@@ -165,8 +174,11 @@ export function sendErrorReply(
     case "EM_USO":
       return inUse(result, reply);
 
-    case "STRIPE_NAO_CONFIGURADO":
-      return stripeNotConfigured(reply);
+    case "ASAAS_NAO_CONFIGURADO":
+      return asaasNotConfigured(reply);
+
+    case "GATEWAY_ERRO":
+      return gatewayError(result, reply);
 
     case "SEM_ASSINATURA":
       return noSubscription(reply);

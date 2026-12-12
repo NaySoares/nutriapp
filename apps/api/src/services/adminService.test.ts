@@ -96,7 +96,7 @@ function subscriptionsMock(
 ): SubscriptionRepository {
   return {
     findByNutritionistId: async () => null,
-    findByStripeSubscriptionId: async () => null,
+    findByAsaasSubscriptionId: async () => null,
     upsertByNutritionistId: async () => {
       throw new Error("upsert não mockado neste teste");
     },

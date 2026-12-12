@@ -645,9 +645,9 @@ model Agendamento {
 }
 
 /**
- * Assinatura do plano do nutricionista no Stripe (1:1 com Nutricionista).
+ * Assinatura do plano do nutricionista no Asaas (1:1 com Nutricionista).
  * Sem linha aqui, o nutricionista está "sem plano" — o status não é
- * gravado como tal. O Stripe é a fonte da verdade do status; a API
+ * gravado como tal. O Asaas é a fonte da verdade do status; a API
  * sincroniza na leitura (GET /me/subscription) e via webhook.
  * Sem bloqueio de acesso nesta versão: o status só fica disponível (a
  * lógica de inadimplência é da área de admin).
@@ -655,8 +655,8 @@ model Agendamento {
 model Assinatura {
   id                   String           @id @default(uuid()) @db.Uuid
   nutricionistaId      String           @unique @map("nutricionista_id") @db.Uuid
-  stripeCustomerId     String?          @map("stripe_customer_id")
-  stripeSubscriptionId String?          @map("stripe_subscription_id")
+  asaasCustomerId      String?          @map("asaas_customer_id")
+  asaasSubscriptionId  String?          @map("asaas_subscription_id")
   planoId              String           @map("plano_id")
   status               StatusAssinatura
   currentPeriodEnd     DateTime?        @map("current_period_end")

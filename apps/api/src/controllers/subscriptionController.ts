@@ -41,24 +41,16 @@ export function createSubscriptionController(service: SubscriptionService) {
     },
 
     /**
-     * Webhook do Stripe (rota pública, sem sessão). O corpo bruto é
-     * capturado pelo parser de JSON do app (ver `app.ts`) para a
-     * verificação da assinatura HMAC — sem ele, qualquer um poderia
-     * forjar eventos.
+     * Webhook do Asaas (rota pública, sem sessão). A autenticação é o
+     * token do webhook (`asaas-access-token`, configurado no painel do
+     * Asaas) — sem ele, qualquer um poderia forjar eventos. O corpo já
+     * vem parseado como JSON; não há HMAC de corpo bruto como no Stripe.
      */
     webhook: async (request: FastifyRequest, reply: FastifyReply) => {
-      const rawBody = (request as FastifyRequest & { rawBody?: string })
-        .rawBody;
-      const signature = request.headers["stripe-signature"];
-      if (rawBody === undefined) {
-        return reply.status(400).send({
-          codigo: "WEBHOOK_INVALIDO",
-          mensagem: "O webhook não trouxe o corpo da requisição.",
-        });
-      }
+      const token = request.headers["asaas-access-token"];
       const result = await service.handleWebhook(
-        rawBody,
-        typeof signature === "string" ? signature : undefined,
+        request.body,
+        typeof token === "string" ? token : undefined,
       );
       if (!result.success) return sendErrorReply(result, reply);
       return reply.send({ received: true });

@@ -3,7 +3,7 @@ import {
   PLANOS_ASSINATURA,
   assinaturaSchema,
   checkoutInputSchema,
-  mapStripeStatus,
+  mapAsaasStatus,
   subscriptionResponseSchema,
 } from "./index.js";
 
@@ -21,24 +21,20 @@ describe("subscription — catálogo de planos", () => {
     expect(unico.recursos).toContain("Relatórios");
   });
 
-  it("o plano único aponta para a variável de ambiente do seu preço no Stripe", () => {
-    expect(PLANOS_ASSINATURA[0]?.precoEnv).toBe("STRIPE_PRICE_UNICO");
+  it("o plano único cobra R$ 35/mês no Asaas", () => {
+    expect(PLANOS_ASSINATURA[0]?.valorMensal).toBe(35);
   });
 });
 
-describe("subscription — mapStripeStatus", () => {
+describe("subscription — mapAsaasStatus", () => {
   it.each([
-    ["active", "ativa"],
-    ["trialing", "teste"],
-    ["past_due", "inadimplente"],
-    ["incomplete", "inadimplente"],
-    ["incomplete_expired", "inadimplente"],
-    ["canceled", "cancelada"],
-    ["unpaid", "cancelada"],
-    ["paused", "cancelada"],
+    ["ACTIVE", "ativa"],
+    ["OVERDUE", "inadimplente"],
+    ["INACTIVE", "cancelada"],
+    ["EXPIRED", "cancelada"],
     ["desconhecido", "sem_plano"],
-  ] as const)("mapeia %s para %s", (stripe, esperado) => {
-    expect(mapStripeStatus(stripe)).toBe(esperado);
+  ] as const)("mapeia %s para %s", (asaas, esperado) => {
+    expect(mapAsaasStatus(asaas)).toBe(esperado);
   });
 });
 
@@ -51,7 +47,7 @@ describe("subscription — schemas", () => {
         status: "ativa",
         renovacaoEm: "2026-02-09T10:00:00.000Z",
         cancelamentoAgendado: false,
-        stripeConfigurado: true,
+        asaasConfigurado: true,
       },
       planos: PLANOS_ASSINATURA.map(
         ({ id, nome, descricao, recursos, preco }) => ({
@@ -73,7 +69,7 @@ describe("subscription — schemas", () => {
       status: "sem_plano",
       renovacaoEm: null,
       cancelamentoAgendado: false,
-      stripeConfigurado: false,
+      asaasConfigurado: false,
     });
     expect(parsed.success).toBe(true);
   });

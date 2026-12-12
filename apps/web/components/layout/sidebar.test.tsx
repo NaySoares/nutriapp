@@ -70,7 +70,7 @@ function mockSubscriptionApi() {
           status: subscriptionState.status,
           renovacaoEm: null,
           cancelamentoAgendado: false,
-          stripeConfigurado: false,
+          asaasConfigurado: false,
         },
         planos: [],
       };

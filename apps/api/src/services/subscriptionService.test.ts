@@ -1,4 +1,3 @@
-import { createHmac } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import type { SessionRepository } from "../repositories/sessionRepository.js";
 import type {
@@ -6,12 +5,13 @@ import type {
   SubscriptionRow,
   SubscriptionUpsert,
 } from "../repositories/subscriptionRepository.js";
-import type { StripeGateway } from "./stripeGateway.js";
+import type { AsaasGateway } from "./asaasGateway.js";
 import { createSubscriptionService } from "./subscriptionService.js";
+import type { NutritionistRepository } from "../repositories/nutritionistRepository.js";
 
 const OWNER_ID = "owner-id";
 const SESSION_ID = "session-id";
-const WEBHOOK_SECRET = "whsec_test_123";
+const WEBHOOK_TOKEN = "asaas_webhook_token_123";
 
 function sessionsMock(ownerId: string | null): SessionRepository {
   return {
@@ -30,11 +30,11 @@ function subscriptionRow(
   return {
     id: "assinatura-1",
     nutricionistaId: OWNER_ID,
-    stripeCustomerId: "cus_123",
-    stripeSubscriptionId: "sub_123",
+    asaasCustomerId: "cus_123",
+    asaasSubscriptionId: "sub_123",
     planoId: "unico",
     status: "ativa",
-    currentPeriodEnd: new Date("2026-02-09T10:00:00.000Z"),
+    currentPeriodEnd: new Date("2026-02-09T00:00:00.000Z"),
     cancelAtPeriodEnd: false,
     cancelamentoMotivo: null,
     ...overrides,
@@ -50,21 +50,21 @@ function subscriptionsMock(
   return {
     upserts,
     findByNutritionistId: async () => current,
-    findByStripeSubscriptionId: async (subscriptionId: string) =>
-      current?.stripeSubscriptionId === subscriptionId ? current : null,
+    findByAsaasSubscriptionId: async (subscriptionId: string) =>
+      current?.asaasSubscriptionId === subscriptionId ? current : null,
     upsertByNutritionistId: async (_id: string, data: SubscriptionUpsert) => {
       upserts.push(data);
       current = {
         ...(current ??
           subscriptionRow({
-            stripeCustomerId: null,
-            stripeSubscriptionId: null,
+            asaasCustomerId: null,
+            asaasSubscriptionId: null,
           })),
         ...data,
-        stripeCustomerId:
-          data.stripeCustomerId ?? current?.stripeCustomerId ?? null,
-        stripeSubscriptionId:
-          data.stripeSubscriptionId ?? current?.stripeSubscriptionId ?? null,
+        asaasCustomerId:
+          data.asaasCustomerId ?? current?.asaasCustomerId ?? null,
+        asaasSubscriptionId:
+          data.asaasSubscriptionId ?? current?.asaasSubscriptionId ?? null,
         currentPeriodEnd:
           data.currentPeriodEnd ?? current?.currentPeriodEnd ?? null,
         cancelAtPeriodEnd:
@@ -86,39 +86,46 @@ function subscriptionsMock(
   };
 }
 
-function gatewayMock(
-  overrides: Partial<StripeGateway> = {},
-): StripeGateway {
+function gatewayMock(overrides: Partial<AsaasGateway> = {}): AsaasGateway {
   return {
     configured: true,
-    priceIdForPlan: (planoId) => `price_${planoId}`,
-    planIdForPrice: (priceId) =>
-      priceId === "price_unico" ? "unico" : null,
+    planIdForValue: (value) => (value === 35 ? "unico" : null),
     createCheckoutSession: async () => ({
-      url: "https://checkout.stripe.com/pay/cs_test",
+      url: "https://asaas.com/fatura/abc",
+      subscription: {
+        id: "sub_123",
+        status: "ACTIVE",
+        customerId: "cus_123",
+        nextDueDate: new Date("2026-02-09T00:00:00.000Z"),
+        value: 35,
+      },
     }),
     createPortalSession: async () => ({
-      url: "https://billing.stripe.com/session/abc",
+      url: "https://asaas.com/fatura/atual",
     }),
     getSubscription: async (id: string) => ({
       id,
-      status: "active",
+      status: "ACTIVE",
       customerId: "cus_123",
-      currentPeriodEnd: new Date("2026-02-09T10:00:00.000Z"),
-      cancelAtPeriodEnd: false,
-      priceId: "price_unico",
+      nextDueDate: new Date("2026-02-09T00:00:00.000Z"),
+      value: 35,
     }),
-    verifyWebhookSignature: () => null,
+    verifyWebhookToken: (token) => token === WEBHOOK_TOKEN,
     ...overrides,
   };
 }
 
-function signPayload(payload: string): string {
-  const timestamp = Math.floor(Date.now() / 1000);
-  const digest = createHmac("sha256", WEBHOOK_SECRET)
-    .update(`${timestamp}.${payload}`, "utf8")
-    .digest("hex");
-  return `t=${timestamp},v1=${digest}`;
+function nutritionistsMock(): NutritionistRepository {
+  return {
+    findProfile: async () => ({
+      id: OWNER_ID,
+      email: "nutri@exemplo.com",
+      nome: "Nutri Exemplo",
+      crn: null,
+      logoPath: null,
+      papel: "NUTRICIONISTA",
+    }),
+  } as unknown as NutritionistRepository;
 }
 
 describe("subscriptionService.getSubscription", () => {
@@ -152,7 +159,7 @@ describe("subscriptionService.getSubscription", () => {
           status: "sem_plano",
           renovacaoEm: null,
           cancelamentoAgendado: false,
-          stripeConfigurado: false,
+          asaasConfigurado: false,
         },
         planos: [
           {
@@ -176,11 +183,10 @@ describe("subscriptionService.getSubscription", () => {
       gateway: gatewayMock({
         getSubscription: async (id: string) => ({
           id,
-          status: "active",
+          status: "ACTIVE",
           customerId: "cus_123",
-          currentPeriodEnd: new Date("2026-02-09T10:00:00.000Z"),
-          cancelAtPeriodEnd: true,
-          priceId: "price_unico",
+          nextDueDate: new Date("2026-02-09T00:00:00.000Z"),
+          value: 35,
         }),
       }),
     });
@@ -193,13 +199,13 @@ describe("subscriptionService.getSubscription", () => {
       planoId: "unico",
       planoNome: "Único",
       status: "ativa",
-      renovacaoEm: "2026-02-09T10:00:00.000Z",
+      renovacaoEm: "2026-02-09T00:00:00.000Z",
       cancelamentoAgendado: true,
-      stripeConfigurado: true,
+      asaasConfigurado: true,
     });
   });
 
-  it("sincroniza o status com o Stripe quando ele mudou", async () => {
+  it("sincroniza o status com o Asaas quando ele mudou", async () => {
     const subscriptions = subscriptionsMock(subscriptionRow());
     const service = createSubscriptionService({
       sessions: sessionsMock(OWNER_ID),
@@ -207,11 +213,10 @@ describe("subscriptionService.getSubscription", () => {
       gateway: gatewayMock({
         getSubscription: async (id: string) => ({
           id,
-          status: "past_due",
+          status: "OVERDUE",
           customerId: "cus_123",
-          currentPeriodEnd: new Date("2026-02-09T10:00:00.000Z"),
-          cancelAtPeriodEnd: false,
-          priceId: "price_unico",
+          nextDueDate: new Date("2026-02-09T00:00:00.000Z"),
+          value: 35,
         }),
       }),
     });
@@ -225,13 +230,13 @@ describe("subscriptionService.getSubscription", () => {
     expect(subscriptions.upserts[0]!.status).toBe("inadimplente");
   });
 
-  it("mantém o dado gravado quando o Stripe não responde", async () => {
+  it("mantém o dado gravado quando o Asaas não responde", async () => {
     const service = createSubscriptionService({
       sessions: sessionsMock(OWNER_ID),
       subscriptions: subscriptionsMock(subscriptionRow()),
       gateway: gatewayMock({
         getSubscription: async () => {
-          throw new Error("Stripe fora do ar");
+          throw new Error("Asaas fora do ar");
         },
       }),
     });
@@ -245,58 +250,119 @@ describe("subscriptionService.getSubscription", () => {
 });
 
 describe("subscriptionService.createCheckout", () => {
-  it("responde STRIPE_NAO_CONFIGURADO sem chave ou sem preço", async () => {
-    const notConfigured = createSubscriptionService({
+  it("responde ASAAS_NAO_CONFIGURADO sem chave", async () => {
+    const service = createSubscriptionService({
       sessions: sessionsMock(OWNER_ID),
       subscriptions: subscriptionsMock(null),
       gateway: gatewayMock({ configured: false }),
-    });
-    const noPrice = createSubscriptionService({
-      sessions: sessionsMock(OWNER_ID),
-      subscriptions: subscriptionsMock(null),
-      gateway: gatewayMock({ priceIdForPlan: () => undefined }),
+      nutritionists: nutritionistsMock(),
     });
 
-    await expect(
-      notConfigured.createCheckout(SESSION_ID, "unico"),
-    ).resolves.toEqual({
-      success: false,
-      reason: "STRIPE_NAO_CONFIGURADO",
-    });
-    await expect(
-      noPrice.createCheckout(SESSION_ID, "unico"),
-    ).resolves.toEqual({
-      success: false,
-      reason: "STRIPE_NAO_CONFIGURADO",
-    });
+    await expect(service.createCheckout(SESSION_ID, "unico")).resolves.toEqual(
+      {
+        success: false,
+        reason: "ASAAS_NAO_CONFIGURADO",
+      },
+    );
   });
 
-  it("cria o checkout com o cliente existente quando há assinatura", async () => {
+  it("cria o checkout com o cliente existente quando há assinatura e grava a assinatura", async () => {
     const createCheckoutSession = vi.fn(async () => ({
-      url: "https://checkout.stripe.com/pay/cs_test",
+      url: "https://asaas.com/fatura/abc",
+      subscription: {
+        id: "sub_123",
+        status: "ACTIVE",
+        customerId: "cus_123",
+        nextDueDate: new Date("2026-02-09T00:00:00.000Z"),
+        value: 35,
+      },
     }));
+    const subscriptions = subscriptionsMock(subscriptionRow());
     const service = createSubscriptionService({
       sessions: sessionsMock(OWNER_ID),
-      subscriptions: subscriptionsMock(subscriptionRow()),
+      subscriptions,
       gateway: gatewayMock({ createCheckoutSession }),
+      nutritionists: nutritionistsMock(),
     });
 
     const result = await service.createCheckout(SESSION_ID, "unico");
 
     expect(result).toEqual({
       success: true,
-      data: { url: "https://checkout.stripe.com/pay/cs_test" },
+      data: { url: "https://asaas.com/fatura/abc" },
     });
     expect(createCheckoutSession).toHaveBeenCalledWith({
       customerId: "cus_123",
-      priceId: "price_unico",
+      customerName: null,
+      customerEmail: null,
+      value: 35,
       nutricionistaId: OWNER_ID,
+    });
+    expect(subscriptions.upserts).toHaveLength(1);
+    expect(subscriptions.upserts[0]!).toMatchObject({
+      asaasSubscriptionId: "sub_123",
+      planoId: "unico",
+      status: "ativa",
+    });
+  });
+
+  it("cria o cliente no Asaas com nome e e-mail do perfil quando não há assinatura", async () => {
+    const createCheckoutSession = vi.fn(async () => ({
+      url: "https://asaas.com/fatura/abc",
+      subscription: {
+        id: "sub_nova",
+        status: "ACTIVE",
+        customerId: "cus_novo",
+        nextDueDate: new Date("2026-02-09T00:00:00.000Z"),
+        value: 35,
+      },
+    }));
+    const service = createSubscriptionService({
+      sessions: sessionsMock(OWNER_ID),
+      subscriptions: subscriptionsMock(null),
+      gateway: gatewayMock({ createCheckoutSession }),
+      nutritionists: nutritionistsMock(),
+    });
+
+    const result = await service.createCheckout(SESSION_ID, "unico");
+
+    expect(result).toEqual({
+      success: true,
+      data: { url: "https://asaas.com/fatura/abc" },
+    });
+    expect(createCheckoutSession).toHaveBeenCalledWith({
+      customerId: null,
+      customerName: "Nutri Exemplo",
+      customerEmail: "nutri@exemplo.com",
+      value: 35,
+      nutricionistaId: OWNER_ID,
+    });
+  });
+
+  it("devolve GATEWAY_ERRO com mensagem amigável quando o Asaas falha", async () => {
+    const service = createSubscriptionService({
+      sessions: sessionsMock(OWNER_ID),
+      subscriptions: subscriptionsMock(subscriptionRow()),
+      gateway: gatewayMock({
+        createCheckoutSession: async () => {
+          throw new Error("Asaas: Cliente inválido.");
+        },
+      }),
+      nutritionists: nutritionistsMock(),
+    });
+
+    const result = await service.createCheckout(SESSION_ID, "unico");
+
+    expect(result).toEqual({
+      success: false,
+      reason: "GATEWAY_ERRO",
+      mensagem: "Asaas: Cliente inválido.",
     });
   });
 });
 
 describe("subscriptionService.createPortal", () => {
-  it("responde SEM_ASSINATURA sem cliente no Stripe", async () => {
+  it("responde SEM_ASSINATURA sem assinatura no Asaas", async () => {
     const service = createSubscriptionService({
       sessions: sessionsMock(OWNER_ID),
       subscriptions: subscriptionsMock(null),
@@ -309,9 +375,9 @@ describe("subscriptionService.createPortal", () => {
     });
   });
 
-  it("cria a sessão do portal com o cliente da assinatura", async () => {
+  it("abre a cobrança mais recente da assinatura", async () => {
     const createPortalSession = vi.fn(async () => ({
-      url: "https://billing.stripe.com/session/abc",
+      url: "https://asaas.com/fatura/atual",
     }));
     const service = createSubscriptionService({
       sessions: sessionsMock(OWNER_ID),
@@ -323,16 +389,16 @@ describe("subscriptionService.createPortal", () => {
 
     expect(result).toEqual({
       success: true,
-      data: { url: "https://billing.stripe.com/session/abc" },
+      data: { url: "https://asaas.com/fatura/atual" },
     });
     expect(createPortalSession).toHaveBeenCalledWith({
-      customerId: "cus_123",
+      subscriptionId: "sub_123",
     });
   });
 });
 
 describe("subscriptionService.handleWebhook", () => {
-  it("rejeita assinatura inválida", async () => {
+  it("rejeita token inválido", async () => {
     const service = createSubscriptionService({
       sessions: sessionsMock(OWNER_ID),
       subscriptions: subscriptionsMock(null),
@@ -340,8 +406,8 @@ describe("subscriptionService.handleWebhook", () => {
     });
 
     const result = await service.handleWebhook(
-      JSON.stringify({ type: "ping" }),
-      "t=1,v1=invalido",
+      { event: "SUBSCRIPTION_UPDATED", subscription: { id: "sub_123" } },
+      "token-invalido",
     );
 
     expect(result).toEqual({
@@ -350,91 +416,85 @@ describe("subscriptionService.handleWebhook", () => {
     });
   });
 
-  it("grava a assinatura no checkout.session.completed", async () => {
-    const subscriptions = subscriptionsMock(null);
-    const service = createSubscriptionService({
-      sessions: sessionsMock(OWNER_ID),
-      subscriptions,
-      gateway: gatewayMock({
-        verifyWebhookSignature: (payload: string) =>
-          JSON.parse(payload) as {
-            type: string;
-            data: { object: Record<string, unknown> };
-          },
-      }),
-    });
-    const payload = JSON.stringify({
-      type: "checkout.session.completed",
-      data: {
-        object: {
-          client_reference_id: OWNER_ID,
-          subscription: "sub_123",
-          customer: "cus_123",
-        },
-      },
-    });
-
-    const result = await service.handleWebhook(payload, signPayload(payload));
-
-    expect(result).toEqual({ success: true, data: { handled: true } });
-    expect(subscriptions.upserts).toHaveLength(1);
-    expect(subscriptions.upserts[0]!).toMatchObject({
-      stripeSubscriptionId: "sub_123",
-      planoId: "unico",
-      status: "ativa",
-    });
-  });
-
-  it("sincroniza no customer.subscription.updated", async () => {
+  it("sincroniza no SUBSCRIPTION_UPDATED", async () => {
     const subscriptions = subscriptionsMock(subscriptionRow());
     const service = createSubscriptionService({
       sessions: sessionsMock(OWNER_ID),
       subscriptions,
       gateway: gatewayMock({
-        verifyWebhookSignature: (payload: string) =>
-          JSON.parse(payload) as {
-            type: string;
-            data: { object: Record<string, unknown> };
-          },
         getSubscription: async (id: string) => ({
           id,
-          status: "canceled",
+          status: "INACTIVE",
           customerId: "cus_123",
-          currentPeriodEnd: new Date("2026-02-09T10:00:00.000Z"),
-          cancelAtPeriodEnd: true,
-          priceId: "price_unico",
+          nextDueDate: new Date("2026-02-09T00:00:00.000Z"),
+          value: 35,
         }),
       }),
     });
-    const payload = JSON.stringify({
-      type: "customer.subscription.updated",
-      data: { object: { id: "sub_123" } },
-    });
 
-    const result = await service.handleWebhook(payload, signPayload(payload));
+    const result = await service.handleWebhook(
+      { event: "SUBSCRIPTION_UPDATED", subscription: { id: "sub_123" } },
+      WEBHOOK_TOKEN,
+    );
 
     expect(result).toEqual({ success: true, data: { handled: true } });
     expect(subscriptions.upserts[0]!.status).toBe("cancelada");
+  });
+
+  it("marca cancelada no SUBSCRIPTION_DELETED sem buscar na API", async () => {
+    const getSubscription = vi.fn();
+    const subscriptions = subscriptionsMock(subscriptionRow());
+    const service = createSubscriptionService({
+      sessions: sessionsMock(OWNER_ID),
+      subscriptions,
+      gateway: gatewayMock({ getSubscription }),
+    });
+
+    const result = await service.handleWebhook(
+      { event: "SUBSCRIPTION_DELETED", subscription: { id: "sub_123" } },
+      WEBHOOK_TOKEN,
+    );
+
+    expect(result).toEqual({ success: true, data: { handled: true } });
+    expect(getSubscription).not.toHaveBeenCalled();
+    expect(subscriptions.upserts[0]!.status).toBe("cancelada");
+  });
+
+  it("marca inadimplente no PAYMENT_OVERDUE mesmo sem resposta da API", async () => {
+    const subscriptions = subscriptionsMock(subscriptionRow());
+    const service = createSubscriptionService({
+      sessions: sessionsMock(OWNER_ID),
+      subscriptions,
+      gateway: gatewayMock({
+        getSubscription: async () => {
+          throw new Error("Asaas fora do ar");
+        },
+      }),
+    });
+
+    const result = await service.handleWebhook(
+      {
+        event: "PAYMENT_OVERDUE",
+        payment: { id: "pay_123", subscription: "sub_123" },
+      },
+      WEBHOOK_TOKEN,
+    );
+
+    expect(result).toEqual({ success: true, data: { handled: true } });
+    expect(subscriptions.upserts[0]!.status).toBe("inadimplente");
   });
 
   it("ignora eventos desconhecidos sem erro", async () => {
     const service = createSubscriptionService({
       sessions: sessionsMock(OWNER_ID),
       subscriptions: subscriptionsMock(null),
-      gateway: gatewayMock({
-        verifyWebhookSignature: (payload: string) =>
-          JSON.parse(payload) as {
-            type: string;
-            data: { object: Record<string, unknown> };
-          },
-      }),
-    });
-    const payload = JSON.stringify({
-      type: "customer.created",
-      data: { object: { id: "cus_123" } },
+      gateway: gatewayMock(),
     });
 
-    const result = await service.handleWebhook(payload, signPayload(payload));
+    const result = await service.handleWebhook(
+      { event: "CUSTOMER_CREATED", customer: { id: "cus_123" } },
+      WEBHOOK_TOKEN,
+    );
 
     expect(result).toEqual({ success: true, data: { handled: false } });
   });

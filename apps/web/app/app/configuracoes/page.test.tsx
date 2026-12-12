@@ -397,7 +397,7 @@ describe("SettingsPage — logo do consultório", () => {
   });
 });
 
-describe("SettingsPage — plano e cobrança (Stripe)", () => {
+describe("SettingsPage — plano e cobrança (Asaas)", () => {
   const assignMock = vi.fn();
   const originalLocation = window.location;
 
@@ -421,7 +421,7 @@ describe("SettingsPage — plano e cobrança (Stripe)", () => {
     status: "sem_plano",
     renovacaoEm: null,
     cancelamentoAgendado: false,
-    stripeConfigurado: false,
+    asaasConfigurado: false,
   };
 
   const unicoAtivo: Assinatura = {
@@ -430,12 +430,12 @@ describe("SettingsPage — plano e cobrança (Stripe)", () => {
     status: "ativa",
     renovacaoEm: "2026-02-09T10:00:00.000Z",
     cancelamentoAgendado: false,
-    stripeConfigurado: true,
+    asaasConfigurado: true,
   };
 
   const semPlanoConfigurado: Assinatura = {
     ...semPlano,
-    stripeConfigurado: true,
+    asaasConfigurado: true,
   };
 
   function mockApi(assinatura: Assinatura | null) {
@@ -445,9 +445,9 @@ describe("SettingsPage — plano e cobrança (Stripe)", () => {
         if (path === "/me/subscription")
           return subscriptionResponse(assinatura ?? semPlano);
         if (path === "/me/subscription/checkout" && options?.method === "POST")
-          return { url: "https://checkout.stripe.com/pay/cs_test" };
+          return { url: "https://asaas.com/fatura/abc" };
         if (path === "/me/subscription/portal" && options?.method === "POST")
-          return { url: "https://billing.stripe.com/session/abc" };
+          return { url: "https://asaas.com/fatura/atual" };
         throw new Error(`rota não mockada: ${path}`);
       },
     );
@@ -479,7 +479,7 @@ describe("SettingsPage — plano e cobrança (Stripe)", () => {
     );
   }
 
-  it("mostra 'Sem plano ativo' e desabilita a assinatura sem Stripe configurado", async () => {
+  it("mostra 'Sem plano ativo' e desabilita a assinatura sem Asaas configurado", async () => {
     await openPlanoTab();
 
     expect(screen.getByText("Sem plano ativo")).toBeInTheDocument();
@@ -520,11 +520,11 @@ describe("SettingsPage — plano e cobrança (Stripe)", () => {
       ),
     );
     expect(assignMock).toHaveBeenCalledWith(
-      "https://billing.stripe.com/session/abc",
+      "https://asaas.com/fatura/atual",
     );
   });
 
-  it("assinar o plano único abre o checkout do Stripe", async () => {
+  it("assinar o plano único abre o checkout do Asaas", async () => {
     mockApi(semPlanoConfigurado);
     await openPlanoTab();
 
@@ -538,7 +538,7 @@ describe("SettingsPage — plano e cobrança (Stripe)", () => {
       ),
     );
     expect(assignMock).toHaveBeenCalledWith(
-      "https://checkout.stripe.com/pay/cs_test",
+      "https://asaas.com/fatura/abc",
     );
   });
 
@@ -618,7 +618,7 @@ describe("SettingsPage — aba por query string (?aba=)", () => {
     status: "sem_plano",
     renovacaoEm: null,
     cancelamentoAgendado: false,
-    stripeConfigurado: false,
+    asaasConfigurado: false,
   };
 
   beforeEach(() => {
