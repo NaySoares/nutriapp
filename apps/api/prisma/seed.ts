@@ -1537,6 +1537,115 @@ async function seed() {
         },
       });
     }
+
+    // Assinaturas de demonstração (validação visual da aba Plano):
+    // - demo@salgaapp.local (Dra. Ana Nutricionista): teste gratuito de
+    //   15 dias, como o cadastro cria (ver authService.register). O
+    //   início é a data do seed e o fim é +15 dias; a expiração é
+    //   derivada na leitura (statusAssinaturaEfetivo), então rodar o
+    //   seed de novo reinicia o teste. Sem cobranças: teste não cobra.
+    // - demo2@salgaapp.local (Dr. Bruno Nutricionista): plano Único
+    //   pago (R$ 35/mês), com cobranças fictícias para o histórico da
+    //   aba Plano: 2 pagas (cartão há 60 dias, Pix há 30 dias) e 1
+    //   pendente no vencimento do período vigente (próxima cobrança).
+    //   Sem IDs do gateway (asaasCustomerId/asaasSubscriptionId): são
+    //   fictícias, sem assinatura real no Asaas; a sincronização do
+    //   gateway não as sobrescreve sem credenciais configuradas.
+    // O admin (admin@salgaapp.local) fica sem assinatura, como uma
+    // conta sem plano. Logins/senhas no fim do seed.
+    await tx.assinatura.upsert({
+      where: { nutricionistaId: nutritionist.id },
+      create: {
+        nutricionistaId: nutritionist.id,
+        planoId: "unico",
+        status: "teste",
+        trialInicioEm: new Date(),
+        trialFimEm: dateOffset(15),
+      },
+      update: {
+        planoId: "unico",
+        status: "teste",
+        currentPeriodEnd: null,
+        cancelAtPeriodEnd: false,
+        cancelamentoMotivo: null,
+        asaasCustomerId: null,
+        asaasSubscriptionId: null,
+        proximaFormaPagamento: null,
+        trialInicioEm: new Date(),
+        trialFimEm: dateOffset(15),
+      },
+    });
+
+    const paidAssinaturaId = "b0000000-0000-4000-8000-000000000001";
+    await tx.assinatura.upsert({
+      where: { nutricionistaId: secondNutritionist.id },
+      create: {
+        id: paidAssinaturaId,
+        nutricionistaId: secondNutritionist.id,
+        planoId: "unico",
+        status: "ativa",
+        currentPeriodEnd: dateOffset(30),
+        proximaFormaPagamento: "cartao",
+      },
+      update: {
+        planoId: "unico",
+        status: "ativa",
+        currentPeriodEnd: dateOffset(30),
+        cancelAtPeriodEnd: false,
+        cancelamentoMotivo: null,
+        asaasCustomerId: null,
+        asaasSubscriptionId: null,
+        proximaFormaPagamento: "cartao",
+        trialInicioEm: null,
+        trialFimEm: null,
+      },
+    });
+
+    const paidCharges = [
+      {
+        id: "b0000000-0000-4000-8000-000000000002",
+        vencimentoDays: -60,
+        formaPagamento: "cartao" as const,
+        status: "paga" as const,
+        pagoDaysAgo: -60,
+      },
+      {
+        id: "b0000000-0000-4000-8000-000000000003",
+        vencimentoDays: -30,
+        formaPagamento: "pix" as const,
+        status: "paga" as const,
+        pagoDaysAgo: -30,
+      },
+      {
+        id: "b0000000-0000-4000-8000-000000000004",
+        vencimentoDays: 30,
+        formaPagamento: "cartao" as const,
+        status: "pendente" as const,
+        pagoDaysAgo: null,
+      },
+    ];
+    for (const charge of paidCharges) {
+      await tx.cobrancaAssinatura.upsert({
+        where: { id: charge.id },
+        create: {
+          id: charge.id,
+          assinaturaId: paidAssinaturaId,
+          valor: 35,
+          vencimento: dateOffset(charge.vencimentoDays),
+          formaPagamento: charge.formaPagamento,
+          status: charge.status,
+          pagoEm: charge.pagoDaysAgo === null ? null : dateOffset(charge.pagoDaysAgo),
+        },
+        update: {
+          assinaturaId: paidAssinaturaId,
+          valor: 35,
+          vencimento: dateOffset(charge.vencimentoDays),
+          formaPagamento: charge.formaPagamento,
+          status: charge.status,
+          pagoEm: charge.pagoDaysAgo === null ? null : dateOffset(charge.pagoDaysAgo),
+        },
+      });
+    }
   });
 
   // Eventos de demonstração para a tela de auditoria não abrir vazia.
@@ -1610,6 +1719,9 @@ async function seed() {
   console.info(`Login do segundo nutricionista: ${secondNutritionistEmail} (mesma senha)`);
   console.info(`Login do administrador: ${adminEmail}`);
   console.info(`Senha do administrador: ${adminPassword}`);
+  console.info("Assinaturas de demonstração (aba Plano):");
+  console.info(`- ${nutritionistEmail}: teste gratuito de 15 dias (plano Único), sem cobranças.`);
+  console.info(`- ${secondNutritionistEmail}: plano Único pago (R$ 35/mês), com 2 cobranças fictícias pagas (cartão e Pix) e 1 pendente na próxima cobrança.`);
   console.info("Use apenas em ambiente local/de desenvolvimento.");
 }
 
