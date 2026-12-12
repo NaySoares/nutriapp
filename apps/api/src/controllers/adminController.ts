@@ -3,6 +3,10 @@ import { z } from "zod";
 import {
   adminBroadcastCreateSchema,
   adminBroadcastListQuerySchema,
+  adminFinanceiroQuerySchema,
+  adminFinanceiroResponseSchema,
+  adminRelatorioPlataformaQuerySchema,
+  adminRelatorioPlataformaResponseSchema,
   adminUsuariosQuerySchema,
   atualizarPapelInputSchema,
   bloquearUsuarioInputSchema,
@@ -80,6 +84,47 @@ export function createAdminController(deps: {
       const result = await service.metrics(requireSession(request));
       if (!result.success) return sendErrorReply(result, reply);
       return reply.send(result.data);
+    },
+
+    // Financeiro da plataforma: receita de assinaturas e cobranças de
+    // todos os nutricionistas no mês (ver docs/decisoes.md).
+    financeiroAdmin: async (request: FastifyRequest, reply: FastifyReply) => {
+      const input = adminFinanceiroQuerySchema.safeParse(request.query);
+      if (!input.success) {
+        return validacaoInvalida(reply, input.error.flatten());
+      }
+
+      const result = await service.financeiroAdmin(
+        requireSession(request),
+        input.data
+      );
+      if (!result.success) return sendErrorReply(result, reply);
+      return reply.send(
+        adminFinanceiroResponseSchema.parse(result.data)
+      );
+    },
+
+    // Relatórios da plataforma: cadastros, atendimentos, medições,
+    // planos e receita de assinaturas no período (ver docs/decisoes.md).
+    relatorioPlataforma: async (
+      request: FastifyRequest,
+      reply: FastifyReply
+    ) => {
+      const input = adminRelatorioPlataformaQuerySchema.safeParse(
+        request.query
+      );
+      if (!input.success) {
+        return validacaoInvalida(reply, input.error.flatten());
+      }
+
+      const result = await service.relatorioPlataforma(
+        requireSession(request),
+        input.data
+      );
+      if (!result.success) return sendErrorReply(result, reply);
+      return reply.send(
+        adminRelatorioPlataformaResponseSchema.parse(result.data)
+      );
     },
 
     // Cancelar assinatura: ação independente do bloqueio, com motivo
