@@ -117,10 +117,10 @@ button { cursor: pointer; }
 .bar-fill { height: 100%; border-radius: 6px; background: #4b956a; }
 
 input[type="range"] { -webkit-appearance: none; appearance: none; width: 100%; height: 16px; background: transparent; outline: none; cursor: pointer; }
-input[type="range"]::-webkit-slider-runnable-track { height: 6px; border-radius: 999px; background: linear-gradient(to right, var(--green) 0%, var(--green) var(--range-fill, 0%), var(--panel-soft) var(--range-fill, 0%), var(--panel-soft) 100%); }
-input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 16px; height: 16px; margin-top: -5px; border-radius: 50%; background: var(--green); border: none; cursor: pointer; }
-input[type="range"]::-moz-range-track { height: 6px; border-radius: 999px; background: linear-gradient(to right, var(--green) 0%, var(--green) var(--range-fill, 0%), var(--panel-soft) var(--range-fill, 0%), var(--panel-soft) 100%); }
-input[type="range"]::-moz-range-thumb { width: 16px; height: 16px; border-radius: 50%; background: var(--green); border: none; cursor: pointer; }
+input[type="range"]::-webkit-slider-runnable-track { height: 6px; border-radius: 999px; background: linear-gradient(to right, var(--range-color, var(--green)) 0%, var(--range-color, var(--green)) var(--range-fill, 0%), var(--panel-soft) var(--range-fill, 0%), var(--panel-soft) 100%); }
+input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 16px; height: 16px; margin-top: -5px; border-radius: 50%; background: var(--range-color, var(--green)); border: none; cursor: pointer; }
+input[type="range"]::-moz-range-track { height: 6px; border-radius: 999px; background: linear-gradient(to right, var(--range-color, var(--green)) 0%, var(--range-color, var(--green)) var(--range-fill, 0%), var(--panel-soft) var(--range-fill, 0%), var(--panel-soft) 100%); }
+input[type="range"]::-moz-range-thumb { width: 16px; height: 16px; border-radius: 50%; background: var(--range-color, var(--green)); border: none; cursor: pointer; }
 input[type="range"]:focus-visible { outline: 2px solid var(--line-strong); outline-offset: 2px; }
 
 .fin-bar { display: flex; flex-direction: column; align-items: center; justify-content: end; gap: 7px; height: 118px; flex: 1; }
