@@ -5,6 +5,8 @@ import {
   ArrowLeftRight,
   Check,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Clock3,
   Copy,
   Info,
@@ -42,6 +44,8 @@ import {
   type PlanoPacientePage,
   type PlanoPacienteRecord,
   type PlanoPacienteResumo,
+  type RefeicaoEspecialPlano,
+  type SubstitutoPlano,
 } from "@salgaapp/shared";
 import { apiRequest } from "../../lib/api";
 import { confirmarAcaoEmPersona } from "../../lib/persona";
@@ -133,7 +137,100 @@ function por100DoItemRefeicao(
   };
 }
 
-/** Totais de uma porção a partir dos valores por 100 g (null nunca vira zero). */
+/** Valores por 100 g a partir dos nutrientes de uma porção (snapshot). */
+function por100DaPorcao(
+  gramas: number,
+  valores: { [K in keyof NutrientesPorcao]?: number | null },
+): NutrientesPorcao | null {
+  if (gramas <= 0) return null;
+  const por100 = (valor: number | null | undefined) =>
+    valor === null || valor === undefined ? null : (valor * 100) / gramas;
+  return {
+    energiaKcal: por100(valores.energiaKcal),
+    proteinaG: por100(valores.proteinaG),
+    lipidiosG: por100(valores.lipidiosG),
+    carboidratoG: por100(valores.carboidratoG),
+    fibraG: por100(valores.fibraG),
+    sodioMg: por100(valores.sodioMg),
+  };
+}
+
+/** Alimento de uma receita dentro de um "alimento especial" (snapshot). */
+function itemEditFromSnapshot(
+  alimento: SubstitutoPlano,
+  key: string,
+  ordem: number,
+): ItemEdit {
+  return {
+    key,
+    id: null,
+    alimentoId: alimento.alimentoId ?? null,
+    alimentoNome: alimento.alimentoNome,
+    gramas: alimento.gramas,
+    medidaId: null,
+    medidaDescricao: null,
+    quantidadeMedida: null,
+    ordem,
+    por100: por100DaPorcao(alimento.gramas, alimento),
+    substitutos: [],
+    refeicaoEspecial: null,
+  };
+}
+
+function refeicaoEspecialEditFromRecord(
+  especial: RefeicaoEspecialPlano,
+  keyPrefix: string,
+): RefeicaoEspecialEdit {
+  return {
+    refeicaoId: especial.refeicaoId,
+    nome: especial.nome,
+    descricao: especial.descricao ?? null,
+    tipo: especial.tipo,
+    itens: especial.itens.map((alimento, index) =>
+      itemEditFromSnapshot(alimento, `${keyPrefix}-esp-${index}`, index),
+    ),
+    expandida: true,
+  };
+}
+
+/** Totais dos nutrientes de um "alimento especial" (soma dos alimentos). */
+function totaisEspecial(especial: RefeicaoEspecialEdit): NutrientesPorcao {
+  const porcoes = especial.itens.map((item) =>
+    valoresDaPorcao(item.por100, item.gramas),
+  );
+  const soma = (campo: keyof NutrientesPorcao) =>
+    porcoes.reduce((total, porcao) => total + (porcao[campo] ?? 0), 0);
+  const algumNulo = (campo: keyof NutrientesPorcao) =>
+    porcoes.some((porcao) => porcao[campo] === null);
+  const total = (campo: keyof NutrientesPorcao): number | null =>
+    algumNulo(campo) ? null : soma(campo);
+  return {
+    energiaKcal: total("energiaKcal"),
+    proteinaG: total("proteinaG"),
+    lipidiosG: total("lipidiosG"),
+    carboidratoG: total("carboidratoG"),
+    fibraG: total("fibraG"),
+    sodioMg: total("sodioMg"),
+  };
+}
+
+/**
+ * Recalcula um "alimento especial" depois de mudar a quantidade de um
+ * alimento dele: a porção do item vira a soma das porções, e os valores
+ * por 100 g acompanham a soma dos nutrientes. Receita preparada (sem
+ * alimentos dentro) mantém a porção e os valores da receita.
+ */
+function recalcularEspecial(item: ItemEdit): ItemEdit {
+  const especial = item.refeicaoEspecial;
+  if (!especial || especial.itens.length === 0) return item;
+  const gramas = especial.itens.reduce((total, sub) => total + sub.gramas, 0);
+  const totais = totaisEspecial(especial);
+  return {
+    ...item,
+    gramas,
+    por100: por100DaPorcao(gramas, totais),
+  };
+}
 function valoresDaPorcao(
   por100: NutrientesPorcao | null,
   gramas: number,
@@ -201,6 +298,30 @@ interface ItemEdit {
    * (quantidade, macros), mas NÃO somam nos macros do prontuário.
    */
   substitutos: SubstituteEdit[];
+  /**
+   * Refeição cadastrada (receita) que entrou como UM item desta refeição
+   * do dia — o "alimento especial": os alimentos da receita vivem dentro
+   * dele, com quantidade ajustável, e ele NÃO cria uma nova refeição do
+   * dia. Null nos itens normais.
+   */
+  refeicaoEspecial: RefeicaoEspecialEdit | null;
+}
+
+/**
+ * "Alimento especial" da ficha: uma receita dentro de um item da
+ * refeição do dia. Os alimentos da receita são itens editáveis (porção
+ * ajustável); os macros do item são a soma deles na porção. Receita
+ * preparada não tem alimentos — `itens` vem vazio e os macros do item
+ * são os gravados na receita.
+ */
+interface RefeicaoEspecialEdit {
+  refeicaoId: string;
+  nome: string;
+  descricao: string | null;
+  tipo: "preparada" | "composta";
+  itens: ItemEdit[];
+  /** Exibição: mostra os alimentos da receita dentro do item. */
+  expandida: boolean;
 }
 
 interface MealEdit {
@@ -285,6 +406,9 @@ function itemEditFromRecord(
     substitutos: (item.substitutos ?? []).map((substituto, index) =>
       substituteEditFromRecord(substituto, `${key}-sub-${index}`),
     ),
+    refeicaoEspecial: item.refeicaoEspecial
+      ? refeicaoEspecialEditFromRecord(item.refeicaoEspecial, key)
+      : null,
   };
 }
 
@@ -323,6 +447,10 @@ export function PlanosPacienteTab({ pacienteId }: { pacienteId: string }) {
   const [ultimaMedicao, setUltimaMedicao] = useState<MeasurementRecord | null>(null);
   const [notice, setNotice] = useState("");
   const [saving, setSaving] = useState<"idle" | "saving" | "saved" | "error">("idle");
+  // Indicador discreto de salvamento automático: hora do último save
+  // confirmado. Some sozinho alguns segundos depois (ver efeito abaixo).
+  const [ultimoSalvoEm, setUltimoSalvoEm] = useState<Date | null>(null);
+  const [mostrarSalvo, setMostrarSalvo] = useState(false);
   const [excluirArmado, setExcluirArmado] = useState<string | null>(null);
   const [aplicandoModelo, setAplicandoModelo] = useState(false);
 
@@ -357,15 +485,14 @@ export function PlanosPacienteTab({ pacienteId }: { pacienteId: string }) {
   const [subSelectedId, setSubSelectedId] = useState("");
   const [subSelectedAmount, setSubSelectedAmount] = useState("100");
   // Modal "Adicionar refeição": busca no catálogo de refeições
-  // cadastradas e adiciona a escolhida como refeição do plano.
-  const [showAddMeal, setShowAddMeal] = useState(false);
+  // cadastradas e adiciona a escolhida como "alimento especial" dentro
+  // da refeição do dia de onde o botão foi clicado (não cria uma nova
+  // refeição do dia). Guarda a chave da refeição-alvo.
+  const [showAddMeal, setShowAddMeal] = useState<string | null>(null);
   const [mealQuery, setMealQuery] = useState("");
   const [mealResults, setMealResults] = useState<MealListData[]>([]);
   const [mealLoading, setMealLoading] = useState(false);
   const [selectedMealId, setSelectedMealId] = useState("");
-  const [addMealCategoria, setAddMealCategoria] =
-    useState<CategoriaRefeicao>("almoco");
-  const [addMealHorario, setAddMealHorario] = useState("");
 
   const keyCounter = useRef(0);
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -545,23 +672,55 @@ export function PlanosPacienteTab({ pacienteId }: { pacienteId: string }) {
       horario: meal.horario ?? undefined,
       ordem,
       porcaoGramas: meal.porcaoGramas ?? undefined,
-      itens: meal.itens.map((item, ordemItem) => ({
-        alimentoId: item.alimentoId ?? undefined,
-        alimentoNome: item.alimentoNome,
-        gramas: item.gramas,
-        medidaId: item.medidaId ?? undefined,
-        medidaDescricao: item.medidaDescricao ?? undefined,
-        quantidadeMedida: item.quantidadeMedida ?? undefined,
-        ordem: ordemItem,
-        // Substitutos viajam junto com o item e são salvos no plano; os
-        // totais do plano somam só os itens normais (ver `totaisLocais`).
-        substitutos: item.substitutos.map((sub) => ({
-          alimentoId: sub.alimentoId ?? undefined,
-          alimentoNome: sub.alimentoNome,
-          gramas: sub.gramas,
-          ...valoresDaPorcao(sub.por100, sub.gramas),
-        })),
-      })),
+      itens: meal.itens.map((item, ordemItem) => {
+        if (item.refeicaoEspecial) {
+          // "Alimento especial": um item só, com a receita dentro. Os
+          // nutrientes do item são a soma dos alimentos da receita na
+          // porção — o servidor guarda os valores enviados (sem
+          // alimentoId, não há o que recalcular do catálogo).
+          const especial = item.refeicaoEspecial;
+          return {
+            alimentoId: undefined,
+            alimentoNome: especial.nome,
+            gramas: item.gramas,
+            medidaId: undefined,
+            medidaDescricao: undefined,
+            quantidadeMedida: undefined,
+            ordem: ordemItem,
+            substitutos: [],
+            refeicaoEspecial: {
+              refeicaoId: especial.refeicaoId,
+              nome: especial.nome,
+              descricao: especial.descricao ?? undefined,
+              tipo: especial.tipo,
+              itens: especial.itens.map((sub) => ({
+                alimentoId: sub.alimentoId ?? undefined,
+                alimentoNome: sub.alimentoNome,
+                gramas: sub.gramas,
+                ...valoresDaPorcao(sub.por100, sub.gramas),
+              })),
+            },
+            ...valoresDaPorcao(item.por100, item.gramas),
+          };
+        }
+        return {
+          alimentoId: item.alimentoId ?? undefined,
+          alimentoNome: item.alimentoNome,
+          gramas: item.gramas,
+          medidaId: item.medidaId ?? undefined,
+          medidaDescricao: item.medidaDescricao ?? undefined,
+          quantidadeMedida: item.quantidadeMedida ?? undefined,
+          ordem: ordemItem,
+          // Substitutos viajam junto com o item e são salvos no plano; os
+          // totais do plano somam só os itens normais (ver `totaisLocais`).
+          substitutos: item.substitutos.map((sub) => ({
+            alimentoId: sub.alimentoId ?? undefined,
+            alimentoNome: sub.alimentoNome,
+            gramas: sub.gramas,
+            ...valoresDaPorcao(sub.por100, sub.gramas),
+          })),
+        };
+      }),
     }));
   }, []);
 
@@ -672,6 +831,8 @@ export function PlanosPacienteTab({ pacienteId }: { pacienteId: string }) {
         void carregarResumo(plano.id);
       }
       setSaving("saved");
+      setUltimoSalvoEm(new Date());
+      setMostrarSalvo(true);
     } catch (error) {
       setSaving("error");
       toast.error(
@@ -692,6 +853,14 @@ export function PlanosPacienteTab({ pacienteId }: { pacienteId: string }) {
     persona,
   ]);
 
+  // O indicador de "Salvo" some sozinho: é só um aviso discreto de que
+  // o autosave confirmou, não um estado permanente da tela.
+  useEffect(() => {
+    if (!mostrarSalvo) return;
+    const timer = setTimeout(() => setMostrarSalvo(false), 4000);
+    return () => clearTimeout(timer);
+  }, [mostrarSalvo, ultimoSalvoEm]);
+
   // Autosave com debounce: edições locais viram dados reais sem botão de salvar.
   useEffect(() => {
     if (!mealsDirty.current && !planDirty.current) return;
@@ -707,12 +876,12 @@ export function PlanosPacienteTab({ pacienteId }: { pacienteId: string }) {
   // ESC fecha os modais da aba (adicionar alimento, adicionar refeição e
   // nova refeição).
   useEffect(() => {
-    if (showAddFood === null && !showNewMeal && !showAddMeal) return;
+    if (showAddFood === null && !showNewMeal && showAddMeal === null) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         setShowAddFood(null);
         setShowNewMeal(false);
-        setShowAddMeal(false);
+        setShowAddMeal(null);
       }
     };
     window.addEventListener("keydown", onKeyDown);
@@ -774,6 +943,86 @@ export function PlanosPacienteTab({ pacienteId }: { pacienteId: string }) {
     notify("Refeição removida.");
   }
 
+  /** Muda a porção de um alimento dentro de um "alimento especial". */
+  function updateEspecialAmount(
+    mealKey: string,
+    itemKey: string,
+    subKey: string,
+    amount: number,
+  ) {
+    const gramas = Number.isNaN(amount) ? 0 : Math.max(0, amount);
+    atualizarMeals((current) =>
+      current.map((meal) =>
+        meal.key !== mealKey
+          ? meal
+          : desvincularSePreciso({
+              ...meal,
+              itens: meal.itens.map((item) => {
+                if (item.key !== itemKey || !item.refeicaoEspecial) return item;
+                return recalcularEspecial({
+                  ...item,
+                  refeicaoEspecial: {
+                    ...item.refeicaoEspecial,
+                    itens: item.refeicaoEspecial.itens.map((sub) =>
+                      sub.key === subKey ? { ...sub, gramas } : sub,
+                    ),
+                  },
+                });
+              }),
+            }),
+      ),
+    );
+  }
+
+  /** Remove um alimento de dentro de um "alimento especial". */
+  function removeEspecialFood(mealKey: string, itemKey: string, subKey: string) {
+    atualizarMeals((current) =>
+      current.map((meal) =>
+        meal.key !== mealKey
+          ? meal
+          : desvincularSePreciso({
+              ...meal,
+              itens: meal.itens.map((item) => {
+                if (item.key !== itemKey || !item.refeicaoEspecial) return item;
+                return recalcularEspecial({
+                  ...item,
+                  refeicaoEspecial: {
+                    ...item.refeicaoEspecial,
+                    itens: item.refeicaoEspecial.itens.filter(
+                      (sub) => sub.key !== subKey,
+                    ),
+                  },
+                });
+              }),
+            }),
+      ),
+    );
+  }
+
+  /** Mostra/oculta os alimentos dentro de um "alimento especial". */
+  function toggleEspecial(mealKey: string, itemKey: string) {
+    setMeals((current) =>
+      current.map((meal) =>
+        meal.key !== mealKey
+          ? meal
+          : {
+              ...meal,
+              itens: meal.itens.map((item) =>
+                item.key !== itemKey || !item.refeicaoEspecial
+                  ? item
+                  : {
+                      ...item,
+                      refeicaoEspecial: {
+                        ...item.refeicaoEspecial,
+                        expandida: !item.refeicaoEspecial.expandida,
+                      },
+                    },
+              ),
+            },
+      ),
+    );
+  }
+
   function addFood(mealKey: string) {
     const food = foodResults.find((item) => item.id === selectedFoodId);
     if (!food) return;
@@ -798,6 +1047,7 @@ export function PlanosPacienteTab({ pacienteId }: { pacienteId: string }) {
                   ordem: meal.itens.length,
                   por100: por100DoAlimento(food),
                   substitutos: [],
+                  refeicaoEspecial: null,
                 },
               ],
             }),
@@ -1059,16 +1309,15 @@ export function PlanosPacienteTab({ pacienteId }: { pacienteId: string }) {
   }
 
   /**
-   * Adiciona uma refeição cadastrada ao plano: vira uma refeição do plano
-   * vinculada à receita (`refeicaoId`), na categoria e no horário
-   * escolhidos. Os itens da receita entram como cópia local para os
-   * totais aparecerem na hora; ao salvar, o servidor remonta o snapshot
-   * a partir da receita — editar ou apagar a receita depois nunca quebra
-   * o plano. Refeição preparada não tem itens: os macros dela vivem no
-   * resumo do servidor. Editar os itens desvincula da receita, como já
-   * acontece com as refeições vindas de modelo.
+   * Adiciona uma refeição cadastrada ao plano como "alimento especial"
+   * dentro da refeição do dia de onde o botão foi clicado: ela entra como
+   * UM item na lista de alimentos, com os alimentos dela dentro e a
+   * quantidade ajustável — e NÃO cria uma nova refeição do dia. O plano
+   * guarda uma cópia (snapshot) dos alimentos, então editar ou apagar a
+   * receita depois nunca quebra o plano. Receita preparada não tem
+   * alimentos: entra com os macros gravados na receita.
    */
-  function addMeal() {
+  function addMeal(mealKey: string) {
     const receita = mealResults.find((item) => item.id === selectedMealId);
     if (!receita) return;
     const itens: ItemEdit[] = [...receita.itens]
@@ -1085,35 +1334,75 @@ export function PlanosPacienteTab({ pacienteId }: { pacienteId: string }) {
         ordem: index,
         por100: por100DoItemRefeicao(item.alimento),
         substitutos: [],
+        refeicaoEspecial: null,
       }));
-    setMeals((current) =>
-      [
-        ...current,
-        {
-          key: nextKey("meal"),
-          id: null,
-          refeicaoId: receita.id,
-          desvinculada: false,
-          nome: receita.nome,
-          descricao: receita.descricao,
-          tipo: receita.tipo,
-          categoria: addMealCategoria,
-          horario: addMealHorario || null,
-          ordem: current.length,
-          porcaoGramas:
-            receita.porcaoGramas ??
-            itens.reduce((total, item) => total + item.gramas, 0),
-          itens,
-        },
-      ].sort((a, b) => (a.horario ?? "").localeCompare(b.horario ?? "")),
+    const porcao =
+      receita.tipo === "composta"
+        ? itens.reduce((total, item) => total + item.gramas, 0)
+        : (receita.porcaoGramas ?? 0);
+    if (porcao <= 0) {
+      notify("A receita não tem uma porção definida para entrar no plano.");
+      return;
+    }
+    const por100Especial =
+      receita.tipo === "composta"
+        ? por100DaPorcao(
+            porcao,
+            totaisEspecial({
+              refeicaoId: receita.id,
+              nome: receita.nome,
+              descricao: receita.descricao,
+              tipo: receita.tipo,
+              itens,
+              expandida: true,
+            }),
+          )
+        : por100DaPorcao(porcao, {
+            energiaKcal: receita.energiaKcal,
+            proteinaG: receita.proteinaG,
+            lipidiosG: receita.lipidiosG,
+            carboidratoG: receita.carboidratoG,
+            fibraG: receita.fibraG,
+            sodioMg: receita.sodioMg,
+          });
+    atualizarMeals((current) =>
+      current.map((meal) =>
+        meal.key !== mealKey
+          ? meal
+          : desvincularSePreciso({
+              ...meal,
+              itens: [
+                ...meal.itens,
+                {
+                  key: nextKey("item"),
+                  id: null,
+                  alimentoId: null,
+                  alimentoNome: receita.nome,
+                  gramas: porcao,
+                  medidaId: null,
+                  medidaDescricao: null,
+                  quantidadeMedida: null,
+                  ordem: meal.itens.length,
+                  por100: por100Especial,
+                  substitutos: [],
+                  refeicaoEspecial: {
+                    refeicaoId: receita.id,
+                    nome: receita.nome,
+                    descricao: receita.descricao,
+                    tipo: receita.tipo,
+                    itens,
+                    expandida: true,
+                  },
+                },
+              ],
+            }),
+      ),
     );
-    marcarMealsSujas();
-    setShowAddMeal(false);
+    setShowAddMeal(null);
     setMealQuery("");
     setMealResults([]);
     setSelectedMealId("");
-    setAddMealHorario("");
-    notify(`${receita.nome} adicionada ao plano.`);
+    notify(`${receita.nome} adicionada como alimento especial na refeição.`);
   }
 
   function printPlan() {
@@ -1244,11 +1533,13 @@ export function PlanosPacienteTab({ pacienteId }: { pacienteId: string }) {
           <span className="ml-auto text-[11px] text-[var(--muted)]">
             {saving === "saving"
               ? "Salvando…"
-              : saving === "saved"
-                ? "Salvo"
-                : saving === "error"
-                  ? "Erro ao salvar — tente editar novamente"
-                  : ""}
+              : saving === "saved" && ultimoSalvoEm
+                ? `Salvo às ${ultimoSalvoEm.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}`
+                : saving === "saved"
+                  ? "Salvo"
+                  : saving === "error"
+                    ? "Erro ao salvar — tente editar novamente"
+                    : ""}
           </span>
         </div>
       )}
@@ -1571,18 +1862,6 @@ export function PlanosPacienteTab({ pacienteId }: { pacienteId: string }) {
             </div>
             <div className="flex flex-wrap gap-2">
               <button
-                className="btn-secondary print:hidden"
-                onClick={() => {
-                  setShowAddMeal(true);
-                  setMealQuery("");
-                  setMealResults([]);
-                  setSelectedMealId("");
-                }}
-              >
-                <Utensils size={14} />
-                Adicionar refeição
-              </button>
-              <button
                 className="btn-primary print:hidden"
                 onClick={() => setShowNewMeal(true)}
               >
@@ -1645,6 +1924,27 @@ export function PlanosPacienteTab({ pacienteId }: { pacienteId: string }) {
               <div className="p-4">
                 <div className="space-y-2">
                   {meal.itens.map((food) => {
+                    if (food.refeicaoEspecial) {
+                      return (
+                        <EspecialItemRow
+                          key={food.key}
+                          food={food}
+                          onToggle={() => toggleEspecial(meal.key, food.key)}
+                          onUpdateAmount={(subKey, amount) =>
+                            updateEspecialAmount(
+                              meal.key,
+                              food.key,
+                              subKey,
+                              amount,
+                            )
+                          }
+                          onRemoveFood={(subKey) =>
+                            removeEspecialFood(meal.key, food.key, subKey)
+                          }
+                          onRemove={() => removeFood(meal.key, food.key)}
+                        />
+                      );
+                    }
                     const valores = valoresDaPorcao(food.por100, food.gramas);
                     return (
                       <div
@@ -1907,18 +2207,33 @@ export function PlanosPacienteTab({ pacienteId }: { pacienteId: string }) {
                     );
                   })}
                 </div>
-                <button
-                  onClick={() => {
-                    setShowAddFood(meal.key);
-                    setFoodQuery("");
-                    setFoodResults([]);
-                    setSelectedFoodId("");
-                  }}
-                  className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-lg border border-dashed border-[var(--line-strong)] py-2.5 text-[11px] font-semibold text-[var(--green-text)] hover:bg-[var(--panel-soft)] print:hidden"
-                >
-                  <Plus size={13} />
-                  Adicionar alimento
-                </button>
+                <div className="mt-3 flex flex-col gap-2 sm:flex-row print:hidden">
+                  <button
+                    onClick={() => {
+                      setShowAddFood(meal.key);
+                      setFoodQuery("");
+                      setFoodResults([]);
+                      setSelectedFoodId("");
+                    }}
+                    className="flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-dashed border-[var(--line-strong)] py-2.5 text-[11px] font-semibold text-[var(--green-text)] hover:bg-[var(--panel-soft)]"
+                  >
+                    <Plus size={13} />
+                    Adicionar alimento
+                  </button>
+                  <button
+                    onClick={() => {
+                      setShowAddMeal(meal.key);
+                      setMealQuery("");
+                      setMealResults([]);
+                      setSelectedMealId("");
+                    }}
+                    aria-label={`Adicionar refeição em ${meal.nome}`}
+                    className="flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-dashed border-[var(--blue)] py-2.5 text-[11px] font-semibold text-[var(--blue-text)] hover:bg-[var(--blue-soft)]"
+                  >
+                    <Utensils size={13} />
+                    Adicionar refeição
+                  </button>
+                </div>
               </div>
             </div>
           ))}
@@ -2060,7 +2375,7 @@ export function PlanosPacienteTab({ pacienteId }: { pacienteId: string }) {
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-[#17251c]/35 p-4"
           onMouseDown={(e) => {
-            if (e.target === e.currentTarget) setShowAddMeal(false);
+            if (e.target === e.currentTarget) setShowAddMeal(null);
           }}
         >
           <div className="w-full max-w-lg rounded-2xl bg-[var(--panel)] p-5 shadow-xl">
@@ -2068,12 +2383,13 @@ export function PlanosPacienteTab({ pacienteId }: { pacienteId: string }) {
               <div>
                 <h3 className="text-[16px] font-bold">Adicionar refeição</h3>
                 <p className="mt-1 text-[11px] text-[var(--muted)]">
-                  Busque uma refeição cadastrada e escolha em qual momento
-                  do dia ela entra no plano.
+                  Busque uma refeição cadastrada. Ela entra como um alimento
+                  especial dentro desta refeição do dia, com os alimentos
+                  dela e a quantidade ajustável.
                 </p>
               </div>
               <button
-                onClick={() => setShowAddMeal(false)}
+                onClick={() => setShowAddMeal(null)}
                 className="rounded-lg p-1.5 text-[var(--muted)] hover:bg-[var(--panel-soft)]"
               >
                 <X size={17} />
@@ -2124,47 +2440,9 @@ export function PlanosPacienteTab({ pacienteId }: { pacienteId: string }) {
                 </button>
               ))}
             </div>
-            <div className="mt-4 flex items-end gap-3">
-              <div className="flex-1">
-                <label className="mb-1.5 block text-[11px] font-semibold text-[var(--muted)]">
-                  Categoria
-                </label>
-                <select
-                  aria-label="Categoria da refeição"
-                  value={addMealCategoria}
-                  onChange={(e) => {
-                    const categoria = e.target.value as CategoriaRefeicao;
-                    setAddMealCategoria(categoria);
-                  }}
-                  className="form-control"
-                >
-                  {(Object.keys(CATEGORIA_LABELS) as CategoriaRefeicao[]).map(
-                    (categoria) => (
-                      <option key={categoria} value={categoria}>
-                        {CATEGORIA_LABELS[categoria]}
-                      </option>
-                    ),
-                  )}
-                </select>
-              </div>
-              <div>
-                <label className="mb-1.5 block text-[11px] font-semibold text-[var(--muted)]">
-                  Horário
-                </label>
-                <input
-                  aria-label="Horário da refeição"
-                  type="time"
-                  value={addMealHorario}
-                  onChange={(e) => {
-                    setAddMealHorario(e.target.value);
-                    if (e.target.value)
-                      setAddMealCategoria(categoriaPorHorario(e.target.value));
-                  }}
-                  className="form-control"
-                />
-              </div>
+            <div className="mt-4 flex justify-end">
               <button
-                onClick={addMeal}
+                onClick={() => showAddMeal && addMeal(showAddMeal)}
                 className="btn-primary"
                 disabled={!selectedMealId}
               >
@@ -2173,8 +2451,9 @@ export function PlanosPacienteTab({ pacienteId }: { pacienteId: string }) {
               </button>
             </div>
             <p className="mt-2 text-[10px] text-[var(--muted)]">
-              A refeição entra vinculada à receita: o plano guarda uma cópia
-              dos alimentos, e mudar a receita depois não altera este plano.
+              A refeição entra como um alimento especial dentro da refeição
+              do dia: o plano guarda uma cópia dos alimentos, e mudar a
+              receita depois não altera este plano.
             </p>
           </div>
         </div>
@@ -2282,6 +2561,19 @@ export function PlanosPacienteTab({ pacienteId }: { pacienteId: string }) {
           <button onClick={() => setNotice("")} className="ml-2 text-white/70">
             <X size={14} />
           </button>
+        </div>
+      )}
+      {mostrarSalvo && ultimoSalvoEm && (
+        <div
+          role="status"
+          className="fixed bottom-5 left-5 z-40 flex items-center gap-1.5 rounded-full border border-[var(--line)] bg-[var(--panel)] px-3 py-1.5 text-[11px] text-[var(--muted)] shadow-lg print:hidden"
+        >
+          <Check size={13} className="shrink-0 text-[var(--green-text)]" />
+          Salvo às{" "}
+          {ultimoSalvoEm.toLocaleTimeString("pt-BR", {
+            hour: "2-digit",
+            minute: "2-digit",
+          })}
         </div>
       )}
     </div>
@@ -2493,6 +2785,156 @@ function AplicarModeloPanel({
   );
 }
 
+/**
+ * Um "alimento especial" dentro de uma refeição do dia: uma receita que
+ * entrou como UM item, com os alimentos dela dentro e a quantidade de
+ * cada um ajustável. Os macros do item são a soma dos alimentos na
+ * porção — os totais da refeição e do plano não mudam por ele ser um
+ * grupo. Remover o item remove a receita inteira do plano.
+ */
+function EspecialItemRow({
+  food,
+  onToggle,
+  onUpdateAmount,
+  onRemoveFood,
+  onRemove,
+}: {
+  food: ItemEdit;
+  onToggle: () => void;
+  onUpdateAmount: (subKey: string, amount: number) => void;
+  onRemoveFood: (subKey: string) => void;
+  onRemove: () => void;
+}) {
+  const especial = food.refeicaoEspecial;
+  if (!especial) return null;
+  const valores = valoresDaPorcao(food.por100, food.gramas);
+  return (
+    <div className="rounded-lg border border-[var(--line)] bg-[var(--panel-soft)] p-3">
+      <div className="flex flex-wrap items-center gap-3">
+        <button
+          type="button"
+          onClick={onToggle}
+          aria-expanded={especial.expandida}
+          aria-label={`${especial.expandida ? "Ocultar" : "Mostrar"} alimentos de ${especial.nome}`}
+          className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-[var(--blue-soft)] text-[var(--blue-text)]"
+        >
+          <Utensils size={14} />
+        </button>
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-2 text-[11px] font-semibold">
+            {especial.nome}
+            <span className="rounded-full bg-[var(--blue-soft)] px-2 py-0.5 text-[10px] font-semibold text-[var(--blue-text)]">
+              Refeição
+            </span>
+            <span className="text-[10px] font-normal text-[var(--muted)]">
+              {food.gramas} g no total
+            </span>
+          </div>
+          <div className="mt-1 text-[10px] text-[var(--muted)]">
+            {valores.energiaKcal === null
+              ? "—"
+              : `${fmt(valores.energiaKcal)} kcal`}{" "}
+            · C{" "}
+            {valores.carboidratoG === null
+              ? "—"
+              : `${fmt(valores.carboidratoG, 1)}g`}{" "}
+            · P{" "}
+            {valores.proteinaG === null
+              ? "—"
+              : `${fmt(valores.proteinaG, 1)}g`}{" "}
+            · L{" "}
+            {valores.lipidiosG === null
+              ? "—"
+              : `${fmt(valores.lipidiosG, 1)}g`}
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={onToggle}
+          aria-label={`${especial.expandida ? "Ocultar" : "Mostrar"} alimentos de ${especial.nome}`}
+          className="rounded-md p-1.5 text-[var(--muted)] hover:bg-[var(--panel)] print:hidden"
+        >
+          {especial.expandida ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
+        </button>
+        <button
+          type="button"
+          className="rounded-md p-1.5 text-[var(--muted)] hover:bg-[var(--red-soft)] hover:text-[var(--red-text)] print:hidden"
+          onClick={onRemove}
+          title="Remover refeição do plano"
+          aria-label={`Remover ${especial.nome} do plano`}
+        >
+          <Trash2 size={13} />
+        </button>
+      </div>
+      {especial.expandida && (
+        <div className="mt-2 space-y-2 border-t border-dashed border-[var(--line)] pt-2">
+          {especial.itens.map((sub) => {
+            const valoresSub = valoresDaPorcao(sub.por100, sub.gramas);
+            return (
+              <div
+                key={sub.key}
+                className="flex flex-wrap items-center gap-3 rounded-lg border border-[var(--line)] bg-[var(--panel)] p-2"
+              >
+                <div className="min-w-0 flex-1">
+                  <div className="text-[11px] font-semibold">
+                    {sub.alimentoNome}
+                  </div>
+                  <div className="mt-1 text-[10px] text-[var(--muted)]">
+                    {valoresSub.energiaKcal === null
+                      ? "—"
+                      : `${fmt(valoresSub.energiaKcal)} kcal`}{" "}
+                    · C{" "}
+                    {valoresSub.carboidratoG === null
+                      ? "—"
+                      : `${fmt(valoresSub.carboidratoG, 1)}g`}{" "}
+                    · P{" "}
+                    {valoresSub.proteinaG === null
+                      ? "—"
+                      : `${fmt(valoresSub.proteinaG, 1)}g`}{" "}
+                    · L{" "}
+                    {valoresSub.lipidiosG === null
+                      ? "—"
+                      : `${fmt(valoresSub.lipidiosG, 1)}g`}
+                  </div>
+                </div>
+                <label className="flex items-center gap-1 text-[10px] text-[var(--muted)]">
+                  Porção{" "}
+                  <input
+                    aria-label={`Porção de ${sub.alimentoNome} em gramas`}
+                    type="number"
+                    min="0"
+                    value={sub.gramas}
+                    onChange={(e) =>
+                      onUpdateAmount(sub.key, Number(e.target.value))
+                    }
+                    className="w-16 rounded-md border border-[var(--line)] bg-[var(--panel)] px-2 py-1 text-[11px] text-[var(--ink)] print:hidden"
+                  />
+                  <span className="hidden print:inline">{sub.gramas} g</span>
+                  <span>g</span>
+                </label>
+                <button
+                  type="button"
+                  className="rounded-md p-1.5 text-[var(--muted)] hover:bg-[var(--red-soft)] hover:text-[var(--red-text)] print:hidden"
+                  onClick={() => onRemoveFood(sub.key)}
+                  title="Remover alimento da refeição"
+                  aria-label={`Remover ${sub.alimentoNome} da refeição`}
+                >
+                  <Trash2 size={13} />
+                </button>
+              </div>
+            );
+          })}
+          {especial.itens.length === 0 && (
+            <p className="text-[10px] leading-5 text-[var(--muted)]">
+              Receita preparada: os valores são os gravados na receita.
+            </p>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function Progress({
   label,
   value,
@@ -2606,13 +3048,40 @@ function MacroSlider({
   color: string;
   onChange: (value: number) => void;
 }) {
+  // Texto digitado: fica local até confirmar (blur ou Enter), para dar
+  // para digitar "1" e depois "10" sem o campo pular no meio da digitação.
+  const [texto, setTexto] = useState<string | null>(null);
+
+  function confirmar() {
+    if (texto === null) return;
+    const numero = Number(texto);
+    setTexto(null);
+    if (texto.trim() === "" || Number.isNaN(numero)) return;
+    onChange(Math.min(100, Math.max(0, Math.round(numero))));
+  }
+
   return (
     <div>
       <div className="mb-1.5 flex items-center justify-between">
         <label className="text-[11px] font-semibold text-[var(--muted)]">
           {label}
         </label>
-        <span className={`text-[12px] font-bold ${color}`}>{value}%</span>
+        <span className="flex items-center gap-1">
+          <input
+            type="number"
+            min="0"
+            max="100"
+            aria-label={`Distribuição de ${label} em %`}
+            value={texto ?? String(value)}
+            onChange={(e) => setTexto(e.target.value)}
+            onBlur={confirmar}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") (e.target as HTMLInputElement).blur();
+            }}
+            className={`w-16 rounded-md border border-[var(--line)] bg-[var(--panel)] px-2 py-1 text-right text-[12px] font-bold ${color} outline-none focus:border-[var(--line-strong)]`}
+          />
+          <span className={`text-[12px] font-bold ${color}`}>%</span>
+        </span>
       </div>
       <input
         type="range"

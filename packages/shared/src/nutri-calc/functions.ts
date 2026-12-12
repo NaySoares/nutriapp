@@ -146,11 +146,13 @@ export function calculatePercentualGordura(input: {
  * meta, com o peso atual no meio. Funciona para perder e para ganhar
  * peso. Devolve o progresso em % (0–100), o quanto falta em kg e se a
  * meta foi atingida. A comparação usa os valores exatos, sem
- * arredondar, e respeita a direção da meta: para perder peso, a meta
- * é atingida quando o peso atual está na meta ou abaixo dela; para
- * ganhar peso, quando está na meta ou acima dela. Ultrapassar a meta
- * na direção certa conta como atingida e não deixa "falta" restante.
- * Sem peso inicial ou sem meta, o progresso é null.
+ * arredondar: a meta só é atingida com o peso atual exatamente na
+ * meta — passar dela na direção certa NÃO conta como atingida
+ * (67,9 kg com meta de 68 kg não bateu a meta, nem perdendo nem
+ * ganhando; ultrapassar é passar do ponto, não chegar nele). A
+ * direção da meta (perder/ganhar, pelo peso inicial) vale para o
+ * progresso e o restante, não para o "atingida". Sem peso inicial
+ * ou sem meta, o progresso é null.
  */
 export function calcularProgressoMeta(
   pesoInicialKg: number | null | undefined,
@@ -172,12 +174,9 @@ export function calcularProgressoMeta(
     return null;
   }
   const total = metaPesoKg - pesoInicialKg;
-  const atingida =
-    total === 0
-      ? pesoAtualKg === metaPesoKg
-      : total < 0
-        ? pesoAtualKg <= metaPesoKg
-        : pesoAtualKg >= metaPesoKg;
+  // Só o peso exato da meta conta como atingida: sem arredondar e sem
+  // tratar "passou da meta" como "chegou na meta".
+  const atingida = pesoAtualKg === metaPesoKg;
   if (total === 0) {
     return {
       progressoPct: atingida ? 100 : 0,

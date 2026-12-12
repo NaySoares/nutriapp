@@ -4,12 +4,14 @@ import {
   listarDadosAusentes,
   somarNutrientes,
   substitutoPlanoSchema,
+  refeicaoEspecialPlanoSchema,
   type DistribuicaoMacros,
   type ItemRefeicaoPlanoRecord,
   type PlanoModeloTotais,
   type PlanoPacientePage,
   type PlanoPacienteRecord,
   type PlanoPacienteResumo,
+  type RefeicaoEspecialPlano,
   type RefeicaoPlanoRecord,
   type SubstitutoPlano,
 } from "@salgaapp/shared";
@@ -80,6 +82,7 @@ const refeicaoPlanoSelect = {
       fibraG: true,
       sodioMg: true,
       substitutos: true,
+      refeicaoEspecial: true,
     },
   },
 } satisfies Prisma.RefeicaoPlanoSelect;
@@ -127,6 +130,17 @@ const parseSubstitutosPlano = (value: unknown): SubstitutoPlano[] => {
   return parsed.success ? parsed.data : [];
 };
 
+/**
+ * Lê a refeição especial gravada (JSON). Valor fora do formato esperado
+ * é tratado como ausente, nunca quebra a leitura do plano.
+ */
+const parseRefeicaoEspecialPlano = (
+  value: unknown,
+): RefeicaoEspecialPlano | null => {
+  const parsed = refeicaoEspecialPlanoSchema.nullable().safeParse(value);
+  return parsed.success ? parsed.data : null;
+};
+
 const toItemRecord = (
   item: Row["refeicaoPlanos"][number]["itens"][number],
 ): ItemRefeicaoPlanoRecord => ({
@@ -140,6 +154,7 @@ const toItemRecord = (
   fibraG: num(item.fibraG),
   sodioMg: num(item.sodioMg),
   substitutos: parseSubstitutosPlano(item.substitutos),
+  refeicaoEspecial: parseRefeicaoEspecialPlano(item.refeicaoEspecial),
 });
 
 const toRefeicaoRecord = (
@@ -220,6 +235,7 @@ const toRefeicaoPlanoCreate = (refeicao: RefeicaoPlanoSnapshot) => ({
       fibraG: item.fibraG,
       sodioMg: item.sodioMg,
       substitutos: item.substitutos ?? [],
+      refeicaoEspecial: item.refeicaoEspecial ?? Prisma.JsonNull,
     })),
   },
 });

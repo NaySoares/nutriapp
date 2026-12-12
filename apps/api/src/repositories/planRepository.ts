@@ -2,10 +2,12 @@ import { Prisma, type CategoriaRefeicao, type PrismaClient } from "@prisma/clien
 import {
   somarNutrientes,
   substitutoPlanoSchema,
+  refeicaoEspecialPlanoSchema,
   type ItemRefeicaoPlanoRecord,
   type PlanoModeloPage,
   type PlanoModeloRecord,
   type PlanoModeloTotais,
+  type RefeicaoEspecialPlano,
   type RefeicaoPlanoRecord,
   type SubstitutoPlano,
 } from "@salgaapp/shared";
@@ -61,6 +63,8 @@ export type RefeicaoPlanoSnapshot = {
     fibraG: number | null;
     sodioMg: number | null;
     substitutos: SubstitutoPlano[];
+    /** Receita que entrou como UM item da refeição do dia ("alimento especial"); null nos itens normais. */
+    refeicaoEspecial: RefeicaoEspecialPlano | null;
   }[];
 };
 
@@ -115,6 +119,7 @@ const refeicaoPlanoSelect = {
       fibraG: true,
       sodioMg: true,
       substitutos: true,
+      refeicaoEspecial: true,
     },
   },
 } satisfies Prisma.RefeicaoPlanoSelect;
@@ -151,6 +156,17 @@ const parseSubstitutosPlano = (value: unknown): SubstitutoPlano[] => {
   return parsed.success ? parsed.data : [];
 };
 
+/**
+ * Lê a refeição especial gravada (JSON). Valor fora do formato esperado
+ * é tratado como ausente, nunca quebra a leitura do plano.
+ */
+const parseRefeicaoEspecialPlano = (
+  value: unknown,
+): RefeicaoEspecialPlano | null => {
+  const parsed = refeicaoEspecialPlanoSchema.nullable().safeParse(value);
+  return parsed.success ? parsed.data : null;
+};
+
 const toItemRecord = (
   item: Row["refeicaoPlanos"][number]["itens"][number],
 ): ItemRefeicaoPlanoRecord => ({
@@ -164,6 +180,7 @@ const toItemRecord = (
   fibraG: num(item.fibraG),
   sodioMg: num(item.sodioMg),
   substitutos: parseSubstitutosPlano(item.substitutos),
+  refeicaoEspecial: parseRefeicaoEspecialPlano(item.refeicaoEspecial),
 });
 
 const toRefeicaoRecord = (
@@ -243,6 +260,7 @@ const toRefeicaoPlanoCreate = (refeicao: RefeicaoPlanoSnapshot) => ({
       fibraG: item.fibraG,
       sodioMg: item.sodioMg,
       substitutos: item.substitutos ?? [],
+      refeicaoEspecial: item.refeicaoEspecial ?? Prisma.JsonNull,
     })),
   },
 });

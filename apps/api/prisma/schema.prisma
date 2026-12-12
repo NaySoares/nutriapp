@@ -515,6 +515,11 @@ model ItemRefeicaoPlano {
   // somam nos macros do plano — os totais consideram só os itens normais.
   substitutos Json @default("[]")
 
+  // Refeição cadastrada (receita) que entrou como UM item desta refeição
+  // do dia — o "alimento especial" da ficha (JSON): origem, nome e os
+  // alimentos da receita com a porção do snapshot. Null nos itens normais.
+  refeicaoEspecial Json? @map("refeicao_especial")
+
   criadoEm     DateTime @default(now()) @map("criado_em")
   atualizadoEm DateTime @updatedAt @map("atualizado_em")
 

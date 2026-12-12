@@ -4,6 +4,7 @@ import type {
   ItemRefeicaoPlanoUpdateSchema,
   RefeicaoPlanoCreateSchema,
   RefeicaoPlanoUpdateSchema,
+  refeicaoEspecialPlanoSchema,
   substitutoPlanoSchema,
 } from "./schemas.js";
 
@@ -20,6 +21,14 @@ export type ItemRefeicaoPlanoUpdate = z.infer<
 
 /** Alimento substituto de um item do plano (snapshot da porção). */
 export type SubstitutoPlano = z.infer<typeof substitutoPlanoSchema>;
+
+/**
+ * Refeição cadastrada dentro de um item do plano — o "alimento especial"
+ * da ficha (snapshot da receita no momento em que entrou no plano).
+ */
+export type RefeicaoEspecialPlano = z.infer<
+  typeof refeicaoEspecialPlanoSchema
+>;
 
 /**
  * Item de uma refeição de plano, como devolvido pela API. Os valores
@@ -46,6 +55,13 @@ export type ItemRefeicaoPlanoRecord = {
    * macros do plano: os totais consideram só os itens normais.
    */
   substitutos: SubstitutoPlano[];
+  /**
+   * Refeição cadastrada (receita) que entrou como UM item desta refeição
+   * do dia — o "alimento especial" da ficha, com os alimentos da receita
+   * dentro. Null nos itens normais. Os macros do item já são a soma dos
+   * alimentos da receita na porção, então os totais não mudam.
+   */
+  refeicaoEspecial: RefeicaoEspecialPlano | null;
 };
 
 /**

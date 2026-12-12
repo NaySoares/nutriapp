@@ -85,6 +85,9 @@ export async function resolverRefeicoesParaSnapshot(
           ...nutrientes,
           // Receitas não têm substitutos: o item nasce sem eles.
           substitutos: [],
+          // Itens vindos da receita nunca são "alimento especial": o
+          // especial só existe dentro de uma refeição livre do plano.
+          refeicaoEspecial: null,
         };
       });
 
@@ -180,6 +183,9 @@ export async function resolverRefeicoesParaSnapshot(
         // Substitutos passam como estão (snapshot do web): são salvos no
         // plano, mas nunca entram nos totais (que somam só os itens).
         substitutos: item.substitutos ?? [],
+        // "Alimento especial" (receita dentro da refeição do dia) passa
+        // como está: o snapshot dos alimentos da receita já vem no item.
+        refeicaoEspecial: item.refeicaoEspecial ?? null,
       };
     });
 
