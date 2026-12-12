@@ -16,6 +16,12 @@ type NavItem = {
   href: string;
   disabled?: boolean;
   adminOnly?: boolean;
+  /**
+   * Destino do admin quando difere do nutricionista: o financeiro e os
+   * relatórios do admin são telas próprias (visão da plataforma), não
+   * as do consultório (ver docs/decisoes.md).
+   */
+  adminHref?: string;
 };
 
 const navGroups: { title: string; items: NavItem[] }[] = [
@@ -33,8 +39,8 @@ const navGroups: { title: string; items: NavItem[] }[] = [
   {
     title: "GESTÃO",
     items: [
-      { label: "Financeiro", icon: Wallet, href: "/app/financeiro", disabled: false},
-      { label: "Relatórios", icon: FileText, href: "/app/relatorios", disabled: false },
+      { label: "Financeiro", icon: Wallet, href: "/app/financeiro", adminHref: "/app/admin/financeiro", disabled: false},
+      { label: "Relatórios", icon: FileText, href: "/app/relatorios", adminHref: "/app/admin/relatorios", disabled: false },
     ]
   },
   {
@@ -50,8 +56,12 @@ const navGroups: { title: string; items: NavItem[] }[] = [
 
 const SETTINGS_HREF = "/app/configuracoes";
 
+// "/app/admin" só é ativo na própria tela: as telas do admin sob
+// "/app/admin/financeiro" e "/app/admin/relatorios" têm item próprio e
+// não devem acender "Administração" junto.
 const isActive = (pathname: string, href: string) =>
-  pathname === href || pathname.startsWith(`${href}/`);
+  pathname === href ||
+  (href !== "/app/admin" && pathname.startsWith(`${href}/`));
 
 export function SideBar({ open, onClose }: { open: boolean; onClose: () => void }) {
   const router = useRouter();
@@ -187,7 +197,11 @@ export function SideBar({ open, onClose }: { open: boolean; onClose: () => void 
         <div key={group.title} className="mb-7">
           <div className="mb-2 px-3 text-[9px] font-bold tracking-[1.25px] text-[var(--muted)]">{group.title}</div>
           <nav className="space-y-1">
-            {visibleItems.map(({ label, icon: Icon, href, disabled }) =>
+            {visibleItems.map(({ label, icon: Icon, href, adminHref, disabled }) => {
+              // Destino do admin quando a tela dele é outra (financeiro e
+              // relatórios exclusivos); o nutricionista usa o href comum.
+              const destino = adminHref && user?.role === "ADMINISTRADOR" ? adminHref : href;
+              return (
               <button
                 key={label}
                 onClick={() => {
@@ -195,10 +209,10 @@ export function SideBar({ open, onClose }: { open: boolean; onClose: () => void 
                     toast.error("Área ainda não disponível.");
                     return;
                   }
-                  goTo(href)
+                  goTo(destino)
                 }}
                 disabled={disabled}
-                className={`nav-item ${isActive(pathname, href) ? "active" : ""} ${disabled ? "disabled" : ""}`}
+                className={`nav-item ${isActive(pathname, destino) ? "active" : ""} ${disabled ? "disabled" : ""}`}
               >
                 <Icon
                   size={17}
@@ -206,7 +220,8 @@ export function SideBar({ open, onClose }: { open: boolean; onClose: () => void 
                 />
                   <span>{label}</span>
               </button>
-            )}
+              );
+            })}
           </nav>
         </div>
         );

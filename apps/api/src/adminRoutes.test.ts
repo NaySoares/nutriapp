@@ -82,6 +82,12 @@ function baseUsers(): StubUser[] {
 
 let stubUsers: StubUser[] = baseUsers();
 let stubAuditoria: Array<Record<string, unknown>> = [];
+// Cobranças da plataforma para GET /admin/financeiro e /admin/relatorios.
+let stubCobrancas: Array<Record<string, unknown>> = [];
+let stubPacientes: Array<Record<string, unknown>> = [];
+let stubAgendamentos: Array<Record<string, unknown>> = [];
+let stubMedicoes: Array<Record<string, unknown>> = [];
+let stubPlanos: Array<Record<string, unknown>> = [];
 // Senha padrão atual do stub de `configuracoes_sistema` (null = sem nenhuma definida).
 let stubSenhaPadrao: string | null = "senha-padrao-123";
 
@@ -132,6 +138,25 @@ function prismaStub(): PrismaClient {
       updateMany: async () => ({ count: 1 }),
     },
     assinatura: {
+      findMany: async () =>
+        stubUsers
+          .filter((item) => item.assinatura)
+          .map((item) => ({
+            id: `assinatura-${item.id}`,
+            nutricionistaId: item.id,
+            asaasCustomerId: null,
+            asaasSubscriptionId: null,
+            planoId: item.assinatura?.planoId ?? "unico",
+            status: item.assinatura?.status ?? "ativa",
+            currentPeriodEnd: item.assinatura?.currentPeriodEnd ?? null,
+            cancelAtPeriodEnd: false,
+            cancelamentoMotivo: item.assinatura?.cancelamentoMotivo ?? null,
+            trialInicioEm: item.assinatura?.trialInicioEm ?? null,
+            trialFimEm: item.assinatura?.trialFimEm ?? null,
+            proximaFormaPagamento: null,
+            criadoEm: new Date("2026-12-01T10:00:00.000Z"),
+            atualizadoEm: new Date("2026-12-01T10:00:00.000Z"),
+          })),
       findUnique: async (args: { where: { nutricionistaId: string } }) => {
         const user = stubUsers.find(
           (item) => item.id === args.where.nutricionistaId
@@ -213,10 +238,22 @@ function prismaStub(): PrismaClient {
       },
     },
     cobrancaAssinatura: {
-      findMany: async () => [],
+      findMany: async () => stubCobrancas,
       upsert: async () => {
         throw new Error("cobrancaAssinatura.upsert não mockado neste teste");
       },
+    },
+    paciente: {
+      findMany: async () => stubPacientes,
+    },
+    agendamento: {
+      findMany: async () => stubAgendamentos,
+    },
+    medicao: {
+      findMany: async () => stubMedicoes,
+    },
+    plano: {
+      findMany: async () => stubPlanos,
     },
     resetSenha: {
       findFirst: async () => null,
@@ -1012,5 +1049,210 @@ describe("GET/PATCH /admin/configuracoes/senha-padrao e POST /admin/usuarios/:id
       url: "/admin/configuracoes/senha-padrao",
     });
     expect(response.statusCode).toBe(401);
+  });
+});
+
+describe("GET /admin/financeiro", () => {
+  const previousSecret = process.env.SESSION_SECRET;
+  let app: FastifyInstance;
+
+  beforeAll(async () => {
+    process.env.SESSION_SECRET = TEST_SECRET;
+    app = await buildApp(prismaStub(), async () => undefined);
+    await app.ready();
+  });
+
+  afterAll(async () => {
+    await app.close();
+    if (previousSecret === undefined) delete process.env.SESSION_SECRET;
+    else process.env.SESSION_SECRET = previousSecret;
+  });
+
+  it("devolve o financeiro da plataforma para administrador", async () => {
+    stubPapel = "ADMINISTRADOR";
+    stubUsers = baseUsers();
+    stubCobrancas = [
+      {
+        id: "00000000-0000-4000-8000-000000000401",
+        assinaturaId: `assinatura-${NUTRI_ID}`,
+        asaasPaymentId: null,
+        valor: { toNumber: () => 35 },
+        vencimento: new Date("2026-12-05T00:00:00.000Z"),
+        formaPagamento: "pix",
+        status: "paga",
+        pagoEm: new Date("2026-12-05T10:00:00.000Z"),
+      },
+      {
+        id: "00000000-0000-4000-8000-000000000402",
+        assinaturaId: `assinatura-${NUTRI_ID}`,
+        asaasPaymentId: null,
+        valor: { toNumber: () => 35 },
+        vencimento: new Date("2027-01-05T00:00:00.000Z"),
+        formaPagamento: "cartao",
+        status: "pendente",
+        pagoEm: null,
+      },
+    ];
+
+    const response = await app.inject({
+      method: "GET",
+      url: "/admin/financeiro?mes=2026-12",
+      headers: authHeaders(),
+    });
+
+    expect(response.statusCode).toBe(200);
+    const body = response.json();
+    expect(body.financeiro.mes).toBe("2026-12");
+    expect(body.financeiro.receitaRecebida).toBe(35);
+    expect(body.financeiro.receitaMensalRecorrente).toBe(35);
+    expect(body.financeiro.porNutricionista).toHaveLength(1);
+    expect(body.financeiro.porNutricionista[0]).toMatchObject({
+      nome: "Ana Souza",
+      statusPagamento: "ativa",
+      recebidoNoMes: 35,
+      proximaCobranca: { vencimento: "2027-01-05", valor: 35 },
+    });
+    expect(body.financeiro.cobrancasRecentes).toHaveLength(2);
+  });
+
+  it("responde 403 para nutricionista comum", async () => {
+    stubPapel = "NUTRICIONISTA";
+
+    const response = await app.inject({
+      method: "GET",
+      url: "/admin/financeiro?mes=2026-12",
+      headers: authHeaders(),
+    });
+
+    expect(response.statusCode).toBe(403);
+  });
+
+  it("responde 400 para mês inválido", async () => {
+    stubPapel = "ADMINISTRADOR";
+
+    const response = await app.inject({
+      method: "GET",
+      url: "/admin/financeiro?mes=12-2026",
+      headers: authHeaders(),
+    });
+
+    expect(response.statusCode).toBe(400);
+  });
+});
+
+describe("GET /admin/relatorios", () => {
+  const previousSecret = process.env.SESSION_SECRET;
+  let app: FastifyInstance;
+
+  beforeAll(async () => {
+    process.env.SESSION_SECRET = TEST_SECRET;
+    app = await buildApp(prismaStub(), async () => undefined);
+    await app.ready();
+  });
+
+  afterAll(async () => {
+    await app.close();
+    if (previousSecret === undefined) delete process.env.SESSION_SECRET;
+    else process.env.SESSION_SECRET = previousSecret;
+  });
+
+  it("devolve o relatório da plataforma para administrador", async () => {
+    stubPapel = "ADMINISTRADOR";
+    stubUsers = baseUsers();
+    stubCobrancas = [
+      {
+        id: "00000000-0000-4000-8000-000000000401",
+        assinaturaId: `assinatura-${NUTRI_ID}`,
+        asaasPaymentId: null,
+        valor: { toNumber: () => 35 },
+        vencimento: new Date("2026-12-05T00:00:00.000Z"),
+        formaPagamento: "pix",
+        status: "paga",
+        pagoEm: new Date("2026-12-05T10:00:00.000Z"),
+      },
+    ];
+    stubPacientes = [
+      {
+        id: "paciente-1",
+        nutricionistaId: NUTRI_ID,
+        criadoEm: new Date("2026-12-03T10:00:00.000Z"),
+        arquivadoEm: null,
+      },
+    ];
+    stubAgendamentos = [
+      {
+        nutricionistaId: NUTRI_ID,
+        pacienteId: "paciente-1",
+        data: new Date("2026-12-04T00:00:00.000Z"),
+        status: "concluida",
+        tipoConsulta: "primeira_consulta",
+      },
+    ];
+    stubMedicoes = [
+      {
+        pacienteId: "paciente-1",
+        data: new Date("2026-12-04T00:00:00.000Z"),
+        paciente: { nutricionistaId: NUTRI_ID },
+      },
+    ];
+    stubPlanos = [
+      {
+        criadoPor: NUTRI_ID,
+        criadoEm: new Date("2026-12-06T10:00:00.000Z"),
+        modelo: false,
+      },
+    ];
+
+    const response = await app.inject({
+      method: "GET",
+      url: "/admin/relatorios?inicio=2026-12-01&fim=2026-12-31",
+      headers: authHeaders(),
+    });
+
+    expect(response.statusCode).toBe(200);
+    const body = response.json();
+    expect(body.relatorio.inicio).toBe("2026-12-01");
+    expect(body.relatorio.fim).toBe("2026-12-31");
+    expect(body.relatorio.pacientes).toEqual({
+      total: 1,
+      ativos: 1,
+      novosNoPeriodo: 1,
+    });
+    expect(body.relatorio.atendimentos.concluidos).toBe(1);
+    expect(body.relatorio.medicoes.total).toBe(1);
+    expect(body.relatorio.planos.total).toBe(1);
+    expect(body.relatorio.assinaturas.receitaRecebida).toBe(35);
+    expect(body.relatorio.porNutricionista[0]).toMatchObject({
+      nome: "Ana Souza",
+      pacientesAtivos: 1,
+      consultasConcluidas: 1,
+      medicoes: 1,
+      planos: 1,
+      receitaRecebida: 35,
+    });
+  });
+
+  it("responde 403 para nutricionista comum", async () => {
+    stubPapel = "NUTRICIONISTA";
+
+    const response = await app.inject({
+      method: "GET",
+      url: "/admin/relatorios?inicio=2026-12-01&fim=2026-12-31",
+      headers: authHeaders(),
+    });
+
+    expect(response.statusCode).toBe(403);
+  });
+
+  it("responde 400 para período invertido", async () => {
+    stubPapel = "ADMINISTRADOR";
+
+    const response = await app.inject({
+      method: "GET",
+      url: "/admin/relatorios?inicio=2026-12-31&fim=2026-12-01",
+      headers: authHeaders(),
+    });
+
+    expect(response.statusCode).toBe(400);
   });
 });

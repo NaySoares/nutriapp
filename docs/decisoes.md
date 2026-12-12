@@ -807,6 +807,32 @@
 - **Testes**: web (+4 em `assinatura-legada.test.ts`: contrato atual, adaptação da resposta antiga sem plano e ativa, resposta inválida; +2 em `page.test.tsx` das Configurações: resposta antiga sem plano renderiza a aba nova sem o erro, falha de rede mostra o erro mais o catálogo com "Assinar plano" desabilitado; o mock de `planos` do bloco `?aba=` ganhou o `preco`, que o parse tolerante passou a exigir — antes o mock ignorava o schema). Verificação local: suíte completa do web 605/605 (59 arquivos); typecheck limpo (shared e web), lint limpo nos 4 arquivos tocados, `next build` OK. API e shared sem alteração nesta PR (só web + docs). Sem checagem visual (navegador) nesta PR.
 - **Ação fora do código**: rebuildar a imagem da API (`docker compose up --build`) após o merge, para a API rodada voltar a servir o contrato novo — o `prisma migrate deploy` do start do container já aplica a migração da #85. A compatibilidade com o contrato antigo é rede de segurança para o web, não substitui o rebuild da API.
 
+## Admin — Financeiro e Relatórios exclusivos da plataforma (2026-12-12, rodada 7 item 5)
+
+- **Problema**: as telas de financeiro (`/app/financeiro`) e de relatórios (`/app/relatorios`) do admin eram as mesmas dos nutricionistas — lançamentos do consultório e indicadores de um consultório —, mas o admin não atende como o nutricionista. As telas dos nutricionistas não mudam.
+- **Novas telas (só admin)**: `/app/admin/financeiro` ("Receita da plataforma") e `/app/admin/relatorios` ("A plataforma em números"). A sidebar leva o admin a elas pela categoria GESTÃO (mesmos rótulos "Financeiro" e "Relatórios"); o nutricionista continua indo às telas do consultório. As telas novas têm a mesma guarda de acesso da tela de Administração (só `ADMINISTRADOR`, com o box "Acesso restrito" para os demais) e o item "Administração" da sidebar só fica ativo na própria tela.
+- **O que a tela de Financeiro mostra** (tudo agregado de assinaturas e cobranças existentes; nenhum dado inventado):
+  - KPIs do mês: receita recebida (cobranças pagas no mês), a receber no mês, vencido (total) e receita mensal recorrente estimada (assinaturas pagas ativas × R$ 35, o valor do plano único — estimativa, não cobrança real; testes e VIPs não pagam).
+  - Evolução da receita recebida nos últimos 12 meses.
+  - Assinaturas por tipo (status efetivo: teste expirado conta como sem plano), testes ativos e expirando em até 7 dias, VIPs concedidos, inadimplentes com o total vencido e o vencimento mais antigo.
+  - Por nutricionista: recebido no mês, a receber no mês, vencido total e próxima cobrança.
+  - Cobranças recentes (últimas 10, vencimento mais recente primeiro).
+  - Lançamentos financeiros de consultório (receitas/despesas de cada nutricionista) NÃO entram aqui: é a receita da plataforma, não a soma dos consultórios.
+- **O que a tela de Relatórios mostra** (período selecionável: este mês, trimestre atual ou personalizado; exportação CSV da tabela por nutricionista):
+  - KPIs: nutricionistas ativos, pacientes ativos, consultas concluídas e receita de assinaturas no período.
+  - Visão geral: novos nutricionistas, novos pacientes, pacientes com medição, medições registradas, planos criados no período, modelos de plano, faltas, cancelamentos, a receber e vencido de assinaturas.
+  - Por nutricionista: pacientes ativos, consultas concluídas, faltas, planos, medições e receita de assinaturas no período.
+  - Sem exportação em PDF nesta versão (só CSV); sem lançamento financeiro de consultório no agregado.
+- **Endpoints (só admin, `requireAdmin`)**: `GET /admin/financeiro?mes=AAAA-MM` e `GET /admin/relatorios?inicio=AAAA-MM-DD&fim=AAAA-MM-DD` (sem parâmetros, o mês corrente). Agregação em `calcularFinanceiroAdmin` e `calcularRelatorioPlataforma` (`apps/api/src/services/adminService.ts`, com testes unitários); leituras da plataforma em `apps/api/src/repositories/adminPlatformRepository.ts` (pacientes, agendamentos, medições e planos de todos os nutricionistas — só o necessário para contar por nutricionista). Sem migração: só os modelos existentes (`assinaturas`, `cobrancas_assinatura`, `nutricionistas`, `pacientes`, `agendamentos`, `medicoes`, `planos`).
+- **Regras de agregação**:
+  - "Vencido" é derivado na leitura, como o "vencido" dos lançamentos do financeiro: cobrança `pendente` com vencimento passado conta como `vencida` (o webhook grava `vencida` quando o gateway avisa OVERDUE; a derivação cobre a cobrança que venceu sem evento do gateway).
+  - "Recebido" conta pela data do pagamento (`pagoEm`); sem ela, pelo vencimento.
+  - "A receber" são as pendentes com vencimento no mês/período; "vencido" é o total de todas as vencidas, de qualquer vencimento.
+  - Mês e "hoje" em UTC: o admin não tem fuso de Settings; o financeiro do nutricionista continua usando o fuso dele. A receita mensal recorrente usa o valor do catálogo (`PLANOS_ASSINATURA`, R$ 35).
+  - VIP: a data exibida ("desde") é a última atualização da assinatura (a concessão atualiza a linha).
+  - O histórico de cobranças só existe para cobranças posteriores ao deploy da #85 — o estado vazio explica isso.
+- **Estilo**: seguido `skills/salgaapp-design/SKILL.md` — `.panel`, `.section-title`/`.section-subtitle`, escala 11/12/13px, `mb-5` entre blocos, KPIs no padrão da tela de financeiro; nenhuma classe ou token novo. As telas dos nutricionistas não foram tocadas.
+- **Testes**: shared (+5 em `admin-financeiro.test.ts`: schemas de query e resposta); API (+10 em `adminService.test.ts`: agregações, teste expirado como sem plano, vencido derivado, por nutricionista, serviço e recusa sem sessão; +6 em `adminRoutes.test.ts`: 200/403/400 nas duas rotas); web (+4 em `admin/financeiro/page.test.tsx`, +3 em `admin/relatorios/page.test.tsx`, +2 em `relatorios-admin-utils.test.ts`, +2 em `sidebar.test.tsx`: destinos por papel). Sem checagem visual (navegador) nesta PR.
 ## Admin — modal de usuário (2026-12-12, rodada 7 item 4)
 
 - **Problema**: a listagem de usuários do admin tinha até 5 botões empilhados por linha (papel, assinatura, VIP, bloqueio, reset de senha), poluindo a tela.

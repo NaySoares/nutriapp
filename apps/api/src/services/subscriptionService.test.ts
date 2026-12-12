@@ -46,6 +46,7 @@ function subscriptionRow(
     trialFimEm: null,
     proximaFormaPagamento: null,
     criadoEm: new Date("2026-01-09T10:00:00.000Z"),
+    atualizadoEm: new Date("2026-01-09T10:00:00.000Z"),
     ...overrides,
   };
 }
@@ -79,6 +80,7 @@ function cobrancasMock(
       return chargeRow({ assinaturaId, asaasPaymentId, ...data });
     },
     listByAssinaturaId: async () => initial,
+    findAll: async () => initial,
   };
 }
 
@@ -90,6 +92,7 @@ function subscriptionsMock(
   const upserts: SubscriptionUpsert[] = [];
   return {
     upserts,
+    findAll: async () => (current ? [current] : []),
     findByNutritionistId: async () => current,
     findByAsaasSubscriptionId: async (subscriptionId: string) =>
       current?.asaasSubscriptionId === subscriptionId ? current : null,

@@ -1,5 +1,10 @@
 import { z } from "zod";
-import { statusAssinaturaSchema } from "../subscription/schemas.js";
+import { dataLancamentoSchema, mesSchema } from "../finance/schemas.js";
+import {
+  formaPagamentoAssinaturaSchema,
+  statusAssinaturaSchema,
+  statusCobrancaAssinaturaSchema,
+} from "../subscription/schemas.js";
 
 /** Papéis que um usuário pode ter (mesmos valores do enum do banco). */
 export const papelSchema = z.enum(["NUTRICIONISTA", "ADMINISTRADOR"]);
@@ -260,3 +265,217 @@ export const adminMetricasResponseSchema = z.object({
 });
 
 export type AdminMetricasResponse = z.infer<typeof adminMetricasResponseSchema>;
+
+/**
+ * Financeiro do admin — GET /admin/financeiro?mes=AAAA-MM. Visão da
+ * plataforma (assinaturas e cobranças de todos os nutricionistas), não
+ * do consultório de um nutricionista: os lançamentos financeiros de
+ * cada consultório não entram aqui (ver docs/decisoes.md).
+ */
+
+/** Query de GET /admin/financeiro (mês opcional: o mês corrente). */
+export const adminFinanceiroQuerySchema = z.object({
+  mes: mesSchema.optional(),
+});
+
+export type AdminFinanceiroQuery = z.infer<typeof adminFinanceiroQuerySchema>;
+
+/** Um mês da evolução de receita recebida (últimos 12 meses). */
+export const adminFinanceiroEvolucaoMesSchema = z.object({
+  mes: mesSchema,
+  recebido: z.number(),
+  quantidade: z.number().int(),
+});
+
+/** Teste gratuito ativo que expira em até 7 dias. */
+export const adminFinanceiroTesteSchema = z.object({
+  id: z.string().uuid(),
+  nome: z.string(),
+  email: z.string().email(),
+  trialFimEm: z.string().datetime({ offset: true }),
+  diasRestantes: z.number().int(),
+});
+
+/** VIP concedido pelo admin (sem cobrança). */
+export const adminFinanceiroVipSchema = z.object({
+  id: z.string().uuid(),
+  nome: z.string(),
+  email: z.string().email(),
+  /** Última atualização da assinatura (a concessão atualiza a linha). */
+  concedidoEm: z.string().datetime({ offset: true }),
+});
+
+/** Nutricionista inadimplente, com o total vencido. */
+export const adminFinanceiroInadimplenteSchema = z.object({
+  id: z.string().uuid(),
+  nome: z.string(),
+  email: z.string().email(),
+  valorVencido: z.number(),
+  vencimentoMaisAntigo: dataLancamentoSchema,
+});
+
+/** Próxima cobrança pendente de um nutricionista. */
+export const adminFinanceiroProximaCobrancaSchema = z.object({
+  vencimento: dataLancamentoSchema,
+  valor: z.number(),
+  formaPagamento: formaPagamentoAssinaturaSchema.nullable(),
+});
+
+/** Uma linha do financeiro por nutricionista. */
+export const adminFinanceiroPorNutricionistaSchema = z.object({
+  id: z.string().uuid(),
+  nome: z.string(),
+  email: z.string().email(),
+  statusPagamento: statusAssinaturaSchema,
+  /** Recebido (cobranças pagas) no mês selecionado. */
+  recebidoNoMes: z.number(),
+  /** Pendente com vencimento no mês selecionado (não vencido). */
+  aReceber: z.number(),
+  /** Efetivamente vencido (total, de qualquer vencimento). */
+  vencido: z.number(),
+  proximaCobranca: adminFinanceiroProximaCobrancaSchema.nullable(),
+});
+
+/** Uma cobrança da plataforma, com o nutricionista dono. */
+export const adminFinanceiroCobrancaSchema = z.object({
+  id: z.string().uuid(),
+  nutricionistaId: z.string().uuid(),
+  nutricionistaNome: z.string(),
+  valor: z.number(),
+  vencimento: dataLancamentoSchema,
+  formaPagamento: formaPagamentoAssinaturaSchema.nullable(),
+  /** Status efetivo: pendente com vencimento passado é "vencida". */
+  status: statusCobrancaAssinaturaSchema,
+  pagoEm: z.string().datetime({ offset: true }).nullable(),
+});
+
+/** Resposta de GET /admin/financeiro. */
+export const adminFinanceiroResponseSchema = z.object({
+  financeiro: z.object({
+    mes: mesSchema,
+    /** Cobranças pagas no mês (pela data do pagamento). */
+    receitaRecebida: z.number(),
+    receitaRecebidaQuantidade: z.number().int(),
+    /** Pendentes com vencimento no mês (ainda não vencidas). */
+    aReceber: z.number(),
+    aReceberQuantidade: z.number().int(),
+    /** Efetivamente vencido: total de todas as vencidas. */
+    vencido: z.number(),
+    vencidoQuantidade: z.number().int(),
+    /**
+     * Receita mensal recorrente estimada: assinaturas pagas ativas ×
+     * valor do plano único (R$ 35). Estimativa — o valor real do mês
+     * é o recebido; testes e VIPs não pagam.
+     */
+    receitaMensalRecorrente: z.number(),
+    assinaturasPagasAtivas: z.number().int(),
+    /** Receita recebida por mês, nos 12 meses até o mês selecionado. */
+    evolucao: z.array(adminFinanceiroEvolucaoMesSchema),
+    /** Assinaturas por status efetivo (teste expirado conta sem plano). */
+    porStatus: z.array(
+      z.object({
+        status: statusAssinaturaSchema,
+        total: z.number().int(),
+      })
+    ),
+    testesAtivos: z.number().int(),
+    /** Testes ativos que expiram em até 7 dias. */
+    testesExpirando: z.array(adminFinanceiroTesteSchema),
+    vips: z.array(adminFinanceiroVipSchema),
+    inadimplentes: z.array(adminFinanceiroInadimplenteSchema),
+    porNutricionista: z.array(adminFinanceiroPorNutricionistaSchema),
+    /** Últimas 10 cobranças, vencimento mais recente primeiro. */
+    cobrancasRecentes: z.array(adminFinanceiroCobrancaSchema),
+  }),
+});
+
+export type AdminFinanceiroResponse = z.infer<
+  typeof adminFinanceiroResponseSchema
+>;
+
+/**
+ * Relatórios do admin — GET /admin/relatorios?inicio=&fim=. Visão da
+ * plataforma no período (todos os nutricionistas): cadastros,
+ * atendimentos, medições, planos e receita de assinaturas.
+ */
+
+/** Query de GET /admin/relatorios (período opcional: o mês corrente). */
+export const adminRelatorioPlataformaQuerySchema = z
+  .object({
+    inicio: dataLancamentoSchema.optional(),
+    fim: dataLancamentoSchema.optional(),
+  })
+  .refine(
+    (value) =>
+      value.inicio === undefined ||
+      value.fim === undefined ||
+      value.fim >= value.inicio,
+    { message: "A data final deve ser igual ou posterior à inicial." }
+  );
+
+export type AdminRelatorioPlataformaQuery = z.infer<
+  typeof adminRelatorioPlataformaQuerySchema
+>;
+
+/** Uma linha do relatório por nutricionista. */
+export const adminRelatorioPorNutricionistaSchema = z.object({
+  id: z.string().uuid(),
+  nome: z.string(),
+  email: z.string().email(),
+  statusPagamento: statusAssinaturaSchema,
+  pacientesAtivos: z.number().int(),
+  consultasConcluidas: z.number().int(),
+  faltas: z.number().int(),
+  /** Planos alimentares (modelos + de paciente) criados por ele. */
+  planos: z.number().int(),
+  /** Medições registradas no período. */
+  medicoes: z.number().int(),
+  /** Receita de assinaturas recebida no período. */
+  receitaRecebida: z.number(),
+});
+
+/** Resposta de GET /admin/relatorios. */
+export const adminRelatorioPlataformaResponseSchema = z.object({
+  relatorio: z.object({
+    inicio: dataLancamentoSchema,
+    fim: dataLancamentoSchema,
+    nutricionistas: z.object({
+      total: z.number().int(),
+      /** Com assinatura ativa, em teste ou VIP (efetivo). */
+      ativos: z.number().int(),
+      novosNoPeriodo: z.number().int(),
+    }),
+    pacientes: z.object({
+      total: z.number().int(),
+      ativos: z.number().int(),
+      novosNoPeriodo: z.number().int(),
+    }),
+    atendimentos: z.object({
+      concluidos: z.number().int(),
+      faltas: z.number().int(),
+      cancelamentos: z.number().int(),
+      agendados: z.number().int(),
+    }),
+    medicoes: z.object({
+      total: z.number().int(),
+      pacientesComMedicao: z.number().int(),
+    }),
+    planos: z.object({
+      total: z.number().int(),
+      criadosNoPeriodo: z.number().int(),
+      modelos: z.number().int(),
+    }),
+    assinaturas: z.object({
+      receitaRecebida: z.number(),
+      /** Pendentes com vencimento no período (não vencidas). */
+      aReceber: z.number(),
+      /** Efetivamente vencido (total, de qualquer vencimento). */
+      vencido: z.number(),
+    }),
+    porNutricionista: z.array(adminRelatorioPorNutricionistaSchema),
+  }),
+});
+
+export type AdminRelatorioPlataformaResponse = z.infer<
+  typeof adminRelatorioPlataformaResponseSchema
+>;

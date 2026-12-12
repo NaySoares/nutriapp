@@ -264,6 +264,28 @@ describe("SideBar — categoria ADMINISTRAÇÃO", () => {
     expect(screen.getByRole("button", { name: "Financeiro" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Relatórios" })).toBeInTheDocument();
   });
+
+  it("leva o admin às telas exclusivas de financeiro e relatórios", () => {
+    useAuthStore.setState({ user: adminUser, isAuthenticated: true });
+    renderSidebar();
+
+    fireEvent.click(screen.getByRole("button", { name: "Financeiro" }));
+    expect(routerMock.push).toHaveBeenCalledWith("/app/admin/financeiro");
+
+    fireEvent.click(screen.getByRole("button", { name: "Relatórios" }));
+    expect(routerMock.push).toHaveBeenCalledWith("/app/admin/relatorios");
+  });
+
+  it("leva o nutricionista às telas do consultório", () => {
+    useAuthStore.setState({ user, isAuthenticated: true });
+    renderSidebar();
+
+    fireEvent.click(screen.getByRole("button", { name: "Financeiro" }));
+    expect(routerMock.push).toHaveBeenCalledWith("/app/financeiro");
+
+    fireEvent.click(screen.getByRole("button", { name: "Relatórios" }));
+    expect(routerMock.push).toHaveBeenCalledWith("/app/relatorios");
+  });
 });
 
 describe("SideBar — card de pagamento da assinatura", () => {

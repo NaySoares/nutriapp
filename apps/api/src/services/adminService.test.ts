@@ -1,13 +1,15 @@
 import argon2 from "argon2";
 import { describe, expect, it, vi } from "vitest";
-import { createAdminService, calcularMetricasAdmin } from "./adminService.js";
+import { createAdminService, calcularMetricasAdmin, calcularFinanceiroAdmin, calcularRelatorioPlataforma } from "./adminService.js";
 import type { SessionRepository } from "../repositories/sessionRepository.js";
 import type {
   AdminUserRow,
   NutritionistRepository,
 } from "../repositories/nutritionistRepository.js";
 import type { AuditRecorder } from "./auditService.js";
-import type { SubscriptionRepository } from "../repositories/subscriptionRepository.js";
+import type { SubscriptionRepository, SubscriptionRow } from "../repositories/subscriptionRepository.js";
+import type { ChargeRepository, ChargeRow } from "../repositories/chargeRepository.js";
+import type { AdminPlatformRepository } from "../repositories/adminPlatformRepository.js";
 
 const OWNER_ID = "00000000-0000-4000-8000-000000000001";
 const SESSION_ID = "session-id";
@@ -95,6 +97,7 @@ function subscriptionsMock(
   overrides: Partial<SubscriptionRepository> = {}
 ): SubscriptionRepository {
   return {
+    findAll: async () => [],
     findByNutritionistId: async () => null,
     findByAsaasSubscriptionId: async () => null,
     upsertByNutritionistId: async () => {
@@ -106,6 +109,31 @@ function subscriptionsMock(
     },
     ...overrides,
   } as unknown as SubscriptionRepository;
+}
+
+function cobrancasMock(
+  overrides: Partial<ChargeRepository> = {}
+): ChargeRepository {
+  return {
+    upsertByGatewayPaymentId: async () => {
+      throw new Error("upsert não mockado neste teste");
+    },
+    listByAssinaturaId: async () => [],
+    findAll: async () => [],
+    ...overrides,
+  } as unknown as ChargeRepository;
+}
+
+function plataformaMock(
+  overrides: Partial<AdminPlatformRepository> = {}
+): AdminPlatformRepository {
+  return {
+    listPacientes: async () => [],
+    listAgendamentos: async () => [],
+    listMedicoes: async () => [],
+    listPlanos: async () => [],
+    ...overrides,
+  } as unknown as AdminPlatformRepository;
 }
 
 function configuracoesSistemaMock(
@@ -155,6 +183,8 @@ describe("adminService.listUsers", () => {
         countAllWithSubscription: async () => 2,
       }),
       subscriptions: subscriptionsMock(),
+      cobrancas: cobrancasMock(),
+      plataforma: plataformaMock(),
       configuracoesSistema: configuracoesSistemaMock(),
       audit: { record: async () => undefined },
     });
@@ -196,6 +226,8 @@ describe("adminService.listUsers", () => {
         countAllWithSubscription: countAll,
       }),
       subscriptions: subscriptionsMock(),
+      cobrancas: cobrancasMock(),
+      plataforma: plataformaMock(),
       configuracoesSistema: configuracoesSistemaMock(),
       audit: { record: async () => undefined },
     });
@@ -225,6 +257,8 @@ describe("adminService.listUsers", () => {
       sessions: sessionsMock(null),
       nutritionists: nutritionistsMock(),
       subscriptions: subscriptionsMock(),
+      cobrancas: cobrancasMock(),
+      plataforma: plataformaMock(),
       configuracoesSistema: configuracoesSistemaMock(),
       audit: { record: async () => undefined },
     });
@@ -246,6 +280,8 @@ describe("adminService.updateRole", () => {
       sessions: sessionsMock(OWNER_ID),
       nutritionists: nutritionistsMock(overrides),
       subscriptions: subscriptionsMock(),
+      cobrancas: cobrancasMock(),
+      plataforma: plataformaMock(),
       configuracoesSistema: configuracoesSistemaMock(),
       audit,
     });
@@ -365,6 +401,8 @@ describe("adminService.updateRole", () => {
       sessions: sessionsMock(null),
       nutritionists: nutritionistsMock(),
       subscriptions: subscriptionsMock(),
+      cobrancas: cobrancasMock(),
+      plataforma: plataformaMock(),
       configuracoesSistema: configuracoesSistemaMock(),
       audit: { record: async () => undefined },
     });
@@ -387,6 +425,8 @@ describe("adminService persona", () => {
       sessions: sessionsMock(OWNER_ID),
       nutritionists: nutritionistsMock(overrides),
       subscriptions: subscriptionsMock(),
+      cobrancas: cobrancasMock(),
+      plataforma: plataformaMock(),
       configuracoesSistema: configuracoesSistemaMock(),
       audit,
     });
@@ -496,6 +536,8 @@ describe("adminService persona", () => {
         sessions: sessionsMock(null),
         nutritionists: nutritionistsMock(),
         subscriptions: subscriptionsMock(),
+      cobrancas: cobrancasMock(),
+      plataforma: plataformaMock(),
         configuracoesSistema: configuracoesSistemaMock(),
         audit: { record: async () => undefined },
       });
@@ -702,6 +744,8 @@ describe("adminService.metrics", () => {
         findAllWithSubscription: async () => rows,
       }),
       subscriptions: subscriptionsMock(),
+      cobrancas: cobrancasMock(),
+      plataforma: plataformaMock(),
       configuracoesSistema: configuracoesSistemaMock(),
       audit: { record: async () => undefined },
     });
@@ -719,6 +763,8 @@ describe("adminService.metrics", () => {
       sessions: sessionsMock(null),
       nutritionists: nutritionistsMock(),
       subscriptions: subscriptionsMock(),
+      cobrancas: cobrancasMock(),
+      plataforma: plataformaMock(),
       configuracoesSistema: configuracoesSistemaMock(),
       audit: { record: async () => undefined },
     });
@@ -741,6 +787,8 @@ describe("adminService.cancelarAssinatura", () => {
       sessions: sessionsMock(OWNER_ID),
       nutritionists: nutritionistsMock(overrides),
       subscriptions: subscriptionsMock({ cancelar }),
+      cobrancas: cobrancasMock(),
+      plataforma: plataformaMock(),
       configuracoesSistema: configuracoesSistemaMock(),
       audit,
     });
@@ -886,6 +934,8 @@ describe("adminService.cancelarAssinatura", () => {
       sessions: sessionsMock(null),
       nutritionists: nutritionistsMock(),
       subscriptions: subscriptionsMock(),
+      cobrancas: cobrancasMock(),
+      plataforma: plataformaMock(),
       configuracoesSistema: configuracoesSistemaMock(),
       audit: { record: async () => undefined },
     });
@@ -913,6 +963,8 @@ describe("adminService.concederVip e revogarVip", () => {
       sessions: sessionsMock(OWNER_ID),
       nutritionists: nutritionistsMock(overrides),
       subscriptions: subscriptionsMock({ concederVip, cancelar }),
+      cobrancas: cobrancasMock(),
+      plataforma: plataformaMock(),
       configuracoesSistema: configuracoesSistemaMock(),
       audit,
     });
@@ -1065,6 +1117,8 @@ describe("adminService.bloquearUsuario e desbloquearUsuario", () => {
       sessions,
       nutritionists: nutritionistsMock(overrides),
       subscriptions: subscriptionsMock(),
+      cobrancas: cobrancasMock(),
+      plataforma: plataformaMock(),
       configuracoesSistema: configuracoesSistemaMock(),
       audit,
     });
@@ -1231,6 +1285,8 @@ describe("adminService.bloquearUsuario e desbloquearUsuario", () => {
           .mockResolvedValueOnce(cancelado),
       }),
       subscriptions: subscriptionsMock({ cancelar: async () => null }),
+      cobrancas: cobrancasMock(),
+      plataforma: plataformaMock(),
       configuracoesSistema: configuracoesSistemaMock(),
       audit: { record: async () => undefined },
     });
@@ -1275,6 +1331,8 @@ describe("adminService senha padrão", () => {
       sessions: sessionsMock(OWNER_ID),
       nutritionists: nutritionistsMock(),
       subscriptions: subscriptionsMock(),
+      cobrancas: cobrancasMock(),
+      plataforma: plataformaMock(),
       configuracoesSistema: configuracoes,
       audit,
     });
@@ -1304,6 +1362,8 @@ describe("adminService senha padrão", () => {
       sessions: sessionsMock(null),
       nutritionists: nutritionistsMock(),
       subscriptions: subscriptionsMock(),
+      cobrancas: cobrancasMock(),
+      plataforma: plataformaMock(),
       configuracoesSistema: configuracoesSistemaMock(),
       audit: { record: async () => undefined },
     });
@@ -1372,6 +1432,8 @@ describe("adminService.resetarSenha", () => {
         resetPasswordToDefault,
       }),
       subscriptions: subscriptionsMock(),
+      cobrancas: cobrancasMock(),
+      plataforma: plataformaMock(),
       configuracoesSistema: configuracoesSistemaMock({
         senhaPadrao:
           "senhaPadrao" in overrides
@@ -1388,6 +1450,8 @@ describe("adminService.resetarSenha", () => {
       sessions: sessionsMock(null),
       nutritionists: nutritionistsMock(),
       subscriptions: subscriptionsMock(),
+      cobrancas: cobrancasMock(),
+      plataforma: plataformaMock(),
       configuracoesSistema: configuracoesSistemaMock(),
       audit: { record: async () => undefined },
     });
@@ -1445,5 +1509,616 @@ describe("adminService.resetarSenha", () => {
       detalhes:
         "Senha de Ana Souza redefinida para a senha padrão. Troca obrigatória no próximo login.",
     });
+  });
+});
+
+const AGORA_FINANCEIRO = new Date("2026-12-12T10:00:00.000Z");
+
+const ANA_ID = "00000000-0000-4000-8000-000000000201";
+const BRUNO_ID = "00000000-0000-4000-8000-000000000202";
+const CARLA_ID = "00000000-0000-4000-8000-000000000203";
+const DIEGO_ID = "00000000-0000-4000-8000-000000000204";
+const ELISA_ID = "00000000-0000-4000-8000-000000000205";
+const FABIO_ID = "00000000-0000-4000-8000-000000000206";
+
+function assinaturaRow(overrides: Partial<SubscriptionRow> = {}): SubscriptionRow {
+  return {
+    id: "00000000-0000-4000-8000-000000000301",
+    nutricionistaId: ANA_ID,
+    asaasCustomerId: null,
+    asaasSubscriptionId: null,
+    planoId: "unico",
+    status: "ativa",
+    currentPeriodEnd: new Date("2027-01-01T00:00:00.000Z"),
+    cancelAtPeriodEnd: false,
+    cancelamentoMotivo: null,
+    trialInicioEm: null,
+    trialFimEm: null,
+    proximaFormaPagamento: null,
+    criadoEm: new Date("2026-12-01T10:00:00.000Z"),
+    atualizadoEm: new Date("2026-12-01T10:00:00.000Z"),
+    ...overrides,
+  };
+}
+
+function cobrancaRow(overrides: Partial<ChargeRow> = {}): ChargeRow {
+  return {
+    id: "00000000-0000-4000-8000-000000000401",
+    assinaturaId: "00000000-0000-4000-8000-000000000301",
+    asaasPaymentId: null,
+    valor: 35,
+    vencimento: new Date("2026-12-05T00:00:00.000Z"),
+    formaPagamento: "pix",
+    status: "paga",
+    pagoEm: new Date("2026-12-05T10:00:00.000Z"),
+    ...overrides,
+  };
+}
+
+function usuariosFinanceiro(): AdminUserRow[] {
+  return [
+    adminRow({
+      id: ANA_ID,
+      nome: "Ana Souza",
+      email: "ana@example.com",
+      assinatura: {
+        planoId: "unico",
+        status: "ativa",
+        currentPeriodEnd: new Date("2027-01-01T00:00:00.000Z"),
+        cancelamentoMotivo: null,
+        trialInicioEm: null,
+        trialFimEm: null,
+      },
+    }),
+    adminRow({
+      id: BRUNO_ID,
+      nome: "Bruno",
+      email: "bruno@example.com",
+      criadoEm: new Date("2026-12-02T10:00:00.000Z"),
+      atualizadoEm: new Date("2026-12-02T10:00:00.000Z"),
+      assinatura: {
+        planoId: "unico",
+        status: "teste",
+        currentPeriodEnd: null,
+        cancelamentoMotivo: null,
+        trialInicioEm: new Date("2026-11-30T00:00:00.000Z"),
+        trialFimEm: new Date("2026-12-15T00:00:00.000Z"),
+      },
+    }),
+    adminRow({
+      id: CARLA_ID,
+      nome: "Carla",
+      email: "carla@example.com",
+      assinatura: {
+        planoId: "unico",
+        status: "vip",
+        currentPeriodEnd: null,
+        cancelamentoMotivo: null,
+        trialInicioEm: null,
+        trialFimEm: null,
+      },
+    }),
+    adminRow({
+      id: DIEGO_ID,
+      nome: "Diego",
+      email: "diego@example.com",
+      assinatura: {
+        planoId: "unico",
+        status: "inadimplente",
+        currentPeriodEnd: new Date("2026-12-01T00:00:00.000Z"),
+        cancelamentoMotivo: null,
+        trialInicioEm: null,
+        trialFimEm: null,
+      },
+    }),
+    adminRow({
+      id: ELISA_ID,
+      nome: "Elisa",
+      email: "elisa@example.com",
+      assinatura: null,
+    }),
+    adminRow({
+      id: FABIO_ID,
+      nome: "Fábio",
+      email: "fabio@example.com",
+      assinatura: {
+        planoId: "unico",
+        status: "teste",
+        currentPeriodEnd: null,
+        cancelamentoMotivo: null,
+        trialInicioEm: new Date("2026-11-16T00:00:00.000Z"),
+        trialFimEm: new Date("2026-12-01T00:00:00.000Z"),
+      },
+    }),
+  ];
+}
+
+function assinaturasFinanceiro(): SubscriptionRow[] {
+  return [
+    assinaturaRow({ id: "00000000-0000-4000-8000-000000000301", nutricionistaId: ANA_ID, status: "ativa" }),
+    assinaturaRow({
+      id: "00000000-0000-4000-8000-000000000302",
+      nutricionistaId: BRUNO_ID,
+      status: "teste",
+      currentPeriodEnd: null,
+      trialInicioEm: new Date("2026-11-30T00:00:00.000Z"),
+      trialFimEm: new Date("2026-12-15T00:00:00.000Z"),
+    }),
+    assinaturaRow({
+      id: "00000000-0000-4000-8000-000000000303",
+      nutricionistaId: CARLA_ID,
+      status: "vip",
+      currentPeriodEnd: null,
+      atualizadoEm: new Date("2026-12-10T10:00:00.000Z"),
+    }),
+    assinaturaRow({
+      id: "00000000-0000-4000-8000-000000000304",
+      nutricionistaId: DIEGO_ID,
+      status: "inadimplente",
+      currentPeriodEnd: new Date("2026-12-01T00:00:00.000Z"),
+    }),
+    assinaturaRow({
+      id: "00000000-0000-4000-8000-000000000305",
+      nutricionistaId: FABIO_ID,
+      status: "teste",
+      currentPeriodEnd: null,
+      trialInicioEm: new Date("2026-11-16T00:00:00.000Z"),
+      trialFimEm: new Date("2026-12-01T00:00:00.000Z"),
+    }),
+  ];
+}
+
+function cobrancasFinanceiro(): ChargeRow[] {
+  return [
+    cobrancaRow({
+      id: "00000000-0000-4000-8000-000000000401",
+      assinaturaId: "00000000-0000-4000-8000-000000000301",
+      valor: 35,
+      vencimento: new Date("2026-12-05T00:00:00.000Z"),
+      status: "paga",
+      pagoEm: new Date("2026-12-05T10:00:00.000Z"),
+    }),
+    cobrancaRow({
+      id: "00000000-0000-4000-8000-000000000402",
+      assinaturaId: "00000000-0000-4000-8000-000000000301",
+      valor: 35,
+      vencimento: new Date("2027-01-05T00:00:00.000Z"),
+      formaPagamento: "cartao",
+      status: "pendente",
+      pagoEm: null,
+    }),
+    cobrancaRow({
+      id: "00000000-0000-4000-8000-000000000403",
+      assinaturaId: "00000000-0000-4000-8000-000000000304",
+      valor: 35,
+      vencimento: new Date("2026-11-05T00:00:00.000Z"),
+      status: "pendente",
+      pagoEm: null,
+    }),
+    cobrancaRow({
+      id: "00000000-0000-4000-8000-000000000404",
+      assinaturaId: "00000000-0000-4000-8000-000000000304",
+      valor: 35,
+      vencimento: new Date("2026-11-05T00:00:00.000Z"),
+      status: "paga",
+      pagoEm: new Date("2026-11-20T10:00:00.000Z"),
+    }),
+  ];
+}
+
+describe("calcularFinanceiroAdmin", () => {
+  it("agrega receita, a receber, vencido, recorrência e evolução do mês", () => {
+    const financeiro = calcularFinanceiroAdmin(
+      {
+        usuarios: usuariosFinanceiro(),
+        assinaturas: assinaturasFinanceiro(),
+        cobrancas: cobrancasFinanceiro(),
+      },
+      "2026-12",
+      AGORA_FINANCEIRO
+    );
+
+    expect(financeiro.mes).toBe("2026-12");
+    expect(financeiro.receitaRecebida).toBe(35);
+    expect(financeiro.receitaRecebidaQuantidade).toBe(1);
+    expect(financeiro.aReceber).toBe(0);
+    expect(financeiro.aReceberQuantidade).toBe(0);
+    // Pendente com vencimento passado conta como vencida (derivação).
+    expect(financeiro.vencido).toBe(35);
+    expect(financeiro.vencidoQuantidade).toBe(1);
+    expect(financeiro.assinaturasPagasAtivas).toBe(1);
+    expect(financeiro.receitaMensalRecorrente).toBe(35);
+    const dezembro = financeiro.evolucao.find((item) => item.mes === "2026-12");
+    const novembro = financeiro.evolucao.find((item) => item.mes === "2026-11");
+    expect(financeiro.evolucao).toHaveLength(12);
+    expect(dezembro).toEqual({ mes: "2026-12", recebido: 35, quantidade: 1 });
+    expect(novembro).toEqual({ mes: "2026-11", recebido: 35, quantidade: 1 });
+  });
+
+  it("conta por status com o teste expirado como sem plano", () => {
+    const financeiro = calcularFinanceiroAdmin(
+      {
+        usuarios: usuariosFinanceiro(),
+        assinaturas: assinaturasFinanceiro(),
+        cobrancas: cobrancasFinanceiro(),
+      },
+      "2026-12",
+      AGORA_FINANCEIRO
+    );
+
+    const porStatus = new Map(
+      financeiro.porStatus.map((item) => [item.status, item.total])
+    );
+    expect(porStatus.get("ativa")).toBe(1);
+    expect(porStatus.get("teste")).toBe(1);
+    expect(porStatus.get("vip")).toBe(1);
+    expect(porStatus.get("inadimplente")).toBe(1);
+    expect(porStatus.get("sem_plano")).toBe(2);
+    expect(porStatus.get("cancelada")).toBe(0);
+  });
+
+  it("lista testes expirando, VIPs e inadimplentes com o vencido", () => {
+    const financeiro = calcularFinanceiroAdmin(
+      {
+        usuarios: usuariosFinanceiro(),
+        assinaturas: assinaturasFinanceiro(),
+        cobrancas: cobrancasFinanceiro(),
+      },
+      "2026-12",
+      AGORA_FINANCEIRO
+    );
+
+    expect(financeiro.testesAtivos).toBe(1);
+    expect(financeiro.testesExpirando).toEqual([
+      {
+        id: BRUNO_ID,
+        nome: "Bruno",
+        email: "bruno@example.com",
+        trialFimEm: "2026-12-15T00:00:00.000Z",
+        diasRestantes: 3,
+      },
+    ]);
+    expect(financeiro.vips).toEqual([
+      {
+        id: CARLA_ID,
+        nome: "Carla",
+        email: "carla@example.com",
+        concedidoEm: "2026-12-10T10:00:00.000Z",
+      },
+    ]);
+    expect(financeiro.inadimplentes).toEqual([
+      {
+        id: DIEGO_ID,
+        nome: "Diego",
+        email: "diego@example.com",
+        valorVencido: 35,
+        vencimentoMaisAntigo: "2026-11-05",
+      },
+    ]);
+  });
+
+  it("agrega por nutricionista com a próxima cobrança", () => {
+    const financeiro = calcularFinanceiroAdmin(
+      {
+        usuarios: usuariosFinanceiro(),
+        assinaturas: assinaturasFinanceiro(),
+        cobrancas: cobrancasFinanceiro(),
+      },
+      "2026-12",
+      AGORA_FINANCEIRO
+    );
+
+    const porNutricionista = new Map(
+      financeiro.porNutricionista.map((item) => [item.id, item])
+    );
+    expect(porNutricionista.get(ANA_ID)).toEqual({
+      id: ANA_ID,
+      nome: "Ana Souza",
+      email: "ana@example.com",
+      statusPagamento: "ativa",
+      recebidoNoMes: 35,
+      aReceber: 0,
+      vencido: 0,
+      proximaCobranca: {
+        vencimento: "2027-01-05",
+        valor: 35,
+        formaPagamento: "cartao",
+      },
+    });
+    expect(porNutricionista.get(DIEGO_ID)).toMatchObject({
+      recebidoNoMes: 0,
+      aReceber: 0,
+      vencido: 35,
+      proximaCobranca: null,
+    });
+    expect(financeiro.cobrancasRecentes).toHaveLength(4);
+    expect(financeiro.cobrancasRecentes[0]?.vencimento).toBe("2027-01-05");
+    expect(financeiro.cobrancasRecentes[0]?.status).toBe("pendente");
+    expect(
+      financeiro.cobrancasRecentes.find(
+        (item) => item.id === "00000000-0000-4000-8000-000000000403"
+      )?.status
+    ).toBe("vencida");
+  });
+
+  it("sem dados devolve zeros e listas vazias", () => {
+    const financeiro = calcularFinanceiroAdmin(
+      { usuarios: [], assinaturas: [], cobrancas: [] },
+      "2026-12",
+      AGORA_FINANCEIRO
+    );
+
+    expect(financeiro.receitaRecebida).toBe(0);
+    expect(financeiro.vencido).toBe(0);
+    expect(financeiro.receitaMensalRecorrente).toBe(0);
+    expect(financeiro.evolucao).toHaveLength(12);
+    expect(financeiro.evolucao.every((item) => item.recebido === 0)).toBe(true);
+    expect(financeiro.porNutricionista).toEqual([]);
+    expect(financeiro.cobrancasRecentes).toEqual([]);
+  });
+});
+
+describe("calcularRelatorioPlataforma", () => {
+  it("agrega cadastros, atendimentos, medições, planos e receita no período", () => {
+    const relatorio = calcularRelatorioPlataforma(
+      {
+        usuarios: usuariosFinanceiro(),
+        assinaturas: assinaturasFinanceiro(),
+        cobrancas: cobrancasFinanceiro(),
+        pacientes: [
+          {
+            id: "00000000-0000-4000-8000-000000000501",
+            nutricionistaId: ANA_ID,
+            criadoEm: new Date("2026-12-03T10:00:00.000Z"),
+            arquivadoEm: null,
+          },
+          {
+            id: "00000000-0000-4000-8000-000000000502",
+            nutricionistaId: ANA_ID,
+            criadoEm: new Date("2026-11-20T10:00:00.000Z"),
+            arquivadoEm: new Date("2026-12-05T10:00:00.000Z"),
+          },
+          {
+            id: "00000000-0000-4000-8000-000000000503",
+            nutricionistaId: BRUNO_ID,
+            criadoEm: new Date("2026-12-10T10:00:00.000Z"),
+            arquivadoEm: null,
+          },
+        ],
+        agendamentos: [
+          {
+            nutricionistaId: ANA_ID,
+            pacienteId: "00000000-0000-4000-8000-000000000501",
+            data: new Date("2026-12-02T00:00:00.000Z"),
+            status: "concluida",
+            tipoConsulta: "primeira_consulta",
+          },
+          {
+            nutricionistaId: ANA_ID,
+            pacienteId: "00000000-0000-4000-8000-000000000501",
+            data: new Date("2026-12-05T00:00:00.000Z"),
+            status: "falta",
+            tipoConsulta: "acompanhamento",
+          },
+          {
+            nutricionistaId: ANA_ID,
+            pacienteId: null,
+            data: new Date("2026-12-08T00:00:00.000Z"),
+            status: "cancelada",
+            tipoConsulta: "acompanhamento",
+          },
+          {
+            nutricionistaId: BRUNO_ID,
+            pacienteId: "00000000-0000-4000-8000-000000000503",
+            data: new Date("2026-12-11T00:00:00.000Z"),
+            status: "concluida",
+            tipoConsulta: "primeira_consulta",
+          },
+        ],
+        medicoes: [
+          {
+            pacienteId: "00000000-0000-4000-8000-000000000501",
+            nutricionistaId: ANA_ID,
+            data: new Date("2026-12-02T00:00:00.000Z"),
+          },
+          {
+            pacienteId: "00000000-0000-4000-8000-000000000501",
+            nutricionistaId: ANA_ID,
+            data: new Date("2026-12-09T00:00:00.000Z"),
+          },
+          {
+            pacienteId: "00000000-0000-4000-8000-000000000503",
+            nutricionistaId: BRUNO_ID,
+            data: new Date("2026-12-11T00:00:00.000Z"),
+          },
+        ],
+        planos: [
+          { nutricionistaId: ANA_ID, criadoEm: new Date("2026-12-04T10:00:00.000Z"), modelo: false },
+          { nutricionistaId: ANA_ID, criadoEm: new Date("2026-11-25T10:00:00.000Z"), modelo: true },
+          { nutricionistaId: BRUNO_ID, criadoEm: new Date("2026-12-10T10:00:00.000Z"), modelo: false },
+        ],
+      },
+      "2026-12-01",
+      "2026-12-31",
+      AGORA_FINANCEIRO
+    );
+
+    expect(relatorio.nutricionistas).toEqual({
+      total: 6,
+      ativos: 3,
+      novosNoPeriodo: 6,
+    });
+    expect(relatorio.pacientes).toEqual({
+      total: 3,
+      ativos: 2,
+      novosNoPeriodo: 2,
+    });
+    expect(relatorio.atendimentos).toEqual({
+      concluidos: 2,
+      faltas: 1,
+      cancelamentos: 1,
+      agendados: 4,
+    });
+    expect(relatorio.medicoes).toEqual({ total: 3, pacientesComMedicao: 2 });
+    expect(relatorio.planos).toEqual({
+      total: 3,
+      criadosNoPeriodo: 2,
+      modelos: 1,
+    });
+    expect(relatorio.assinaturas).toEqual({
+      receitaRecebida: 35,
+      aReceber: 0,
+      vencido: 35,
+    });
+    const porNutricionista = new Map(
+      relatorio.porNutricionista.map((item) => [item.id, item])
+    );
+    expect(porNutricionista.get(ANA_ID)).toEqual({
+      id: ANA_ID,
+      nome: "Ana Souza",
+      email: "ana@example.com",
+      statusPagamento: "ativa",
+      pacientesAtivos: 1,
+      consultasConcluidas: 1,
+      faltas: 1,
+      planos: 2,
+      medicoes: 2,
+      receitaRecebida: 35,
+    });
+    expect(porNutricionista.get(BRUNO_ID)).toMatchObject({
+      pacientesAtivos: 1,
+      consultasConcluidas: 1,
+      faltas: 0,
+      planos: 1,
+      medicoes: 1,
+      receitaRecebida: 0,
+    });
+  });
+});
+
+describe("adminService.financeiroAdmin", () => {
+  it("devolve o financeiro agregado do mês pedido", async () => {
+    const service = createAdminService({
+      sessions: sessionsMock(OWNER_ID),
+      nutritionists: nutritionistsMock({
+        findAllWithSubscription: async () => usuariosFinanceiro(),
+      }),
+      subscriptions: subscriptionsMock({
+        findAll: async () => assinaturasFinanceiro(),
+      }),
+      cobrancas: cobrancasMock({
+        findAll: async () => cobrancasFinanceiro(),
+      }),
+      plataforma: plataformaMock(),
+      configuracoesSistema: configuracoesSistemaMock(),
+      audit: { record: async () => undefined },
+    });
+
+    const result = await service.financeiroAdmin(SESSION_ID, {
+      mes: "2026-12",
+    });
+
+    expect(result.success).toBe(true);
+    if (!result.success) return;
+    expect(result.data.financeiro.mes).toBe("2026-12");
+    expect(result.data.financeiro.receitaRecebida).toBe(35);
+    expect(result.data.financeiro.vencido).toBe(35);
+  });
+
+  it("recusa sem sessão", async () => {
+    const service = createAdminService({
+      sessions: sessionsMock(null),
+      nutritionists: nutritionistsMock(),
+      subscriptions: subscriptionsMock(),
+      cobrancas: cobrancasMock(),
+      plataforma: plataformaMock(),
+      configuracoesSistema: configuracoesSistemaMock(),
+      audit: { record: async () => undefined },
+    });
+
+    const result = await service.financeiroAdmin(SESSION_ID, {});
+
+    expect(result).toEqual({ success: false, reason: "UNAUTHORIZED" });
+  });
+});
+
+describe("adminService.relatorioPlataforma", () => {
+  it("devolve o relatório agregado do período pedido", async () => {
+    const service = createAdminService({
+      sessions: sessionsMock(OWNER_ID),
+      nutritionists: nutritionistsMock({
+        findAllWithSubscription: async () => usuariosFinanceiro(),
+      }),
+      subscriptions: subscriptionsMock({
+        findAll: async () => assinaturasFinanceiro(),
+      }),
+      cobrancas: cobrancasMock({
+        findAll: async () => cobrancasFinanceiro(),
+      }),
+      plataforma: plataformaMock({
+        listPacientes: async () => [
+          {
+            id: "00000000-0000-4000-8000-000000000501",
+            nutricionistaId: ANA_ID,
+            criadoEm: new Date("2026-12-03T10:00:00.000Z"),
+            arquivadoEm: null,
+          },
+        ],
+        listAgendamentos: async () => [
+          {
+            nutricionistaId: ANA_ID,
+            pacienteId: "00000000-0000-4000-8000-000000000501",
+            data: new Date("2026-12-02T00:00:00.000Z"),
+            status: "concluida",
+            tipoConsulta: "primeira_consulta",
+          },
+        ],
+        listMedicoes: async () => [
+          {
+            pacienteId: "00000000-0000-4000-8000-000000000501",
+            nutricionistaId: ANA_ID,
+            data: new Date("2026-12-02T00:00:00.000Z"),
+          },
+        ],
+        listPlanos: async () => [
+          {
+            nutricionistaId: ANA_ID,
+            criadoEm: new Date("2026-12-04T10:00:00.000Z"),
+            modelo: false,
+          },
+        ],
+      }),
+      configuracoesSistema: configuracoesSistemaMock(),
+      audit: { record: async () => undefined },
+    });
+
+    const result = await service.relatorioPlataforma(SESSION_ID, {
+      inicio: "2026-12-01",
+      fim: "2026-12-31",
+    });
+
+    expect(result.success).toBe(true);
+    if (!result.success) return;
+    expect(result.data.relatorio.inicio).toBe("2026-12-01");
+    expect(result.data.relatorio.fim).toBe("2026-12-31");
+    expect(result.data.relatorio.atendimentos.concluidos).toBe(1);
+    expect(result.data.relatorio.pacientes.ativos).toBe(1);
+    expect(result.data.relatorio.assinaturas.receitaRecebida).toBe(35);
+  });
+
+  it("recusa sem sessão", async () => {
+    const service = createAdminService({
+      sessions: sessionsMock(null),
+      nutritionists: nutritionistsMock(),
+      subscriptions: subscriptionsMock(),
+      cobrancas: cobrancasMock(),
+      plataforma: plataformaMock(),
+      configuracoesSistema: configuracoesSistemaMock(),
+      audit: { record: async () => undefined },
+    });
+
+    const result = await service.relatorioPlataforma(SESSION_ID, {});
+
+    expect(result).toEqual({ success: false, reason: "UNAUTHORIZED" });
   });
 });

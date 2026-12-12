@@ -1,7 +1,11 @@
 import {
   PLANOS_ASSINATURA,
   statusAssinaturaEfetivo,
+  type AdminFinanceiroQuery,
+  type AdminFinanceiroResponse,
   type AdminMetricasResponse,
+  type AdminRelatorioPlataformaQuery,
+  type AdminRelatorioPlataformaResponse,
   type AdminUsuario,
   type AdminUsuariosQuery,
   type AtualizarPapelInput,
@@ -12,6 +16,7 @@ import {
   type RevogarVipInput,
   type SenhaPadraoUpdate,
   type StatusAssinatura,
+  type StatusCobrancaAssinatura,
 } from "@salgaapp/shared";
 import argon2 from "argon2";
 import type { SessionRepository } from "../repositories/sessionRepository.js";
@@ -19,7 +24,15 @@ import type {
   AdminUserRow,
   NutritionistRepository,
 } from "../repositories/nutritionistRepository.js";
-import type { SubscriptionRepository } from "../repositories/subscriptionRepository.js";
+import type { SubscriptionRepository, SubscriptionRow } from "../repositories/subscriptionRepository.js";
+import type { ChargeRepository, ChargeRow } from "../repositories/chargeRepository.js";
+import type {
+  AdminPlatformRepository,
+  PlataformaAgendamentoRow,
+  PlataformaMedicaoRow,
+  PlataformaPacienteRow,
+  PlataformaPlanoRow,
+} from "../repositories/adminPlatformRepository.js";
 import type { SystemSettingsRepository } from "../repositories/systemSettingsRepository.js";
 import type { AuditRecorder } from "./auditService.js";
 
@@ -35,6 +48,8 @@ type AdminServiceDependencies = {
   sessions: SessionRepository;
   nutritionists: NutritionistRepository;
   subscriptions: SubscriptionRepository;
+  cobrancas: ChargeRepository;
+  plataforma: AdminPlatformRepository;
   configuracoesSistema: SystemSettingsRepository;
   audit: AuditRecorder;
 };
@@ -150,10 +165,510 @@ export function calcularMetricasAdmin(
   };
 }
 
+/** Mês corrente em UTC (AAAA-MM). O admin não tem fuso de Settings: o
+ * financeiro e os relatórios do admin usam UTC, como as métricas
+ * (`calcularMetricasAdmin`); o financeiro do nutricionista usa o fuso
+ * dele (ver docs/decisoes.md). */
+export function mesCorrenteUtc(agora = new Date()): string {
+  return agora.toISOString().slice(0, 7);
+}
+
+/** Primeiro e último dia de um mês (AAAA-MM-DD). */
+export function mesInicioFim(mes: string): { inicio: string; fim: string } {
+  const partes = mes.split("-");
+  const ano = Number(partes[0]);
+  const mesNumero = Number(partes[1]);
+  const ultimoDia = new Date(Date.UTC(ano, mesNumero, 0)).getUTCDate();
+  return {
+    inicio: `${mes}-01`,
+    fim: `${mes}-${String(ultimoDia).padStart(2, "0")}`,
+  };
+}
+
+/** Os 12 meses até `mes` (inclusive), do mais antigo ao mais recente. */
+export function ultimos12Meses(mes: string): string[] {
+  const partes = mes.split("-");
+  const ano = Number(partes[0]);
+  const mesNumero = Number(partes[1]);
+  const lista: string[] = [];
+  for (let i = 11; i >= 0; i--) {
+    const data = new Date(Date.UTC(ano, mesNumero - 1 - i, 1));
+    lista.push(data.toISOString().slice(0, 7));
+  }
+  return lista;
+}
+
+/**
+ * Status efetivo de uma cobrança: pendente com vencimento passado é
+ * "vencida" — derivado na leitura, nunca gravado (mesma regra do
+ * "vencido" dos lançamentos do financeiro, ver docs/decisoes.md). O
+ * webhook grava "vencida" quando o gateway avisa (OVERDUE); a
+ * derivação cobre a cobrança que venceu sem evento do gateway.
+ */
+export function statusCobrancaEfetivo(
+  status: StatusCobrancaAssinatura,
+  vencimento: Date,
+  hoje: string
+): StatusCobrancaAssinatura {
+  if (
+    status === "pendente" &&
+    vencimento.toISOString().slice(0, 10) < hoje
+  ) {
+    return "vencida";
+  }
+  return status;
+}
+
+/** Data que conta o recebimento: o pagamento, ou o vencimento sem ele. */
+function dataRecebida(cobranca: ChargeRow): string {
+  return (cobranca.pagoEm ?? cobranca.vencimento)
+    .toISOString()
+    .slice(0, 10);
+}
+
+function dentroDoMes(data: string, mes: string): boolean {
+  return data.startsWith(mes);
+}
+
+function dentroDoPeriodo(data: string, inicio: string, fim: string): boolean {
+  return data >= inicio && data <= fim;
+}
+
+/** Dias entre hoje (AAAA-MM-DD) e uma data futura (0 = termina hoje). */
+function diasRestantes(fim: Date, hoje: string): number {
+  const fimMs = new Date(
+    `${fim.toISOString().slice(0, 10)}T00:00:00.000Z`
+  ).getTime();
+  const hojeMs = new Date(`${hoje}T00:00:00.000Z`).getTime();
+  return Math.round((fimMs - hojeMs) / 86_400_000);
+}
+
+function valorPlanoMensal(planoId: string): number {
+  return (
+    PLANOS_ASSINATURA.find((plano) => plano.id === planoId)?.valorMensal ?? 0
+  );
+}
+
+export type FinanceiroAdminInput = {
+  usuarios: AdminUserRow[];
+  assinaturas: SubscriptionRow[];
+  cobrancas: ChargeRow[];
+};
+
+/**
+ * Agrega o financeiro da plataforma a partir das assinaturas e
+ * cobranças de todos os nutricionistas. "Recebido no mês" conta a
+ * cobrança paga pela data do pagamento; "a receber" são as pendentes
+ * com vencimento no mês; "vencido" é o total efetivamente vencido
+ * (qualquer vencimento); a receita mensal recorrente é a estimativa
+ * das assinaturas pagas ativas × valor do plano (testes e VIPs não
+ * pagam). Lançamentos financeiros de consultório não entram aqui.
+ */
+export function calcularFinanceiroAdmin(
+  input: FinanceiroAdminInput,
+  mes: string,
+  agora = new Date()
+): AdminFinanceiroResponse["financeiro"] {
+  const hoje = agora.toISOString().slice(0, 10);
+  const usuarioPorId = new Map(input.usuarios.map((row) => [row.id, row]));
+  const assinaturaPorUsuario = new Map(
+    input.assinaturas.map((row) => [row.nutricionistaId, row])
+  );
+  const nutricionistaPorAssinatura = new Map(
+    input.assinaturas.map((row) => [row.id, row.nutricionistaId])
+  );
+
+  const cobrancas = input.cobrancas.map((row) => ({
+    ...row,
+    statusEfetivo: statusCobrancaEfetivo(row.status, row.vencimento, hoje),
+  }));
+
+  const recebidasNoMes = cobrancas.filter(
+    (row) => row.status === "paga" && dentroDoMes(dataRecebida(row), mes)
+  );
+  const aReceberNoMes = cobrancas.filter(
+    (row) =>
+      row.statusEfetivo === "pendente" &&
+      dentroDoMes(row.vencimento.toISOString().slice(0, 10), mes)
+  );
+  const vencidas = cobrancas.filter(
+    (row) => row.statusEfetivo === "vencida"
+  );
+
+  const porStatus = (
+    ["sem_plano", "ativa", "inadimplente", "cancelada", "teste", "vip"] as const
+  ).map((status) => ({
+    status,
+    total: input.usuarios.filter(
+      (row) => statusEfetivoDaLinha(row, agora) === status
+    ).length,
+  }));
+
+  const testesExpirando = input.usuarios
+    .filter((row) => statusEfetivoDaLinha(row, agora) === "teste")
+    .map((row) => ({ usuario: row, assinatura: row.assinatura }))
+    .filter(
+      (item): item is { usuario: AdminUserRow; assinatura: NonNullable<AdminUserRow["assinatura"]> } =>
+        item.assinatura?.trialFimEm !== null &&
+        item.assinatura?.trialFimEm !== undefined
+    )
+    .map((item) => ({
+      id: item.usuario.id,
+      nome: item.usuario.nome,
+      email: item.usuario.email,
+      trialFimEm: item.assinatura.trialFimEm as Date,
+      diasRestantes: diasRestantes(
+        item.assinatura.trialFimEm as Date,
+        hoje
+      ),
+    }))
+    .filter((item) => item.diasRestantes >= 0 && item.diasRestantes <= 7)
+    .sort((a, b) => a.diasRestantes - b.diasRestantes)
+    .map((item) => ({
+      ...item,
+      trialFimEm: item.trialFimEm.toISOString(),
+    }));
+
+  const vips = input.usuarios
+    .filter((row) => statusEfetivoDaLinha(row, agora) === "vip")
+    .map((row) => {
+      const assinatura = assinaturaPorUsuario.get(row.id);
+      return {
+        id: row.id,
+        nome: row.nome,
+        email: row.email,
+        concedidoEm: (assinatura?.atualizadoEm ?? row.criadoEm).toISOString(),
+      };
+    })
+    .sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
+
+  const cobrancasPorUsuario = new Map<string, typeof cobrancas>();
+  for (const row of cobrancas) {
+    const nutricionistaId = nutricionistaPorAssinatura.get(row.assinaturaId);
+    if (!nutricionistaId) continue;
+    const lista = cobrancasPorUsuario.get(nutricionistaId) ?? [];
+    lista.push(row);
+    cobrancasPorUsuario.set(nutricionistaId, lista);
+  }
+
+  const inadimplentes = input.usuarios
+    .filter((row) => row.assinatura?.status === "inadimplente")
+    .map((row) => {
+      const vencidasDoUsuario = (cobrancasPorUsuario.get(row.id) ?? [])
+        .filter((cobranca) => cobranca.statusEfetivo === "vencida")
+        .sort((a, b) => a.vencimento.getTime() - b.vencimento.getTime());
+      return {
+        id: row.id,
+        nome: row.nome,
+        email: row.email,
+        valorVencido: vencidasDoUsuario.reduce(
+          (total, cobranca) => total + cobranca.valor,
+          0
+        ),
+        vencimentoMaisAntigo:
+          vencidasDoUsuario[0]?.vencimento.toISOString().slice(0, 10) ?? hoje,
+      };
+    })
+    .sort((a, b) => a.vencimentoMaisAntigo.localeCompare(b.vencimentoMaisAntigo));
+
+  const porNutricionista = input.usuarios
+    .filter((row) => row.papel === "NUTRICIONISTA")
+    .sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"))
+    .map((row) => {
+      const lista = cobrancasPorUsuario.get(row.id) ?? [];
+      const recebidoNoMes = lista
+        .filter(
+          (cobranca) =>
+            cobranca.status === "paga" &&
+            dentroDoMes(dataRecebida(cobranca), mes)
+        )
+        .reduce((total, cobranca) => total + cobranca.valor, 0);
+      const aReceber = lista
+        .filter(
+          (cobranca) =>
+            cobranca.statusEfetivo === "pendente" &&
+            dentroDoMes(cobranca.vencimento.toISOString().slice(0, 10), mes)
+        )
+        .reduce((total, cobranca) => total + cobranca.valor, 0);
+      const vencido = lista
+        .filter((cobranca) => cobranca.statusEfetivo === "vencida")
+        .reduce((total, cobranca) => total + cobranca.valor, 0);
+      const proxima = lista
+        .filter(
+          (cobranca) =>
+            cobranca.statusEfetivo === "pendente" &&
+            cobranca.vencimento.toISOString().slice(0, 10) >= hoje
+        )
+        .sort((a, b) => a.vencimento.getTime() - b.vencimento.getTime())[0];
+      return {
+        id: row.id,
+        nome: row.nome,
+        email: row.email,
+        statusPagamento: statusEfetivoDaLinha(row, agora),
+        recebidoNoMes,
+        aReceber,
+        vencido,
+        proximaCobranca: proxima
+          ? {
+              vencimento: proxima.vencimento.toISOString().slice(0, 10),
+              valor: proxima.valor,
+              formaPagamento: proxima.formaPagamento,
+            }
+          : null,
+      };
+    });
+
+  const cobrancasRecentes = cobrancas
+    .filter((row) => nutricionistaPorAssinatura.has(row.assinaturaId))
+    .sort((a, b) => b.vencimento.getTime() - a.vencimento.getTime())
+    .slice(0, 10)
+    .map((row) => {
+      const nutricionistaId = nutricionistaPorAssinatura.get(
+        row.assinaturaId
+      ) as string;
+      return {
+        id: row.id,
+        nutricionistaId,
+        nutricionistaNome: usuarioPorId.get(nutricionistaId)?.nome ?? "",
+        valor: row.valor,
+        vencimento: row.vencimento.toISOString().slice(0, 10),
+        formaPagamento: row.formaPagamento,
+        status: row.statusEfetivo,
+        pagoEm: row.pagoEm ? row.pagoEm.toISOString() : null,
+      };
+    });
+
+  const assinaturasPagasAtivas = input.assinaturas.filter(
+    (row) => row.status === "ativa"
+  ).length;
+  const receitaMensalRecorrente = input.assinaturas
+    .filter((row) => row.status === "ativa")
+    .reduce((total, row) => total + valorPlanoMensal(row.planoId), 0);
+
+  return {
+    mes,
+    receitaRecebida: recebidasNoMes.reduce(
+      (total, row) => total + row.valor,
+      0
+    ),
+    receitaRecebidaQuantidade: recebidasNoMes.length,
+    aReceber: aReceberNoMes.reduce((total, row) => total + row.valor, 0),
+    aReceberQuantidade: aReceberNoMes.length,
+    vencido: vencidas.reduce((total, row) => total + row.valor, 0),
+    vencidoQuantidade: vencidas.length,
+    receitaMensalRecorrente,
+    assinaturasPagasAtivas,
+    evolucao: ultimos12Meses(mes).map((mesEvolucao) => {
+      const recebidas = cobrancas.filter(
+        (row) =>
+          row.status === "paga" &&
+          dentroDoMes(dataRecebida(row), mesEvolucao)
+      );
+      return {
+        mes: mesEvolucao,
+        recebido: recebidas.reduce((total, row) => total + row.valor, 0),
+        quantidade: recebidas.length,
+      };
+    }),
+    porStatus,
+    testesAtivos: input.usuarios.filter(
+      (row) => statusEfetivoDaLinha(row, agora) === "teste"
+    ).length,
+    testesExpirando,
+    vips,
+    inadimplentes,
+    porNutricionista,
+    cobrancasRecentes,
+  };
+}
+
+export type RelatorioPlataformaInput = {
+  usuarios: AdminUserRow[];
+  assinaturas: SubscriptionRow[];
+  cobrancas: ChargeRow[];
+  pacientes: PlataformaPacienteRow[];
+  agendamentos: PlataformaAgendamentoRow[];
+  medicoes: PlataformaMedicaoRow[];
+  planos: PlataformaPlanoRow[];
+};
+
+/**
+ * Agrega o relatório da plataforma no período a partir de todos os
+ * nutricionistas: cadastros, atendimentos, medições, planos e receita
+ * de assinaturas. Agendamentos e medições já chegam filtrados pelo
+ * período; pacientes e planos são filtrados aqui pela data de criação.
+ */
+export function calcularRelatorioPlataforma(
+  input: RelatorioPlataformaInput,
+  inicio: string,
+  fim: string,
+  agora = new Date()
+): AdminRelatorioPlataformaResponse["relatorio"] {
+  const hoje = agora.toISOString().slice(0, 10);
+  const nutricionistas = input.usuarios.filter(
+    (row) => row.papel === "NUTRICIONISTA"
+  );
+
+  const cobrancas = input.cobrancas.map((row) => ({
+    ...row,
+    statusEfetivo: statusCobrancaEfetivo(row.status, row.vencimento, hoje),
+  }));
+
+  const pacientesAtivosPorNutricionista = new Map<string, number>();
+  for (const paciente of input.pacientes) {
+    if (paciente.arquivadoEm !== null) continue;
+    pacientesAtivosPorNutricionista.set(
+      paciente.nutricionistaId,
+      (pacientesAtivosPorNutricionista.get(paciente.nutricionistaId) ?? 0) + 1
+    );
+  }
+
+  const agendamentosPorNutricionista = new Map<
+    string,
+    { concluidos: number; faltas: number }
+  >();
+  for (const agendamento of input.agendamentos) {
+    const atual = agendamentosPorNutricionista.get(
+      agendamento.nutricionistaId
+    ) ?? { concluidos: 0, faltas: 0 };
+    if (agendamento.status === "concluida") atual.concluidos += 1;
+    if (agendamento.status === "falta") atual.faltas += 1;
+    agendamentosPorNutricionista.set(agendamento.nutricionistaId, atual);
+  }
+
+  const medicoesPorNutricionista = new Map<string, number>();
+  for (const medicao of input.medicoes) {
+    medicoesPorNutricionista.set(
+      medicao.nutricionistaId,
+      (medicoesPorNutricionista.get(medicao.nutricionistaId) ?? 0) + 1
+    );
+  }
+
+  const planosPorNutricionista = new Map<string, number>();
+  for (const plano of input.planos) {
+    if (!plano.nutricionistaId) continue;
+    planosPorNutricionista.set(
+      plano.nutricionistaId,
+      (planosPorNutricionista.get(plano.nutricionistaId) ?? 0) + 1
+    );
+  }
+
+  // Receita de assinaturas por nutricionista: a cobrança pertence à
+  // assinatura; sem a assinatura na lista, o dono é desconhecido e a
+  // cobrança não entra no "por nutricionista" (entra no total).
+  const nutricionistaPorAssinatura = new Map(
+    input.assinaturas.map((row) => [row.id, row.nutricionistaId])
+  );
+  const receitaPorNutricionista = new Map<string, number>();
+  for (const cobranca of cobrancas) {
+    if (
+      cobranca.status !== "paga" ||
+      !dentroDoPeriodo(dataRecebida(cobranca), inicio, fim)
+    ) {
+      continue;
+    }
+    const nutricionistaId = nutricionistaPorAssinatura.get(
+      cobranca.assinaturaId
+    );
+    if (!nutricionistaId) continue;
+    receitaPorNutricionista.set(
+      nutricionistaId,
+      (receitaPorNutricionista.get(nutricionistaId) ?? 0) + cobranca.valor
+    );
+  }
+
+  return {
+    inicio,
+    fim,
+    nutricionistas: {
+      total: nutricionistas.length,
+      ativos: nutricionistas.filter((row) => {
+        const status = statusEfetivoDaLinha(row, agora);
+        return status === "ativa" || status === "teste" || status === "vip";
+      }).length,
+      novosNoPeriodo: nutricionistas.filter((row) =>
+        dentroDoPeriodo(row.criadoEm.toISOString().slice(0, 10), inicio, fim)
+      ).length,
+    },
+    pacientes: {
+      total: input.pacientes.length,
+      ativos: input.pacientes.filter((row) => row.arquivadoEm === null)
+        .length,
+      novosNoPeriodo: input.pacientes.filter((row) =>
+        dentroDoPeriodo(row.criadoEm.toISOString().slice(0, 10), inicio, fim)
+      ).length,
+    },
+    atendimentos: {
+      concluidos: input.agendamentos.filter(
+        (row) => row.status === "concluida"
+      ).length,
+      faltas: input.agendamentos.filter((row) => row.status === "falta")
+        .length,
+      cancelamentos: input.agendamentos.filter(
+        (row) => row.status === "cancelada"
+      ).length,
+      agendados: input.agendamentos.length,
+    },
+    medicoes: {
+      total: input.medicoes.length,
+      pacientesComMedicao: new Set(input.medicoes.map((row) => row.pacienteId))
+        .size,
+    },
+    planos: {
+      total: input.planos.length,
+      criadosNoPeriodo: input.planos.filter((row) =>
+        dentroDoPeriodo(row.criadoEm.toISOString().slice(0, 10), inicio, fim)
+      ).length,
+      modelos: input.planos.filter((row) => row.modelo).length,
+    },
+    assinaturas: {
+      receitaRecebida: cobrancas
+        .filter(
+          (row) =>
+            row.status === "paga" &&
+            dentroDoPeriodo(dataRecebida(row), inicio, fim)
+        )
+        .reduce((total, row) => total + row.valor, 0),
+      aReceber: cobrancas
+        .filter(
+          (row) =>
+            row.statusEfetivo === "pendente" &&
+            dentroDoPeriodo(
+              row.vencimento.toISOString().slice(0, 10),
+              inicio,
+              fim
+            )
+        )
+        .reduce((total, row) => total + row.valor, 0),
+      vencido: cobrancas
+        .filter((row) => row.statusEfetivo === "vencida")
+        .reduce((total, row) => total + row.valor, 0),
+    },
+    porNutricionista: nutricionistas
+      .sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"))
+      .map((row) => ({
+        id: row.id,
+        nome: row.nome,
+        email: row.email,
+        statusPagamento: statusEfetivoDaLinha(row, agora),
+        pacientesAtivos:
+          pacientesAtivosPorNutricionista.get(row.id) ?? 0,
+        consultasConcluidas:
+          agendamentosPorNutricionista.get(row.id)?.concluidos ?? 0,
+        faltas: agendamentosPorNutricionista.get(row.id)?.faltas ?? 0,
+        planos: planosPorNutricionista.get(row.id) ?? 0,
+        medicoes: medicoesPorNutricionista.get(row.id) ?? 0,
+        receitaRecebida: receitaPorNutricionista.get(row.id) ?? 0,
+      })),
+  };
+}
+
 export function createAdminService({
   sessions,
   nutritionists,
   subscriptions,
+  cobrancas,
+  plataforma,
   configuracoesSistema,
   audit,
 }: AdminServiceDependencies) {
@@ -586,6 +1101,86 @@ export function createAdminService({
       return {
         success: true,
         data: { metricas: calcularMetricasAdmin(rows) },
+      };
+    },
+
+    // Financeiro da plataforma (ver docs/decisoes.md): receita de
+    // assinaturas e cobranças de todos os nutricionistas no mês.
+    async financeiroAdmin(
+      sessionId: string,
+      query: AdminFinanceiroQuery
+    ): Promise<AdminServiceResult<AdminFinanceiroResponse>> {
+      const ownerId = await sessions.findSessionOwner(sessionId);
+      if (!ownerId) return { success: false, reason: "UNAUTHORIZED" };
+
+      const agora = new Date();
+      const mes = query.mes ?? mesCorrenteUtc(agora);
+      const [usuarios, assinaturas, cobrancasTodas] = await Promise.all([
+        nutritionists.findAllWithSubscription(),
+        subscriptions.findAll(),
+        cobrancas.findAll(),
+      ]);
+      return {
+        success: true,
+        data: {
+          financeiro: calcularFinanceiroAdmin(
+            { usuarios, assinaturas, cobrancas: cobrancasTodas },
+            mes,
+            agora
+          ),
+        },
+      };
+    },
+
+    // Relatórios da plataforma (ver docs/decisoes.md): cadastros,
+    // atendimentos, medições, planos e receita de assinaturas no período.
+    async relatorioPlataforma(
+      sessionId: string,
+      query: AdminRelatorioPlataformaQuery
+    ): Promise<AdminServiceResult<AdminRelatorioPlataformaResponse>> {
+      const ownerId = await sessions.findSessionOwner(sessionId);
+      if (!ownerId) return { success: false, reason: "UNAUTHORIZED" };
+
+      const agora = new Date();
+      const { inicio, fim } =
+        query.inicio !== undefined && query.fim !== undefined
+          ? { inicio: query.inicio, fim: query.fim }
+          : mesInicioFim(mesCorrenteUtc(agora));
+      const [
+        usuarios,
+        assinaturas,
+        cobrancasTodas,
+        pacientes,
+        agendamentos,
+        medicoes,
+        planos,
+      ] = await Promise.all([
+        nutritionists.findAllWithSubscription(),
+        subscriptions.findAll(),
+        cobrancas.findAll(),
+        plataforma.listPacientes(),
+        plataforma.listAgendamentos(inicio, fim),
+        plataforma.listMedicoes(inicio, fim),
+        plataforma.listPlanos(),
+      ]);
+      return {
+        success: true,
+        data: {
+          relatorio: calcularRelatorioPlataforma(
+            {
+              usuarios,
+              assinaturas,
+              cobrancas: cobrancasTodas,
+              pacientes,
+              agendamentos,
+              medicoes,
+              planos,
+            },
+            inicio,
+            fim,
+            agora
+          ),
+        },
       };
     },
 

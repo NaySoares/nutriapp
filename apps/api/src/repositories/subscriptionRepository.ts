@@ -32,6 +32,8 @@ export type SubscriptionRow = {
   proximaFormaPagamento: FormaPagamentoAssinatura | null;
   /** Início do plano atual (criação da linha). */
   criadoEm: Date;
+  /** Última atualização da linha (a concessão de VIP atualiza). */
+  atualizadoEm: Date;
 };
 
 export type SubscriptionUpsert = {
@@ -60,6 +62,7 @@ const subscriptionSelect = {
   trialFimEm: true,
   proximaFormaPagamento: true,
   criadoEm: true,
+  atualizadoEm: true,
 } as const;
 
 type SubscriptionRowDb = Prisma.AssinaturaGetPayload<{
@@ -81,6 +84,7 @@ function toRow(row: SubscriptionRowDb): SubscriptionRow {
     trialFimEm: row.trialFimEm,
     proximaFormaPagamento: row.proximaFormaPagamento,
     criadoEm: row.criadoEm,
+    atualizadoEm: row.atualizadoEm,
   };
 }
 
@@ -90,6 +94,15 @@ export type SubscriptionRepository = ReturnType<
 
 export function createSubscriptionRepository(db: Db) {
   return {
+    /** Todas as assinaturas (agregações do admin). */
+    findAll: async (): Promise<SubscriptionRow[]> => {
+      const rows = await db.assinatura.findMany({
+        orderBy: { criadoEm: "asc" },
+        select: subscriptionSelect,
+      });
+      return rows.map(toRow);
+    },
+
     findByNutritionistId: async (
       nutricionistaId: string,
     ): Promise<SubscriptionRow | null> => {

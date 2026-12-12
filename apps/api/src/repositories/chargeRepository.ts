@@ -103,5 +103,14 @@ export function createChargeRepository(db: Db) {
       });
       return rows.map(toRow);
     },
+
+    /** Todas as cobranças (agregações do admin). */
+    findAll: async (): Promise<ChargeRow[]> => {
+      const rows = await db.cobrancaAssinatura.findMany({
+        orderBy: { vencimento: "desc" },
+        select: chargeSelect,
+      });
+      return rows.map(toRow);
+    },
   };
 }
