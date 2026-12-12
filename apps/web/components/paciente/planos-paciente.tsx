@@ -14,6 +14,7 @@ import {
   Plus,
   Printer,
   Search,
+  Soup,
   Target,
   Trash2,
   Utensils,
@@ -974,7 +975,13 @@ export function PlanosPacienteTab({ pacienteId }: { pacienteId: string }) {
     );
   }
 
-  /** Remove um alimento de dentro de um "alimento especial". */
+  /**
+   * Remove um alimento de dentro de um "alimento especial". Quando o
+   * último alimento de uma receita composta sai, o especial sai junto:
+   * sem alimentos ele ficaria com a porção em 0 g, e o servidor recusa
+   * gramas zero (o schema exige positivo). Receita preparada não tem
+   * alimentos dentro por desenho, então nunca cai aqui por falta deles.
+   */
   function removeEspecialFood(mealKey: string, itemKey: string, subKey: string) {
     atualizarMeals((current) =>
       current.map((meal) =>
@@ -982,17 +989,27 @@ export function PlanosPacienteTab({ pacienteId }: { pacienteId: string }) {
           ? meal
           : desvincularSePreciso({
               ...meal,
-              itens: meal.itens.map((item) => {
-                if (item.key !== itemKey || !item.refeicaoEspecial) return item;
-                return recalcularEspecial({
-                  ...item,
-                  refeicaoEspecial: {
-                    ...item.refeicaoEspecial,
-                    itens: item.refeicaoEspecial.itens.filter(
-                      (sub) => sub.key !== subKey,
-                    ),
-                  },
-                });
+              itens: meal.itens.flatMap((item) => {
+                if (item.key !== itemKey || !item.refeicaoEspecial)
+                  return [item];
+                const restantes = item.refeicaoEspecial.itens.filter(
+                  (sub) => sub.key !== subKey,
+                );
+                if (
+                  item.refeicaoEspecial.tipo === "composta" &&
+                  restantes.length === 0
+                ) {
+                  return [];
+                }
+                return [
+                  recalcularEspecial({
+                    ...item,
+                    refeicaoEspecial: {
+                      ...item.refeicaoEspecial,
+                      itens: restantes,
+                    },
+                  }),
+                ];
               }),
             }),
       ),
@@ -2217,7 +2234,7 @@ export function PlanosPacienteTab({ pacienteId }: { pacienteId: string }) {
                     }}
                     className="flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-dashed border-[var(--line-strong)] py-2.5 text-[11px] font-semibold text-[var(--green-text)] hover:bg-[var(--panel-soft)]"
                   >
-                    <Plus size={13} />
+                    <Soup size={13} />
                     Adicionar alimento
                   </button>
                   <button
@@ -2228,7 +2245,7 @@ export function PlanosPacienteTab({ pacienteId }: { pacienteId: string }) {
                       setSelectedMealId("");
                     }}
                     aria-label={`Adicionar refeição em ${meal.nome}`}
-                    className="flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-dashed border-[var(--blue)] py-2.5 text-[11px] font-semibold text-[var(--blue-text)] hover:bg-[var(--blue-soft)]"
+                    className="flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-dashed border-[var(--blue-text)] py-2.5 text-[11px] font-semibold text-[var(--blue-text)] hover:bg-[var(--blue-soft)]"
                   >
                     <Utensils size={13} />
                     Adicionar refeição
@@ -2566,7 +2583,7 @@ export function PlanosPacienteTab({ pacienteId }: { pacienteId: string }) {
       {mostrarSalvo && ultimoSalvoEm && (
         <div
           role="status"
-          className="fixed bottom-5 left-5 z-40 flex items-center gap-1.5 rounded-full border border-[var(--line)] bg-[var(--panel)] px-3 py-1.5 text-[11px] text-[var(--muted)] shadow-lg print:hidden"
+          className="fixed bottom-5 right-5 z-40 flex items-center gap-1.5 rounded-full border border-[var(--line)] bg-[var(--panel)] px-3 py-1.5 text-[11px] text-[var(--muted)] shadow-lg print:hidden"
         >
           <Check size={13} className="shrink-0 text-[var(--green-text)]" />
           Salvo às{" "}

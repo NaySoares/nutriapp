@@ -1691,4 +1691,52 @@ describe("PlanosPacienteTab — rodada 4 (ficha/plano alimentar)", () => {
       { timeout: 4000 },
     );
   }, 10000);
+
+  it("rodada 5 ponto 5: remover todos os alimentos do especial remove o especial junto", async () => {
+    mockPadrao(planoComEspecial(), (url) => {
+      if (url === "/plans/plan-1/meals") {
+        return { plano: planoComEspecial() };
+      }
+      return undefined;
+    });
+    render(<PlanosPacienteTab pacienteId={PACIENTE_ID} />);
+    await screen.findByText("Omelete com queijo");
+
+    // Sai o primeiro alimento: o especial continua, com 1 alimento dentro.
+    fireEvent.click(
+      screen.getByRole("button", { name: "Remover Ovo da refeição" }),
+    );
+    expect(screen.queryByText("Ovo")).not.toBeInTheDocument();
+    expect(screen.getByText("Omelete com queijo")).toBeInTheDocument();
+
+    // Sai o último: o especial sai junto, em vez de ficar com a porção
+    // em 0 g (que o servidor recusaria: gramas precisa ser positivo).
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Remover Queijo minas da refeição",
+      }),
+    );
+    expect(screen.queryByText("Omelete com queijo")).not.toBeInTheDocument();
+
+    // O autosave (mesmo debounce de 800 ms) envia o Almoço sem o
+    // especial: só o Feijão cozido continua nele.
+    await waitFor(
+      () => {
+        const chamada = apiMock.apiRequest.mock.calls.find(
+          (call) => call[0] === "/plans/plan-1/meals",
+        );
+        expect(chamada).toBeDefined();
+        const refeicoes = (
+          chamada?.[1]?.data as { refeicoes: unknown[] }
+        ).refeicoes;
+        const almoco = refeicoes.find(
+          (refeicao) =>
+            (refeicao as { nome?: string }).nome === "Almoço",
+        ) as { itens: { alimentoNome: string }[] };
+        expect(almoco.itens).toHaveLength(1);
+        expect(almoco.itens[0]?.alimentoNome).toBe("Feijão cozido");
+      },
+      { timeout: 4000 },
+    );
+  }, 10000);
 });

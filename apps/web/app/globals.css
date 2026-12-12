@@ -132,6 +132,17 @@ button { cursor: pointer; }
 
 .bar-fill { height: 100%; border-radius: 6px; background: #4b956a; }
 
+/* Sliders (input[type="range"]) da ficha do paciente: o trilho usa o
+   mesmo fundo cinza-esverdeado das barras dessa tela
+   (var(--panel-soft), igual ao trilho do componente Progress), para não
+   ficar branco no tema escuro; o polegar usa o verde de destaque. É o
+   único range do web, então a regra vale para todos. */
+input[type="range"] { -webkit-appearance: none; appearance: none; height: 6px; border-radius: 999px; background: var(--panel-soft); outline: none; cursor: pointer; }
+input[type="range"]::-webkit-slider-runnable-track { height: 6px; border-radius: 999px; background: var(--panel-soft); }
+input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 16px; height: 16px; border-radius: 50%; background: var(--green); border: none; cursor: pointer; }
+input[type="range"]::-moz-range-track { height: 6px; border-radius: 999px; background: var(--panel-soft); }
+input[type="range"]::-moz-range-thumb { width: 16px; height: 16px; border-radius: 50%; background: var(--green); border: none; cursor: pointer; }
+
 .fin-bar { display: flex; flex-direction: column; align-items: center; justify-content: end; gap: 7px; height: 118px; flex: 1; }
 
 .fin-bar-inner { width: 20px; border-radius: 5px 5px 2px 2px; background: #cce5d2; min-height: 8px; }
