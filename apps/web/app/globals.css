@@ -136,12 +136,20 @@ button { cursor: pointer; }
    mesmo fundo cinza-esverdeado das barras dessa tela
    (var(--panel-soft), igual ao trilho do componente Progress), para não
    ficar branco no tema escuro; o polegar usa o verde de destaque. É o
-   único range do web, então a regra vale para todos. */
-input[type="range"] { -webkit-appearance: none; appearance: none; height: 6px; border-radius: 999px; background: var(--panel-soft); outline: none; cursor: pointer; }
+   único range do web, então a regra vale para todos.
+   A altura do input é a do polegar (16px): o polegar precisa caber
+   dentro da caixa do input — a #87 usou height: 6px, e o polegar de
+   16px ficava fora da caixa e era cortado, deixando só o trilho
+   visível. O fundo do input é transparente: a barra visível é só o
+   trilho de 6px, centrado na caixa. No WebKit o polegar nasce alinhado
+   ao topo do trilho, por isso o margin-top negativo o recentraliza
+   ((6 - 16) / 2 = -5px); o Firefox já centraliza sozinho. */
+input[type="range"] { -webkit-appearance: none; appearance: none; width: 100%; height: 16px; background: transparent; outline: none; cursor: pointer; }
 input[type="range"]::-webkit-slider-runnable-track { height: 6px; border-radius: 999px; background: var(--panel-soft); }
-input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 16px; height: 16px; border-radius: 50%; background: var(--green); border: none; cursor: pointer; }
+input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 16px; height: 16px; margin-top: -5px; border-radius: 50%; background: var(--green); border: none; cursor: pointer; }
 input[type="range"]::-moz-range-track { height: 6px; border-radius: 999px; background: var(--panel-soft); }
 input[type="range"]::-moz-range-thumb { width: 16px; height: 16px; border-radius: 50%; background: var(--green); border: none; cursor: pointer; }
+input[type="range"]:focus-visible { outline: 2px solid var(--line-strong); outline-offset: 2px; }
 
 .fin-bar { display: flex; flex-direction: column; align-items: center; justify-content: end; gap: 7px; height: 118px; flex: 1; }
 
