@@ -274,7 +274,7 @@ export function NotificationsBell() {
         aria-expanded={open}
         aria-haspopup="true"
         onClick={() => setOpen((current) => !current)}
-        className="relative rounded-lg border border-[var(--line)] bg-[var(--panel)] p-2.5 text-[var(--muted)]"
+        className="relative shrink-0 rounded-lg border border-[var(--line)] bg-[var(--panel)] p-2.5 text-[var(--muted)]"
       >
         <Bell size={16} />
         {unreadCount > 0 && (

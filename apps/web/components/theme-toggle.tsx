@@ -23,7 +23,7 @@ export function ThemeToggle() {
       aria-label={isDark ? "Alternar para modo claro" : "Alternar para modo escuro"}
       title={isDark ? "Modo claro" : "Modo escuro"}
       onClick={toggleTheme}
-      className="rounded-lg border border-[var(--line)] bg-[var(--panel)] p-2.5 text-[var(--muted)]"
+      className="shrink-0 rounded-lg border border-[var(--line)] bg-[var(--panel)] p-2.5 text-[var(--muted)]"
     >
       {isDark ? <Sun size={16} /> : <Moon size={16} />}
     </button>
