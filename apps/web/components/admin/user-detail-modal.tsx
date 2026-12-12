@@ -1,5 +1,6 @@
 'use client';
 
+import { useEffect } from 'react';
 import {
   CreditCard,
   KeyRound,
@@ -86,13 +87,31 @@ export function UserDetailModal({
     usuario.statusPagamento === 'teste' ||
     usuario.statusPagamento === 'inadimplente';
 
+  // ESC fecha o modal — mesmo mecanismo do ModalHost
+  // (apps/web/components/ui/modal/modal-host.tsx): listener de keydown no
+  // document, removido ao desmontar. O modal só é montado quando está
+  // aberto (renderização condicional na tela de admin), então não precisa
+  // de guarda de "aberto" como os modais da aba de planos.
+  useEffect(() => {
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === 'Escape') {
+        onClose();
+      }
+    }
+
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [onClose]);
+
   return (
     <div className="fixed inset-0 z-40 flex items-center justify-center bg-[#17251d]/35 p-4">
       <div
         role="dialog"
         aria-modal="true"
         aria-label={`Detalhes de ${usuario.nome}`}
-        className="panel max-h-[90vh] w-full max-w-[480px] overflow-y-auto p-5"
+        className="panel max-h-[90vh] w-full max-w-[480px] overflow-y-auto p-4 sm:p-5"
       >
         <div className="flex items-start justify-between gap-3">
           <div className="mb-3 grid h-10 w-10 place-items-center rounded-xl bg-[var(--panel-soft)] text-[var(--green-text)]">

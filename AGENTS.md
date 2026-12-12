@@ -250,3 +250,4 @@ App mobile do paciente (Expo), diário alimentar, notificações push, chat, tel
 - Teste cobrindo regra de negócio e autorização
 - Nenhum segredo no repositório
 - Funciona em produção após o deploy do CI (a partir da S1)
+- Todo modal fecha com a tecla ESC e é responsivo o tanto quanto possível (largura total em telas pequenas, rolagem interna, sem quebrar o layout)
