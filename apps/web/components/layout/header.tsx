@@ -12,16 +12,19 @@ export function HeaderApp({ onMenuClick }: HeaderApp) {
 
   return (
     <header className="topbar">
-      <div className="flex items-center gap-3">
+      {/* Título ocupa o espaço livre (flex-1 + min-w-0): em telas pequenas
+          ele encolhe/quebra em vez de empurrar as ações para fora da
+          viewport; o botão de menu nunca encolhe. */}
+      <div className="flex min-w-0 flex-1 items-center gap-3">
         <button
-          className="mobile-menu rounded-lg border border-[var(--line)] p-2 text-[var(--ink-soft)]"
+          className="mobile-menu shrink-0 rounded-lg border border-[var(--line)] p-2 text-[var(--ink-soft)]"
           aria-label="Abrir menu"
           onClick={onMenuClick}
         >
           <Menu size={18} />
         </button>
 
-        <div>
+        <div className="min-w-0">
           {config.subtitle && (
             <div className="text-[11px] text-[var(--muted)]">
               {config.subtitle}
@@ -32,7 +35,12 @@ export function HeaderApp({ onMenuClick }: HeaderApp) {
           </div>
         </div>
       </div>
-      <div className="flex items-center gap-3">
+      {/* Ações nunca encolhem (shrink-0) e quebram de linha dentro do
+          próprio grupo quando não cabem; ml-auto as mantém à direita
+          quando o .topbar quebra e elas caem para a segunda linha, e o
+          header cresce em altura em vez de espremer o conteúdo numa
+          única linha. */}
+      <div className="ml-auto flex shrink-0 flex-wrap items-center justify-end gap-3">
         {config.actions}
         <ThemeToggle />
         <NotificationsBell />
