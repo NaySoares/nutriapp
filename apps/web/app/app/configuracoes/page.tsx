@@ -371,6 +371,16 @@ function SettingsPageContent() {
   const [senhaConfirmacao, setSenhaConfirmacao] = useState('');
   const [changingPassword, setChangingPassword] = useState(false);
 
+  // Troca de e-mail (aba Conta): o pedido envia o link de confirmação
+  // para o endereço novo; `emailChangeRequested` guarda para qual
+  // endereço o link foi enviado, até a confirmação. A senha atual é
+  // exigida no pedido (ver docs/decisoes.md) e tem estado próprio —
+  // não é a `senhaAtual` do bloco "Trocar senha".
+  const [novoEmail, setNovoEmail] = useState('');
+  const [senhaAtualTrocaEmail, setSenhaAtualTrocaEmail] = useState('');
+  const [requestingEmailChange, setRequestingEmailChange] = useState(false);
+  const [emailChangeRequested, setEmailChangeRequested] = useState('');
+
   // Logo do consultório (aba Conta): arquivo selecionado, pré-visualização
   // local e versão para invalidar o cache da imagem servida em /me/logo.
   const [logoFile, setLogoFile] = useState<File | null>(null);
@@ -832,6 +842,47 @@ function SettingsPageContent() {
       );
     } finally {
       setRemovingLogo(false);
+    }
+  }
+
+  async function requestEmailChange() {
+    const email = novoEmail.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      toast.error('Informe um e-mail válido.');
+      return;
+    }
+    if (user && email === user.email.toLowerCase()) {
+      toast.error('O novo e-mail é igual ao atual.');
+      return;
+    }
+    if (!senhaAtualTrocaEmail) {
+      toast.error('Informe a senha atual para pedir a troca de e-mail.');
+      return;
+    }
+    setRequestingEmailChange(true);
+    try {
+      await apiRequest('/me/email/change-request', {
+        method: 'POST',
+        data: { novoEmail: email, senhaAtual: senhaAtualTrocaEmail },
+      });
+      setEmailChangeRequested(email);
+      setNovoEmail('');
+      setSenhaAtualTrocaEmail('');
+      toast.success(
+        `Enviamos um e-mail de confirmação para ${email}. A troca só vale depois da confirmação.`,
+      );
+    } catch (reason) {
+      toast.error(
+        reason instanceof ApiError && reason.status === 409
+          ? 'Já existe uma conta com este e-mail.'
+          : reason instanceof ApiError && reason.status === 400
+            ? 'A senha atual está incorreta.'
+            : reason instanceof Error
+              ? reason.message
+              : 'Não foi possível pedir a troca de e-mail.',
+      );
+    } finally {
+      setRequestingEmailChange(false);
     }
   }
 
@@ -1467,7 +1518,8 @@ function SettingsPageContent() {
                             E-mail
                           </div>
                           <div className="mt-1 text-[11px] text-[var(--muted)]">
-                            A troca de e-mail não está disponível nesta versão.
+                            Usado para entrar e para receber e-mails do
+                            sistema.
                           </div>
                         </div>
                         <input
@@ -1575,6 +1627,60 @@ function SettingsPageContent() {
                           {saving ? 'Salvando...' : 'Salvar dados da conta'}
                         </button>
                       </div>
+                      {!persona && (
+                      <div className="py-5">
+                        <div className="text-[12px] font-semibold text-[var(--ink)]">
+                          Trocar e-mail
+                        </div>
+                        <p className="mt-1 text-[11px] text-[var(--muted)]">
+                          Informe a senha atual e o endereço novo. Enviamos
+                          um link de confirmação para o endereço novo — a
+                          troca só vale depois da confirmação, e o link
+                          expira em 1 hora. Depois da troca, todas as
+                          sessões são encerradas e você entra de novo com o
+                          novo e-mail.
+                        </p>
+                        {emailChangeRequested && (
+                          <p className="mt-3 rounded-xl border border-[var(--line)] bg-[var(--panel-soft)] px-3 py-2.5 text-[11px] text-[var(--ink-soft)]">
+                            Confirmação enviada para {emailChangeRequested}.
+                            Confira a caixa de entrada do novo endereço.
+                          </p>
+                        )}
+                        <div className="mt-4 flex flex-col gap-3 sm:flex-row">
+                          <input
+                            type="email"
+                            value={novoEmail}
+                            onChange={(e) => setNovoEmail(e.target.value)}
+                            placeholder="Novo e-mail"
+                            autoComplete="email"
+                            className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2.5 text-[11px] text-[var(--ink-soft)] sm:max-w-[320px]"
+                          />
+                          <input
+                            type="password"
+                            value={senhaAtualTrocaEmail}
+                            onChange={(e) =>
+                              setSenhaAtualTrocaEmail(e.target.value)
+                            }
+                            placeholder="Senha atual"
+                            autoComplete="current-password"
+                            className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2.5 text-[11px] text-[var(--ink-soft)] sm:max-w-[200px]"
+                          />
+                          <button
+                            className="btn-primary shrink-0 disabled:cursor-not-allowed disabled:opacity-50"
+                            onClick={requestEmailChange}
+                            disabled={
+                              requestingEmailChange ||
+                              !novoEmail.trim() ||
+                              !senhaAtualTrocaEmail
+                            }
+                          >
+                            {requestingEmailChange
+                              ? 'Enviando...'
+                              : 'Enviar confirmação'}
+                          </button>
+                        </div>
+                      </div>
+                      )}
                       {!persona && (
                       <div className="py-5">
                         <div className="text-[12px] font-semibold text-[var(--ink)]">

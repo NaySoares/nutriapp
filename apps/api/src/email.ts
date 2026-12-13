@@ -10,6 +10,33 @@ export type VerificationEmail = {
   token: string;
 };
 
+/** Confirmação da troca de e-mail: vai para o endereço NOVO. */
+export type EmailChangeConfirmationEmail = {
+  to: string;
+  token: string;
+};
+
+/**
+ * Aviso ao endereço ANTIGO de que o e-mail da conta foi trocado.
+ * Inclui o link de cancelamento do modelo 2 (ver docs/decisoes.md):
+ * válido por 24h, desfaz a troca para este endereço.
+ */
+export type EmailChangedNotificationEmail = {
+  to: string;
+  novoEmail: string;
+  cancelToken: string;
+};
+
+/**
+ * E-mail de suporte exibido no aviso de troca. PROVISÓRIO: é um
+ * endereço fictício (`suporte@salgaapp.local`, mesmo da #69) até existir
+ * um e-mail real de suporte — trocar aqui e em
+ * `apps/web/components/acesso-modal.tsx` quando ele existir (ver
+ * docs/decisoes.md, categoria e-mail). O cancelamento pelo link não
+ * depende dele: funciona mesmo sem suporte.
+ */
+export const EMAIL_SUPORTE_PROVISORIO = "suporte@salgaapp.local";
+
 function appUrl(): string {
   const value = process.env.APP_URL;
   if (!value || !/^https?:\/\/[^/\s]+(?:\/[^/\s]*)?$/.test(value)) {
@@ -64,6 +91,67 @@ export async function sendPasswordResetEmail({ to, token }: PasswordResetEmail):
           },
           Html: {
             Data: `<p>Solicitamos a redefinição da sua senha.</p><p><a href="${link}">Redefinir senha</a></p><p>O link expira em 1 hora. Se você não fez esta solicitação, ignore este e-mail.</p>`,
+            Charset: "UTF-8"
+          }
+        }
+      }
+    }
+  }));
+}
+
+/**
+ * Confirmação da troca de e-mail (PR 2 — B7): o link vai para o
+ * endereço NOVO e só ele confirma a troca. Mesmo padrão do reset de
+ * senha (SESv2, expiração de 1 hora, token na URL).
+ */
+export async function sendEmailChangeConfirmationEmail({ to, token }: EmailChangeConfirmationEmail): Promise<void> {
+  const client = new SESv2Client({ region: process.env.SES_REGION ?? process.env.AWS_DEFAULT_REGION });
+  const link = `${appUrl()}/confirmar-email?token=${encodeURIComponent(token)}`;
+  await client.send(new SendEmailCommand({
+    FromEmailAddress: sesFrom(),
+    Destination: { ToAddresses: [to] },
+    Content: {
+      Simple: {
+        Subject: { Data: "Confirme seu novo e-mail — SalgaApp", Charset: "UTF-8" },
+        Body: {
+          Text: {
+            Data: `Você pediu para trocar o e-mail da sua conta SalgaApp para este endereço. Confirme a troca acessando: ${link}\n\nO link expira em 1 hora. Se você não fez esta solicitação, ignore este e-mail — nada muda na sua conta.`,
+            Charset: "UTF-8"
+          },
+          Html: {
+            Data: `<p>Você pediu para trocar o e-mail da sua conta SalgaApp para este endereço.</p><p><a href="${link}">Confirmar novo e-mail</a></p><p>O link expira em 1 hora. Se você não fez esta solicitação, ignore este e-mail — nada muda na sua conta.</p>`,
+            Charset: "UTF-8"
+          }
+        }
+      }
+    }
+  }));
+}
+
+/**
+ * Aviso ao endereço ANTIGO de que a troca foi confirmada. É
+ * best-effort (o serviço ignora a falha): o aviso não pode desfazer
+ * uma troca já confirmada. O aviso traz o botão "Não fui eu" — o link
+ * de cancelamento, válido por 24h, que desfaz a troca (modelo 2, ver
+ * docs/decisoes.md). Sem ele, o dono do endereço antigo só poderia
+ * pedir ajuda ao suporte.
+ */
+export async function sendEmailChangedNotificationEmail({ to, novoEmail, cancelToken }: EmailChangedNotificationEmail): Promise<void> {
+  const client = new SESv2Client({ region: process.env.SES_REGION ?? process.env.AWS_DEFAULT_REGION });
+  const link = `${appUrl()}/cancelar-troca-email?token=${encodeURIComponent(cancelToken)}`;
+  await client.send(new SendEmailCommand({
+    FromEmailAddress: sesFrom(),
+    Destination: { ToAddresses: [to] },
+    Content: {
+      Simple: {
+        Subject: { Data: "Seu e-mail no SalgaApp foi trocado", Charset: "UTF-8" },
+        Body: {
+          Text: {
+            Data: `O e-mail da sua conta SalgaApp foi trocado para ${novoEmail}.\n\nSe não foi você, cancele a troca aqui (vale por 24 horas): ${link}\n\nDepois desse prazo, ou se precisar de ajuda, fale com o suporte: ${EMAIL_SUPORTE_PROVISORIO}.`,
+            Charset: "UTF-8"
+          },
+          Html: {
+            Data: `<p>O e-mail da sua conta SalgaApp foi trocado para ${novoEmail}.</p><p>Se não foi você, <a href="${link}">cancele a troca aqui</a> — o link vale por 24 horas.</p><p>Depois desse prazo, ou se precisar de ajuda, fale com o suporte: ${EMAIL_SUPORTE_PROVISORIO}.</p>`,
             Charset: "UTF-8"
           }
         }
