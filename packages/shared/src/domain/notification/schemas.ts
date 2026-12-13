@@ -128,7 +128,7 @@ export const clearReadNotificationsResponseSchema = z.object({
 });
 
 // Status do envio de e-mail do admin: só diz se o SES está configurado.
-// O envio em si ainda não existe (ver docs/decisoes.md).
+// O envio em si é o broadcast (`POST /admin/email/broadcasts`).
 export const adminEmailStatusResponseSchema = z.object({
   configurado: z.boolean(),
 });

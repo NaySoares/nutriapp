@@ -13,6 +13,9 @@ import {
   cancelarAssinaturaInputSchema,
   concederVipInputSchema,
   desbloquearUsuarioInputSchema,
+  emailBroadcastCreateResponseSchema,
+  emailBroadcastCreateSchema,
+  emailBroadcastListQuerySchema,
   personaInputSchema,
   personaResponseSchema,
   resetarSenhaResponseSchema,
@@ -309,6 +312,50 @@ export function createAdminController(deps: {
     // E-mail do admin: só o status de configuração do envio (SES).
     emailStatus: async (request: FastifyRequest, reply: FastifyReply) => {
       const result = await service.emailStatus(requireSession(request));
+      if (!result.success) return sendErrorReply(result, reply);
+      return reply.send(result.data);
+    },
+
+    // Broadcast de e-mail do admin: envia para os nutricionistas
+    // ativos e devolve o registro do envio.
+    criarBroadcastEmail: async (
+      request: FastifyRequest,
+      reply: FastifyReply
+    ) => {
+      const input = emailBroadcastCreateSchema.safeParse(request.body);
+      if (!input.success) {
+        return validacaoInvalida(reply, input.error.flatten());
+      }
+      const result = await service.criarBroadcastEmail(
+        requireSession(request),
+        input.data
+      );
+      if (!result.success) {
+        return sendErrorReply(
+          result,
+          reply,
+          result.mensagem ? { erro: result.mensagem } : undefined
+        );
+      }
+      return reply.send(
+        emailBroadcastCreateResponseSchema.parse(result.data)
+      );
+    },
+
+    // Broadcasts de e-mail enviados pelo admin.
+    listarBroadcastsEmail: async (
+      request: FastifyRequest,
+      reply: FastifyReply
+    ) => {
+      const input = emailBroadcastListQuerySchema.safeParse(request.query);
+      if (!input.success) {
+        return validacaoInvalida(reply, input.error.flatten());
+      }
+      const result = await service.listarBroadcastsEmail(
+        requireSession(request),
+        input.data.page,
+        input.data.pageSize
+      );
       if (!result.success) return sendErrorReply(result, reply);
       return reply.send(result.data);
     },

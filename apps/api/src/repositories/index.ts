@@ -25,6 +25,7 @@ import { createProntuarioRepository } from "./prontuarioRepository";
 import { createLembreteRepository } from "./lembreteRepository";
 import { createSystemSettingsRepository } from "./systemSettingsRepository";
 import { createAdminPlatformRepository } from "./adminPlatformRepository";
+import { createEmailBroadcastRepository } from "./emailBroadcastRepository";
 
 export function createRepositories(prisma: PrismaClient) {
   return {
@@ -52,5 +53,6 @@ export function createRepositories(prisma: PrismaClient) {
     lembretes: createLembreteRepository(prisma),
     configuracoesSistema: createSystemSettingsRepository(prisma),
     plataforma: createAdminPlatformRepository(prisma),
+    broadcastsEmail: createEmailBroadcastRepository(prisma),
   };
 }
