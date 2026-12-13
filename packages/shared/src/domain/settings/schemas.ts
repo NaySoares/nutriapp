@@ -149,3 +149,13 @@ export const changePasswordSchema = z.object({
   senhaAtual: z.string().min(1, "Informe a senha atual.").max(128),
   senhaNova: z.string().min(12, "A nova senha deve ter ao menos 12 caracteres.").max(128),
 });
+
+/** Troca de e-mail (PR 2 — B7): o pedido vai para o endereço novo, que confirma pelo link. */
+export const emailChangeRequestSchema = z.object({
+  novoEmail: z.string().trim().email().max(320),
+});
+
+/** Confirmação da troca de e-mail: o token vem do link enviado ao endereço novo. */
+export const emailChangeConfirmSchema = z.object({
+  token: z.string().min(32).max(256),
+});

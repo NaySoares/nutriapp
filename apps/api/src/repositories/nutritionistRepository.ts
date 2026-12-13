@@ -182,6 +182,14 @@ export function createNutritionistRepository(db: Db) {
         data: { senhaHash },
       }),
 
+    /** Troca de e-mail confirmada (PR 2 — B7): só chamada depois de o token ser confirmado no endereço novo. */
+    updateEmail: async (id: string, email: string) =>
+      db.nutricionista.update({
+        where: { id },
+        data: { email },
+        select: profileSelect,
+      }),
+
     /**
      * Reset de senha pelo admin (ver docs/decisoes.md): grava o hash da
      * senha padrão e marca a troca obrigatória no próximo login, numa

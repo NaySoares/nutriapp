@@ -6,9 +6,11 @@ import rateLimit from "@fastify/rate-limit";
 import { AUTH_RATE_LIMITS, rateLimitOptions } from "./rateLimit.js";
 import { PrismaClient } from "@prisma/client";
 import { apiErrorSchema, healthResponseSchema } from "@salgaapp/shared";
-import { sendPasswordResetEmail, type PasswordResetEmail } from "./email.js";
+import { sendPasswordResetEmail, sendEmailChangeConfirmationEmail, sendEmailChangedNotificationEmail, type PasswordResetEmail, type EmailChangeConfirmationEmail, type EmailChangedNotificationEmail } from "./email.js";
 import { createAuthController } from "./controllers/authController.js";
 import { createAuthService } from "./services/authService.js";
+import { createEmailChangeController } from "./controllers/emailChangeController.js";
+import { createEmailChangeService } from "./services/emailChangeService.js";
 import { createAuditController } from "./controllers/auditController.js";
 import { createAuditService } from "./services/auditService.js";
 import { createRequireAdmin } from "./middleware/requireAdmin.js";
@@ -61,7 +63,9 @@ export type BuildAppOptions = {
 export async function buildApp(
   prisma = new PrismaClient(),
   sendResetEmail: (email: PasswordResetEmail) => Promise<void> = sendPasswordResetEmail,
-  options: BuildAppOptions = {}
+  options: BuildAppOptions = {},
+  sendChangeConfirmationEmail: (email: EmailChangeConfirmationEmail) => Promise<void> = sendEmailChangeConfirmationEmail,
+  sendChangedNotificationEmail: (email: EmailChangedNotificationEmail) => Promise<void> = sendEmailChangedNotificationEmail,
 ): Promise<FastifyInstance> {
   const app = Fastify({
     logger: {
@@ -101,6 +105,13 @@ export async function buildApp(
   }, sendResetEmail));
 
   const audit = createAuditController(auditService);
+
+  const emailChange = createEmailChangeController(createEmailChangeService({
+    sessions: repositories.sessions,
+    nutritionists: repositories.nutritionists,
+    emailChanges: repositories.emailChanges,
+    audit: auditService,
+  }, sendChangeConfirmationEmail, sendChangedNotificationEmail));
 
   const requireAdmin = createRequireAdmin({
     sessions: repositories.sessions,
@@ -308,6 +319,9 @@ export async function buildApp(
   app.post("/auth/reset-password", { config: { rateLimit: AUTH_RATE_LIMITS.resetPassword } }, auth.resetPassword);
   app.post("/auth/refresh", { config: { rateLimit: AUTH_RATE_LIMITS.refresh } }, auth.refresh);
   app.post("/auth/logout", auth.logout);
+  // Confirmação da troca de e-mail: pública, como o reset de senha — o
+  // token do link é a credencial (ver emailChangeService).
+  app.post("/me/email/confirm", { config: { rateLimit: AUTH_RATE_LIMITS.emailChangeConfirm } }, emailChange.confirm);
 
   // Rotas Privadas
   app.register(async (privateApp) => {
@@ -316,6 +330,7 @@ export async function buildApp(
     privateApp.get("/me", profile.get);
     privateApp.patch("/me", profile.update);
     privateApp.post("/me/password", profile.changePassword);
+    privateApp.post("/me/email/change-request", emailChange.request);
     privateApp.post("/me/logo", profile.uploadLogo);
     privateApp.get("/me/logo", profile.getLogo);
     privateApp.delete("/me/logo", profile.removeLogo);
