@@ -9,6 +9,10 @@ import {
   desbloquearUsuarioInputSchema,
   personaInputSchema,
   personaResponseSchema,
+  emailBroadcastCreateResponseSchema,
+  emailBroadcastCreateSchema,
+  emailBroadcastListResponseSchema,
+  emailBroadcastSchema,
   resetarSenhaResponseSchema,
   senhaPadraoResponseSchema,
   senhaPadraoUpdateSchema,
@@ -180,6 +184,74 @@ describe("admin — senha padrão do reset", () => {
     expect(
       resetarSenhaResponseSchema.safeParse({
         usuario: { ...usuarioBase, deveTrocarSenha: true },
+      }).success
+    ).toBe(true);
+  });
+});
+
+describe("admin — broadcast de e-mail", () => {
+  const broadcastBase = {
+    id: "00000000-0000-4000-8000-000000000201",
+    assunto: "Manutenção no sábado",
+    texto: "O sistema ficará fora do ar.",
+    remetenteId: "00000000-0000-4000-8000-000000000001",
+    remetenteNome: "Admin",
+    totalDestinatarios: 2,
+    enviados: 2,
+    falhas: 0,
+    status: "enviado",
+    criadoEm: "2026-12-13T10:00:00.000Z",
+  };
+
+  it("aceita assunto e texto válidos", () => {
+    expect(
+      emailBroadcastCreateSchema.safeParse({
+        assunto: "Manutenção no sábado",
+        texto: "O sistema ficará fora do ar.",
+      }).success
+    ).toBe(true);
+  });
+
+  it("rejeita assunto ou texto vazio e assunto longo demais", () => {
+    expect(
+      emailBroadcastCreateSchema.safeParse({ assunto: " ", texto: "x" })
+        .success
+    ).toBe(false);
+    expect(
+      emailBroadcastCreateSchema.safeParse({ assunto: "x", texto: " " })
+        .success
+    ).toBe(false);
+    expect(
+      emailBroadcastCreateSchema.safeParse({
+        assunto: "a".repeat(201),
+        texto: "x",
+      }).success
+    ).toBe(false);
+  });
+
+  it("valida o registro do broadcast e a lista paginada", () => {
+    expect(emailBroadcastSchema.safeParse(broadcastBase).success).toBe(true);
+    expect(
+      emailBroadcastSchema.safeParse({ ...broadcastBase, status: "parcial" })
+        .success
+    ).toBe(true);
+    expect(
+      emailBroadcastSchema.safeParse({ ...broadcastBase, status: "rascunho" })
+        .success
+    ).toBe(false);
+    expect(
+      emailBroadcastListResponseSchema.safeParse({
+        broadcasts: {
+          items: [broadcastBase],
+          page: 1,
+          pageSize: 20,
+          total: 1,
+        },
+      }).success
+    ).toBe(true);
+    expect(
+      emailBroadcastCreateResponseSchema.safeParse({
+        broadcast: broadcastBase,
       }).success
     ).toBe(true);
   });

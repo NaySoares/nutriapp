@@ -90,6 +90,25 @@ let stubMedicoes: Array<Record<string, unknown>> = [];
 let stubPlanos: Array<Record<string, unknown>> = [];
 // Senha padrão atual do stub de `configuracoes_sistema` (null = sem nenhuma definida).
 let stubSenhaPadrao: string | null = "senha-padrao-123";
+// Broadcasts de e-mail do admin (linhas já no formato do `select` do repositório).
+let stubBroadcastsEmail: Array<Record<string, unknown>> = [];
+
+function baseBroadcastsEmail(): Array<Record<string, unknown>> {
+  return [
+    {
+      id: "00000000-0000-4000-8000-000000000201",
+      remetenteId: ADMIN_ID,
+      assunto: "Manutenção no sábado",
+      texto: "O sistema ficará fora do ar.",
+      totalDestinatarios: 1,
+      enviados: 1,
+      falhas: 0,
+      status: "enviado",
+      criadoEm: new Date("2026-12-13T10:00:00.000Z"),
+      remetente: { nome: "Admin" },
+    },
+  ];
+}
 
 function prismaStub(): PrismaClient {
   return {
@@ -277,6 +296,13 @@ function prismaStub(): PrismaClient {
         };
         stubAuditoria.push(row);
         return row;
+      },
+    },
+    broadcastEmail: {
+      findMany: async () => stubBroadcastsEmail,
+      count: async () => stubBroadcastsEmail.length,
+      create: async () => {
+        throw new Error("broadcastEmail.create não mockado neste teste");
       },
     },
   } as unknown as PrismaClient;
@@ -1251,6 +1277,110 @@ describe("GET /admin/relatorios", () => {
       method: "GET",
       url: "/admin/relatorios?inicio=2026-12-31&fim=2026-12-01",
       headers: authHeaders(),
+    });
+
+    expect(response.statusCode).toBe(400);
+  });
+});
+
+describe("GET/POST /admin/email/broadcasts", () => {
+  const previousSecret = process.env.SESSION_SECRET;
+  const previousSesFrom = process.env.SES_FROM;
+  const previousSesRegion = process.env.SES_REGION;
+  const previousAwsRegion = process.env.AWS_DEFAULT_REGION;
+  let app: FastifyInstance;
+
+  beforeAll(async () => {
+process.env.SESSION_SECRET = TEST_SECRET;
+    // Sem SES configurado: o POST é recusado antes de qualquer envio.
+    delete process.env.SES_FROM;
+    delete process.env.SES_REGION;
+    delete process.env.AWS_DEFAULT_REGION;
+    app = await buildApp(prismaStub(), async () => undefined);
+    await app.ready();
+  });
+
+  afterAll(async () => {
+    await app.close();
+    if (previousSecret === undefined) delete process.env.SESSION_SECRET;
+else process.env.SESSION_SECRET = previousSecret;
+    if (previousSesFrom === undefined) delete process.env.SES_FROM;
+    else process.env.SES_FROM = previousSesFrom;
+    if (previousSesRegion === undefined) delete process.env.SES_REGION;
+    else process.env.SES_REGION = previousSesRegion;
+    if (previousAwsRegion === undefined) delete process.env.AWS_DEFAULT_REGION;
+    else process.env.AWS_DEFAULT_REGION = previousAwsRegion;
+  });
+
+  it("lista os broadcasts enviados para administrador", async () => {
+    stubPapel = "ADMINISTRADOR";
+    stubUsers = baseUsers();
+    stubBroadcastsEmail = baseBroadcastsEmail();
+
+    const response = await app.inject({
+      method: "GET",
+      url: "/admin/email/broadcasts?page=1&pageSize=20",
+      headers: authHeaders(),
+    });
+
+    expect(response.statusCode).toBe(200);
+    const body = response.json();
+    expect(body.broadcasts.total).toBe(1);
+    expect(body.broadcasts.items[0]).toEqual(
+      expect.objectContaining({
+        assunto: "Manutenção no sábado",
+        status: "enviado",
+        remetenteNome: "Admin",
+        totalDestinatarios: 1,
+        enviados: 1,
+        falhas: 0,
+      })
+    );
+  });
+
+  it("responde 403 para nutricionista comum no GET e no POST", async () => {
+    stubPapel = "NUTRICIONISTA";
+
+    const getResponse = await app.inject({
+      method: "GET",
+      url: "/admin/email/broadcasts",
+      headers: authHeaders(),
+    });
+    expect(getResponse.statusCode).toBe(403);
+
+    const postResponse = await app.inject({
+      method: "POST",
+      url: "/admin/email/broadcasts",
+      headers: authHeaders(),
+      payload: { assunto: "Aviso", texto: "Texto do aviso." },
+    });
+    expect(postResponse.statusCode).toBe(403);
+  });
+
+  it("responde 400 no POST quando o SES não está configurado", async () => {
+    stubPapel = "ADMINISTRADOR";
+    stubUsers = baseUsers();
+
+    const response = await app.inject({
+      method: "POST",
+      url: "/admin/email/broadcasts",
+      headers: authHeaders(),
+      payload: { assunto: "Aviso", texto: "Texto do aviso." },
+    });
+
+    expect(response.statusCode).toBe(400);
+    expect(response.json().detalhes.erro).toMatch(/configurado/);
+  });
+
+  it("responde 400 no POST com assunto vazio", async () => {
+    stubPapel = "ADMINISTRADOR";
+    stubUsers = baseUsers();
+
+    const response = await app.inject({
+      method: "POST",
+      url: "/admin/email/broadcasts",
+      headers: authHeaders(),
+      payload: { assunto: " ", texto: "Texto do aviso." },
     });
 
     expect(response.statusCode).toBe(400);

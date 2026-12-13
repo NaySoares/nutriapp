@@ -172,6 +172,29 @@ const avisosResponse = {
   },
 };
 
+// Estado mutável do mock de e-mail: cada teste escolhe se o SES está
+// configurado e quais broadcasts já foram enviados.
+let emailConfiguradoMock = false;
+let broadcastsEmailResponse = {
+  broadcasts: {
+    items: [] as Array<{
+      id: string;
+      assunto: string;
+      texto: string;
+      remetenteId: string;
+      remetenteNome: string;
+      totalDestinatarios: number;
+      enviados: number;
+      falhas: number;
+      status: string;
+      criadoEm: string;
+    }>,
+    page: 1,
+    pageSize: 20,
+    total: 0,
+  },
+};
+
 function renderPage() {
   return render(<AdminPage />);
 }
@@ -180,12 +203,16 @@ describe("AdminPage — admin", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     window.localStorage.clear();
+    emailConfiguradoMock = false;
+    broadcastsEmailResponse = {
+      broadcasts: { items: [], page: 1, pageSize: 20, total: 0 },
+    };
     useAuthStore.setState({ user: adminUser, isAuthenticated: true });
     usePersonaStore.setState({ persona: null });
     apiMock.apiRequest.mockImplementation(
       async (
         path: string,
-        config?: { method?: string; data?: { senhaPadrao?: string } }
+        config?: { method?: string; data?: Record<string, string> }
       ) => {
         if (path === "/admin/configuracoes/senha-padrao") {
           if (config?.method === "PATCH") {
@@ -275,7 +302,34 @@ describe("AdminPage — admin", () => {
             },
           };
         }
-        if (path === "/admin/email/status") return { configurado: false };
+        if (path === "/admin/email/status")
+          return { configurado: emailConfiguradoMock };
+        if (path === "/admin/email/broadcasts") {
+          if (config?.method === "POST") {
+            const broadcast = {
+              id: "broadcast-1",
+              assunto: config.data?.assunto ?? "",
+              texto: config.data?.texto ?? "",
+              remetenteId: "admin-1",
+              remetenteNome: "Admin",
+              totalDestinatarios: 2,
+              enviados: 2,
+              falhas: 0,
+              status: "enviado",
+              criadoEm: "2026-12-13T10:00:00.000Z",
+            };
+            broadcastsEmailResponse = {
+              broadcasts: {
+                items: [broadcast],
+                page: 1,
+                pageSize: 20,
+                total: 1,
+              },
+            };
+            return { broadcast };
+          }
+          return broadcastsEmailResponse;
+        }
         throw new Error(`rota não mockada: ${path}`);
       }
     );
@@ -295,7 +349,11 @@ describe("AdminPage — admin", () => {
 
     expect(screen.getByText("Administração")).toBeInTheDocument();
     expect(screen.getByText("Total de usuários")).toBeInTheDocument();
-    expect(screen.getByText("3", { selector: "div" })).toBeInTheDocument();
+    // O valor da métrica chega com o carregamento assíncrono (antes era
+    // "—"): espera ele aparecer em vez de assumir que já carregou.
+    expect(
+      await screen.findByText("3", { selector: "div" })
+    ).toBeInTheDocument();
     expect(screen.getByText("Ana Souza")).toBeInTheDocument();
     expect(screen.getByText("ana@example.com")).toBeInTheDocument();
     // "Único" aparece no detalhamento por plano e nas duas linhas da tabela.
@@ -670,8 +728,81 @@ describe("AdminPage — admin", () => {
     expect(screen.getByLabelText("Assunto")).toBeDisabled();
     expect(screen.getByLabelText("Texto")).toBeDisabled();
     expect(
-      screen.getByRole("button", { name: "Enviar e-mail (em breve)" })
+      screen.getByRole("button", { name: "Enviar e-mail" })
     ).toBeDisabled();
+  });
+
+  it("envia o broadcast quando o e-mail está configurado e lista o envio", async () => {
+    emailConfiguradoMock = true;
+    renderPage();
+
+    fireEvent.click(screen.getByRole("button", { name: "E-mail" }));
+    expect(await screen.findByText("Nenhum e-mail enviado ainda."))
+      .toBeInTheDocument();
+    expect(screen.getByLabelText("Assunto")).not.toBeDisabled();
+    expect(screen.getByLabelText("Texto")).not.toBeDisabled();
+
+    fireEvent.change(screen.getByLabelText("Assunto"), {
+      target: { value: "Manutenção no sábado" },
+    });
+    fireEvent.change(screen.getByLabelText("Texto"), {
+      target: { value: "O sistema ficará fora do ar." },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Enviar e-mail" }));
+
+    await waitFor(() =>
+      expect(apiMock.apiRequest).toHaveBeenCalledWith(
+        "/admin/email/broadcasts",
+        expect.objectContaining({
+          method: "POST",
+          data: {
+            assunto: "Manutenção no sábado",
+            texto: "O sistema ficará fora do ar.",
+          },
+        })
+      )
+    );
+    const { toast } = await import("sonner");
+    expect(toast.success).toHaveBeenCalledWith(
+      "E-mail enviado para 2 nutricionistas."
+    );
+    expect(
+      await screen.findByText("Manutenção no sábado")
+    ).toBeInTheDocument();
+    expect(screen.getByText("Enviado")).toBeInTheDocument();
+  });
+
+  it("lista os broadcasts enviados com o status de cada um", async () => {
+    emailConfiguradoMock = true;
+    broadcastsEmailResponse = {
+      broadcasts: {
+        items: [
+          {
+            id: "broadcast-1",
+            assunto: "Manutenção no sábado",
+            texto: "O sistema ficará fora do ar.",
+            remetenteId: "admin-1",
+            remetenteNome: "Admin",
+            totalDestinatarios: 2,
+            enviados: 1,
+            falhas: 1,
+            status: "parcial",
+            criadoEm: "2026-12-13T10:00:00.000Z",
+          },
+        ],
+        page: 1,
+        pageSize: 20,
+        total: 1,
+      },
+    };
+    renderPage();
+
+    fireEvent.click(screen.getByRole("button", { name: "E-mail" }));
+    expect(
+      await screen.findByText("Manutenção no sábado")
+    ).toBeInTheDocument();
+    expect(screen.getByText("Parcial · 1 falha")).toBeInTheDocument();
+    expect(screen.getByText(/1 de 2 nutricionistas/)).toBeInTheDocument();
   });
 
   it("mostra só a aba Usuários por padrão e troca para Notificações e E-mail", async () => {

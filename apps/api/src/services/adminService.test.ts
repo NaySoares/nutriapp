@@ -1,5 +1,5 @@
 import argon2 from "argon2";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createAdminService, calcularMetricasAdmin, calcularFinanceiroAdmin, calcularRelatorioPlataforma } from "./adminService.js";
 import type { SessionRepository } from "../repositories/sessionRepository.js";
 import type {
@@ -10,6 +10,10 @@ import type { AuditRecorder } from "./auditService.js";
 import type { SubscriptionRepository, SubscriptionRow } from "../repositories/subscriptionRepository.js";
 import type { ChargeRepository, ChargeRow } from "../repositories/chargeRepository.js";
 import type { AdminPlatformRepository } from "../repositories/adminPlatformRepository.js";
+import type {
+  EmailBroadcastCreateInput,
+  EmailBroadcastRepository,
+} from "../repositories/emailBroadcastRepository.js";
 
 const OWNER_ID = "00000000-0000-4000-8000-000000000001";
 const SESSION_ID = "session-id";
@@ -155,6 +159,27 @@ function configuracoesSistemaMock(
   };
 }
 
+function broadcastsEmailMock(
+  overrides: Partial<EmailBroadcastRepository> = {}
+): EmailBroadcastRepository {
+  return {
+    criar: async (input: EmailBroadcastCreateInput) => ({
+      id: "00000000-0000-4000-8000-000000000201",
+      remetenteId: input.remetenteId,
+      remetenteNome: "Admin",
+      assunto: input.assunto,
+      texto: input.texto,
+      totalDestinatarios: input.totalDestinatarios,
+      enviados: input.enviados,
+      falhas: input.falhas,
+      status: input.status,
+      criadoEm: new Date("2026-12-13T10:00:00.000Z").toISOString(),
+    }),
+    listar: async () => ({ items: [], total: 0 }),
+    ...overrides,
+  } as unknown as EmailBroadcastRepository;
+}
+
 describe("adminService.listUsers", () => {
   it("devolve usuários mapeados com paginação", async () => {
     const rows = [
@@ -186,6 +211,7 @@ describe("adminService.listUsers", () => {
       cobrancas: cobrancasMock(),
       plataforma: plataformaMock(),
       configuracoesSistema: configuracoesSistemaMock(),
+      broadcastsEmail: broadcastsEmailMock(),
       audit: { record: async () => undefined },
     });
 
@@ -229,6 +255,7 @@ describe("adminService.listUsers", () => {
       cobrancas: cobrancasMock(),
       plataforma: plataformaMock(),
       configuracoesSistema: configuracoesSistemaMock(),
+      broadcastsEmail: broadcastsEmailMock(),
       audit: { record: async () => undefined },
     });
 
@@ -260,6 +287,7 @@ describe("adminService.listUsers", () => {
       cobrancas: cobrancasMock(),
       plataforma: plataformaMock(),
       configuracoesSistema: configuracoesSistemaMock(),
+      broadcastsEmail: broadcastsEmailMock(),
       audit: { record: async () => undefined },
     });
 
@@ -283,6 +311,7 @@ describe("adminService.updateRole", () => {
       cobrancas: cobrancasMock(),
       plataforma: plataformaMock(),
       configuracoesSistema: configuracoesSistemaMock(),
+      broadcastsEmail: broadcastsEmailMock(),
       audit,
     });
     return { service, record };
@@ -404,6 +433,7 @@ describe("adminService.updateRole", () => {
       cobrancas: cobrancasMock(),
       plataforma: plataformaMock(),
       configuracoesSistema: configuracoesSistemaMock(),
+      broadcastsEmail: broadcastsEmailMock(),
       audit: { record: async () => undefined },
     });
 
@@ -428,6 +458,7 @@ describe("adminService persona", () => {
       cobrancas: cobrancasMock(),
       plataforma: plataformaMock(),
       configuracoesSistema: configuracoesSistemaMock(),
+      broadcastsEmail: broadcastsEmailMock(),
       audit,
     });
     return { service, record };
@@ -539,6 +570,7 @@ describe("adminService persona", () => {
       cobrancas: cobrancasMock(),
       plataforma: plataformaMock(),
         configuracoesSistema: configuracoesSistemaMock(),
+        broadcastsEmail: broadcastsEmailMock(),
         audit: { record: async () => undefined },
       });
 
@@ -747,6 +779,7 @@ describe("adminService.metrics", () => {
       cobrancas: cobrancasMock(),
       plataforma: plataformaMock(),
       configuracoesSistema: configuracoesSistemaMock(),
+      broadcastsEmail: broadcastsEmailMock(),
       audit: { record: async () => undefined },
     });
 
@@ -766,6 +799,7 @@ describe("adminService.metrics", () => {
       cobrancas: cobrancasMock(),
       plataforma: plataformaMock(),
       configuracoesSistema: configuracoesSistemaMock(),
+      broadcastsEmail: broadcastsEmailMock(),
       audit: { record: async () => undefined },
     });
 
@@ -790,6 +824,7 @@ describe("adminService.cancelarAssinatura", () => {
       cobrancas: cobrancasMock(),
       plataforma: plataformaMock(),
       configuracoesSistema: configuracoesSistemaMock(),
+      broadcastsEmail: broadcastsEmailMock(),
       audit,
     });
     return { service, record, cancelar };
@@ -937,6 +972,7 @@ describe("adminService.cancelarAssinatura", () => {
       cobrancas: cobrancasMock(),
       plataforma: plataformaMock(),
       configuracoesSistema: configuracoesSistemaMock(),
+      broadcastsEmail: broadcastsEmailMock(),
       audit: { record: async () => undefined },
     });
 
@@ -966,6 +1002,7 @@ describe("adminService.concederVip e revogarVip", () => {
       cobrancas: cobrancasMock(),
       plataforma: plataformaMock(),
       configuracoesSistema: configuracoesSistemaMock(),
+      broadcastsEmail: broadcastsEmailMock(),
       audit,
     });
     return { service, record, concederVip, cancelar };
@@ -1120,6 +1157,7 @@ describe("adminService.bloquearUsuario e desbloquearUsuario", () => {
       cobrancas: cobrancasMock(),
       plataforma: plataformaMock(),
       configuracoesSistema: configuracoesSistemaMock(),
+      broadcastsEmail: broadcastsEmailMock(),
       audit,
     });
     return { service, record, revokeSessions };
@@ -1288,6 +1326,7 @@ describe("adminService.bloquearUsuario e desbloquearUsuario", () => {
       cobrancas: cobrancasMock(),
       plataforma: plataformaMock(),
       configuracoesSistema: configuracoesSistemaMock(),
+      broadcastsEmail: broadcastsEmailMock(),
       audit: { record: async () => undefined },
     });
 
@@ -1334,6 +1373,7 @@ describe("adminService senha padrão", () => {
       cobrancas: cobrancasMock(),
       plataforma: plataformaMock(),
       configuracoesSistema: configuracoes,
+      broadcastsEmail: broadcastsEmailMock(),
       audit,
     });
     return { service, record, configuracoes };
@@ -1365,6 +1405,7 @@ describe("adminService senha padrão", () => {
       cobrancas: cobrancasMock(),
       plataforma: plataformaMock(),
       configuracoesSistema: configuracoesSistemaMock(),
+      broadcastsEmail: broadcastsEmailMock(),
       audit: { record: async () => undefined },
     });
     await expect(service.getSenhaPadrao(SESSION_ID)).resolves.toEqual({
@@ -1440,6 +1481,7 @@ describe("adminService.resetarSenha", () => {
             ? (overrides.senhaPadrao ?? null)
             : SENHA_PADRAO,
       }),
+      broadcastsEmail: broadcastsEmailMock(),
       audit,
     });
     return { service, record, revokeSessions, resetPasswordToDefault };
@@ -1453,6 +1495,7 @@ describe("adminService.resetarSenha", () => {
       cobrancas: cobrancasMock(),
       plataforma: plataformaMock(),
       configuracoesSistema: configuracoesSistemaMock(),
+      broadcastsEmail: broadcastsEmailMock(),
       audit: { record: async () => undefined },
     });
     await expect(service.resetarSenha(SESSION_ID, TARGET_ID)).resolves.toEqual({
@@ -2011,6 +2054,7 @@ describe("adminService.financeiroAdmin", () => {
       }),
       plataforma: plataformaMock(),
       configuracoesSistema: configuracoesSistemaMock(),
+      broadcastsEmail: broadcastsEmailMock(),
       audit: { record: async () => undefined },
     });
 
@@ -2033,6 +2077,7 @@ describe("adminService.financeiroAdmin", () => {
       cobrancas: cobrancasMock(),
       plataforma: plataformaMock(),
       configuracoesSistema: configuracoesSistemaMock(),
+      broadcastsEmail: broadcastsEmailMock(),
       audit: { record: async () => undefined },
     });
 
@@ -2089,6 +2134,7 @@ describe("adminService.relatorioPlataforma", () => {
         ],
       }),
       configuracoesSistema: configuracoesSistemaMock(),
+      broadcastsEmail: broadcastsEmailMock(),
       audit: { record: async () => undefined },
     });
 
@@ -2114,11 +2160,258 @@ describe("adminService.relatorioPlataforma", () => {
       cobrancas: cobrancasMock(),
       plataforma: plataformaMock(),
       configuracoesSistema: configuracoesSistemaMock(),
+      broadcastsEmail: broadcastsEmailMock(),
       audit: { record: async () => undefined },
     });
 
     const result = await service.relatorioPlataforma(SESSION_ID, {});
 
+    expect(result).toEqual({ success: false, reason: "UNAUTHORIZED" });
+  });
+});
+
+describe("adminService broadcast de e-mail", () => {
+  const ADMIN_ID = OWNER_ID;
+  const NUTRI_A = "00000000-0000-4000-8000-000000000301";
+  const NUTRI_B = "00000000-0000-4000-8000-000000000302";
+  const INPUT = { assunto: "Manutenção no sábado", texto: "O sistema ficará fora do ar." };
+
+  let prevSesFrom: string | undefined;
+  let prevSesRegion: string | undefined;
+  let prevAwsRegion: string | undefined;
+
+  beforeEach(() => {
+    prevSesFrom = process.env.SES_FROM;
+    prevSesRegion = process.env.SES_REGION;
+    prevAwsRegion = process.env.AWS_DEFAULT_REGION;
+    process.env.SES_FROM = "noreply@axioslab.com.br";
+    process.env.SES_REGION = "us-east-1";
+  });
+
+  afterEach(() => {
+    if (prevSesFrom === undefined) delete process.env.SES_FROM;
+    else process.env.SES_FROM = prevSesFrom;
+    if (prevSesRegion === undefined) delete process.env.SES_REGION;
+    else process.env.SES_REGION = prevSesRegion;
+    if (prevAwsRegion === undefined) delete process.env.AWS_DEFAULT_REGION;
+    else process.env.AWS_DEFAULT_REGION = prevAwsRegion;
+  });
+
+  function setup(overrides: {
+    ownerId?: string | null;
+    ativos?: { id: string; nome: string; email: string }[];
+    enviarEmail?: (email: { to: string; subject: string; text: string }) => Promise<void>;
+    broadcasts?: Partial<EmailBroadcastRepository>;
+    sesConfigurado?: boolean;
+  } = {}) {
+    if (overrides.sesConfigurado === false) {
+      delete process.env.SES_FROM;
+      delete process.env.SES_REGION;
+      delete process.env.AWS_DEFAULT_REGION;
+    }
+    const enviarEmail =
+      overrides.enviarEmail ?? vi.fn(async () => undefined);
+    const record = vi.fn(async () => undefined);
+    const criar = vi.fn(async (input: {
+      remetenteId: string;
+      assunto: string;
+      texto: string;
+      totalDestinatarios: number;
+      enviados: number;
+      falhas: number;
+      status: "enviado" | "parcial" | "falha";
+    }) => ({
+      id: "00000000-0000-4000-8000-000000000201",
+      remetenteId: input.remetenteId,
+      remetenteNome: "Admin",
+      assunto: input.assunto,
+      texto: input.texto,
+      totalDestinatarios: input.totalDestinatarios,
+      enviados: input.enviados,
+      falhas: input.falhas,
+      status: input.status,
+      criadoEm: new Date("2026-12-13T10:00:00.000Z").toISOString(),
+    }));
+    const listar = vi.fn(async () => ({ items: [], total: 0 }));
+    const service = createAdminService({
+      sessions: sessionsMock(
+        overrides.ownerId === undefined ? ADMIN_ID : overrides.ownerId
+      ),
+      nutritionists: nutritionistsMock({
+        findAtivos: async () =>
+          overrides.ativos ?? [
+            { id: NUTRI_A, nome: "Ana Souza", email: "ana@example.com" },
+            { id: NUTRI_B, nome: "Bruno Lima", email: "bruno@example.com" },
+          ],
+      }),
+      subscriptions: subscriptionsMock(),
+      cobrancas: cobrancasMock(),
+      plataforma: plataformaMock(),
+      configuracoesSistema: configuracoesSistemaMock(),
+      broadcastsEmail: broadcastsEmailMock({
+        criar,
+        listar,
+        ...overrides.broadcasts,
+      }),
+      audit: { record },
+      enviarEmail,
+    });
+    return { service, enviarEmail, record, criar, listar };
+  }
+
+  it("responde UNAUTHORIZED sem sessão", async () => {
+    const { service, enviarEmail, criar } = setup({ ownerId: null });
+    const result = await service.criarBroadcastEmail(SESSION_ID, INPUT);
+    expect(result).toEqual({ success: false, reason: "UNAUTHORIZED" });
+    expect(enviarEmail).not.toHaveBeenCalled();
+    expect(criar).not.toHaveBeenCalled();
+  });
+
+  it("recusa quando o SES não está configurado", async () => {
+    const { service, enviarEmail, criar } = setup({ sesConfigurado: false });
+    const result = await service.criarBroadcastEmail(SESSION_ID, INPUT);
+    expect(result).toEqual({
+      success: false,
+      reason: "INVALID_INPUT",
+      mensagem: "O envio de e-mail ainda não está configurado (SES).",
+    });
+    expect(enviarEmail).not.toHaveBeenCalled();
+    expect(criar).not.toHaveBeenCalled();
+  });
+
+  it("recusa quando não há nutricionista ativo", async () => {
+    const { service, enviarEmail, criar } = setup({ ativos: [] });
+    const result = await service.criarBroadcastEmail(SESSION_ID, INPUT);
+    expect(result).toEqual({
+      success: false,
+      reason: "INVALID_INPUT",
+      mensagem: "Nenhum nutricionista ativo para receber o e-mail.",
+    });
+    expect(enviarEmail).not.toHaveBeenCalled();
+    expect(criar).not.toHaveBeenCalled();
+  });
+
+  it("envia para os ativos, registra como enviado e audita", async () => {
+    const { service, enviarEmail, record, criar } = setup({
+      ativos: [
+        { id: ADMIN_ID, nome: "Admin", email: "admin@salgaapp.local" },
+        { id: NUTRI_A, nome: "Ana Souza", email: "ana@example.com" },
+        { id: NUTRI_B, nome: "Bruno Lima", email: "bruno@example.com" },
+      ],
+    });
+    const result = await service.criarBroadcastEmail(SESSION_ID, INPUT);
+    expect(result.success).toBe(true);
+    if (!result.success) return;
+    // O próprio admin não recebe o broadcast.
+    expect(enviarEmail).toHaveBeenCalledTimes(2);
+    expect(enviarEmail).toHaveBeenCalledWith({
+      to: "ana@example.com",
+      subject: INPUT.assunto,
+      text: INPUT.texto,
+    });
+    expect(enviarEmail).toHaveBeenCalledWith({
+      to: "bruno@example.com",
+      subject: INPUT.assunto,
+      text: INPUT.texto,
+    });
+    expect(criar).toHaveBeenCalledWith(
+      expect.objectContaining({
+        remetenteId: ADMIN_ID,
+        assunto: INPUT.assunto,
+        texto: INPUT.texto,
+        totalDestinatarios: 2,
+        enviados: 2,
+        falhas: 0,
+        status: "enviado",
+      })
+    );
+    expect(result.data.broadcast.status).toBe("enviado");
+    expect(record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        acao: "EMAIL_BROADCAST_ENVIADO",
+        entidade: "broadcast_email",
+      })
+    );
+  });
+
+  it("falha de um destinatário não cancela os demais: status parcial", async () => {
+    const enviarEmail = vi.fn(
+      async ({ to }: { to: string; subject: string; text: string }) => {
+        if (to === "bruno@example.com") throw new Error("SES rejeitou o envio.");
+      }
+    );
+    const { service, criar } = setup({ enviarEmail });
+    const result = await service.criarBroadcastEmail(SESSION_ID, INPUT);
+    expect(result.success).toBe(true);
+    if (!result.success) return;
+    expect(result.data.broadcast.status).toBe("parcial");
+    expect(result.data.broadcast.enviados).toBe(1);
+    expect(result.data.broadcast.falhas).toBe(1);
+    const criado = criar.mock.calls[0]![0] as unknown as {
+      destinatarios: { email: string; enviado: boolean; erro: string | null }[];
+    };
+    expect(
+      criado.destinatarios.find((item) => item.email === "bruno@example.com")
+    ).toMatchObject({ enviado: false, erro: "SES rejeitou o envio." });
+    expect(
+      criado.destinatarios.find((item) => item.email === "ana@example.com")
+    ).toMatchObject({ enviado: true, erro: null });
+  });
+
+  it("falha de todos os destinatários: status falha", async () => {
+    const { service } = setup({
+      enviarEmail: async () => {
+        throw new Error("SES indisponível.");
+      },
+    });
+    const result = await service.criarBroadcastEmail(SESSION_ID, INPUT);
+    expect(result.success).toBe(true);
+    if (!result.success) return;
+    expect(result.data.broadcast.status).toBe("falha");
+    expect(result.data.broadcast.enviados).toBe(0);
+    expect(result.data.broadcast.falhas).toBe(2);
+  });
+
+  it("listarBroadcastsEmail devolve a página pedida", async () => {
+    const listarOverride = vi.fn(async () => ({
+      items: [
+        {
+          id: "00000000-0000-4000-8000-000000000201",
+          remetenteId: ADMIN_ID,
+          remetenteNome: "Admin",
+          assunto: "Manutenção no sábado",
+          texto: "O sistema ficará fora do ar.",
+          totalDestinatarios: 2,
+          enviados: 2,
+          falhas: 0,
+          status: "enviado" as const,
+          criadoEm: new Date("2026-12-13T10:00:00.000Z").toISOString(),
+        },
+      ],
+      total: 1,
+    }));
+    const { service } = setup({
+      broadcasts: {
+        listar: listarOverride,
+      },
+    });
+    const result = await service.listarBroadcastsEmail(SESSION_ID, 2, 20);
+    expect(result.success).toBe(true);
+    if (!result.success) return;
+    expect(listarOverride).toHaveBeenCalledWith(20, 20);
+    expect(result.data.broadcasts).toEqual({
+      items: expect.arrayContaining([
+        expect.objectContaining({ assunto: "Manutenção no sábado" }),
+      ]),
+      page: 2,
+      pageSize: 20,
+      total: 1,
+    });
+  });
+
+  it("listarBroadcastsEmail responde UNAUTHORIZED sem sessão", async () => {
+    const { service } = setup({ ownerId: null });
+    const result = await service.listarBroadcastsEmail(SESSION_ID, 1, 20);
     expect(result).toEqual({ success: false, reason: "UNAUTHORIZED" });
   });
 });

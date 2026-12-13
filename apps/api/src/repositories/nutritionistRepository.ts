@@ -268,6 +268,18 @@ export function createNutritionistRepository(db: Db) {
       return row ? toAdminUserRow(row) : null;
     },
 
+    /** Nutricionistas ativos (papel NUTRICIONISTA e sem bloqueio) para
+     * broadcast de e-mail: só id, nome e e-mail. */
+    findAtivos: async (): Promise<
+      { id: string; nome: string; email: string }[]
+    > => {
+      return db.nutricionista.findMany({
+        where: { papel: "NUTRICIONISTA", bloqueadoEm: null },
+        select: { id: true, nome: true, email: true },
+        orderBy: { nome: "asc" },
+      });
+    },
+
     /** Quantos administradores existem (trava do último admin). */
     countAdmins: async () =>
       db.nutricionista.count({ where: { papel: "ADMINISTRADOR" } }),

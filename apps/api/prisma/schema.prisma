@@ -166,6 +166,8 @@ model Nutricionista {
   planosModelo           Plano[]
   notificacoes           Notificacao[]
   notificacoesDispensadas NotificacaoDispensada[]
+  broadcastsEmailEnviados    BroadcastEmail[]              @relation("BroadcastEmailRemetente")
+  broadcastsEmailRecebidos   BroadcastEmailDestinatario[]  @relation("BroadcastEmailDestinatario")
   lembretes              Lembrete[]
 
   @@map("nutricionistas")
@@ -887,4 +889,49 @@ model NotificacaoDispensada {
   @@unique([nutricionistaId, chave])
   @@index([remetenteId, loteId])
   @@map("notificacoes_dispensadas")
+}
+
+enum StatusBroadcastEmail {
+  enviado
+  parcial
+  falha
+}
+
+// Broadcast de e-mail do admin (PR 4): um envio para os
+// nutricionistas ativos, com o registro do que foi enviado (quem
+// enviou, assunto, texto, quantos receberam, data e status). O
+// detalhe por destinatário vive em BroadcastEmailDestinatario.
+model BroadcastEmail {
+  id                 String              @id @default(uuid()) @db.Uuid
+  remetenteId        String              @map("remetente_id") @db.Uuid
+  assunto            String
+  texto              String
+  totalDestinatarios Int                 @map("total_destinatarios")
+  enviados           Int
+  falhas             Int
+  status             StatusBroadcastEmail
+  criadoEm           DateTime            @default(now()) @map("criado_em")
+
+  remetente     Nutricionista               @relation("BroadcastEmailRemetente", fields: [remetenteId], references: [id], onDelete: Cascade)
+  destinatarios BroadcastEmailDestinatario[]
+
+  @@index([remetenteId, criadoEm])
+  @@map("broadcasts_email")
+}
+
+model BroadcastEmailDestinatario {
+  id              String    @id @default(uuid()) @db.Uuid
+  broadcastId     String    @map("broadcast_id") @db.Uuid
+  nutricionistaId String    @map("nutricionista_id") @db.Uuid
+  email           String
+  enviado         Boolean   @default(false)
+  erro            String?
+  enviadoEm       DateTime? @map("enviado_em")
+
+  broadcast     BroadcastEmail @relation(fields: [broadcastId], references: [id], onDelete: Cascade)
+  nutricionista Nutricionista  @relation("BroadcastEmailDestinatario", fields: [nutricionistaId], references: [id], onDelete: Cascade)
+
+  @@unique([broadcastId, nutricionistaId])
+  @@index([broadcastId])
+  @@map("broadcasts_email_destinatarios")
 }
