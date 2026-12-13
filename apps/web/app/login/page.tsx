@@ -101,7 +101,7 @@ export default function LoginPage() {
           </div>
         )}
         <Field label="E-mail" name="email" type="email" />
-        <Field label="Senha" name="senha" type="password" />
+        <Field label="Senha" name="senha" type="password" toggleSenha />
         <button
           disabled={loading}
           className="w-full rounded-xl bg-emerald-600 px-4 py-3 font-semibold text-white transition hover:bg-emerald-700 disabled:cursor-wait disabled:opacity-60">

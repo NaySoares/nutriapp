@@ -54,6 +54,21 @@ async function submitLogin() {
   fireEvent.click(screen.getByRole("button", { name: "Entrar" }));
 }
 
+describe("LoginPage — mostrar/esconder senha", () => {
+  it("senha escondida por padrão e visível ao clicar em Mostrar", () => {
+    render(<LoginPage />);
+
+    const senha = screen.getByLabelText("Senha");
+    expect(senha).toHaveAttribute("type", "password");
+
+    fireEvent.click(screen.getByRole("button", { name: "Mostrar senha" }));
+    expect(senha).toHaveAttribute("type", "text");
+
+    fireEvent.click(screen.getByRole("button", { name: "Esconder senha" }));
+    expect(senha).toHaveAttribute("type", "password");
+  });
+});
+
 describe("LoginPage — conta bloqueada", () => {
   it("mostra o modal do bloqueio sem o motivo e não redireciona", async () => {
     apiMock.apiRequest.mockRejectedValue(

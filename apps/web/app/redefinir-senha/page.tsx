@@ -1,24 +1,46 @@
 'use client'
 
-import { useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { FormMessage } from "../../components/auth-shell";
 import { Field } from "../../components/auth-forms";
 import { AuthShell } from "../../components/auth-shell";
 import { apiRequest } from "../../lib/api";
-export default function ResetPasswordPage() {
+
+/** Segundos até o redirect automático para o login após o sucesso. */
+const SEGUNDOS_REDIRECT = 5;
+
+function ResetPasswordForm() {
+  // O token vem só na URL do link enviado por e-mail
+  // (${APP_URL}/redefinir-senha?token=...) — não há campo de token na tela.
+  const token = useSearchParams()?.get("token") ?? "";
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const [segundos, setSegundos] = useState(SEGUNDOS_REDIRECT);
+  const sucesso = message !== "";
+
+  useEffect(() => {
+    if (!sucesso) return;
+    if (segundos <= 0) {
+      window.location.href = "/login/";
+      return;
+    }
+    const timer = setTimeout(() => setSegundos((atual) => atual - 1), 1000);
+    return () => clearTimeout(timer);
+  }, [sucesso, segundos]);
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError("");
     setLoading(true);
 
-    const data = Object.fromEntries(new FormData(event.currentTarget));
     try {
-      await apiRequest("/auth/reset-password", { method: "POST", data });
+      await apiRequest("/auth/reset-password", {
+        method: "POST",
+        data: { token, novaSenha: String(new FormData(event.currentTarget).get("novaSenha") ?? "") },
+      });
       setMessage("Senha redefinida. Você já pode entrar.");
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Link inválido ou expirado.");
@@ -27,13 +49,41 @@ export default function ResetPasswordPage() {
     }
   }
 
+  if (!token) {
+    return (
+      <>
+        <FormMessage message="Link inválido ou expirado." error />
+        <p className="text-center text-sm text-[var(--muted)]">
+          Este link não tem um token válido. Solicite um novo link de redefinição de senha.
+        </p>
+        <p className="mt-5 text-center text-sm">
+          <Link className="font-semibold text-[var(--green-text)] hover:underline" href="/recuperar-senha/">Solicitar novo link</Link>
+        </p>
+      </>
+    );
+  }
+
+  if (sucesso) {
+    return (
+      <>
+        <FormMessage message={message} />
+        <button
+          onClick={() => { window.location.href = "/login/"; }}
+          className="w-full rounded-xl bg-emerald-600 px-4 py-3 font-semibold text-white hover:bg-emerald-700"
+        >
+          {`Indo para o login em ${segundos}s…`}
+        </button>
+        <p className="text-center text-sm">
+          <Link className="text-[var(--green-text)] hover:underline" href="/login/">Ir para o login agora</Link>
+        </p>
+      </>
+    );
+  }
+
   return (
-    <AuthShell title="Redefina sua senha" description="Escolha uma nova senha para sua conta.">
     <form onSubmit={submit} className="space-y-5">
       <FormMessage message={error} error />
-      <FormMessage message={message} />
-      <Field label="Token recebido por e-mail" name="token" />
-      <Field label="Nova senha (mínimo de 12 caracteres)" name="novaSenha" type="password" />
+      <Field label="Nova senha (mínimo de 12 caracteres)" name="novaSenha" type="password" toggleSenha />
       <button disabled={loading} className="w-full rounded-xl bg-emerald-600 px-4 py-3 font-semibold text-white hover:bg-emerald-700 disabled:opacity-60">
           {loading ? "Salvando..." : "Redefinir senha"}
       </button>
@@ -41,6 +91,19 @@ export default function ResetPasswordPage() {
         <Link className="text-[var(--green-text)] hover:underline" href="/login/">Ir para o login</Link>
       </p>
     </form>
-  </AuthShell>
-  )
+  );
+}
+
+// O `useSearchParams()` da página exige um Suspense boundary para o
+// `next build` com `output: 'export'` conseguir pré-renderizar a página
+// estática (o token vem por query string, sem valor em build) — mesmo
+// padrão da ficha do paciente e das configurações.
+export default function ResetPasswordPage() {
+  return (
+    <AuthShell title="Redefina sua senha" description="Escolha uma nova senha para sua conta.">
+      <Suspense>
+        <ResetPasswordForm />
+      </Suspense>
+    </AuthShell>
+  );
 }
