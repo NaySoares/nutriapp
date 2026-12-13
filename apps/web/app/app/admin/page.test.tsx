@@ -337,6 +337,22 @@ describe("AdminPage — admin", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("fecha o modal do usuário ao pressionar Escape", async () => {
+    renderPage();
+
+    await screen.findByText("Ana Souza");
+    fireEvent.click(screen.getByText("Ana Souza"));
+
+    expect(
+      await screen.findByRole("dialog", { name: "Detalhes de Ana Souza" })
+    ).toBeInTheDocument();
+
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(
+      screen.queryByRole("dialog", { name: "Detalhes de Ana Souza" })
+    ).not.toBeInTheDocument();
+  });
+
   it("lista os inadimplentes e filtra ao clicar em ver inadimplentes", async () => {
     renderPage();
 
