@@ -136,6 +136,11 @@ model Nutricionista {
   /** Chave do arquivo da logo no S3 (ver `POST /me/logo`). Null sem logo. */
   logoPath     String?            @map("logo_path")
   papel        PapelNutricionista @default(NUTRICIONISTA)
+  /** Data da confirmação do e-mail (ver docs/decisoes.md). Null enquanto
+   * a conta não foi verificada: cadastros novos não entram até confirmar.
+   * Contas existentes antes da verificação (seed/demo e cadastradas
+   * antes desta PR) foram marcadas como verificadas na migração. */
+  emailVerificadoEm DateTime?         @map("email_verificado_em")
   /** Bloqueio aplicado por um administrador (ver docs/decisoes.md). */
   bloqueadoEm   DateTime?         @map("bloqueado_em")
   bloqueioMotivo String?           @map("bloqueio_motivo")
@@ -148,6 +153,7 @@ model Nutricionista {
 
   sessoes        Sessao[]
   resetsSenha    ResetSenha[]
+  verificacoesEmail VerificacaoEmail[]
   pacientes      Paciente[]
   consentimentos Consentimento[]
   auditorias     AuditoriaAcesso[]
@@ -197,6 +203,20 @@ model ResetSenha {
 
   @@index([nutricionistaId])
   @@map("reset_senha")
+}
+
+model VerificacaoEmail {
+  id              String        @id @default(uuid()) @db.Uuid
+  nutricionistaId String        @map("nutricionista_id") @db.Uuid
+  tokenHash       String        @unique @map("token_hash")
+  expiraEm        DateTime      @map("expira_em")
+  usadoEm         DateTime?     @map("usado_em")
+  criadoEm        DateTime      @default(now()) @map("criado_em")
+  atualizadoEm    DateTime      @updatedAt @map("atualizado_em")
+  nutricionista   Nutricionista @relation(fields: [nutricionistaId], references: [id], onDelete: Cascade)
+
+  @@index([nutricionistaId])
+  @@map("verificacao_email")
 }
 
 model Paciente {

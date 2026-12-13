@@ -19,6 +19,8 @@ const REGISTER_IP = "203.0.113.20";
 const FORGOT_IP = "203.0.113.30";
 const RESET_IP = "203.0.113.40";
 const REFRESH_IP = "203.0.113.50";
+const VERIFY_IP = "203.0.113.60";
+const RESEND_IP = "203.0.113.70";
 const FRESH_IP = "203.0.113.99";
 
 const loginBody = { email: "maria@example.com", senha: "Senha123" };
@@ -29,6 +31,8 @@ const registerBody = {
 };
 const forgotBody = { email: "maria@example.com" };
 const resetBody = { token: "a".repeat(32), novaSenha: "NovaSenha123456" };
+const verifyBody = { token: "a".repeat(32) };
+const resendBody = { email: "maria@example.com" };
 
 function prismaStub(): PrismaClient {
   return {
@@ -46,6 +50,11 @@ function prismaStub(): PrismaClient {
     },
     resetSenha: {
       findFirst: async () => null,
+    },
+    verificacaoEmail: {
+      findFirst: async () => null,
+      create: async () => ({}),
+      updateMany: async () => ({ count: 0 }),
     },
   } as unknown as PrismaClient;
 }
@@ -72,7 +81,7 @@ describe("rate limit nas rotas de auth", () => {
 
   beforeAll(async () => {
     process.env.SESSION_SECRET = TEST_SECRET;
-    app = await buildApp(prismaStub(), async () => undefined);
+    app = await buildApp(prismaStub(), { sendResetEmail: async () => undefined, sendVerificationEmail: async () => undefined });
     await app.ready();
   });
 
@@ -174,6 +183,48 @@ describe("rate limit nas rotas de auth", () => {
       "/auth/reset-password",
       RESET_IP,
       resetBody
+    );
+    expect(limited.statusCode).toBe(429);
+    expect(limited.json().codigo).toBe(RATE_LIMIT_ERROR_CODE);
+  });
+
+  it("limita a confirmação de e-mail após o máximo configurado", async () => {
+    for (let i = 0; i < AUTH_RATE_LIMITS.verifyEmail.max; i++) {
+      const response = await post(
+        app,
+        "/auth/verify-email",
+        VERIFY_IP,
+        verifyBody
+      );
+      expect(response.statusCode).toBe(400);
+    }
+
+    const limited = await post(
+      app,
+      "/auth/verify-email",
+      VERIFY_IP,
+      verifyBody
+    );
+    expect(limited.statusCode).toBe(429);
+    expect(limited.json().codigo).toBe(RATE_LIMIT_ERROR_CODE);
+  });
+
+  it("limita o reenvio do link de confirmação após o máximo configurado", async () => {
+    for (let i = 0; i < AUTH_RATE_LIMITS.resendVerification.max; i++) {
+      const response = await post(
+        app,
+        "/auth/resend-verification",
+        RESEND_IP,
+        resendBody
+      );
+      expect(response.statusCode).toBe(200);
+    }
+
+    const limited = await post(
+      app,
+      "/auth/resend-verification",
+      RESEND_IP,
+      resendBody
     );
     expect(limited.statusCode).toBe(429);
     expect(limited.json().codigo).toBe(RATE_LIMIT_ERROR_CODE);

@@ -115,3 +115,37 @@ describe("LoginPage — conta bloqueada", () => {
     );
   });
 });
+
+describe("LoginPage — e-mail não confirmado", () => {
+  it("mostra o botão de reenvio e reenvia o link para o e-mail digitado", async () => {
+    apiMock.apiRequest
+      .mockRejectedValueOnce(
+        new FakeApiError("Confirme seu e-mail antes de entrar.", 403, {
+          codigo: "EMAIL_NAO_VERIFICADO",
+          mensagem: "Confirme seu e-mail antes de entrar.",
+        })
+      )
+      .mockResolvedValueOnce({ status: "ok" });
+
+    await submitLogin();
+
+    expect(
+      await screen.findByText("Confirme seu e-mail antes de entrar. Enviamos um link de confirmação para o seu e-mail.")
+    ).toBeInTheDocument();
+    const botao = screen.getByRole("button", { name: "Reenviar e-mail de confirmação" });
+    fireEvent.click(botao);
+
+    await waitFor(() =>
+      expect(apiMock.apiRequest).toHaveBeenCalledWith(
+        "/auth/resend-verification",
+        expect.objectContaining({
+          method: "POST",
+          data: { email: "ana@example.com" },
+        })
+      )
+    );
+    expect(
+      await screen.findByText("Se o e-mail estiver cadastrado e ainda não confirmado, enviaremos um novo link de confirmação.")
+    ).toBeInTheDocument();
+  });
+});

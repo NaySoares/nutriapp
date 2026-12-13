@@ -165,6 +165,7 @@ export function createNutritionistRepository(db: Db) {
           bloqueadoEm: true,
           bloqueioMotivo: true,
           deveTrocarSenhaEm: true,
+          emailVerificadoEm: true,
           assinatura: { select: { status: true } },
         },
       }),
@@ -204,6 +205,14 @@ export function createNutritionistRepository(db: Db) {
       db.nutricionista.update({
         where: { id },
         data: { deveTrocarSenhaEm: null },
+        select: { id: true },
+      }),
+
+    /** Marca o e-mail como verificado (confirmação do link de verificação). */
+    markEmailVerified: async (id: string) =>
+      db.nutricionista.update({
+        where: { id },
+        data: { emailVerificadoEm: new Date() },
         select: { id: true },
       }),
 

@@ -20,6 +20,39 @@ export const resetPasswordSchema = z.object({
   novaSenha: z.string().min(12).max(128),
 });
 
+/** Token do link de confirmação de e-mail (`/verificar-email?token=`). */
+export const verifyEmailSchema = z.object({
+  token: z.string().min(32).max(256),
+});
+
+export const resendVerificationSchema = z.object({
+  email: z.string().trim().email().max(320),
+});
+
+/** Resposta de POST /auth/register: a conta nasce sem sessão — o login
+ * só é liberado depois da confirmação do e-mail (ver docs/decisoes.md). */
+export const registerResponseSchema = z.object({
+  nutricionista: z.object({
+    id: z.string().uuid(),
+    nome: z.string(),
+    email: z.string().email(),
+  }),
+  precisaVerificarEmail: z.literal(true),
+});
+
+export type RegisterResponse = z.infer<typeof registerResponseSchema>;
+
+/** Resposta de POST /auth/login quando a senha confere mas o e-mail
+ * ainda não foi confirmado: sem sessão (ver docs/decisoes.md). */
+export const loginNaoVerificadoResponseSchema = z.object({
+  codigo: z.literal("EMAIL_NAO_VERIFICADO"),
+  mensagem: z.string(),
+});
+
+export type LoginNaoVerificadoResponse = z.infer<
+  typeof loginNaoVerificadoResponseSchema
+>;
+
 /**
  * Acesso do usuário logado, devolvido no login e no GET /me (ver
  * docs/decisoes.md): o bloqueio impede o uso do sistema e a assinatura

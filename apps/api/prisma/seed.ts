@@ -620,8 +620,11 @@ async function seed() {
       senhaHash,
       nome: "Dra. Ana Nutricionista",
       crn: "CRN-3 12345",
+      // Conta de demonstração: já verificada (ver docs/decisoes.md) —
+      // o e-mail é @example.local e não recebe o link.
+      emailVerificadoEm: new Date(),
     },
-    update: { senhaHash, nome: "Dra. Ana Nutricionista", crn: "CRN-3 12345" },
+    update: { senhaHash, nome: "Dra. Ana Nutricionista", crn: "CRN-3 12345", emailVerificadoEm: new Date() },
   });
 
   // Perfil administrador (demonstração): único papel que acessa auditoria. A senha está documentada
@@ -635,8 +638,9 @@ async function seed() {
       nome: "Administrador SalgaApp",
       crn: null,
       papel: "ADMINISTRADOR",
+      emailVerificadoEm: new Date(),
     },
-    update: { senhaHash: adminSenhaHash, nome: "Administrador SalgaApp", crn: null, papel: "ADMINISTRADOR" },
+    update: { senhaHash: adminSenhaHash, nome: "Administrador SalgaApp", crn: null, papel: "ADMINISTRADOR", emailVerificadoEm: new Date() },
   });
 
   // Segundo nutricionista (demonstração): valida a regra de apagar alimento
@@ -650,8 +654,9 @@ async function seed() {
       senhaHash,
       nome: "Dr. Bruno Nutricionista",
       crn: "CRN-3 54321",
+      emailVerificadoEm: new Date(),
     },
-    update: { senhaHash, nome: "Dr. Bruno Nutricionista", crn: "CRN-3 54321" },
+    update: { senhaHash, nome: "Dr. Bruno Nutricionista", crn: "CRN-3 54321", emailVerificadoEm: new Date() },
   });
 
   await prisma.configuracaoNutricionista.upsert({

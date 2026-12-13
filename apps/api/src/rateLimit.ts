@@ -20,6 +20,10 @@ export const AUTH_RATE_LIMITS = {
   login: { max: 10, timeWindow: "15 minutes" },
   /** Cadastro em massa: 5 contas por IP por hora. */
   register: { max: 5, timeWindow: "1 hour" },
+  /** Tentativa de adivinhar token de verificação: 10 tentativas por IP a cada 15 minutos. */
+  verifyEmail: { max: 10, timeWindow: "15 minutes" },
+  /** Bombardeio de e-mails de verificação: 5 pedidos por IP por hora. */
+  resendVerification: { max: 5, timeWindow: "1 hour" },
   /** Bombardeio de e-mails: 5 pedidos por IP por hora. */
   forgotPassword: { max: 5, timeWindow: "1 hour" },
   /** Tentativa de adivinhar token: 10 tentativas por IP a cada 15 minutos. */
