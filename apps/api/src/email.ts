@@ -5,6 +5,13 @@ export type PasswordResetEmail = {
   token: string;
 };
 
+/** Um e-mail simples (texto): assunto + corpo em texto plano. */
+export type SimpleEmail = {
+  to: string;
+  subject: string;
+  text: string;
+};
+
 export type VerificationEmail = {
   to: string;
   token: string;
@@ -115,6 +122,31 @@ export async function sendVerificationEmail({ to, token }: VerificationEmail): P
       }
     }
   }));
+}
+
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+/** Envio genérico via SES (mesma identidade remetente do reset de
+ * senha). O corpo em texto plano vira HTML só com quebras de linha —
+ * sem interpretar marcação do remetente. Usa o `sendEmail` genérico
+ * da #105 (exportado, `SendEmailInput`). */
+export async function sendSimpleEmail({
+  to,
+  subject,
+  text,
+}: SimpleEmail): Promise<void> {
+  await sendEmail({
+    to,
+    subject,
+    text,
+    html: escapeHtml(text).replace(/\n/g, "<br>"),
+  });
 }
 
 export async function sendPasswordResetEmail({

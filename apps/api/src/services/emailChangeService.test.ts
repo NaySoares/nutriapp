@@ -58,6 +58,7 @@ function nutritionistsMock(
     updateProfile: async () => ({} as never),
     updateLogoPath: async () => ({} as never),
     listAllWithSubscription: async () => [],
+    findAtivos: async () => [],
     countAllWithSubscription: async () => 0,
     findAllWithSubscription: async () => [],
     findWithSubscription: async () => null,

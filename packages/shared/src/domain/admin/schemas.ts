@@ -479,3 +479,76 @@ export const adminRelatorioPlataformaResponseSchema = z.object({
 export type AdminRelatorioPlataformaResponse = z.infer<
   typeof adminRelatorioPlataformaResponseSchema
 >;
+
+/** Status de um broadcast de e-mail do admin: todos os envios
+ * entregues, parte deles, ou nenhum. */
+export const emailBroadcastStatusSchema = z.enum([
+  "enviado",
+  "parcial",
+  "falha",
+]);
+
+export type EmailBroadcastStatus = z.infer<typeof emailBroadcastStatusSchema>;
+
+/** Corpo de POST /admin/email/broadcasts: assunto + texto, enviados
+ * para todos os nutricionistas ativos. Sem segmentação, agendamento,
+ * templates ou anexos (escopo mínimo da PR 4). */
+export const emailBroadcastCreateSchema = z.object({
+  assunto: z.string().trim().min(1, "Informe o assunto.").max(200),
+  texto: z.string().trim().min(1, "Informe o texto do e-mail.").max(5000),
+});
+
+export type EmailBroadcastCreateInput = z.infer<
+  typeof emailBroadcastCreateSchema
+>;
+
+/** Um broadcast de e-mail enviado pelo admin: o registro do que foi
+ * enviado (quem enviou, assunto, destinatários/quantidade, data e
+ * status). O texto completo fica guardado para auditoria. */
+export const emailBroadcastSchema = z.object({
+  id: z.string().uuid(),
+  assunto: z.string(),
+  texto: z.string(),
+  remetenteId: z.string().uuid(),
+  remetenteNome: z.string(),
+  totalDestinatarios: z.number().int(),
+  enviados: z.number().int(),
+  falhas: z.number().int(),
+  status: emailBroadcastStatusSchema,
+  criadoEm: z.string().datetime({ offset: true }),
+});
+
+export type EmailBroadcast = z.infer<typeof emailBroadcastSchema>;
+
+/** Query de GET /admin/email/broadcasts. */
+export const emailBroadcastListQuerySchema = z.object({
+  page: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce.number().int().min(1).max(100).default(20),
+});
+
+export type EmailBroadcastListQuery = z.infer<
+  typeof emailBroadcastListQuerySchema
+>;
+
+/** Resposta de GET /admin/email/broadcasts. */
+export const emailBroadcastListResponseSchema = z.object({
+  broadcasts: z.object({
+    items: z.array(emailBroadcastSchema),
+    page: z.number().int(),
+    pageSize: z.number().int(),
+    total: z.number().int(),
+  }),
+});
+
+export type EmailBroadcastListResponse = z.infer<
+  typeof emailBroadcastListResponseSchema
+>;
+
+/** Resposta de POST /admin/email/broadcasts. */
+export const emailBroadcastCreateResponseSchema = z.object({
+  broadcast: emailBroadcastSchema,
+});
+
+export type EmailBroadcastCreateResponse = z.infer<
+  typeof emailBroadcastCreateResponseSchema
+>;
