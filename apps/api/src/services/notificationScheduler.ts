@@ -2,13 +2,17 @@ import type { createNotificationService } from "./notificationService.js";
 
 /**
  * Agendador das notificações: um laço dentro da própria API que acorda
- * a cada intervalo e roda o motor de regras para todos os
- * nutricionistas. Funciona localmente enquanto o sistema estiver rodando
- * (containers no ar) e igual em produção depois, sem mudar nada.
+ * a cada intervalo, roda o motor de regras para todos os
+ * nutricionistas e, em seguida, envia por e-mail os avisos novos dos
+ * tipos elegíveis (ver notificationEmailService.ts). Funciona
+ * localmente enquanto o sistema estiver rodando (containers no ar) e
+ * igual em produção depois, sem mudar nada.
  *
  * A criação é idempotente (chave única por aviso), então rodar duas vezes
  * — ou perder uma janela com o sistema desligado — não duplica nada: a
  * derivação na leitura (`GET /notifications`) cobre as janelas perdidas.
+ * O e-mail também não duplica: cada aviso é marcado com `emailEnviadoEm`
+ * no envio, e só avisos das últimas 24h são enviados.
  *
  * O agendador NÃO inicia sozinho: `buildApp` só o liga quando a opção
  * `notificationScheduler.enabled` é passada (o `server.ts` liga; os
@@ -23,7 +27,7 @@ export type NotificationScheduler = ReturnType<
 export function createNotificationScheduler(
   service: Pick<
     ReturnType<typeof createNotificationService>,
-    "rodarRegrasParaTodos"
+    "rodarRegrasParaTodos" | "enviarEmailsPendentes"
   >,
   options: {
     intervalMs?: number;
@@ -40,6 +44,10 @@ export function createNotificationScheduler(
     emExecucao = true;
     try {
       await service.rodarRegrasParaTodos();
+      // O envio por e-mail roda depois das regras, no mesmo tick: os
+      // avisos criados agora (e os das janelas perdidas, derivados na
+      // leitura anterior) vão por e-mail sem esperar o próximo ciclo.
+      await service.enviarEmailsPendentes();
     } catch (error) {
       options.log?.error(
         `Agendador de notificações falhou: ${

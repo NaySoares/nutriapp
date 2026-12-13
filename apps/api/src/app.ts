@@ -44,6 +44,7 @@ import { createAsaasHttpGateway } from "./services/asaasGateway.js";
 import { createAdminService } from "./services/adminService.js";
 import { createAdminController } from "./controllers/adminController.js";
 import { createNotificationService } from "./services/notificationService.js";
+import { createNotificationEmailService } from "./services/notificationEmailService.js";
 import { createNotificationController } from "./controllers/notificationController.js";
 import { createNotificationScheduler } from "./services/notificationScheduler.js";
 import { createProntuarioService } from "./services/prontuarioService.js";
@@ -162,6 +163,12 @@ export async function buildApp(
     reports: repositories.reports,
     nutritionists: repositories.nutritionists,
     audit: auditService,
+    emails: createNotificationEmailService({
+      notificacoes: repositories.notificacoes,
+      settings: repositories.settings,
+      nutritionists: repositories.nutritionists,
+      log: app.log,
+    }),
   });
   const notifications = createNotificationController(notificationService);
 

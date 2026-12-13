@@ -448,6 +448,7 @@ function montarServico(overrides: {
   nutritionists?: NutritionistRepository;
   measurements?: MeasurementRepository;
   notificacoes?: ReturnType<typeof notificacoesMock>;
+  emails?: { enviarPendentes: () => Promise<{ enviados: number; ignorados: number; falhas: number }> };
 } = {}) {
   const notificacoes = overrides.notificacoes ?? notificacoesMock();
   const audit = auditMock();
@@ -472,6 +473,7 @@ function montarServico(overrides: {
         adminUserRow({ id: "nutri-2", nome: "Dr. Bruno" }),
       ]),
     audit,
+    emails: overrides.emails,
   });
   return { service, notificacoes, audit };
 }
@@ -1298,5 +1300,31 @@ describe("listarAvisos — todosReceberam e dispensas", () => {
     expect(lista.success).toBe(true);
     if (!lista.success) return;
     expect(lista.data.total).toBe(0);
+  });
+});
+
+describe("enviarEmailsPendentes", () => {
+  it("não faz nada sem o serviço de e-mail", async () => {
+    const { service } = montarServico();
+    await expect(service.enviarEmailsPendentes()).resolves.toEqual({
+      enviados: 0,
+      ignorados: 0,
+      falhas: 0,
+    });
+  });
+
+  it("delega para o serviço de e-mail quando presente", async () => {
+    const enviarPendentes = vi.fn(async () => ({
+      enviados: 2,
+      ignorados: 1,
+      falhas: 0,
+    }));
+    const { service } = montarServico({ emails: { enviarPendentes } });
+    await expect(service.enviarEmailsPendentes()).resolves.toEqual({
+      enviados: 2,
+      ignorados: 1,
+      falhas: 0,
+    });
+    expect(enviarPendentes).toHaveBeenCalledTimes(1);
   });
 });
