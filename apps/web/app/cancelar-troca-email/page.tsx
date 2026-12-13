@@ -6,6 +6,7 @@ import { useSearchParams } from "next/navigation";
 import { FormMessage } from "../../components/auth-shell";
 import { AuthShell } from "../../components/auth-shell";
 import { apiRequest } from "../../lib/api";
+import { EMAIL_SUPORTE } from "../../lib/email-suporte";
 
 function CancelEmailChangePageContent() {
   const searchParams = useSearchParams();
@@ -63,7 +64,7 @@ function CancelEmailChangePageContent() {
           <p className="text-sm text-[var(--muted)]">
             O link de cancelamento vale por 24 horas a partir da troca e só
             pode ser usado uma vez. Se ele expirou, fale com o suporte:
-            suporte@salgaapp.local.
+            {EMAIL_SUPORTE}.
           </p>
           <p className="text-center text-sm">
             <Link className="text-[var(--green-text)] hover:underline" href="/login/">Ir para o login</Link>

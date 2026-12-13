@@ -181,7 +181,7 @@ describe("AuthBoundary", () => {
     expect(await screen.findByText("Conta bloqueada")).toBeInTheDocument();
     expect(screen.queryByText(/Motivo:/)).not.toBeInTheDocument();
     expect(
-      screen.getByRole("link", { name: "suporte@salgaapp.local" })
+      screen.getByRole("link", { name: "suporte@axioslab.com.br" })
     ).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: "Ir para a página inicial" })

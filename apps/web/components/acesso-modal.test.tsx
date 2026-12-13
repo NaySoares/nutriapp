@@ -48,8 +48,8 @@ describe("AvisoAcessoModal — conta bloqueada", () => {
     expect(screen.getByText("Conta bloqueada")).toBeInTheDocument();
     expect(screen.queryByText(/Motivo:/)).not.toBeInTheDocument();
     expect(
-      screen.getByRole("link", { name: "suporte@salgaapp.local" })
-    ).toHaveAttribute("href", "mailto:suporte@salgaapp.local");
+      screen.getByRole("link", { name: "suporte@axioslab.com.br" })
+    ).toHaveAttribute("href", "mailto:suporte@axioslab.com.br");
     expect(
       screen.queryByRole("button", { name: "Ver assinatura" })
     ).not.toBeInTheDocument();
