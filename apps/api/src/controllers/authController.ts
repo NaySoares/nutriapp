@@ -1,5 +1,5 @@
 import type { FastifyReply, FastifyRequest } from "fastify";
-import { forgotPasswordSchema, loginSchema, registerSchema, resetPasswordSchema } from "@salgaapp/shared";
+import { forgotPasswordSchema, loginSchema, registerSchema, resendVerificationSchema, resetPasswordSchema, verifyEmailSchema } from "@salgaapp/shared";
 import { z } from "zod";
 import type { AuthService } from "../services/authService.js";
 
@@ -14,8 +14,9 @@ export function createAuthController(service: AuthService) {
 
       try {
         const result = await service.register(input.data);
-        setAuthCookies(reply, result.session.id, result.session.refreshToken);
-        return reply.status(201).send({ nutricionista: result.nutricionist });
+        // Sem sessão: a conta só entra depois de confirmar o e-mail
+        // (ver docs/decisoes.md). O web mostra o aviso de verificação.
+        return reply.status(201).send({ nutricionista: result.nutricionist, precisaVerificarEmail: true });
       } catch (error) {
         if (isUniqueConstraintError(error)) return reply.status(409).send({
           codigo: "EMAIL_JA_CADASTRADO",
@@ -42,8 +43,35 @@ export function createAuthController(service: AuthService) {
         });
       }
 
+      // E-mail não confirmado: sem sessão — o web mostra o aviso com o
+      // botão de reenvio do link (ver docs/decisoes.md).
+      if ("naoVerificado" in result) {
+        return reply.status(403).send({
+          codigo: "EMAIL_NAO_VERIFICADO",
+          mensagem: "Confirme seu e-mail antes de entrar. Enviamos um link de confirmação para o seu e-mail.",
+        });
+      }
+
       setAuthCookies(reply, result.session.id, result.session.refreshToken);
       return reply.send({ nutricionista: result.nutricionista, acesso: result.acesso });
+    },
+
+    verifyEmail: async (request: FastifyRequest, reply: FastifyReply) => {
+      const input = verifyEmailSchema.safeParse(request.body);
+      if (!input.success) return invalidInput(reply, input.error.flatten());
+      if (!await service.verifyEmail(input.data.token)) {
+        return reply.status(400).send({ codigo: "TOKEN_INVALIDO", mensagem: "O link de confirmação é inválido ou expirou." });
+      }
+
+      return reply.send({ status: "ok" });
+    },
+
+    resendVerification: async (request: FastifyRequest, reply: FastifyReply) => {
+      const input = resendVerificationSchema.safeParse(request.body);
+      if (!input.success) return invalidInput(reply, input.error.flatten());
+
+      await service.resendVerification(input.data.email);
+      return reply.send(genericResendVerificationResponse);
     },
 
     forgotPassword: async (request: FastifyRequest, reply: FastifyReply) => {
@@ -90,6 +118,13 @@ export function createAuthController(service: AuthService) {
 const genericResetResponse = {
   status: "ok",
   mensagem: "Se o e-mail estiver cadastrado, enviaremos instruções para redefinir a senha."
+};
+
+// Sem enumeração, como a recuperação de senha: não revela se o e-mail
+// existe ou se já foi confirmado.
+const genericResendVerificationResponse = {
+  status: "ok",
+  mensagem: "Se o e-mail estiver cadastrado e ainda não confirmado, enviaremos um novo link de confirmação."
 };
 
 function invalidInput(reply: FastifyReply, detalhes: unknown) {

@@ -6,9 +6,9 @@ import rateLimit from "@fastify/rate-limit";
 import { AUTH_RATE_LIMITS, rateLimitOptions } from "./rateLimit.js";
 import { PrismaClient } from "@prisma/client";
 import { apiErrorSchema, healthResponseSchema } from "@salgaapp/shared";
-import { sendPasswordResetEmail, type PasswordResetEmail } from "./email.js";
+import { sendPasswordResetEmail, sendVerificationEmail } from "./email.js";
 import { createAuthController } from "./controllers/authController.js";
-import { createAuthService } from "./services/authService.js";
+import { createAuthService, type AuthEmailSenders } from "./services/authService.js";
 import { createAuditController } from "./controllers/auditController.js";
 import { createAuditService } from "./services/auditService.js";
 import { createRequireAdmin } from "./middleware/requireAdmin.js";
@@ -58,9 +58,14 @@ export type BuildAppOptions = {
   notificationScheduler?: { enabled?: boolean; intervalMs?: number };
 };
 
+const defaultAuthEmailSenders: AuthEmailSenders = {
+  sendResetEmail: sendPasswordResetEmail,
+  sendVerificationEmail,
+};
+
 export async function buildApp(
   prisma = new PrismaClient(),
-  sendResetEmail: (email: PasswordResetEmail) => Promise<void> = sendPasswordResetEmail,
+  emails: AuthEmailSenders = defaultAuthEmailSenders,
   options: BuildAppOptions = {}
 ): Promise<FastifyInstance> {
   const app = Fastify({
@@ -96,9 +101,10 @@ export async function buildApp(
     nutritionists: repositories.nutritionists,
     sessions: repositories.sessions,
     passwordResets: repositories.passwordResets,
+    emailVerifications: repositories.emailVerifications,
     audit: auditService,
     subscriptions: repositories.subscriptions,
-  }, sendResetEmail));
+  }, emails));
 
   const audit = createAuditController(auditService);
 
@@ -304,6 +310,8 @@ export async function buildApp(
 
   app.post("/auth/register", { config: { rateLimit: AUTH_RATE_LIMITS.register } }, auth.register);
   app.post("/auth/login", { config: { rateLimit: AUTH_RATE_LIMITS.login } }, auth.login);
+  app.post("/auth/verify-email", { config: { rateLimit: AUTH_RATE_LIMITS.verifyEmail } }, auth.verifyEmail);
+  app.post("/auth/resend-verification", { config: { rateLimit: AUTH_RATE_LIMITS.resendVerification } }, auth.resendVerification);
   app.post("/auth/forgot-password", { config: { rateLimit: AUTH_RATE_LIMITS.forgotPassword } }, auth.forgotPassword);
   app.post("/auth/reset-password", { config: { rateLimit: AUTH_RATE_LIMITS.resetPassword } }, auth.resetPassword);
   app.post("/auth/refresh", { config: { rateLimit: AUTH_RATE_LIMITS.refresh } }, auth.refresh);

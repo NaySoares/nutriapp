@@ -1,15 +1,17 @@
 import argon2 from "argon2";
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import type { PasswordResetEmail } from "../email.js";
+import type { PasswordResetEmail, VerificationEmail } from "../email.js";
 import type { NutritionistRepository } from "../repositories/nutritionistRepository.js";
 import type { SessionRepository } from "../repositories/sessionRepository.js";
 import type { PasswordResetRepository } from "../repositories/passwordResetRepository.js";
+import type { EmailVerificationRepository } from "../repositories/emailVerificationRepository.js";
 import type { AuditRecordInput } from "../repositories/auditRepository.js";
 import type { AuditRecorder } from "./auditService.js";
 import {
   createAuthService,
   tokenHash,
+  type AuthEmailSenders,
 } from "./authService.js";
 
 const OWNER_ID = "owner-id";
@@ -38,6 +40,7 @@ function nutritionistsMock(
       bloqueadoEm: null,
       bloqueioMotivo: null,
       deveTrocarSenhaEm: null,
+      emailVerificadoEm: null,
       criadoEm: new Date(),
       atualizadoEm: new Date(),
     }),
@@ -55,6 +58,7 @@ function nutritionistsMock(
       assinatura: null,
     }),
     clearDeveTrocarSenha: async () => ({ id: OWNER_ID }),
+    markEmailVerified: async (id: string) => ({ id }),
     findProfile: async () => null,
     updateProfile: async () => ({
       id: OWNER_ID,
@@ -89,6 +93,7 @@ function nutritionistsMock(
       bloqueadoEm: null,
       bloqueioMotivo: null,
       deveTrocarSenhaEm: null,
+      emailVerificadoEm: null,
       criadoEm: new Date(),
       atualizadoEm: new Date(),
       assinatura: null,
@@ -102,6 +107,7 @@ function nutritionistsMock(
       bloqueadoEm: new Date(),
       bloqueioMotivo: motivo,
       deveTrocarSenhaEm: null,
+      emailVerificadoEm: null,
       criadoEm: new Date(),
       atualizadoEm: new Date(),
       assinatura: null,
@@ -115,6 +121,7 @@ function nutritionistsMock(
       bloqueadoEm: null,
       bloqueioMotivo: null,
       deveTrocarSenhaEm: null,
+      emailVerificadoEm: null,
       criadoEm: new Date(),
       atualizadoEm: new Date(),
       assinatura: null,
@@ -148,8 +155,22 @@ function passwordResetsMock(
   };
 }
 
-function noEmail(): (email: PasswordResetEmail) => Promise<void> {
-  return async () => undefined;
+function emailVerificationsMock(
+  overrides: Partial<EmailVerificationRepository> = {}
+): EmailVerificationRepository {
+  return {
+    createEmailVerification: async () => undefined,
+    findValidEmailVerification: async () => null,
+    claimEmailVerification: async () => 1,
+    ...overrides,
+  };
+}
+
+function noEmails(): AuthEmailSenders {
+  return {
+    sendResetEmail: async () => undefined,
+    sendVerificationEmail: async () => undefined,
+  };
 }
 
 describe("tokenHash", () => {
@@ -162,9 +183,14 @@ describe("tokenHash", () => {
 });
 
 describe("authService.register", () => {
-  it("normaliza o e-mail, guarda o hash da senha e cria a sessão", async () => {
+  it("normaliza o e-mail, guarda o hash da senha e não cria sessão até a verificação", async () => {
     const created: Array<{ email: string; senhaHash: string; nome: string }> = [];
-    const createdSessions: Array<{ refreshTokenHash: string }> = [];
+    const createdVerifications: Array<{
+      nutricionistaId: string;
+      tokenHash: string;
+      expiraEm: Date;
+    }> = [];
+    const sent: VerificationEmail[] = [];
     const service = createAuthService(
       {
         nutritionists: nutritionistsMock({
@@ -173,22 +199,30 @@ describe("authService.register", () => {
             return { id: OWNER_ID, nome: data.nome, email: data.email };
           },
         }),
-        sessions: sessionsMock({
-          createSession: async (data) => {
-            createdSessions.push(data);
-            return { id: SESSION_ID, nutricionistaId: OWNER_ID };
+        sessions: sessionsMock(),
+        passwordResets: passwordResetsMock(),
+        emailVerifications: emailVerificationsMock({
+          createEmailVerification: async (data) => {
+            createdVerifications.push(data);
+            return undefined;
           },
         }),
-        passwordResets: passwordResetsMock(),
       },
-      noEmail()
+      {
+        sendResetEmail: async () => undefined,
+        sendVerificationEmail: async (email) => {
+          sent.push(email);
+        },
+      }
     );
 
+    const antes = new Date();
     const result = await service.register({
       email: "MARIA@Example.COM",
       senha: "senha-secreta",
       nome: "Maria",
     });
+    const depois = new Date();
 
     expect(created).toHaveLength(1);
     expect(created[0]?.email).toBe(EMAIL);
@@ -196,12 +230,49 @@ describe("authService.register", () => {
       await argon2.verify(created[0]?.senhaHash ?? "", "senha-secreta")
     ).toBe(true);
     expect(result.nutricionist.email).toBe(EMAIL);
-    expect(result.session.id).toBe(SESSION_ID);
-    expect(result.session.refreshToken).toBeTruthy();
-    expect(createdSessions).toHaveLength(1);
-    expect(createdSessions[0]?.refreshTokenHash).toBe(
-      tokenHash(result.session.refreshToken)
+    expect(result.precisaVerificarEmail).toBe(true);
+    expect("session" in result).toBe(false);
+    expect(createdVerifications).toHaveLength(1);
+    expect(createdVerifications[0]?.nutricionistaId).toBe(OWNER_ID);
+    expect(createdVerifications[0]?.tokenHash).toHaveLength(64);
+    expect(createdVerifications[0]?.expiraEm.getTime()).toBeGreaterThanOrEqual(
+      antes.getTime() + 60 * 60 * 1000
     );
+    expect(createdVerifications[0]?.expiraEm.getTime()).toBeLessThanOrEqual(
+      depois.getTime() + 60 * 60 * 1000
+    );
+    expect(sent).toHaveLength(1);
+    expect(sent[0]?.to).toBe(EMAIL);
+    expect(sent[0]?.token).toBeTruthy();
+    expect(tokenHash(sent[0]?.token ?? "")).toBe(
+      createdVerifications[0]?.tokenHash
+    );
+  });
+
+  it("cria a conta mesmo quando o envio do link de verificação falha", async () => {
+    const service = createAuthService(
+      {
+        nutritionists: nutritionistsMock(),
+        sessions: sessionsMock(),
+        passwordResets: passwordResetsMock(),
+        emailVerifications: emailVerificationsMock(),
+      },
+      {
+        sendResetEmail: async () => undefined,
+        sendVerificationEmail: async () => {
+          throw new Error("SES fora do ar");
+        },
+      }
+    );
+
+    const result = await service.register({
+      email: EMAIL,
+      senha: "senha-secreta",
+      nome: "Maria",
+    });
+
+    expect(result.nutricionist.email).toBe(EMAIL);
+    expect(result.precisaVerificarEmail).toBe(true);
   });
 
   it("inicia o teste gratuito de 15 dias na conta nova", async () => {
@@ -211,6 +282,7 @@ describe("authService.register", () => {
         nutritionists: nutritionistsMock(),
         sessions: sessionsMock(),
         passwordResets: passwordResetsMock(),
+        emailVerifications: emailVerificationsMock(),
         subscriptions: {
           upsertByNutritionistId: async (id: string, data: unknown) => {
             upserts.push({ id, data });
@@ -218,7 +290,7 @@ describe("authService.register", () => {
           },
         } as never,
       },
-      noEmail()
+      noEmails()
     );
 
     const antes = new Date();
@@ -256,13 +328,14 @@ describe("authService.register", () => {
         nutritionists: nutritionistsMock(),
         sessions: sessionsMock(),
         passwordResets: passwordResetsMock(),
+        emailVerifications: emailVerificationsMock(),
         subscriptions: {
           upsertByNutritionistId: async () => {
             throw new Error("banco fora do ar");
           },
         } as never,
       },
-      noEmail()
+      noEmails()
     );
 
     const result = await service.register({
@@ -272,7 +345,7 @@ describe("authService.register", () => {
     });
 
     expect(result.nutricionist.email).toBe(EMAIL);
-    expect(result.session.id).toBe(SESSION_ID);
+    expect(result.precisaVerificarEmail).toBe(true);
   });
 });
 
@@ -283,8 +356,9 @@ describe("authService.login", () => {
         nutritionists: nutritionistsMock(),
         sessions: sessionsMock(),
         passwordResets: passwordResetsMock(),
+        emailVerifications: emailVerificationsMock(),
       },
-      noEmail()
+      noEmails()
     );
 
     await expect(
@@ -305,13 +379,15 @@ describe("authService.login", () => {
             bloqueadoEm: null,
             bloqueioMotivo: null,
             deveTrocarSenhaEm: null,
+            emailVerificadoEm: new Date(),
             assinatura: null,
           }),
         }),
         sessions: sessionsMock(),
         passwordResets: passwordResetsMock(),
+        emailVerifications: emailVerificationsMock(),
       },
-      noEmail()
+      noEmails()
     );
 
     await expect(
@@ -332,19 +408,21 @@ describe("authService.login", () => {
             bloqueadoEm: null,
             bloqueioMotivo: null,
             deveTrocarSenhaEm: null,
+            emailVerificadoEm: new Date(),
             assinatura: null,
           }),
         }),
         sessions: sessionsMock(),
         passwordResets: passwordResetsMock(),
+        emailVerifications: emailVerificationsMock(),
       },
-      noEmail()
+      noEmails()
     );
 
     const result = await service.login({ email: EMAIL, senha: "senha-certa" });
 
     expect(result).not.toBeNull();
-    if (!result || "bloqueado" in result) {
+    if (!result || "bloqueado" in result || "naoVerificado" in result) {
       throw new Error("esperava login com sessão");
     }
     expect(result.nutricionista).toEqual({
@@ -376,18 +454,20 @@ describe("authService.login", () => {
             bloqueadoEm: null,
             bloqueioMotivo: null,
             deveTrocarSenhaEm: new Date("2026-12-11T10:00:00.000Z"),
+            emailVerificadoEm: new Date(),
             assinatura: null,
           }),
         }),
         sessions: sessionsMock(),
         passwordResets: passwordResetsMock(),
+        emailVerifications: emailVerificationsMock(),
       },
-      noEmail()
+      noEmails()
     );
 
     const result = await service.login({ email: EMAIL, senha: "senha-certa" });
 
-    if (!result || "bloqueado" in result) {
+    if (!result || "bloqueado" in result || "naoVerificado" in result) {
       throw new Error("esperava login com sessão");
     }
     expect(result.acesso).toEqual({
@@ -410,19 +490,55 @@ describe("authService.login", () => {
             bloqueadoEm: new Date("2026-12-10T10:00:00.000Z"),
             bloqueioMotivo: "Uso indevido da conta.",
             deveTrocarSenhaEm: null,
+            emailVerificadoEm: new Date(),
             assinatura: null,
           }),
         }),
         sessions: sessionsMock(),
         passwordResets: passwordResetsMock(),
+        emailVerifications: emailVerificationsMock(),
       },
-      noEmail()
+      noEmails()
     );
 
     const result = await service.login({ email: EMAIL, senha: "senha-certa" });
 
     expect(result).toEqual({
       bloqueado: true,
+    });
+    expect(result).not.toHaveProperty("session");
+    expect(result).not.toHaveProperty("nutricionista");
+  });
+
+  it("não cria sessão quando o e-mail ainda não foi confirmado", async () => {
+    const service = createAuthService(
+      {
+        nutritionists: nutritionistsMock({
+          findNutritionistByEmail: async () => ({
+            id: OWNER_ID,
+            email: EMAIL,
+            nome: "Maria",
+            senhaHash: await hashedPassword("senha-certa"),
+            papel: "NUTRICIONISTA",
+            bloqueadoEm: null,
+            bloqueioMotivo: null,
+            deveTrocarSenhaEm: null,
+            emailVerificadoEm: null,
+            assinatura: null,
+          }),
+        }),
+        sessions: sessionsMock(),
+        passwordResets: passwordResetsMock(),
+        emailVerifications: emailVerificationsMock(),
+      },
+      noEmails()
+    );
+
+    const result = await service.login({ email: EMAIL, senha: "senha-certa" });
+
+    expect(result).toEqual({
+      naoVerificado: true,
+      email: EMAIL,
     });
     expect(result).not.toHaveProperty("session");
     expect(result).not.toHaveProperty("nutricionista");
@@ -441,18 +557,20 @@ describe("authService.login", () => {
             bloqueadoEm: null,
             bloqueioMotivo: null,
             deveTrocarSenhaEm: null,
+            emailVerificadoEm: new Date(),
             assinatura: { status: "cancelada" },
           }),
         }),
         sessions: sessionsMock(),
         passwordResets: passwordResetsMock(),
+        emailVerifications: emailVerificationsMock(),
       },
-      noEmail()
+      noEmails()
     );
 
     const result = await service.login({ email: EMAIL, senha: "senha-certa" });
 
-    if (!result || "bloqueado" in result) {
+    if (!result || "bloqueado" in result || "naoVerificado" in result) {
       throw new Error("esperava login com sessão");
     }
     expect(result.acesso).toEqual({
@@ -461,6 +579,192 @@ describe("authService.login", () => {
       deveTrocarSenha: false,
     });
     expect(result.session.id).toBe(SESSION_ID);
+  });
+});
+
+describe("authService.verifyEmail", () => {
+  it("responde false quando o token é inválido", async () => {
+    const service = createAuthService(
+      {
+        nutritionists: nutritionistsMock(),
+        sessions: sessionsMock(),
+        passwordResets: passwordResetsMock(),
+        emailVerifications: emailVerificationsMock(),
+      },
+      noEmails()
+    );
+
+    await expect(service.verifyEmail("token")).resolves.toBe(false);
+  });
+
+  it("responde false quando a verificação já foi usada", async () => {
+    const service = createAuthService(
+      {
+        nutritionists: nutritionistsMock(),
+        sessions: sessionsMock(),
+        passwordResets: passwordResetsMock(),
+        emailVerifications: emailVerificationsMock({
+          findValidEmailVerification: async () => ({
+            id: "verification-id",
+            nutricionistaId: OWNER_ID,
+          }),
+          claimEmailVerification: async () => 0,
+        }),
+      },
+      noEmails()
+    );
+
+    await expect(service.verifyEmail("token")).resolves.toBe(false);
+  });
+
+  it("marca o e-mail como verificado e responde true", async () => {
+    const marked: string[] = [];
+    const service = createAuthService(
+      {
+        nutritionists: nutritionistsMock({
+          markEmailVerified: async (id) => {
+            marked.push(id);
+            return { id };
+          },
+        }),
+        sessions: sessionsMock(),
+        passwordResets: passwordResetsMock(),
+        emailVerifications: emailVerificationsMock({
+          findValidEmailVerification: async () => ({
+            id: "verification-id",
+            nutricionistaId: OWNER_ID,
+          }),
+        }),
+      },
+      noEmails()
+    );
+
+    await expect(service.verifyEmail("token")).resolves.toBe(true);
+    expect(marked).toEqual([OWNER_ID]);
+  });
+});
+
+describe("authService.resendVerification", () => {
+  it("não envia nada quando o e-mail não existe", async () => {
+    const created: unknown[] = [];
+    const sent: VerificationEmail[] = [];
+    const service = createAuthService(
+      {
+        nutritionists: nutritionistsMock(),
+        sessions: sessionsMock(),
+        passwordResets: passwordResetsMock(),
+        emailVerifications: emailVerificationsMock({
+          createEmailVerification: async (data) => {
+            created.push(data);
+            return undefined;
+          },
+        }),
+      },
+      {
+        sendResetEmail: async () => undefined,
+        sendVerificationEmail: async (email) => {
+          sent.push(email);
+        },
+      }
+    );
+
+    await service.resendVerification("ninguem@example.com");
+
+    expect(created).toHaveLength(0);
+    expect(sent).toHaveLength(0);
+  });
+
+  it("não envia nada quando o e-mail já foi verificado", async () => {
+    const created: unknown[] = [];
+    const sent: VerificationEmail[] = [];
+    const service = createAuthService(
+      {
+        nutritionists: nutritionistsMock({
+          findNutritionistByEmail: async () => ({
+            id: OWNER_ID,
+            email: EMAIL,
+            nome: "Maria",
+            senhaHash: "hash",
+            papel: "NUTRICIONISTA",
+            bloqueadoEm: null,
+            bloqueioMotivo: null,
+            deveTrocarSenhaEm: null,
+            emailVerificadoEm: new Date(),
+            assinatura: null,
+          }),
+        }),
+        sessions: sessionsMock(),
+        passwordResets: passwordResetsMock(),
+        emailVerifications: emailVerificationsMock({
+          createEmailVerification: async (data) => {
+            created.push(data);
+            return undefined;
+          },
+        }),
+      },
+      {
+        sendResetEmail: async () => undefined,
+        sendVerificationEmail: async (email) => {
+          sent.push(email);
+        },
+      }
+    );
+
+    await service.resendVerification(EMAIL);
+
+    expect(created).toHaveLength(0);
+    expect(sent).toHaveLength(0);
+  });
+
+  it("cria um novo token e reenvia o link quando o e-mail não foi verificado", async () => {
+    const created: Array<{
+      nutricionistaId: string;
+      tokenHash: string;
+      expiraEm: Date;
+    }> = [];
+    const sent: VerificationEmail[] = [];
+    const service = createAuthService(
+      {
+        nutritionists: nutritionistsMock({
+          findNutritionistByEmail: async () => ({
+            id: OWNER_ID,
+            email: EMAIL,
+            nome: "Maria",
+            senhaHash: "hash",
+            papel: "NUTRICIONISTA",
+            bloqueadoEm: null,
+            bloqueioMotivo: null,
+            deveTrocarSenhaEm: null,
+            emailVerificadoEm: null,
+            assinatura: null,
+          }),
+        }),
+        sessions: sessionsMock(),
+        passwordResets: passwordResetsMock(),
+        emailVerifications: emailVerificationsMock({
+          createEmailVerification: async (data) => {
+            created.push(data);
+            return undefined;
+          },
+        }),
+      },
+      {
+        sendResetEmail: async () => undefined,
+        sendVerificationEmail: async (email) => {
+          sent.push(email);
+        },
+      }
+    );
+
+    await service.resendVerification(EMAIL);
+
+    expect(created).toHaveLength(1);
+    expect(created[0]?.nutricionistaId).toBe(OWNER_ID);
+    expect(sent).toHaveLength(1);
+    expect(sent[0]?.to).toBe(EMAIL);
+    expect(sent[0]?.token).toBeTruthy();
+    expect(created[0]?.tokenHash).toBe(tokenHash(sent[0]?.token ?? ""));
+    expect(created[0]?.expiraEm.getTime()).toBeGreaterThan(Date.now());
   });
 });
 
@@ -478,9 +782,13 @@ describe("authService.requestPasswordReset", () => {
             return undefined;
           },
         }),
+        emailVerifications: emailVerificationsMock(),
       },
-      async (email) => {
-        sent.push(email);
+      {
+        sendResetEmail: async (email) => {
+          sent.push(email);
+        },
+        sendVerificationEmail: async () => undefined,
       }
     );
 
@@ -509,6 +817,7 @@ describe("authService.requestPasswordReset", () => {
             bloqueadoEm: null,
             bloqueioMotivo: null,
             deveTrocarSenhaEm: null,
+            emailVerificadoEm: new Date(),
             assinatura: null,
           }),
         }),
@@ -519,9 +828,13 @@ describe("authService.requestPasswordReset", () => {
             return undefined;
           },
         }),
+        emailVerifications: emailVerificationsMock(),
       },
-      async (email) => {
-        sent.push(email);
+      {
+        sendResetEmail: async (email) => {
+          sent.push(email);
+        },
+        sendVerificationEmail: async () => undefined,
       }
     );
 
@@ -544,8 +857,9 @@ describe("authService.resetPassword", () => {
         nutritionists: nutritionistsMock(),
         sessions: sessionsMock(),
         passwordResets: passwordResetsMock(),
+        emailVerifications: emailVerificationsMock(),
       },
-      noEmail()
+      noEmails()
     );
 
     await expect(service.resetPassword("token", "nova-senha")).resolves.toBe(
@@ -565,8 +879,9 @@ describe("authService.resetPassword", () => {
           }),
           claimPasswordReset: async () => 0,
         }),
+        emailVerifications: emailVerificationsMock(),
       },
-      noEmail()
+      noEmails()
     );
 
     await expect(service.resetPassword("token", "nova-senha")).resolves.toBe(
@@ -598,6 +913,7 @@ describe("authService.resetPassword", () => {
               bloqueadoEm: null,
               bloqueioMotivo: null,
               deveTrocarSenhaEm: null,
+              emailVerificadoEm: null,
               criadoEm: new Date(),
               atualizadoEm: new Date(),
             };
@@ -615,8 +931,9 @@ describe("authService.resetPassword", () => {
             nutricionistaId: OWNER_ID,
           }),
         }),
+        emailVerifications: emailVerificationsMock(),
       },
-      noEmail()
+      noEmails()
     );
 
     const result = await service.resetPassword("token", "nova-senha");
@@ -641,8 +958,9 @@ describe("authService.refresh", () => {
         nutritionists: nutritionistsMock(),
         sessions: sessionsMock(),
         passwordResets: passwordResetsMock(),
+        emailVerifications: emailVerificationsMock(),
       },
-      noEmail()
+      noEmails()
     );
 
     await expect(service.refresh("refresh-invalido")).resolves.toBeNull();
@@ -660,8 +978,9 @@ describe("authService.refresh", () => {
           rotateSession: async () => 0,
         }),
         passwordResets: passwordResetsMock(),
+        emailVerifications: emailVerificationsMock(),
       },
-      noEmail()
+      noEmails()
     );
 
     await expect(service.refresh("refresh-valido")).resolves.toBeNull();
@@ -691,8 +1010,9 @@ describe("authService.refresh", () => {
           },
         }),
         passwordResets: passwordResetsMock(),
+        emailVerifications: emailVerificationsMock(),
       },
-      noEmail()
+      noEmails()
     );
 
     const result = await service.refresh("refresh-antigo");
@@ -722,8 +1042,9 @@ describe("authService.revokeSession", () => {
           },
         }),
         passwordResets: passwordResetsMock(),
+        emailVerifications: emailVerificationsMock(),
       },
-      noEmail()
+      noEmails()
     );
 
     const result = await service.revokeSession(SESSION_ID, undefined);
@@ -744,8 +1065,9 @@ describe("authService.revokeSession", () => {
           },
         }),
         passwordResets: passwordResetsMock(),
+        emailVerifications: emailVerificationsMock(),
       },
-      noEmail()
+      noEmails()
     );
 
     const result = await service.revokeSession(undefined, "refresh-token");
@@ -768,8 +1090,9 @@ describe("authService.revokeSession", () => {
           },
         }),
         passwordResets: passwordResetsMock(),
+        emailVerifications: emailVerificationsMock(),
       },
-      noEmail()
+      noEmails()
     );
 
     const result = await service.revokeSession(undefined, undefined);
@@ -802,6 +1125,7 @@ describe("authService registra auditoria", () => {
             bloqueadoEm: null,
             bloqueioMotivo: null,
             deveTrocarSenhaEm: null,
+            emailVerificadoEm: new Date(),
             assinatura: null,
           }),
         }),
@@ -817,9 +1141,10 @@ describe("authService registra auditoria", () => {
             nutricionistaId: OWNER_ID,
           }),
         }),
+        emailVerifications: emailVerificationsMock(),
         audit: auditMock(recorded),
       },
-      noEmail()
+      noEmails()
     );
   }
 
@@ -846,9 +1171,10 @@ describe("authService registra auditoria", () => {
         nutritionists: nutritionistsMock(),
         sessions: sessionsMock(),
         passwordResets: passwordResetsMock(),
+        emailVerifications: emailVerificationsMock(),
         audit: auditMock(recorded),
       },
-      noEmail()
+      noEmails()
     );
 
     await service.login({ email: "ninguem@example.com", senha: "qualquer" });
@@ -916,9 +1242,10 @@ describe("authService registra auditoria", () => {
         nutritionists: nutritionistsMock(),
         sessions: sessionsMock(),
         passwordResets: passwordResetsMock(),
+        emailVerifications: emailVerificationsMock(),
         audit: auditMock(recorded),
       },
-      noEmail()
+      noEmails()
     );
 
     await service.resetPassword("token-invalido", "nova-senha");

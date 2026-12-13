@@ -1,16 +1,24 @@
 import argon2 from "argon2";
 import { createHash, randomBytes } from "node:crypto";
 import { DURACAO_TESTE_DIAS } from "@salgaapp/shared";
-import type { PasswordResetEmail } from "../email.js";
+import type { PasswordResetEmail, VerificationEmail } from "../email.js";
 import { NutritionistRepository } from "../repositories/nutritionistRepository.js";
 import { SessionRepository } from "../repositories/sessionRepository.js";
 import { PasswordResetRepository } from "../repositories/passwordResetRepository.js";
+import type { EmailVerificationRepository } from "../repositories/emailVerificationRepository.js";
 import type { SubscriptionRepository } from "../repositories/subscriptionRepository.js";
 import type { AuditRecorder } from "./auditService.js";
 
 export const ACCESS_TTL_SECONDS = 15 * 60;
 export const REFRESH_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const PASSWORD_RESET_TTL_MS = 60 * 60 * 1000;
+/** Mesmo prazo do reset de senha: 1h, uso único (ver docs/decisoes.md). */
+const EMAIL_VERIFICATION_TTL_MS = 60 * 60 * 1000;
+
+export type AuthEmailSenders = {
+  sendResetEmail: (email: PasswordResetEmail) => Promise<void>;
+  sendVerificationEmail: (email: VerificationEmail) => Promise<void>;
+};
 
 /** Fim do teste gratuito de uma conta nova (hoje + 15 dias). */
 export function fimTesteGratuito(inicio = new Date()): Date {
@@ -25,13 +33,20 @@ type AuthServiceDependencies = {
   nutritionists: NutritionistRepository;
   sessions: SessionRepository;
   passwordResets: PasswordResetRepository;
+  emailVerifications: EmailVerificationRepository;
   audit?: AuditRecorder;
   // Opcional: sem ele o cadastro não inicia o teste gratuito.
   subscriptions?: SubscriptionRepository;
 };
 
-export function createAuthService({ nutritionists, sessions, passwordResets, audit, subscriptions }: AuthServiceDependencies, sendResetEmail: (email: PasswordResetEmail) => Promise<void>) {
+export function createAuthService({ nutritionists, sessions, passwordResets, emailVerifications, audit, subscriptions }: AuthServiceDependencies, { sendResetEmail, sendVerificationEmail }: AuthEmailSenders) {
   return {
+    // Cadastro (ver docs/decisoes.md): a conta nasce sem sessão — o
+    // login só é liberado depois da confirmação do e-mail. O envio do
+    // link é best-effort, como o teste gratuito: se o SES ou o banco
+    // de tokens falhar, a conta continua criada e o usuário pede um
+    // novo link na tela de login (reenvio) — o cadastro nunca trava
+    // por falha do envio.
     async register(input: { email: string; senha: string; nome: string }) {
       const senhaHash = await argon2.hash(input.senha, { type: argon2.argon2id });
       const nutricionist = await nutritionists.create({
@@ -58,6 +73,19 @@ export function createAuthService({ nutritionists, sessions, passwordResets, aud
         }
       }
 
+      try {
+        const token = randomBytes(32).toString("base64url");
+        await emailVerifications.createEmailVerification({
+          nutricionistaId: nutricionist.id,
+          tokenHash: tokenHash(token),
+          expiraEm: new Date(Date.now() + EMAIL_VERIFICATION_TTL_MS),
+        });
+        await sendVerificationEmail({ to: nutricionist.email, token });
+      } catch {
+        // Sem link: a conta existe sem verificação e o usuário pede
+        // um novo link na tela de login.
+      }
+
       await audit?.record({
         nutricionistaId: nutricionist.id,
         acao: "CADASTRO",
@@ -67,7 +95,7 @@ export function createAuthService({ nutritionists, sessions, passwordResets, aud
 
       return {
         nutricionist,
-        session: await createSession(sessions, nutricionist.id)
+        precisaVerificarEmail: true as const,
       };
     },
 
@@ -96,6 +124,16 @@ export function createAuthService({ nutritionists, sessions, passwordResets, aud
           bloqueado: true as const,
         };
       }
+      // E-mail não confirmado: a senha confere, mas não há sessão — o
+      // web mostra o aviso com o botão de reenvio do link (ver
+      // docs/decisoes.md). Contas de antes desta PR já nascem
+      // verificadas (migração), então só cadastros novos caem aqui.
+      if (nutricionista.emailVerificadoEm === null) {
+        return {
+          naoVerificado: true as const,
+          email: nutricionista.email,
+        };
+      }
       await audit?.record({
         nutricionistaId: nutricionista.id,
         acao: "LOGIN_SUCESSO",
@@ -114,6 +152,51 @@ export function createAuthService({ nutritionists, sessions, passwordResets, aud
           deveTrocarSenha: nutricionista.deveTrocarSenhaEm !== null,
         },
       };
+    },
+
+    async verifyEmail(token: string) {
+      const hash = tokenHash(token);
+      const verification = await emailVerifications.findValidEmailVerification(hash);
+      if (!verification) {
+        await audit?.record({
+          nutricionistaId: null,
+          acao: "EMAIL_VERIFICACAO_FALHA",
+          entidade: "autenticacao",
+          entidadeId: null,
+          sucesso: false,
+        });
+        return false;
+      }
+      if (await emailVerifications.claimEmailVerification(verification.id, hash, new Date()) !== 1) return false;
+      await nutritionists.markEmailVerified(verification.nutricionistaId);
+      await audit?.record({
+        nutricionistaId: verification.nutricionistaId,
+        acao: "EMAIL_VERIFICADO",
+        entidade: "nutricionista",
+        entidadeId: verification.nutricionistaId,
+      });
+      return true;
+    },
+
+    // Reenvio do link de verificação. Sem enumeração, como a
+    // recuperação de senha: e-mail desconhecido ou já verificado não
+    // revela nada e não envia nada.
+    async resendVerification(email: string) {
+      const nutricionista = await nutritionists.findNutritionistByEmail(email.toLowerCase());
+      if (!nutricionista || nutricionista.emailVerificadoEm !== null) return;
+      const token = randomBytes(32).toString("base64url");
+      await emailVerifications.createEmailVerification({
+        nutricionistaId: nutricionista.id,
+        tokenHash: tokenHash(token),
+        expiraEm: new Date(Date.now() + EMAIL_VERIFICATION_TTL_MS),
+      });
+      await audit?.record({
+        nutricionistaId: nutricionista.id,
+        acao: "EMAIL_VERIFICACAO_REENVIADA",
+        entidade: "nutricionista",
+        entidadeId: nutricionista.id,
+      });
+      await sendVerificationEmail({ to: nutricionista.email, token });
     },
 
     async requestPasswordReset(email: string) {

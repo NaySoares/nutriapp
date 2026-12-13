@@ -358,7 +358,7 @@ describe("GET /notifications", () => {
 
   beforeAll(async () => {
     process.env.SESSION_SECRET = TEST_SECRET;
-    app = await buildApp(prismaStub(), async () => undefined);
+    app = await buildApp(prismaStub(), { sendResetEmail: async () => undefined, sendVerificationEmail: async () => undefined });
     await app.ready();
   });
 
@@ -417,7 +417,7 @@ describe("PATCH /notifications/:id/read, POST /notifications/read-all e DELETE /
 
   beforeAll(async () => {
     process.env.SESSION_SECRET = TEST_SECRET;
-    app = await buildApp(prismaStub(), async () => undefined);
+    app = await buildApp(prismaStub(), { sendResetEmail: async () => undefined, sendVerificationEmail: async () => undefined });
     await app.ready();
   });
 
@@ -482,7 +482,7 @@ describe("POST /admin/notificacoes e GET /admin/notificacoes", () => {
 
   beforeAll(async () => {
     process.env.SESSION_SECRET = TEST_SECRET;
-    app = await buildApp(prismaStub(), async () => undefined);
+    app = await buildApp(prismaStub(), { sendResetEmail: async () => undefined, sendVerificationEmail: async () => undefined });
     await app.ready();
   });
 
@@ -583,7 +583,7 @@ describe("GET /admin/email/status", () => {
 
   beforeAll(async () => {
     process.env.SESSION_SECRET = TEST_SECRET;
-    app = await buildApp(prismaStub(), async () => undefined);
+    app = await buildApp(prismaStub(), { sendResetEmail: async () => undefined, sendVerificationEmail: async () => undefined });
     await app.ready();
   });
 
@@ -643,7 +643,7 @@ describe("POST /notifications/clear-read", () => {
 
   beforeAll(async () => {
     process.env.SESSION_SECRET = TEST_SECRET;
-    app = await buildApp(prismaStub(), async () => undefined);
+    app = await buildApp(prismaStub(), { sendResetEmail: async () => undefined, sendVerificationEmail: async () => undefined });
     await app.ready();
   });
 
@@ -713,7 +713,7 @@ describe("DELETE /admin/notificacoes/:id", () => {
 
   beforeAll(async () => {
     process.env.SESSION_SECRET = TEST_SECRET;
-    app = await buildApp(prismaStub(), async () => undefined);
+    app = await buildApp(prismaStub(), { sendResetEmail: async () => undefined, sendVerificationEmail: async () => undefined });
     await app.ready();
   });
 

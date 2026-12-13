@@ -307,7 +307,7 @@ describe("GET /admin/usuarios", () => {
 
   beforeAll(async () => {
     process.env.SESSION_SECRET = TEST_SECRET;
-    app = await buildApp(prismaStub(), async () => undefined);
+    app = await buildApp(prismaStub(), { sendResetEmail: async () => undefined, sendVerificationEmail: async () => undefined });
     await app.ready();
   });
 
@@ -394,7 +394,7 @@ describe("PATCH /admin/usuarios/:id/papel", () => {
 
   beforeAll(async () => {
     process.env.SESSION_SECRET = TEST_SECRET;
-    app = await buildApp(prismaStub(), async () => undefined);
+    app = await buildApp(prismaStub(), { sendResetEmail: async () => undefined, sendVerificationEmail: async () => undefined });
     await app.ready();
   });
 
@@ -486,7 +486,7 @@ describe("GET /admin/metricas", () => {
 
   beforeAll(async () => {
     process.env.SESSION_SECRET = TEST_SECRET;
-    app = await buildApp(prismaStub(), async () => undefined);
+    app = await buildApp(prismaStub(), { sendResetEmail: async () => undefined, sendVerificationEmail: async () => undefined });
     await app.ready();
   });
 
@@ -538,7 +538,7 @@ describe("POST /admin/persona e DELETE /admin/persona", () => {
 
   beforeAll(async () => {
     process.env.SESSION_SECRET = TEST_SECRET;
-    app = await buildApp(prismaStub(), async () => undefined);
+    app = await buildApp(prismaStub(), { sendResetEmail: async () => undefined, sendVerificationEmail: async () => undefined });
     await app.ready();
   });
 
@@ -703,7 +703,7 @@ describe("POST /admin/usuarios/:id/assinatura/cancelar, /bloquear e /desbloquear
 
   beforeAll(async () => {
     process.env.SESSION_SECRET = TEST_SECRET;
-    app = await buildApp(prismaStub(), async () => undefined);
+    app = await buildApp(prismaStub(), { sendResetEmail: async () => undefined, sendVerificationEmail: async () => undefined });
     await app.ready();
   });
 
@@ -936,7 +936,7 @@ describe("GET/PATCH /admin/configuracoes/senha-padrao e POST /admin/usuarios/:id
 
   beforeAll(async () => {
     process.env.SESSION_SECRET = TEST_SECRET;
-    app = await buildApp(prismaStub(), async () => undefined);
+    app = await buildApp(prismaStub(), { sendResetEmail: async () => undefined, sendVerificationEmail: async () => undefined });
     await app.ready();
   });
 
@@ -1058,7 +1058,7 @@ describe("GET /admin/financeiro", () => {
 
   beforeAll(async () => {
     process.env.SESSION_SECRET = TEST_SECRET;
-    app = await buildApp(prismaStub(), async () => undefined);
+    app = await buildApp(prismaStub(), { sendResetEmail: async () => undefined, sendVerificationEmail: async () => undefined });
     await app.ready();
   });
 
@@ -1146,7 +1146,7 @@ describe("GET /admin/relatorios", () => {
 
   beforeAll(async () => {
     process.env.SESSION_SECRET = TEST_SECRET;
-    app = await buildApp(prismaStub(), async () => undefined);
+    app = await buildApp(prismaStub(), { sendResetEmail: async () => undefined, sendVerificationEmail: async () => undefined });
     await app.ready();
   });
 
