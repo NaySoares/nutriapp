@@ -416,11 +416,14 @@ describe("SettingsPage — troca de e-mail", () => {
     );
   }
 
-  it("mostra o bloco de troca de e-mail com o botão desabilitado sem e-mail novo", async () => {
+  it("mostra o bloco de troca de e-mail com o botão desabilitado sem e-mail novo ou sem senha atual", async () => {
     await openContaTab();
 
     expect(
       screen.getByPlaceholderText("Novo e-mail"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByPlaceholderText("Senha atual"),
     ).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: "Enviar confirmação" }),
@@ -438,6 +441,9 @@ describe("SettingsPage — troca de e-mail", () => {
     fireEvent.change(screen.getByPlaceholderText("Novo e-mail"), {
       target: { value: "ana.nova@example.com" },
     });
+    fireEvent.change(screen.getByPlaceholderText("Senha atual"), {
+      target: { value: "senha-correta-123" },
+    });
     fireEvent.click(screen.getByRole("button", { name: "Enviar confirmação" }));
 
     await waitFor(() =>
@@ -445,7 +451,7 @@ describe("SettingsPage — troca de e-mail", () => {
         "/me/email/change-request",
         expect.objectContaining({
           method: "POST",
-          data: { novoEmail: "ana.nova@example.com" },
+          data: { novoEmail: "ana.nova@example.com", senhaAtual: "senha-correta-123" },
         }),
       ),
     );
@@ -461,6 +467,9 @@ describe("SettingsPage — troca de e-mail", () => {
 
     fireEvent.change(screen.getByPlaceholderText("Novo e-mail"), {
       target: { value: "ana@example.com" },
+    });
+    fireEvent.change(screen.getByPlaceholderText("Senha atual"), {
+      target: { value: "senha-correta-123" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Enviar confirmação" }));
 
@@ -484,11 +493,39 @@ describe("SettingsPage — troca de e-mail", () => {
     fireEvent.change(screen.getByPlaceholderText("Novo e-mail"), {
       target: { value: "outra@example.com" },
     });
+    fireEvent.change(screen.getByPlaceholderText("Senha atual"), {
+      target: { value: "senha-correta-123" },
+    });
     fireEvent.click(screen.getByRole("button", { name: "Enviar confirmação" }));
 
     await waitFor(() =>
       expect(toast.error).toHaveBeenCalledWith(
         "Já existe uma conta com este e-mail.",
+      ),
+    );
+  });
+  it("mostra erro quando a senha atual está incorreta", async () => {
+    const { toast } = await import("sonner");
+    apiMock.apiRequest.mockImplementation(async (path: string) => {
+      if (path === "/me/settings") return { configuracoes: settings };
+      if (path === "/me/email/change-request") {
+        throw new FakeApiError("A senha atual está incorreta.", 400);
+      }
+      throw new Error(`rota não mockada: ${path}`);
+    });
+    await openContaTab();
+
+    fireEvent.change(screen.getByPlaceholderText("Novo e-mail"), {
+      target: { value: "ana.nova@example.com" },
+    });
+    fireEvent.change(screen.getByPlaceholderText("Senha atual"), {
+      target: { value: "senha-errada" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Enviar confirmação" }));
+
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith(
+        "A senha atual está incorreta.",
       ),
     );
   });

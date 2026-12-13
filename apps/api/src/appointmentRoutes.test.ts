@@ -267,7 +267,7 @@ describe("DELETE /appointments/:id", () => {
 
   beforeAll(async () => {
     process.env.SESSION_SECRET = TEST_SECRET;
-    app = await buildApp(prismaStub(), async () => undefined);
+    app = await buildApp(prismaStub(), { sendResetEmail: async () => undefined, sendVerificationEmail: async () => undefined });
     await app.ready();
   });
 
@@ -380,7 +380,7 @@ describe("modo persona nas rotas de agendamentos", () => {
 
   beforeAll(async () => {
     process.env.SESSION_SECRET = TEST_SECRET;
-    app = await buildApp(prismaStub(), async () => undefined);
+    app = await buildApp(prismaStub(), { sendResetEmail: async () => undefined, sendVerificationEmail: async () => undefined });
     await app.ready();
   });
 
@@ -611,7 +611,7 @@ describe("GET /appointments/paciente/:pacienteId/proximos", () => {
 
   beforeAll(async () => {
     process.env.SESSION_SECRET = TEST_SECRET;
-    app = await buildApp(prismaStub(), async () => undefined);
+    app = await buildApp(prismaStub(), { sendResetEmail: async () => undefined, sendVerificationEmail: async () => undefined });
     await app.ready();
   });
 
@@ -691,7 +691,7 @@ describe("rotas desconhecidas", () => {
 
   beforeAll(async () => {
     process.env.SESSION_SECRET = TEST_SECRET;
-    app = await buildApp(prismaStub(), async () => undefined);
+    app = await buildApp(prismaStub(), { sendResetEmail: async () => undefined, sendVerificationEmail: async () => undefined });
     await app.ready();
   });
 

@@ -36,6 +36,7 @@ const ACOES_BLOQUEADAS_EM_PERSONA: { method: string; url: string }[] = [
   { method: "post", url: "/me/password" },
   { method: "post", url: "/me/email/change-request" },
   { method: "post", url: "/me/email/confirm" },
+  { method: "post", url: "/me/email/cancel" },
   { method: "post", url: "/me/logo" },
   { method: "delete", url: "/me/logo" },
   { method: "post", url: "/me/subscription/checkout" },

@@ -111,7 +111,7 @@ describe("alérgicos — rotas", () => {
 
   beforeAll(async () => {
     process.env.SESSION_SECRET = TEST_SECRET;
-    app = await buildApp(prismaStub(), async () => undefined);
+    app = await buildApp(prismaStub(), { sendResetEmail: async () => undefined, sendVerificationEmail: async () => undefined });
     await app.ready();
   });
 

@@ -4,6 +4,7 @@ import type { PrismaClient } from "@prisma/client";
 import { createNutritionistRepository } from "./nutritionistRepository";
 import { createSessionRepository } from "./sessionRepository";
 import { createPasswordResetRepository } from "./passwordResetRepository";
+import { createEmailVerificationRepository } from "./emailVerificationRepository";
 import { createEmailChangeRepository } from "./emailChangeRepository";
 import { createPatientRepository } from "./patientRepository";
 import { createMeasurementRepository } from "./measurementRepository";
@@ -30,6 +31,7 @@ export function createRepositories(prisma: PrismaClient) {
     nutritionists: createNutritionistRepository(prisma),
     sessions: createSessionRepository(prisma),
     passwordResets: createPasswordResetRepository(prisma),
+    emailVerifications: createEmailVerificationRepository(prisma),
     emailChanges: createEmailChangeRepository(prisma),
     patients: createPatientRepository(prisma),
     measurements: createMeasurementRepository(prisma),

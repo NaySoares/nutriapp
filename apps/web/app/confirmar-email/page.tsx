@@ -51,7 +51,7 @@ function ConfirmEmailPageContent() {
       )}
       {status === "ok" && (
         <div className="space-y-5">
-          <FormMessage message={`E-mail trocado para ${email}. A partir de agora, use o novo e-mail para entrar.`} />
+          <FormMessage message={`E-mail trocado para ${email}. Todas as sessões foram encerradas — entre de novo com o novo e-mail e a sua senha.`} />
           <p className="text-center text-sm">
             <Link className="text-[var(--green-text)] hover:underline" href="/login/">Ir para o login</Link>
           </p>

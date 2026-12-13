@@ -35,6 +35,7 @@ function nutritionistsMock(
       bloqueadoEm: null,
       bloqueioMotivo: null,
       deveTrocarSenhaEm: null,
+      emailVerificadoEm: null,
       criadoEm: new Date(),
       atualizadoEm: new Date(),
     }),
@@ -60,6 +61,7 @@ function nutritionistsMock(
       assinatura: null,
     }),
     clearDeveTrocarSenha: async () => ({ id: OWNER_ID }),
+    markEmailVerified: async (id: string) => ({ id }),
     findProfile: async () =>
       papel === null
         ? null
@@ -104,6 +106,7 @@ function nutritionistsMock(
       bloqueadoEm: null,
       bloqueioMotivo: null,
       deveTrocarSenhaEm: null,
+      emailVerificadoEm: null,
       criadoEm: new Date(),
       atualizadoEm: new Date(),
       assinatura: null,
@@ -117,6 +120,7 @@ function nutritionistsMock(
       bloqueadoEm: new Date(),
       bloqueioMotivo: motivo,
       deveTrocarSenhaEm: null,
+      emailVerificadoEm: null,
       criadoEm: new Date(),
       atualizadoEm: new Date(),
       assinatura: null,
@@ -130,6 +134,7 @@ function nutritionistsMock(
       bloqueadoEm: null,
       bloqueioMotivo: null,
       deveTrocarSenhaEm: null,
+      emailVerificadoEm: null,
       criadoEm: new Date(),
       atualizadoEm: new Date(),
       assinatura: null,

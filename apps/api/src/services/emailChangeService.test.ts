@@ -12,6 +12,10 @@ const SESSION_ID = "session-id";
 const EMAIL_ATUAL = "maria@example.com";
 const EMAIL_NOVO = "maria.nova@example.com";
 const TOKEN = "a".repeat(43);
+const SENHA_CORRETA = "senha-correta-123";
+/** Hash Argon2id de "senha-correta-123" (gerado uma vez, fixo no teste). */
+const SENHA_HASH =
+  "$argon2id$v=19$m=65536,t=3,p=4$muNWYrXfnA27s8I6Mybd7Q$vTzA61lzvng0kkrYS7Bzyzim4RGqZsRLttAcF7EDlnQ";
 
 function sessionsMock(ownerId: string | null = OWNER_ID): SessionRepository {
   return {
@@ -30,8 +34,9 @@ function nutritionistsMock(
   return {
     create: async () => ({ id: OWNER_ID, nome: "Maria", email: EMAIL_ATUAL }),
     findNutritionistByEmail: async () => null,
-    findSenhaHash: async () => null,
+    findSenhaHash: async () => ({ id: OWNER_ID, senhaHash: SENHA_HASH }),
     updatePassword: async () => ({} as never),
+    markEmailVerified: async (id: string) => ({ id }),
     updateEmail: async (_id: string, email: string) => ({
       id: OWNER_ID,
       email,
@@ -72,6 +77,8 @@ function emailChangesMock(
     findValidEmailChange: async () => null,
     claimEmailChange: async () => 1,
     revokePendingEmailChanges: async () => 0,
+    findValidCancelEmailChange: async () => null,
+    claimCancelEmailChange: async () => 1,
     ...overrides,
   };
 }
@@ -120,7 +127,7 @@ describe("requestEmailChange", () => {
       sendConfirmation,
     });
 
-    const result = await service.requestEmailChange(SESSION_ID, EMAIL_NOVO);
+    const result = await service.requestEmailChange(SESSION_ID, EMAIL_NOVO, SENHA_CORRETA);
 
     expect(result).toEqual({ ok: true, novoEmail: EMAIL_NOVO });
     expect(createEmailChange).toHaveBeenCalledOnce();
@@ -136,6 +143,21 @@ describe("requestEmailChange", () => {
     expect(tokenHash(sent.token)).toBe(data.tokenHash);
   });
 
+  it("recusa o pedido com a senha atual incorreta, sem criar pedido nem enviar e-mail", async () => {
+    const createEmailChange = vi.fn(async () => ({}));
+    const sendConfirmation = vi.fn(async () => undefined);
+    const { service } = buildService({
+      emailChanges: emailChangesMock({ createEmailChange }),
+      sendConfirmation,
+    });
+
+    const result = await service.requestEmailChange(SESSION_ID, EMAIL_NOVO, "senha-errada");
+
+    expect(result).toEqual({ ok: false, motivo: "SENHA_INCORRETA" });
+    expect(createEmailChange).not.toHaveBeenCalled();
+    expect(sendConfirmation).not.toHaveBeenCalled();
+  });
+
   it("normaliza o e-mail novo para minúsculas", async () => {
     const createEmailChange = vi.fn(
       async (data: { nutricionistaId: string; novoEmail: string; tokenHash: string; expiraEm: Date }) => data,
@@ -144,7 +166,7 @@ describe("requestEmailChange", () => {
       emailChanges: emailChangesMock({ createEmailChange }),
     });
 
-    await service.requestEmailChange(SESSION_ID, "Maria.Nova@Example.COM");
+    await service.requestEmailChange(SESSION_ID, "Maria.Nova@Example.COM", SENHA_CORRETA);
 
     expect(createEmailChange.mock.calls[0]![0].novoEmail).toBe(EMAIL_NOVO);
   });
@@ -155,7 +177,7 @@ describe("requestEmailChange", () => {
       emailChanges: emailChangesMock({ createEmailChange }),
     });
 
-    const result = await service.requestEmailChange(SESSION_ID, EMAIL_ATUAL);
+    const result = await service.requestEmailChange(SESSION_ID, EMAIL_ATUAL, SENHA_CORRETA);
 
     expect(result).toEqual({ ok: false, motivo: "MESMO_EMAIL" });
     expect(createEmailChange).not.toHaveBeenCalled();
@@ -175,12 +197,13 @@ describe("requestEmailChange", () => {
           bloqueadoEm: null,
           bloqueioMotivo: null,
           deveTrocarSenhaEm: null,
+          emailVerificadoEm: null,
           assinatura: null,
         }),
       }),
     });
 
-    const result = await service.requestEmailChange(SESSION_ID, EMAIL_NOVO);
+    const result = await service.requestEmailChange(SESSION_ID, EMAIL_NOVO, SENHA_CORRETA);
 
     expect(result).toEqual({ ok: false, motivo: "EMAIL_JA_CADASTRADO" });
     expect(createEmailChange).not.toHaveBeenCalled();
@@ -192,7 +215,7 @@ describe("requestEmailChange", () => {
       emailChanges: emailChangesMock({ revokePendingEmailChanges }),
     });
 
-    await service.requestEmailChange(SESSION_ID, EMAIL_NOVO);
+    await service.requestEmailChange(SESSION_ID, EMAIL_NOVO, SENHA_CORRETA);
 
     expect(revokePendingEmailChanges).toHaveBeenCalledWith(OWNER_ID);
   });
@@ -200,13 +223,26 @@ describe("requestEmailChange", () => {
   it("retorna null sem sessão", async () => {
     const { service } = buildService({ sessions: sessionsMock(null) });
 
-    expect(await service.requestEmailChange(SESSION_ID, EMAIL_NOVO)).toBeNull();
+    expect(await service.requestEmailChange(SESSION_ID, EMAIL_NOVO, SENHA_CORRETA)).toBeNull();
   });
 });
 
 describe("confirmEmailChange", () => {
-  it("troca o e-mail, marca o token como usado e avisa o endereço antigo", async () => {
-    const claimEmailChange = vi.fn(async () => 1);
+  it("troca o e-mail, marca o token como usado, revoga todas as sessões e avisa o endereço antigo com o link de cancelamento", async () => {
+    const claimEmailChange = vi.fn(
+      async (
+        _id: string,
+        _tokenHash: string,
+        _usadoEm: Date,
+        reversao?: { emailAntigo: string; cancelTokenHash: string; cancelExpiraEm: Date },
+      ) => {
+        void _id;
+        void _tokenHash;
+        void _usadoEm;
+        void reversao;
+        return 1;
+      },
+    );
     const updateEmail = vi.fn(async (_id: string, email: string) => ({
       id: OWNER_ID,
       email,
@@ -215,14 +251,19 @@ describe("confirmEmailChange", () => {
       logoPath: null,
       papel: "NUTRICIONISTA" as const,
     }));
-    const sendNotification = vi.fn(async () => undefined);
+    const markEmailVerified = vi.fn(async (id: string) => ({ id }));
+    const revokeSessions = vi.fn(async () => 2);
+    const sendNotification = vi.fn(async (email: EmailChangedNotificationEmail) => {
+      void email;
+    });
     const audit = auditMock();
     const { service } = buildService({
+      sessions: { ...sessionsMock(), revokeSessions },
       emailChanges: emailChangesMock({
         findValidEmailChange: async () => ({ id: "pedido-id", nutricionistaId: OWNER_ID, novoEmail: EMAIL_NOVO }),
         claimEmailChange,
       }),
-      nutritionists: nutritionistsMock({ updateEmail }),
+      nutritionists: nutritionistsMock({ updateEmail, markEmailVerified }),
       sendNotification,
       audit: audit.recorder,
     });
@@ -230,9 +271,28 @@ describe("confirmEmailChange", () => {
     const result = await service.confirmEmailChange(TOKEN);
 
     expect(result).toEqual({ email: EMAIL_NOVO });
-    expect(claimEmailChange).toHaveBeenCalledWith("pedido-id", tokenHash(TOKEN), expect.any(Date));
+    expect(claimEmailChange).toHaveBeenCalledWith(
+      "pedido-id",
+      tokenHash(TOKEN),
+      expect.any(Date),
+      expect.objectContaining({
+        emailAntigo: EMAIL_ATUAL,
+        cancelTokenHash: expect.stringMatching(/^[0-9a-f]{64}$/),
+        cancelExpiraEm: expect.any(Date),
+      }),
+    );
+    const reversao = claimEmailChange.mock.calls[0]![3]!;
+    expect(reversao.cancelExpiraEm.getTime() - Date.now()).toBeGreaterThan(23 * 60 * 60 * 1000);
+    expect(reversao.cancelExpiraEm.getTime() - Date.now()).toBeLessThanOrEqual(24 * 60 * 60 * 1000);
     expect(updateEmail).toHaveBeenCalledWith(OWNER_ID, EMAIL_NOVO);
-    expect(sendNotification).toHaveBeenCalledWith({ to: EMAIL_ATUAL, novoEmail: EMAIL_NOVO });
+    expect(markEmailVerified).toHaveBeenCalledWith(OWNER_ID);
+    expect(revokeSessions).toHaveBeenCalledWith(OWNER_ID);
+    expect(sendNotification).toHaveBeenCalledOnce();
+    const sent = sendNotification.mock.calls[0]![0];
+    expect(sent.to).toBe(EMAIL_ATUAL);
+    expect(sent.novoEmail).toBe(EMAIL_NOVO);
+    expect(sent.cancelToken).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(tokenHash(sent.cancelToken)).toBe(reversao.cancelTokenHash);
     expect(audit.records).toContainEqual(
       expect.objectContaining({ acao: "EMAIL_TROCADO", nutricionistaId: OWNER_ID }),
     );
@@ -283,5 +343,117 @@ describe("confirmEmailChange", () => {
 
     expect(await service.confirmEmailChange(TOKEN)).toEqual({ email: EMAIL_NOVO });
     expect(updateEmail).toHaveBeenCalledWith(OWNER_ID, EMAIL_NOVO);
+  });
+});
+
+describe("cancelEmailChange", () => {
+  function pedidoCancelavel() {
+    return { id: "pedido-id", nutricionistaId: OWNER_ID, novoEmail: EMAIL_NOVO, emailAntigo: EMAIL_ATUAL };
+  }
+
+  it("volta o e-mail antigo, revoga todas as sessões e audita o cancelamento", async () => {
+    const claimCancelEmailChange = vi.fn(async () => 1);
+    const updateEmail = vi.fn(async (_id: string, email: string) => ({
+      id: OWNER_ID,
+      email,
+      nome: "Maria",
+      crn: null,
+      logoPath: null,
+      papel: "NUTRICIONISTA" as const,
+    }));
+    const revokeSessions = vi.fn(async () => 2);
+    const audit = auditMock();
+    const { service } = buildService({
+      sessions: { ...sessionsMock(), revokeSessions },
+      emailChanges: emailChangesMock({
+        findValidCancelEmailChange: async () => pedidoCancelavel(),
+        claimCancelEmailChange,
+      }),
+      nutritionists: nutritionistsMock({
+        // O e-mail atual ainda é o novo: a troca a desfazer é esta.
+        findProfile: async () => ({
+          id: OWNER_ID,
+          email: EMAIL_NOVO,
+          nome: "Maria",
+          crn: null,
+          logoPath: null,
+          papel: "NUTRICIONISTA" as const,
+        }),
+        updateEmail,
+      }),
+      audit: audit.recorder,
+    });
+
+    const result = await service.cancelEmailChange(TOKEN);
+
+    expect(result).toEqual({ email: EMAIL_ATUAL });
+    expect(claimCancelEmailChange).toHaveBeenCalledWith("pedido-id", tokenHash(TOKEN), expect.any(Date));
+    expect(updateEmail).toHaveBeenCalledWith(OWNER_ID, EMAIL_ATUAL);
+    expect(revokeSessions).toHaveBeenCalledWith(OWNER_ID);
+    expect(audit.records).toContainEqual(
+      expect.objectContaining({ acao: "EMAIL_TROCA_CANCELADA", nutricionistaId: OWNER_ID }),
+    );
+  });
+
+  it("retorna null com token inválido ou expirado, sem trocar o e-mail", async () => {
+    const updateEmail = vi.fn(async () => ({} as never));
+    const { service } = buildService({
+      nutritionists: nutritionistsMock({ updateEmail }),
+    });
+
+    expect(await service.cancelEmailChange(TOKEN)).toBeNull();
+    expect(updateEmail).not.toHaveBeenCalled();
+  });
+
+  it("retorna null quando o token já foi usado (corrida no claim)", async () => {
+    const updateEmail = vi.fn(async () => ({} as never));
+    const { service } = buildService({
+      emailChanges: emailChangesMock({
+        findValidCancelEmailChange: async () => pedidoCancelavel(),
+        claimCancelEmailChange: async () => 0,
+      }),
+      nutritionists: nutritionistsMock({
+        findProfile: async () => ({
+          id: OWNER_ID,
+          email: EMAIL_NOVO,
+          nome: "Maria",
+          crn: null,
+          logoPath: null,
+          papel: "NUTRICIONISTA" as const,
+        }),
+        updateEmail,
+      }),
+    });
+
+    expect(await service.cancelEmailChange(TOKEN)).toBeNull();
+    expect(updateEmail).not.toHaveBeenCalled();
+  });
+
+  it("retorna null e não consome o token quando outra troca aconteceu depois", async () => {
+    const claimCancelEmailChange = vi.fn(async () => 1);
+    const updateEmail = vi.fn(async () => ({} as never));
+    const { service } = buildService({
+      emailChanges: emailChangesMock({
+        findValidCancelEmailChange: async () => pedidoCancelavel(),
+        claimCancelEmailChange,
+      }),
+      nutritionists: nutritionistsMock({
+        // O e-mail atual já é um terceiro endereço: esta troca não é
+        // mais a vigente, então não há o que desfazer.
+        findProfile: async () => ({
+          id: OWNER_ID,
+          email: "outro@example.com",
+          nome: "Maria",
+          crn: null,
+          logoPath: null,
+          papel: "NUTRICIONISTA" as const,
+        }),
+        updateEmail,
+      }),
+    });
+
+    expect(await service.cancelEmailChange(TOKEN)).toBeNull();
+    expect(claimCancelEmailChange).not.toHaveBeenCalled();
+    expect(updateEmail).not.toHaveBeenCalled();
   });
 });

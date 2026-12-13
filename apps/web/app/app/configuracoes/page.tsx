@@ -373,8 +373,11 @@ function SettingsPageContent() {
 
   // Troca de e-mail (aba Conta): o pedido envia o link de confirmação
   // para o endereço novo; `emailChangeRequested` guarda para qual
-  // endereço o link foi enviado, até a confirmação.
+  // endereço o link foi enviado, até a confirmação. A senha atual é
+  // exigida no pedido (ver docs/decisoes.md) e tem estado próprio —
+  // não é a `senhaAtual` do bloco "Trocar senha".
   const [novoEmail, setNovoEmail] = useState('');
+  const [senhaAtualTrocaEmail, setSenhaAtualTrocaEmail] = useState('');
   const [requestingEmailChange, setRequestingEmailChange] = useState(false);
   const [emailChangeRequested, setEmailChangeRequested] = useState('');
 
@@ -852,14 +855,19 @@ function SettingsPageContent() {
       toast.error('O novo e-mail é igual ao atual.');
       return;
     }
+    if (!senhaAtualTrocaEmail) {
+      toast.error('Informe a senha atual para pedir a troca de e-mail.');
+      return;
+    }
     setRequestingEmailChange(true);
     try {
       await apiRequest('/me/email/change-request', {
         method: 'POST',
-        data: { novoEmail: email },
+        data: { novoEmail: email, senhaAtual: senhaAtualTrocaEmail },
       });
       setEmailChangeRequested(email);
       setNovoEmail('');
+      setSenhaAtualTrocaEmail('');
       toast.success(
         `Enviamos um e-mail de confirmação para ${email}. A troca só vale depois da confirmação.`,
       );
@@ -867,9 +875,11 @@ function SettingsPageContent() {
       toast.error(
         reason instanceof ApiError && reason.status === 409
           ? 'Já existe uma conta com este e-mail.'
-          : reason instanceof Error
-            ? reason.message
-            : 'Não foi possível pedir a troca de e-mail.',
+          : reason instanceof ApiError && reason.status === 400
+            ? 'A senha atual está incorreta.'
+            : reason instanceof Error
+              ? reason.message
+              : 'Não foi possível pedir a troca de e-mail.',
       );
     } finally {
       setRequestingEmailChange(false);
@@ -1623,9 +1633,12 @@ function SettingsPageContent() {
                           Trocar e-mail
                         </div>
                         <p className="mt-1 text-[11px] text-[var(--muted)]">
-                          Enviamos um link de confirmação para o endereço
-                          novo — a troca só vale depois da confirmação, e o
-                          link expira em 1 hora.
+                          Informe a senha atual e o endereço novo. Enviamos
+                          um link de confirmação para o endereço novo — a
+                          troca só vale depois da confirmação, e o link
+                          expira em 1 hora. Depois da troca, todas as
+                          sessões são encerradas e você entra de novo com o
+                          novo e-mail.
                         </p>
                         {emailChangeRequested && (
                           <p className="mt-3 rounded-xl border border-[var(--line)] bg-[var(--panel-soft)] px-3 py-2.5 text-[11px] text-[var(--ink-soft)]">
@@ -1642,10 +1655,24 @@ function SettingsPageContent() {
                             autoComplete="email"
                             className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2.5 text-[11px] text-[var(--ink-soft)] sm:max-w-[320px]"
                           />
+                          <input
+                            type="password"
+                            value={senhaAtualTrocaEmail}
+                            onChange={(e) =>
+                              setSenhaAtualTrocaEmail(e.target.value)
+                            }
+                            placeholder="Senha atual"
+                            autoComplete="current-password"
+                            className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2.5 text-[11px] text-[var(--ink-soft)] sm:max-w-[200px]"
+                          />
                           <button
                             className="btn-primary shrink-0 disabled:cursor-not-allowed disabled:opacity-50"
                             onClick={requestEmailChange}
-                            disabled={requestingEmailChange || !novoEmail.trim()}
+                            disabled={
+                              requestingEmailChange ||
+                              !novoEmail.trim() ||
+                              !senhaAtualTrocaEmail
+                            }
                           >
                             {requestingEmailChange
                               ? 'Enviando...'

@@ -2,6 +2,7 @@ import type { z } from "zod";
 import type {
   changePasswordSchema,
   defaultFormulaSchema,
+  emailChangeCancelSchema,
   emailChangeConfirmSchema,
   emailChangeRequestSchema,
   settingsCreateSchema,
@@ -18,3 +19,4 @@ export type SettingsInput = Settings;
 export type ChangePasswordInput = z.infer<typeof changePasswordSchema>;
 export type EmailChangeRequestInput = z.infer<typeof emailChangeRequestSchema>;
 export type EmailChangeConfirmInput = z.infer<typeof emailChangeConfirmSchema>;
+export type EmailChangeCancelInput = z.infer<typeof emailChangeCancelSchema>;

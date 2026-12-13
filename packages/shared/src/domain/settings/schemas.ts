@@ -150,12 +150,26 @@ export const changePasswordSchema = z.object({
   senhaNova: z.string().min(12, "A nova senha deve ter ao menos 12 caracteres.").max(128),
 });
 
-/** Troca de e-mail (PR 2 — B7): o pedido vai para o endereço novo, que confirma pelo link. */
+/**
+ * Troca de e-mail (PR 2 — B7): o pedido vai para o endereço novo, que
+ * confirma pelo link. Exige a senha atual (ver docs/decisoes.md): a
+ * sessão aberta num computador desbloqueado não prova identidade.
+ */
 export const emailChangeRequestSchema = z.object({
   novoEmail: z.string().trim().email().max(320),
+  senhaAtual: z.string().min(1, "Informe a senha atual.").max(128),
 });
 
 /** Confirmação da troca de e-mail: o token vem do link enviado ao endereço novo. */
 export const emailChangeConfirmSchema = z.object({
+  token: z.string().min(32).max(256),
+});
+
+/**
+ * Cancelamento da troca pelo endereço ANTIGO (modelo 2, reversível por
+ * 24h — ver docs/decisoes.md): o token vem do link "Não fui eu" do
+ * aviso enviado ao e-mail antigo. Mesmo formato do token de confirmação.
+ */
+export const emailChangeCancelSchema = z.object({
   token: z.string().min(32).max(256),
 });

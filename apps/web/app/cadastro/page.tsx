@@ -19,8 +19,10 @@ export default function RegisterPage() {
     const data = Object.fromEntries(new FormData(event.currentTarget));
     try {
       await apiRequest("/auth/register", { method: "POST", data });
-      setMessage("Conta criada. Redirecionando...");
-      setTimeout(() => { window.location.href = "/app/dashboard/"; }, 500);
+      // Sem sessão até confirmar o e-mail (ver docs/decisoes.md): não
+      // há redirect para dentro — o usuário confirma pelo link e
+      // depois entra pela tela de login.
+      setMessage("Conta criada. Enviamos um link de confirmação para o seu e-mail — confirme antes de entrar.");
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Não foi possível criar sua conta.");
     } finally {
@@ -48,6 +50,13 @@ export default function RegisterPage() {
             Entrar
           </Link>
         </p>
+        {message && (
+          <p className="text-center text-sm">
+            <Link className="font-semibold text-[var(--green-text)] hover:underline" href="/login/">
+              Ir para o login
+            </Link>
+          </p>
+        )}
       </form>
     </AuthShell>
   );

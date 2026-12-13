@@ -48,7 +48,7 @@ describe("ConfirmEmailPage", () => {
     );
     expect(
       await screen.findByText(
-        "E-mail trocado para ana.nova@example.com. A partir de agora, use o novo e-mail para entrar.",
+        "E-mail trocado para ana.nova@example.com. Todas as sessões foram encerradas — entre de novo com o novo e-mail e a sua senha.",
       ),
     ).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Ir para o login" })).toHaveAttribute(

@@ -136,6 +136,11 @@ model Nutricionista {
   /** Chave do arquivo da logo no S3 (ver `POST /me/logo`). Null sem logo. */
   logoPath     String?            @map("logo_path")
   papel        PapelNutricionista @default(NUTRICIONISTA)
+  /** Data da confirmação do e-mail (ver docs/decisoes.md). Null enquanto
+   * a conta não foi verificada: cadastros novos não entram até confirmar.
+   * Contas existentes antes da verificação (seed/demo e cadastradas
+   * antes desta PR) foram marcadas como verificadas na migração. */
+  emailVerificadoEm DateTime?         @map("email_verificado_em")
   /** Bloqueio aplicado por um administrador (ver docs/decisoes.md). */
   bloqueadoEm   DateTime?         @map("bloqueado_em")
   bloqueioMotivo String?           @map("bloqueio_motivo")
@@ -148,6 +153,7 @@ model Nutricionista {
 
   sessoes        Sessao[]
   resetsSenha    ResetSenha[]
+  verificacoesEmail VerificacaoEmail[]
   trocasEmail    TrocaEmail[]
   pacientes      Paciente[]
   consentimentos Consentimento[]
@@ -200,6 +206,20 @@ model ResetSenha {
   @@map("reset_senha")
 }
 
+model VerificacaoEmail {
+  id              String        @id @default(uuid()) @db.Uuid
+  nutricionistaId String        @map("nutricionista_id") @db.Uuid
+  tokenHash       String        @unique @map("token_hash")
+  expiraEm        DateTime      @map("expira_em")
+  usadoEm         DateTime?     @map("usado_em")
+  criadoEm        DateTime      @default(now()) @map("criado_em")
+  atualizadoEm    DateTime      @updatedAt @map("atualizado_em")
+  nutricionista   Nutricionista @relation(fields: [nutricionistaId], references: [id], onDelete: Cascade)
+
+  @@index([nutricionistaId])
+  @@map("verificacao_email")
+}
+
 /**
  * Troca de e-mail com confirmação no endereço novo (PR 2 — B7): o
  * token é de uso único e expiração curta, como o de reset de senha
@@ -216,6 +236,16 @@ model TrocaEmail {
   tokenHash       String        @unique @map("token_hash")
   expiraEm        DateTime      @map("expira_em")
   usadoEm         DateTime?     @map("usado_em")
+  /**
+   * Modelo 2 — troca imediata, mas reversível por 24h (ver
+   * docs/decisoes.md): o e-mail antigo, para onde voltar no
+   * cancelamento, e o token de cancelamento enviado no aviso ao
+   * endereço antigo. Nulos até a confirmação da troca.
+   */
+  emailAntigo     String?       @map("email_antigo")
+  cancelTokenHash String?       @unique @map("cancel_token_hash")
+  cancelExpiraEm  DateTime?     @map("cancel_expira_em")
+  canceladoEm     DateTime?     @map("cancelado_em")
   criadoEm        DateTime      @default(now()) @map("criado_em")
   atualizadoEm    DateTime      @updatedAt @map("atualizado_em")
   nutricionista   Nutricionista @relation(fields: [nutricionistaId], references: [id], onDelete: Cascade)
