@@ -1844,18 +1844,21 @@ export function PlanosPacienteTab({
               label="Carboidratos"
               value={distribuicao.carboidratoPct}
               color="text-[var(--green-text)]"
+              fill="var(--green)"
               onChange={(value) => atualizarDistribuicao("carboidratoPct", value)}
             />
             <MacroSlider
               label="Proteínas"
               value={distribuicao.proteinaPct}
               color="text-[var(--amber-text)]"
+              fill="var(--amber)"
               onChange={(value) => atualizarDistribuicao("proteinaPct", value)}
             />
             <MacroSlider
               label="Lipídios"
               value={distribuicao.gorduraPct}
               color="text-[var(--blue-text)]"
+              fill="var(--blue)"
               onChange={(value) => atualizarDistribuicao("gorduraPct", value)}
             />
           </div>
@@ -3085,11 +3088,17 @@ function MacroSlider({
   label,
   value,
   color,
+  fill,
   onChange,
 }: {
   label: string;
   value: number;
   color: string;
+  // Cor do preenchimento do trilho e do polegar: a mesma cor do macro na
+  // barra do Resumo e no MacroResult (verde = carboidratos, âmbar =
+  // proteínas, azul = lipídios), via custom property --range-color lida
+  // pelo globals.css. Nada de cor nova: só os tokens já usados na tela.
+  fill: string;
   onChange: (value: number) => void;
 }) {
   // Texto digitado: fica local até confirmar (blur ou Enter), para dar
@@ -3135,12 +3144,13 @@ function MacroSlider({
         value={value}
         onChange={(e) => onChange(Number(e.target.value))}
         // Posição do preenchimento do trilho: o CSS pinta de
-        // var(--green) (cor original, do accent nativo pré-#87) do início
+        // var(--range-color) (a cor do macro, via prop `fill`) do início
         // até aqui e de var(--panel-soft) depois. O valor é limitado a
         // 0–100 para o gradiente nunca passar do trilho.
         style={
           {
             "--range-fill": `${Math.min(100, Math.max(0, value))}%`,
+            "--range-color": fill,
           } as CSSProperties
         }
         className="w-full"

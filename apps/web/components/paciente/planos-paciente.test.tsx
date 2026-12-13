@@ -1380,6 +1380,22 @@ describe("PlanosPacienteTab — rodada 3 (ficha/plano alimentar)", () => {
     expect(fats.style.getPropertyValue("--range-fill")).toBe("20%");
   });
 
+  it("cada slider usa a cor do seu macro (--range-color)", async () => {
+    // Rodada 8, PR 1: o trilho e o polegar usam a mesma cor do macro na
+    // barra do Resumo e no MacroResult — verde = carboidratos, âmbar =
+    // proteínas, azul = lipídios — via custom property --range-color.
+    mockPadraoComPlano(planoExemplo());
+    render(<PlanosPacienteTab pacienteId={PACIENTE_ID} />);
+    await screen.findByText("Arroz branco");
+
+    const { carbs, proteins, fats } = sliders();
+    expect(carbs.style.getPropertyValue("--range-color")).toBe("var(--green)");
+    expect(proteins.style.getPropertyValue("--range-color")).toBe(
+      "var(--amber)",
+    );
+    expect(fats.style.getPropertyValue("--range-color")).toBe("var(--blue)");
+  });
+
   it("aumentar um slider sem estourar 100% também não move os outros", async () => {
     mockPadraoComPlano(planoExemplo());
     render(<PlanosPacienteTab pacienteId={PACIENTE_ID} />);

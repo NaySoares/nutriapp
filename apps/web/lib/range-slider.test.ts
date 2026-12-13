@@ -58,7 +58,9 @@ describe("sliders da ficha do paciente (input[type=\"range\"])", () => {
     expect(body).toContain("height: 16px");
     // (trilho 6px - polegar 16px) / 2 = -5px.
     expect(body).toContain("margin-top: -5px");
-    expect(body).toContain("background: var(--green)");
+    // Rodada 8, PR 1: a cor do polegar vem de --range-color (a cor do
+    // macro), com var(--green) como padrão quando não definida.
+    expect(body).toContain("background: var(--range-color, var(--green))");
     expect(body).toContain("-webkit-appearance: none");
   });
 
@@ -69,25 +71,29 @@ describe("sliders da ficha do paciente (input[type=\"range\"])", () => {
     ]) {
       const body = ruleBody(css, selector);
       expect(body).toContain("height: 6px");
-      // Gradiente do preenchimento: var(--green) até a posição do valor
+      // Gradiente do preenchimento: var(--range-color) — a cor do macro,
+      // com var(--green) como padrão — até a posição do valor
       // (--range-fill) e var(--panel-soft) depois dela.
       expect(body).toContain(
-        "background: linear-gradient(to right, var(--green) 0%, var(--green) var(--range-fill, 0%), var(--panel-soft) var(--range-fill, 0%), var(--panel-soft) 100%)",
+        "background: linear-gradient(to right, var(--range-color, var(--green)) 0%, var(--range-color, var(--green)) var(--range-fill, 0%), var(--panel-soft) var(--range-fill, 0%), var(--panel-soft) 100%)",
       );
     }
   });
 
-  it("o preenchimento usa a cor original var(--green), não uma cor nova", () => {
+  it("o preenchimento usa a cor do macro, com var(--green) como padrão", () => {
     // Antes da #87 o slider era nativo com accent-[var(--green)] e o
     // navegador pintava o trecho preenchido com o verde de destaque; o
     // restyle da #87 tirou esse preenchimento. A cor restaurada é essa
-    // mesma — nunca um verde mais forte nem um literal novo.
+    // mesma — nunca um verde mais forte nem um literal novo. Rodada 8,
+    // PR 1: cada macro pinta o seu slider com a sua cor (a mesma da
+    // barra do Resumo), via --range-color; sem --range-color definida,
+    // o padrão continua sendo o var(--green) original.
     for (const selector of [
       'input[type="range"]::-webkit-slider-runnable-track',
       'input[type="range"]::-moz-range-track',
     ]) {
       const body = ruleBody(css, selector);
-      expect(body).toContain("var(--green)");
+      expect(body).toContain("var(--range-color, var(--green))");
       expect(body).toContain("var(--range-fill");
     }
   });
@@ -96,7 +102,7 @@ describe("sliders da ficha do paciente (input[type=\"range\"])", () => {
     const body = ruleBody(css, 'input[type="range"]::-moz-range-thumb');
     expect(body).toContain("width: 16px");
     expect(body).toContain("height: 16px");
-    expect(body).toContain("background: var(--green)");
+    expect(body).toContain("background: var(--range-color, var(--green))");
     expect(body).toContain("border: none");
   });
 
