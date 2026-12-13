@@ -2120,13 +2120,6 @@ function SettingsPageContent() {
                                     </span>
                                   </label>
                                 )}
-                                {lembrete.canal !== 'sistema' && (
-                                  <p className="w-full text-[10px] leading-4 text-[var(--amber-text)]">
-                                    O envio por e-mail está em breve: por
-                                    enquanto, este lembrete aparece só no
-                                    sistema.
-                                  </p>
-                                )}
                               </div>
                             )}
                           </div>

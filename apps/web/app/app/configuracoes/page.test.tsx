@@ -996,21 +996,18 @@ describe("SettingsPage — lembretes", () => {
     }
   });
 
-  it("avisa que o e-mail está em breve ao escolher um canal com e-mail", async () => {
+  it("não avisa mais que o e-mail está em breve ao escolher um canal com e-mail", async () => {
     renderPage();
     await waitForLoaded();
 
     fireEvent.click(screen.getByRole("button", { name: /Lembretes/ }));
-    expect(
-      screen.queryByText(/O envio por e-mail está em breve/),
-    ).not.toBeInTheDocument();
 
     const [consulta] = screen.getAllByLabelText("Canal");
     expect(consulta).toBeDefined();
     fireEvent.change(consulta!, { target: { value: "ambos" } });
     expect(
-      screen.getByText(/O envio por e-mail está em breve/),
-    ).toBeInTheDocument();
+      screen.queryByText(/O envio por e-mail está em breve/),
+    ).not.toBeInTheDocument();
   });
 });
 
