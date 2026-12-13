@@ -36,12 +36,15 @@ import {
   cancelarAssinaturaResponseSchema,
   concederVipResponseSchema,
   desbloquearUsuarioResponseSchema,
+  emailBroadcastCreateResponseSchema,
+  emailBroadcastListResponseSchema,
   resetarSenhaResponseSchema,
   revogarVipResponseSchema,
   senhaPadraoResponseSchema,
   type AdminAviso,
   type AdminMetricasResponse,
   type AdminUsuario,
+  type EmailBroadcast,
   type User,
 } from '@salgaapp/shared';
 import { TablePagination } from '../../../components/ui/table/table-pagination';
@@ -145,6 +148,10 @@ export default function AdminPage() {
   const [emailConfigurado, setEmailConfigurado] = useState<boolean | null>(null);
   const [assuntoEmail, setAssuntoEmail] = useState('');
   const [textoEmail, setTextoEmail] = useState('');
+  const [broadcastsEmail, setBroadcastsEmail] = useState<EmailBroadcast[]>([]);
+  const [carregandoBroadcastsEmail, setCarregandoBroadcastsEmail] =
+    useState(false);
+  const [enviandoEmail, setEnviandoEmail] = useState(false);
   const [tab, setTab] = useState<AdminTab>('Usuários');
 
   // Excluir aviso: apaga o lote inteiro (todas as cópias nos sinos).
@@ -312,6 +319,7 @@ export default function AdminPage() {
     void loadMetricas();
     void loadAvisos();
     void loadEmailStatus();
+    void loadBroadcastsEmail();
     void loadSenhaPadrao();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isAdmin, loadingUser]);
@@ -338,6 +346,56 @@ export default function AdminPage() {
       setEmailConfigurado(response.configurado);
     } catch {
       setEmailConfigurado(null);
+    }
+  }
+
+  async function loadBroadcastsEmail() {
+    setCarregandoBroadcastsEmail(true);
+    try {
+      const response = await apiRequest('/admin/email/broadcasts', {
+        schema: emailBroadcastListResponseSchema,
+      });
+      setBroadcastsEmail(response.broadcasts.items);
+    } catch {
+      // A lista de broadcasts é secundária: falha silenciosa, sem bloquear a tela.
+    } finally {
+      setCarregandoBroadcastsEmail(false);
+    }
+  }
+
+  async function enviarBroadcastEmail(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (enviandoEmail) return;
+    setEnviandoEmail(true);
+    try {
+      const response = await apiRequest('/admin/email/broadcasts', {
+        method: 'POST',
+        data: { assunto: assuntoEmail, texto: textoEmail },
+        schema: emailBroadcastCreateResponseSchema,
+      });
+      const broadcast = response.broadcast;
+      toast.success(
+        broadcast.falhas === 0
+          ? `E-mail enviado para ${broadcast.totalDestinatarios} ${
+              broadcast.totalDestinatarios === 1
+                ? 'nutricionista'
+                : 'nutricionistas'
+            }.`
+          : `E-mail enviado para ${broadcast.enviados} de ${broadcast.totalDestinatarios} nutricionistas (${broadcast.falhas} ${
+              broadcast.falhas === 1 ? 'falha' : 'falhas'
+            }).`,
+      );
+      setAssuntoEmail('');
+      setTextoEmail('');
+      void loadBroadcastsEmail();
+    } catch (reason) {
+      toast.error(
+        reason instanceof Error
+          ? reason.message
+          : 'Não foi possível enviar o e-mail.',
+      );
+    } finally {
+      setEnviandoEmail(false);
     }
   }
 
@@ -1570,67 +1628,134 @@ export default function AdminPage() {
             </div>
           )}
 
-          {/* E-mail do admin: formulário preparado, envio ainda bloqueado. */}
+          {/* E-mail do admin: broadcast para os nutricionistas ativos. */}
           {tab === 'E-mail' && (
           <section className="panel mb-5 p-4 sm:p-5">
             <h2 className="section-title">E-mail</h2>
             <p className="section-subtitle">
-              Envie um e-mail para os nutricionistas.
+              Envie um e-mail para todos os nutricionistas ativos.
             </p>
 
             <div className="mt-4 space-y-3">
+              {emailConfigurado === false && (
               <div className="flex gap-2 rounded-xl bg-[var(--amber-soft)] px-3 py-2.5 text-[12px] leading-5 text-[var(--amber-text)]">
                 <AlertTriangle size={16} className="mt-0.5 shrink-0" />
                 <span>
-                  {emailConfigurado === null &&
-                    'Não foi possível verificar a configuração do envio de e-mail.'}
-                  {emailConfigurado === false &&
-                    'O sistema de envio de e-mail ainda não está configurado. Para liberar o envio é preciso configurar o SES (conta AWS, remetente verificado e saída do sandbox) — item 6 do roadmap.'}
-                  {emailConfigurado === true &&
-                    'As variáveis de envio foram encontradas, mas o disparo de e-mail ainda não foi implementado. Por enquanto, o envio segue bloqueado.'}
+                  O sistema de envio de e-mail ainda não está configurado. Para liberar o envio é preciso configurar o SES (conta AWS, remetente verificado e saída do sandbox) — item 6 do roadmap.
                 </span>
               </div>
-              <div>
-                <label
-                  htmlFor="email-assunto"
-                  className="mb-1 block text-[11px] font-semibold text-[var(--ink)]"
-                >
-                  Assunto
-                </label>
-                <input
-                  id="email-assunto"
-                  value={assuntoEmail}
-                  onChange={(event) => setAssuntoEmail(event.target.value)}
-                  disabled
-                  placeholder="Assunto do e-mail"
-                  className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2 text-[12px] text-[var(--ink)] outline-none focus:border-[var(--line-strong)] disabled:opacity-50"
-                />
+              )}
+              {emailConfigurado === null && (
+              <div className="flex gap-2 rounded-xl bg-[var(--amber-soft)] px-3 py-2.5 text-[12px] leading-5 text-[var(--amber-text)]">
+                <AlertTriangle size={16} className="mt-0.5 shrink-0" />
+                <span>
+                  Não foi possível verificar a configuração do envio de e-mail.
+                </span>
               </div>
-              <div>
-                <label
-                  htmlFor="email-texto"
-                  className="mb-1 block text-[11px] font-semibold text-[var(--ink)]"
+              )}
+              <form onSubmit={enviarBroadcastEmail} className="space-y-3">
+                <div>
+                  <label
+                    htmlFor="email-assunto"
+                    className="mb-1 block text-[11px] font-semibold text-[var(--ink)]"
+                  >
+                    Assunto
+                  </label>
+                  <input
+                    id="email-assunto"
+                    value={assuntoEmail}
+                    onChange={(event) => setAssuntoEmail(event.target.value)}
+                    disabled={emailConfigurado !== true || enviandoEmail}
+                    required
+                    maxLength={200}
+                    placeholder="Assunto do e-mail"
+                    className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2 text-[12px] text-[var(--ink)] outline-none focus:border-[var(--line-strong)] disabled:opacity-50"
+                  />
+                </div>
+                <div>
+                  <label
+                    htmlFor="email-texto"
+                    className="mb-1 block text-[11px] font-semibold text-[var(--ink)]"
+                  >
+                    Texto
+                  </label>
+                  <textarea
+                    id="email-texto"
+                    value={textoEmail}
+                    onChange={(event) => setTextoEmail(event.target.value)}
+                    disabled={emailConfigurado !== true || enviandoEmail}
+                    required
+                    maxLength={5000}
+                    rows={3}
+                    placeholder="Texto do e-mail"
+                    className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2 text-[12px] text-[var(--ink)] outline-none focus:border-[var(--line-strong)] disabled:opacity-50"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  disabled={emailConfigurado !== true || enviandoEmail}
+                  className="btn-primary disabled:opacity-50"
                 >
-                  Texto
-                </label>
-                <textarea
-                  id="email-texto"
-                  value={textoEmail}
-                  onChange={(event) => setTextoEmail(event.target.value)}
-                  disabled
-                  rows={3}
-                  placeholder="Texto do e-mail"
-                  className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2 text-[12px] text-[var(--ink)] outline-none focus:border-[var(--line-strong)] disabled:opacity-50"
-                />
-              </div>
-              <button
-                type="button"
-                disabled
-                title="Envio por e-mail em breve"
-                className="btn-primary disabled:opacity-50"
-              >
-                Enviar e-mail (em breve)
-              </button>
+                  {enviandoEmail ? 'Enviando…' : 'Enviar e-mail'}
+                </button>
+              </form>
+            </div>
+
+            <div className="mt-4 border-t border-[var(--line)] pt-4">
+              <h3 className="text-[12px] font-bold text-[var(--ink)]">
+                E-mails enviados
+              </h3>
+              {carregandoBroadcastsEmail && (
+                <p className="mt-2 text-[12px] text-[var(--muted)]">
+                  Carregando e-mails…
+                </p>
+              )}
+              {!carregandoBroadcastsEmail && broadcastsEmail.length === 0 && (
+                <p className="mt-2 text-[12px] text-[var(--muted)]">
+                  Nenhum e-mail enviado ainda.
+                </p>
+              )}
+              <ul className="mt-2 space-y-3">
+                {broadcastsEmail.map((broadcast) => (
+                  <li
+                    key={broadcast.id}
+                    className="rounded-xl border border-[var(--line)] bg-[var(--panel-soft)] px-4 py-3"
+                  >
+                    <p className="text-[12px] font-semibold text-[var(--ink)]">
+                      {broadcast.assunto}
+                    </p>
+                    <p className="mt-0.5 text-[12px] leading-5 text-[var(--ink-soft)]">
+                      {broadcast.texto}
+                    </p>
+                    <div className="mt-1 flex flex-wrap items-center gap-2">
+                      <p className="text-[11px] text-[var(--muted)]">
+                        {formatDate(broadcast.criadoEm)} ·{' '}
+                        {broadcast.enviados} de {broadcast.totalDestinatarios}{' '}
+                        {broadcast.totalDestinatarios === 1
+                          ? 'nutricionista'
+                          : 'nutricionistas'}{' '}
+                        · por {broadcast.remetenteNome}
+                      </p>
+                      {broadcast.status === 'enviado' && (
+                        <span className="rounded-full bg-[var(--green-soft)] px-2 py-0.5 text-[11px] font-semibold text-[var(--green-text)]">
+                          Enviado
+                        </span>
+                      )}
+                      {broadcast.status === 'parcial' && (
+                        <span className="rounded-full bg-[var(--amber-soft)] px-2 py-0.5 text-[11px] font-semibold text-[var(--amber-text)]">
+                          Parcial · {broadcast.falhas}{' '}
+                          {broadcast.falhas === 1 ? 'falha' : 'falhas'}
+                        </span>
+                      )}
+                      {broadcast.status === 'falha' && (
+                        <span className="rounded-full bg-[var(--red-soft)] px-2 py-0.5 text-[11px] font-semibold text-[var(--red-text)]">
+                          Falha no envio
+                        </span>
+                      )}
+                    </div>
+                  </li>
+                ))}
+              </ul>
             </div>
           </section>
           )}

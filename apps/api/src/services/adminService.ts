@@ -13,12 +13,16 @@ import {
   type CancelarAssinaturaInput,
   type ConcederVipInput,
   type DesbloquearUsuarioInput,
+  type EmailBroadcast,
+  type EmailBroadcastCreateInput,
+  type EmailBroadcastListResponse,
   type RevogarVipInput,
   type SenhaPadraoUpdate,
   type StatusAssinatura,
   type StatusCobrancaAssinatura,
 } from "@salgaapp/shared";
 import argon2 from "argon2";
+import { sendSimpleEmail, type SimpleEmail } from "../email.js";
 import type { SessionRepository } from "../repositories/sessionRepository.js";
 import type {
   AdminUserRow,
@@ -34,6 +38,7 @@ import type {
   PlataformaPlanoRow,
 } from "../repositories/adminPlatformRepository.js";
 import type { SystemSettingsRepository } from "../repositories/systemSettingsRepository.js";
+import type { EmailBroadcastRepository } from "../repositories/emailBroadcastRepository.js";
 import type { AuditRecorder } from "./auditService.js";
 
 export type AdminServiceResult<T> =
@@ -51,8 +56,20 @@ type AdminServiceDependencies = {
   cobrancas: ChargeRepository;
   plataforma: AdminPlatformRepository;
   configuracoesSistema: SystemSettingsRepository;
+  broadcastsEmail: EmailBroadcastRepository;
   audit: AuditRecorder;
+  /** Envio de e-mail injetável (testes usam um fake; produção usa o SES). */
+  enviarEmail?: (email: SimpleEmail) => Promise<void>;
 };
+
+/** SES configurado para envio: remetente + região (mesma regra do
+ * `emailStatus`). */
+function sesConfigurado(): boolean {
+  return Boolean(
+    process.env.SES_FROM &&
+      (process.env.SES_REGION ?? process.env.AWS_DEFAULT_REGION)
+  );
+}
 
 function planoPorId(planoId: string | null) {
   if (!planoId) return undefined;
@@ -670,8 +687,11 @@ export function createAdminService({
   cobrancas,
   plataforma,
   configuracoesSistema,
+  broadcastsEmail,
   audit,
+  enviarEmail: enviarEmailInjetado,
 }: AdminServiceDependencies) {
+  const enviarEmail = enviarEmailInjetado ?? sendSimpleEmail;
   return {
     async listUsers(
       sessionId: string,
@@ -1185,19 +1205,117 @@ export function createAdminService({
     },
 
     // Status do envio de e-mail do admin: só diz se o SES está
-    // configurado (remetente + região). O envio em si ainda não existe —
-    // depende do item 6 do roadmap (conta AWS, remetente verificado,
-    // saída do sandbox); a seção de e-mail fica bloqueada até lá.
+    // configurado (remetente + região).
     async emailStatus(
       sessionId: string
     ): Promise<AdminServiceResult<{ configurado: boolean }>> {
       const ownerId = await sessions.findSessionOwner(sessionId);
       if (!ownerId) return { success: false, reason: "UNAUTHORIZED" };
-      const configurado = Boolean(
-        process.env.SES_FROM &&
-          (process.env.SES_REGION ?? process.env.AWS_DEFAULT_REGION)
+      return { success: true, data: { configurado: sesConfigurado() } };
+    },
+
+    // Broadcast de e-mail do admin (PR 4): envia assunto + texto para
+    // todos os nutricionistas ativos (não bloqueados, exceto o próprio
+    // admin) via SES e persiste o registro do envio — quem enviou,
+    // assunto, destinatários/quantidade, data e status. Uma falha de
+    // envio para um destinatário não cancela os demais: o status final
+    // é "enviado" (todos), "parcial" (alguns) ou "falha" (nenhum), e o
+    // erro de cada destinatário fica no detalhe do registro.
+    async criarBroadcastEmail(
+      sessionId: string,
+      input: EmailBroadcastCreateInput
+    ): Promise<AdminServiceResult<{ broadcast: EmailBroadcast }>> {
+      const ownerId = await sessions.findSessionOwner(sessionId);
+      if (!ownerId) return { success: false, reason: "UNAUTHORIZED" };
+      if (!sesConfigurado()) {
+        return {
+          success: false,
+          reason: "INVALID_INPUT",
+          mensagem:
+            "O envio de e-mail ainda não está configurado (SES).",
+        };
+      }
+      const destinatarios = (await nutritionists.findAtivos()).filter(
+        (nutricionista) => nutricionista.id !== ownerId
       );
-      return { success: true, data: { configurado } };
+      if (destinatarios.length === 0) {
+        return {
+          success: false,
+          reason: "INVALID_INPUT",
+          mensagem: "Nenhum nutricionista ativo para receber o e-mail.",
+        };
+      }
+      const resultados: {
+        nutricionistaId: string;
+        email: string;
+        enviado: boolean;
+        erro: string | null;
+        enviadoEm: Date | null;
+      }[] = [];
+      for (const destinatario of destinatarios) {
+        try {
+          await enviarEmail({
+            to: destinatario.email,
+            subject: input.assunto,
+            text: input.texto,
+          });
+          resultados.push({
+            nutricionistaId: destinatario.id,
+            email: destinatario.email,
+            enviado: true,
+            erro: null,
+            enviadoEm: new Date(),
+          });
+        } catch (error) {
+          resultados.push({
+            nutricionistaId: destinatario.id,
+            email: destinatario.email,
+            enviado: false,
+            erro:
+              error instanceof Error ? error.message : "Falha no envio.",
+            enviadoEm: null,
+          });
+        }
+      }
+      const enviados = resultados.filter((item) => item.enviado).length;
+      const falhas = resultados.length - enviados;
+      const broadcast = await broadcastsEmail.criar({
+        remetenteId: ownerId,
+        assunto: input.assunto,
+        texto: input.texto,
+        totalDestinatarios: resultados.length,
+        enviados,
+        falhas,
+        status:
+          falhas === 0 ? "enviado" : enviados === 0 ? "falha" : "parcial",
+        destinatarios: resultados,
+      });
+      await audit.record({
+        nutricionistaId: ownerId,
+        acao: "EMAIL_BROADCAST_ENVIADO",
+        entidade: "broadcast_email",
+        entidadeId: broadcast.id,
+        detalhes: `Broadcast de e-mail enviado: "${input.assunto}" — ${enviados}/${resultados.length} entregues.`,
+      });
+      return { success: true, data: { broadcast } };
+    },
+
+    // Broadcasts de e-mail enviados pelo admin, mais recentes primeiro.
+    async listarBroadcastsEmail(
+      sessionId: string,
+      page: number,
+      pageSize: number
+    ): Promise<AdminServiceResult<EmailBroadcastListResponse>> {
+      const ownerId = await sessions.findSessionOwner(sessionId);
+      if (!ownerId) return { success: false, reason: "UNAUTHORIZED" };
+      const { items, total } = await broadcastsEmail.listar(
+        (page - 1) * pageSize,
+        pageSize
+      );
+      return {
+        success: true,
+        data: { broadcasts: { items, page, pageSize, total } },
+      };
     },
 
     // Modo persona (ver docs/decisoes.md): o admin passa a agir em nome

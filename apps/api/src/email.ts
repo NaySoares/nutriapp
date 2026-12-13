@@ -5,6 +5,13 @@ export type PasswordResetEmail = {
   token: string;
 };
 
+/** Um e-mail simples (texto): assunto + corpo em texto plano. */
+export type SimpleEmail = {
+  to: string;
+  subject: string;
+  text: string;
+};
+
 export type VerificationEmail = {
   to: string;
   token: string;
@@ -73,6 +80,61 @@ export async function sendVerificationEmail({ to, token }: VerificationEmail): P
       }
     }
   }));
+}
+
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+async function sendEmail({
+  to,
+  subject,
+  text,
+  html,
+}: {
+  to: string;
+  subject: string;
+  text: string;
+  html: string;
+}): Promise<void> {
+  const client = new SESv2Client({
+    region: process.env.SES_REGION ?? process.env.AWS_DEFAULT_REGION,
+  });
+  await client.send(
+    new SendEmailCommand({
+      FromEmailAddress: sesFrom(),
+      Destination: { ToAddresses: [to] },
+      Content: {
+        Simple: {
+          Subject: { Data: subject, Charset: "UTF-8" },
+          Body: {
+            Text: { Data: text, Charset: "UTF-8" },
+            Html: { Data: html, Charset: "UTF-8" },
+          },
+        },
+      },
+    })
+  );
+}
+
+/** Envio genérico via SES (mesma identidade remetente do reset de
+ * senha). O corpo em texto plano vira HTML só com quebras de linha —
+ * sem interpretar marcação do remetente. */
+export async function sendSimpleEmail({
+  to,
+  subject,
+  text,
+}: SimpleEmail): Promise<void> {
+  await sendEmail({
+    to,
+    subject,
+    text,
+    html: escapeHtml(text).replace(/\n/g, "<br>"),
+  });
 }
 
 export async function sendPasswordResetEmail({ to, token }: PasswordResetEmail): Promise<void> {

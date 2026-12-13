@@ -264,6 +264,7 @@ export async function buildApp(
       cobrancas: repositories.cobrancas,
       plataforma: repositories.plataforma,
       configuracoesSistema: repositories.configuracoesSistema,
+      broadcastsEmail: repositories.broadcastsEmail,
       audit: auditService,
     }),
     notificacoes: notificationService,
@@ -471,6 +472,8 @@ export async function buildApp(
     adminApp.get("/admin/notificacoes", admin.listarAvisos);
     adminApp.delete("/admin/notificacoes/:id", admin.removerAviso);
     adminApp.get("/admin/email/status", admin.emailStatus);
+    adminApp.post("/admin/email/broadcasts", admin.criarBroadcastEmail);
+    adminApp.get("/admin/email/broadcasts", admin.listarBroadcastsEmail);
   });
 
 
