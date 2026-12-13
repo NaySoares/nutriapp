@@ -49,6 +49,14 @@ function nutritionistsMock(
       criadoEm: new Date(),
       atualizadoEm: new Date(),
     }),
+    updateEmail: async (_id: string, email: string) => ({
+      id: OWNER_ID,
+      email,
+      nome: "Maria",
+      crn: null,
+      logoPath: null,
+      papel: "NUTRICIONISTA",
+    }),
     resetPasswordToDefault: async () => ({
       id: OWNER_ID,
       nome: "Maria",

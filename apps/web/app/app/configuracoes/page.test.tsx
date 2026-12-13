@@ -397,6 +397,140 @@ describe("SettingsPage — logo do consultório", () => {
   });
 });
 
+describe("SettingsPage — troca de e-mail", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    useAuthStore.setState({ user, isAuthenticated: true });
+    apiMock.apiRequest.mockImplementation(async (path: string) => {
+      if (path === "/me/settings") return { configuracoes: settings };
+      throw new Error(`rota não mockada: ${path}`);
+    });
+  });
+
+  async function openContaTab() {
+    renderPage();
+    await waitForLoaded();
+    fireEvent.click(screen.getByRole("button", { name: /Conta/ }));
+    await waitFor(() =>
+      expect(screen.getByText("Trocar e-mail")).toBeInTheDocument(),
+    );
+  }
+
+  it("mostra o bloco de troca de e-mail com o botão desabilitado sem e-mail novo ou sem senha atual", async () => {
+    await openContaTab();
+
+    expect(
+      screen.getByPlaceholderText("Novo e-mail"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByPlaceholderText("Senha atual"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Enviar confirmação" }),
+    ).toBeDisabled();
+  });
+
+  it("envia o pedido para /me/email/change-request e avisa para onde foi a confirmação", async () => {
+    apiMock.apiRequest.mockImplementation(async (path: string) => {
+      if (path === "/me/settings") return { configuracoes: settings };
+      if (path === "/me/email/change-request") return { status: "ok" };
+      throw new Error(`rota não mockada: ${path}`);
+    });
+    await openContaTab();
+
+    fireEvent.change(screen.getByPlaceholderText("Novo e-mail"), {
+      target: { value: "ana.nova@example.com" },
+    });
+    fireEvent.change(screen.getByPlaceholderText("Senha atual"), {
+      target: { value: "senha-correta-123" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Enviar confirmação" }));
+
+    await waitFor(() =>
+      expect(apiMock.apiRequest).toHaveBeenCalledWith(
+        "/me/email/change-request",
+        expect.objectContaining({
+          method: "POST",
+          data: { novoEmail: "ana.nova@example.com", senhaAtual: "senha-correta-123" },
+        }),
+      ),
+    );
+    expect(
+      screen.getByText(
+        "Confirmação enviada para ana.nova@example.com. Confira a caixa de entrada do novo endereço.",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("não envia o pedido quando o novo e-mail é igual ao atual", async () => {
+    await openContaTab();
+
+    fireEvent.change(screen.getByPlaceholderText("Novo e-mail"), {
+      target: { value: "ana@example.com" },
+    });
+    fireEvent.change(screen.getByPlaceholderText("Senha atual"), {
+      target: { value: "senha-correta-123" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Enviar confirmação" }));
+
+    expect(apiMock.apiRequest).not.toHaveBeenCalledWith(
+      "/me/email/change-request",
+      expect.anything(),
+    );
+  });
+
+  it("mostra erro quando o novo e-mail já é de outra conta", async () => {
+    const { toast } = await import("sonner");
+    apiMock.apiRequest.mockImplementation(async (path: string) => {
+      if (path === "/me/settings") return { configuracoes: settings };
+      if (path === "/me/email/change-request") {
+        throw new FakeApiError("Já existe uma conta com este e-mail.", 409);
+      }
+      throw new Error(`rota não mockada: ${path}`);
+    });
+    await openContaTab();
+
+    fireEvent.change(screen.getByPlaceholderText("Novo e-mail"), {
+      target: { value: "outra@example.com" },
+    });
+    fireEvent.change(screen.getByPlaceholderText("Senha atual"), {
+      target: { value: "senha-correta-123" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Enviar confirmação" }));
+
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith(
+        "Já existe uma conta com este e-mail.",
+      ),
+    );
+  });
+  it("mostra erro quando a senha atual está incorreta", async () => {
+    const { toast } = await import("sonner");
+    apiMock.apiRequest.mockImplementation(async (path: string) => {
+      if (path === "/me/settings") return { configuracoes: settings };
+      if (path === "/me/email/change-request") {
+        throw new FakeApiError("A senha atual está incorreta.", 400);
+      }
+      throw new Error(`rota não mockada: ${path}`);
+    });
+    await openContaTab();
+
+    fireEvent.change(screen.getByPlaceholderText("Novo e-mail"), {
+      target: { value: "ana.nova@example.com" },
+    });
+    fireEvent.change(screen.getByPlaceholderText("Senha atual"), {
+      target: { value: "senha-errada" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Enviar confirmação" }));
+
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith(
+        "A senha atual está incorreta.",
+      ),
+    );
+  });
+});
+
 describe("SettingsPage — plano e cobrança", () => {
   const assignMock = vi.fn();
   const originalLocation = window.location;

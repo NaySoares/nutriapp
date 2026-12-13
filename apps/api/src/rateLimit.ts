@@ -28,6 +28,10 @@ export const AUTH_RATE_LIMITS = {
   forgotPassword: { max: 5, timeWindow: "1 hour" },
   /** Tentativa de adivinhar token: 10 tentativas por IP a cada 15 minutos. */
   resetPassword: { max: 10, timeWindow: "15 minutes" },
+  /** Tentativa de adivinhar o token de confirmação da troca de e-mail: mesmo limite do reset. */
+  emailChangeConfirm: { max: 10, timeWindow: "15 minutes" },
+  /** Tentativa de adivinhar o token de cancelamento da troca ("Não fui eu"): mesmo limite do reset. */
+  emailChangeCancel: { max: 10, timeWindow: "15 minutes" },
   /** Renovação de sessão: limite folgado, só contra cliente com defeito. */
   refresh: { max: 60, timeWindow: "15 minutes" },
 } as const;
