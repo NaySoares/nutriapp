@@ -742,7 +742,7 @@ model ConfiguracaoNutricionista {
   primeiroDiaSemana        String   @default("segunda") @map("primeiro_dia_semana")
 
   // Lembretes (JSON: { consulta: { ativo, canal, antecedenciaHoras }, retorno: {...}, fechamentoMes: { ativo, canal } })
-  // Canal "email" só guarda a preferência: o disparo por e-mail ainda não existe (só SES de recuperação de senha, sem agendador).
+  // Canal "email"/"ambos": o agendador envia os avisos por e-mail via SES (ver notificationEmailService.ts).
   lembretes                Json     @default("{\"consulta\": {\"ativo\": true, \"canal\": \"sistema\", \"antecedenciaHoras\": 24}, \"retorno\": {\"ativo\": true, \"canal\": \"sistema\", \"antecedenciaHoras\": 24}, \"fechamentoMes\": {\"ativo\": true, \"canal\": \"sistema\"}}") @map("lembretes")
   intervaloRetornoPadraoDias Int    @default(30) @map("intervalo_retorno_padrao_dias")
   // Horas antes da consulta a partir das quais o cancelamento pede confirmação (0 = sem aviso).
@@ -843,6 +843,8 @@ model Notificacao {
   // a mesma chave nunca gera duas linhas, nem na criação por evento nem
   // na derivação de leitura (ver docs/decisoes.md).
   chave           String          @unique
+  /** Quando o e-mail deste aviso foi enviado (null = ainda não enviado). */
+  emailEnviadoEm  DateTime?       @map("email_enviado_em")
   criadoEm        DateTime        @default(now()) @map("criado_em")
   atualizadoEm    DateTime        @updatedAt @map("atualizado_em")
 

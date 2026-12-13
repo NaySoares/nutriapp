@@ -60,6 +60,25 @@ export type NotificacaoParaDispensa = {
   loteId: string | null;
 };
 
+/** Notificação aguardando o e-mail (ainda sem `emailEnviadoEm`). */
+export type NotificacaoParaEmail = {
+  id: string;
+  tipo: NotificationKind;
+  titulo: string;
+  mensagem: string;
+  link: string | null;
+  criadoEm: Date;
+};
+
+const notificacaoParaEmailSelect = {
+  id: true,
+  tipo: true,
+  titulo: true,
+  mensagem: true,
+  link: true,
+  criadoEm: true,
+} satisfies Prisma.NotificacaoSelect;
+
 type NotificacaoDispensadaRow = {
   nutricionistaId: string;
   chave: string;
@@ -261,6 +280,38 @@ export function createNotificationRepository(
       return db.notificacao.count({
         where: { nutricionistaId, lida: false },
       });
+    },
+
+    // --- E-mail (ver notificationEmailService.ts) ----------------------
+    // Avisos dos tipos com envio por e-mail cujo e-mail ainda não foi
+    // enviado. Só os tipos elegíveis entram — o sino tem outros tipos
+    // (consulta amanhã, consulta vencida, pagamento pendente, aviso do
+    // admin) que não vão por e-mail.
+    async listarPendentesDeEmail(
+      nutricionistaId: string,
+      tipos: NotificationKind[]
+    ): Promise<NotificacaoParaEmail[]> {
+      const rows = await db.notificacao.findMany({
+        where: {
+          nutricionistaId,
+          tipo: { in: tipos },
+          emailEnviadoEm: null,
+        },
+        orderBy: { criadoEm: "asc" },
+        take: 100,
+        select: notificacaoParaEmailSelect,
+      });
+      return rows;
+    },
+
+    // Marca o e-mail como enviado. Só marca quando ainda não estava
+    // marcado: se dois ticks concorrerem, só o primeiro envia.
+    async marcarEmailEnviado(id: string, enviadoEm: Date): Promise<boolean> {
+      const { count } = await db.notificacao.updateMany({
+        where: { id, emailEnviadoEm: null },
+        data: { emailEnviadoEm: enviadoEm },
+      });
+      return count > 0;
     },
 
     async markAsRead(

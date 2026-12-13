@@ -43,6 +43,8 @@ export type NotificationServiceDependencies = {
   reports: ReportRepository;
   nutritionists: NutritionistRepository;
   audit: AuditRecorder;
+  /** Envio por e-mail dos avisos (opcional: sem ele só o sino funciona). */
+  emails?: NotificationEmailSender;
 };
 
 // Interface mínima usada por outros serviços (ex.: agendamentos) para
@@ -50,6 +52,15 @@ export type NotificationServiceDependencies = {
 // falha ao notificar nunca pode quebrar a operação principal.
 export type NotificationCreator = {
   criar(input: NotificationCreateInput): Promise<void>;
+};
+
+// Envio por e-mail dos avisos (ver notificationEmailService.ts).
+export type NotificationEmailSender = {
+  enviarPendentes(): Promise<{
+    enviados: number;
+    ignorados: number;
+    falhas: number;
+  }>;
 };
 
 function somarDias(data: string, dias: number): string {
@@ -89,6 +100,7 @@ export function createNotificationService({
   reports,
   nutritionists,
   audit,
+  emails,
 }: NotificationServiceDependencies) {
   type ConfigConsultorio = {
     timezone: string;
@@ -527,6 +539,17 @@ export function createNotificationService({
           // Segue para o próximo nutricionista.
         }
       }
+    },
+
+    // Envio por e-mail dos avisos pendentes (usado pelo agendador, logo
+    // após o motor de regras). Sem o serviço de e-mail, não faz nada.
+    async enviarEmailsPendentes(): Promise<{
+      enviados: number;
+      ignorados: number;
+      falhas: number;
+    }> {
+      if (!emails) return { enviados: 0, ignorados: 0, falhas: 0 };
+      return emails.enviarPendentes();
     },
 
     // Aviso do admin: uma linha por destinatário, mesmo lote. O remetente
