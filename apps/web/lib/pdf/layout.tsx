@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { Document, Image, Page, Text, View } from "@react-pdf/renderer";
+import { nomeComPrefixo } from "@salgaapp/shared";
 import type { PerfilConsultorio } from "../pdf-cabecalho";
 import { estilosPdf } from "./estilos";
 
@@ -29,7 +30,9 @@ export function CabecalhoPdf({
     <View>
       <View style={estilosPdf.cabecalho}>
         <View>
-          <Text style={estilosPdf.cabecalhoNome}>{perfil.nome}</Text>
+          <Text style={estilosPdf.cabecalhoNome}>
+            {nomeComPrefixo(perfil.nome, perfil.prefixoNome)}
+          </Text>
           <Text style={estilosPdf.cabecalhoCrn}>
             {perfil.crn
               ? `Nutricionista — CRN ${perfil.crn}`
@@ -75,7 +78,11 @@ export function PdfLayout({
   children: ReactNode;
 }) {
   return (
-    <Document title={titulo} author={perfil.nome} creator="SalgaApp">
+    <Document
+      title={titulo}
+      author={nomeComPrefixo(perfil.nome, perfil.prefixoNome)}
+      creator="SalgaApp"
+    >
       <Page size="A4" style={estilosPdf.pagina}>
         <View fixed>
           <CabecalhoPdf perfil={perfil} titulo={titulo} />

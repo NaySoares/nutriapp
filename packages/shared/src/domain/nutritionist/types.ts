@@ -1,5 +1,5 @@
 import type { z } from "zod";
-import type { Papel } from "./constants.js";
+import type { Papel, PrefixoNome } from "./constants.js";
 import type {
   nutritionistCreateSchema,
   nutritionistUpdateSchema,
@@ -8,6 +8,8 @@ import type {
 export type User = {
   id: string;
   nome: string;
+  /** Prefixo de exibição ("dr"/"dra"); null = nenhum. Ver `nomeComPrefixo`. */
+  prefixoNome: PrefixoNome | null;
   email: string;
   role: Papel;
   crn: string | null;

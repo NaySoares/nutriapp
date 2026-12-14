@@ -172,13 +172,18 @@ export default function FinancePage() {
   async function loadProfile(): Promise<PerfilConsultorio> {
     if (profileRef.current) return profileRef.current;
     const response = await apiRequest<{
-      nutricionista: { nome: string; crn: string | null };
+      nutricionista: {
+        nome: string;
+        prefixoNome?: 'dr' | 'dra' | null;
+        crn: string | null;
+      };
     }>('/me');
     // Best-effort: sem logo, o perfil segue só com nome e CRN e o
     // cabeçalho do PDF não muda.
     const logo = await carregarLogoConsultorio();
     profileRef.current = {
       nome: response.nutricionista.nome,
+      prefixoNome: response.nutricionista.prefixoNome ?? null,
       crn: response.nutricionista.crn,
       ...(logo ? { logo } : {}),
     };

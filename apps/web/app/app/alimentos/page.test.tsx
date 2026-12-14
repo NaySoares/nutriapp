@@ -200,6 +200,7 @@ describe("FoodsPage — modo persona", () => {
     const admin: User = {
       id: "admin-1",
       nome: "Admin",
+      prefixoNome: null,
       email: "admin@example.com",
       role: "ADMINISTRADOR",
       crn: null,

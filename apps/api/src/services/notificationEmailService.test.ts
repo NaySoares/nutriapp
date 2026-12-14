@@ -15,6 +15,7 @@ function adminRow(overrides: Partial<AdminUserRow> = {}): AdminUserRow {
   return {
     id: NUTRI_ID,
     nome: "Ana Souza",
+    prefixoNome: null,
     email: "ana@example.com",
     crn: null,
     papel: "NUTRICIONISTA",

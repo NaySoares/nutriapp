@@ -4,6 +4,7 @@ import {
   DEFAULT_SETTINGS,
   horaNoFuso,
   hojeNoFuso,
+  nomeComPrefixo,
   TIPOS_CONSULTA_LABELS,
   type AdminBroadcast,
   type AdminBroadcastCreateInput,
@@ -681,7 +682,7 @@ export function createNotificationService({
       const nomes = new Map(
         (await nutritionists.findAllWithSubscription()).map((nutricionista) => [
           nutricionista.id,
-          nutricionista.nome,
+          nomeComPrefixo(nutricionista.nome, nutricionista.prefixoNome),
         ])
       );
       type DestinatarioInterno = {
