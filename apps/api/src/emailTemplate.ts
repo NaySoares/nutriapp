@@ -10,10 +10,10 @@
  * caixa de entrada). A versão em texto puro sai da mesma montagem,
  * com o mesmo conteúdo e o mesmo rodapé.
  *
- * Quem usa nesta PR: os transacionais de conta (verificação, aviso
- * ao dono, redefinição de senha, confirmação e aviso de troca de
- * e-mail). Lembretes e broadcast/individual do admin entram na PR
- * E2 usando esta mesma moldura.
+ * Quem usa: os transacionais de conta (verificação, aviso ao dono,
+ * redefinição de senha, confirmação e aviso de troca de e-mail, PR
+ * E1) e, desde a PR E2, os lembretes/notificações e o
+ * broadcast/individual do admin — todos na mesma moldura.
  */
 
 export type EmailTemplateAction = {
