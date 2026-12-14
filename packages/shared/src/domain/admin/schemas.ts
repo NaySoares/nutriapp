@@ -488,21 +488,45 @@ export const emailBroadcastStatusSchema = z.enum([
 
 export type EmailBroadcastStatus = z.infer<typeof emailBroadcastStatusSchema>;
 
-/** Corpo de POST /admin/email/broadcasts: assunto + texto, enviados
- * para todos os nutricionistas ativos. Sem segmentação, agendamento,
- * templates ou anexos (escopo mínimo da PR 4). */
+/** Corpo de POST /admin/email/broadcasts: assunto + texto e o destino,
+ * no mesmo formato do aviso da central de notificações
+ * (`adminBroadcastCreateSchema`): `todos` envia para todos os
+ * nutricionistas ativos; `nutricionista` envia só para o escolhido
+ * (e-mail individual). Sem o campo, vale `todos` — o comportamento
+ * original do broadcast. Sem agendamento, templates ou anexos. */
 export const emailBroadcastCreateSchema = z.object({
   assunto: z.string().trim().min(1, "Informe o assunto.").max(200),
   texto: z.string().trim().min(1, "Informe o texto do e-mail.").max(5000),
+  destino: z
+    .discriminatedUnion("tipo", [
+      z.object({ tipo: z.literal("todos") }),
+      z.object({
+        tipo: z.literal("nutricionista"),
+        nutricionistaId: z.string().uuid(),
+      }),
+    ])
+    .default({ tipo: "todos" }),
 });
 
 export type EmailBroadcastCreateInput = z.infer<
   typeof emailBroadcastCreateSchema
 >;
 
-/** Um broadcast de e-mail enviado pelo admin: o registro do que foi
- * enviado (quem enviou, assunto, destinatários/quantidade, data e
- * status). O texto completo fica guardado para auditoria. */
+/** Um destinatário de um e-mail do admin, como a lista o devolve (a
+ * tela mostra "Para <nome>" quando há um só, igual ao aviso). */
+export const emailBroadcastDestinatarioSchema = z.object({
+  nutricionistaId: z.string().uuid(),
+  nome: z.string(),
+  email: z.string().email(),
+});
+
+export type EmailBroadcastDestinatario = z.infer<
+  typeof emailBroadcastDestinatarioSchema
+>;
+
+/** Um e-mail enviado pelo admin (broadcast ou individual): o registro
+ * do que foi enviado (quem enviou, assunto, destinatários/quantidade,
+ * data e status). O texto completo fica guardado para auditoria. */
 export const emailBroadcastSchema = z.object({
   id: z.string().uuid(),
   assunto: z.string(),
@@ -513,6 +537,7 @@ export const emailBroadcastSchema = z.object({
   enviados: z.number().int(),
   falhas: z.number().int(),
   status: emailBroadcastStatusSchema,
+  destinatarios: z.array(emailBroadcastDestinatarioSchema),
   criadoEm: z.string().datetime({ offset: true }),
 });
 

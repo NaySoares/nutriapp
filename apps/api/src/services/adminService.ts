@@ -1250,13 +1250,20 @@ export function createAdminService({
       return { success: true, data: { configurado: sesConfigurado() } };
     },
 
-    // Broadcast de e-mail do admin (PR 4): envia assunto + texto para
-    // todos os nutricionistas ativos (não bloqueados, exceto o próprio
-    // admin) via SES e persiste o registro do envio — quem enviou,
-    // assunto, destinatários/quantidade, data e status. Uma falha de
-    // envio para um destinatário não cancela os demais: o status final
-    // é "enviado" (todos), "parcial" (alguns) ou "falha" (nenhum), e o
-    // erro de cada destinatário fica no detalhe do registro.
+    // E-mail do admin: assunto + texto via SES, com o mesmo destino do
+    // aviso da central de notificações — `todos` (broadcast para os
+    // nutricionistas ativos: papel NUTRICIONISTA, não bloqueados,
+    // exceto o próprio admin) ou `nutricionista` (individual, só para
+    // o escolhido). O individual segue as regras do broadcast: alvo
+    // precisa existir, ser nutricionista, não ser o próprio admin e
+    // não estar bloqueado — bloqueado não recebe nem no broadcast nem
+    // no individual (o status da assinatura não entra: "ativo" aqui é
+    // não bloqueado, igual ao `findAtivos`). Persiste o registro do
+    // envio — quem enviou, assunto, destinatários/quantidade, data e
+    // status. Uma falha de envio para um destinatário não cancela os
+    // demais: o status final é "enviado" (todos), "parcial" (alguns)
+    // ou "falha" (nenhum), e o erro de cada destinatário fica no
+    // detalhe do registro.
     async criarBroadcastEmail(
       sessionId: string,
       input: EmailBroadcastCreateInput
@@ -1272,15 +1279,49 @@ export function createAdminService({
             "O envio de e-mail ainda não está configurado (SES).",
         };
       }
-      const destinatarios = (await nutritionists.findAtivos()).filter(
-        (nutricionista) => nutricionista.id !== ownerId
-      );
-      if (destinatarios.length === 0) {
-        return {
-          success: false,
-          reason: "INVALID_INPUT",
-          mensagem: "Nenhum nutricionista ativo para receber o e-mail.",
-        };
+      let destinatarios: { id: string; nome: string; email: string }[];
+      if (input.destino.tipo === "nutricionista") {
+        const alvo = await nutritionists.findWithSubscription(
+          input.destino.nutricionistaId
+        );
+        if (!alvo) return { success: false, reason: "NOT_FOUND" };
+        if (alvo.id === ownerId) {
+          return {
+            success: false,
+            reason: "INVALID_INPUT",
+            mensagem: "Você não pode enviar e-mail para você mesmo.",
+          };
+        }
+        if (alvo.papel !== "NUTRICIONISTA") {
+          return {
+            success: false,
+            reason: "INVALID_INPUT",
+            mensagem:
+              "O e-mail individual só pode ser enviado para um nutricionista.",
+          };
+        }
+        if (alvo.bloqueadoEm !== null) {
+          return {
+            success: false,
+            reason: "INVALID_INPUT",
+            mensagem:
+              "Este nutricionista está bloqueado e não recebe e-mails do administrador.",
+          };
+        }
+        destinatarios = [
+          { id: alvo.id, nome: alvo.nome, email: alvo.email },
+        ];
+      } else {
+        destinatarios = (await nutritionists.findAtivos()).filter(
+          (nutricionista) => nutricionista.id !== ownerId
+        );
+        if (destinatarios.length === 0) {
+          return {
+            success: false,
+            reason: "INVALID_INPUT",
+            mensagem: "Nenhum nutricionista ativo para receber o e-mail.",
+          };
+        }
       }
       const resultados: {
         nutricionistaId: string;
@@ -1327,12 +1368,17 @@ export function createAdminService({
           falhas === 0 ? "enviado" : enviados === 0 ? "falha" : "parcial",
         destinatarios: resultados,
       });
+      const individual = input.destino.tipo === "nutricionista";
       await audit.record({
         nutricionistaId: ownerId,
-        acao: "EMAIL_BROADCAST_ENVIADO",
+        acao: individual
+          ? "EMAIL_INDIVIDUAL_ENVIADO"
+          : "EMAIL_BROADCAST_ENVIADO",
         entidade: "broadcast_email",
         entidadeId: broadcast.id,
-        detalhes: `Broadcast de e-mail enviado: "${input.assunto}" — ${enviados}/${resultados.length} entregues.`,
+        detalhes: individual
+          ? `E-mail individual enviado para ${destinatarios[0]!.nome} (${destinatarios[0]!.email}): "${input.assunto}" — ${enviados}/${resultados.length} entregues.`
+          : `Broadcast de e-mail enviado: "${input.assunto}" — ${enviados}/${resultados.length} entregues.`,
       });
       return { success: true, data: { broadcast } };
     },

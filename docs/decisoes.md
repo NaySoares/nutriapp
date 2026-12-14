@@ -954,6 +954,13 @@
   cenários). Sem checagem visual (navegador) nesta PR — nenhuma tela
   mudou.
 
+## Admin — e-mail individual para um nutricionista (2026-12-14, lote paralelo item 3)
+
+- **Pedido**: "admin: permitir o envio de e-mail individual igual já existe na notificação." A aba E-mail da Administração ganha o mesmo select de destinatários do aviso: "Todos os nutricionistas ativos" (broadcast, como antes) ou um nutricionista escolhido (individual). Assunto + texto, com modal de confirmação mostrando para quem vai antes de enviar (fecha com ESC ou Voltar, sem enviar) — vale para os dois destinos, porque e-mail enviado não pode ser desfeito.
+- **API**: o mesmo `POST /admin/email/broadcasts`, agora com `destino` no formato do aviso (`{ tipo: "todos" }` ou `{ tipo: "nutricionista", nutricionistaId }`); sem o campo, vale `todos` (compatível com o broadcast original). Reaproveita o envio SES, o registro em `broadcasts_email`/`broadcasts_email_destinatarios` e a lista de enviados — sem migração nova. A resposta/lista passam a trazer `destinatarios` (id, nome, e-mail) e a tela mostra "Para <nome>" quando há um só, igual ao aviso.
+- **Quem pode receber o individual**: as regras do broadcast — nutricionista existente, não bloqueado, diferente do próprio admin; outro administrador também não recebe. Bloqueado não recebe nem no broadcast nem no individual. "Ativo" continua sendo não bloqueado (`findAtivos`): o status da assinatura não impede o envio. Alvo inexistente responde 404; os demais casos, 400 com a mensagem na tela.
+- **Auditoria**: o individual registra `EMAIL_INDIVIDUAL_ENVIADO` com nome e e-mail do destinatário nos detalhes; o broadcast segue `EMAIL_BROADCAST_ENVIADO`. Os dois códigos e a entidade `broadcast_email` ganharam rótulo na tela de auditoria (antes o broadcast aparecia com o código cru).
+- **Ressalvas**: o select lista os usuários da página carregada da aba Usuários (mesma limitação do select do aviso); envio real via SES não testado nesta PR (fake nos testes); sem checagem visual.
 ## Segurança — enumeração de contas fechada (2026-12-13, segurança item 2, A2)
 
 - **Problema**: o cadastro respondia 409 `EMAIL_JA_CADASTRADO` para e-mail que já tinha conta, e a recuperação de senha respondia 500 quando o e-mail existia e o SES falhava (200 quando não existia) — os dois entregavam a existência da conta para qualquer pessoa, sem login.

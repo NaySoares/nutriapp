@@ -316,8 +316,8 @@ export function createAdminController(deps: {
       return reply.send(result.data);
     },
 
-    // Broadcast de e-mail do admin: envia para os nutricionistas
-    // ativos e devolve o registro do envio.
+    // E-mail do admin: envia para todos os nutricionistas ativos ou
+    // para um só (destino, igual ao aviso) e devolve o registro.
     criarBroadcastEmail: async (
       request: FastifyRequest,
       reply: FastifyReply
@@ -342,7 +342,7 @@ export function createAdminController(deps: {
       );
     },
 
-    // Broadcasts de e-mail enviados pelo admin.
+    // E-mails enviados pelo admin (broadcast e individual).
     listarBroadcastsEmail: async (
       request: FastifyRequest,
       reply: FastifyReply

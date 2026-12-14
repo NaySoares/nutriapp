@@ -200,16 +200,66 @@ describe("admin — broadcast de e-mail", () => {
     enviados: 2,
     falhas: 0,
     status: "enviado",
+    destinatarios: [
+      {
+        nutricionistaId: "00000000-0000-4000-8000-000000000301",
+        nome: "Ana Souza",
+        email: "ana@example.com",
+      },
+      {
+        nutricionistaId: "00000000-0000-4000-8000-000000000302",
+        nome: "Bruno Lima",
+        email: "bruno@example.com",
+      },
+    ],
     criadoEm: "2026-12-13T10:00:00.000Z",
   };
 
-  it("aceita assunto e texto válidos", () => {
+  it("aceita assunto e texto válidos, com destino todos por padrão", () => {
+    const parsed = emailBroadcastCreateSchema.safeParse({
+      assunto: "Manutenção no sábado",
+      texto: "O sistema ficará fora do ar.",
+    });
+    expect(parsed.success).toBe(true);
+    if (parsed.success) {
+      expect(parsed.data.destino).toEqual({ tipo: "todos" });
+    }
+  });
+
+  it("aceita o destino individual, igual ao aviso, e rejeita alvo sem UUID", () => {
     expect(
       emailBroadcastCreateSchema.safeParse({
-        assunto: "Manutenção no sábado",
-        texto: "O sistema ficará fora do ar.",
+        assunto: "Assunto",
+        texto: "Texto.",
+        destino: { tipo: "nutricionista", nutricionistaId: ALVO_ID },
       }).success
     ).toBe(true);
+    expect(
+      emailBroadcastCreateSchema.safeParse({
+        assunto: "Assunto",
+        texto: "Texto.",
+        destino: { tipo: "nutricionista", nutricionistaId: "ana" },
+      }).success
+    ).toBe(false);
+    expect(
+      emailBroadcastCreateSchema.safeParse({
+        assunto: "Assunto",
+        texto: "Texto.",
+        destino: { tipo: "grupo" },
+      }).success
+    ).toBe(false);
+  });
+
+  it("tem rótulos de auditoria para o e-mail do admin", () => {
+    expect(AUDIT_ACTIONS.EMAIL_BROADCAST_ENVIADO).toBe(
+      "E-mail enviado para todos os nutricionistas"
+    );
+    expect(AUDIT_ACTIONS.EMAIL_INDIVIDUAL_ENVIADO).toBe(
+      "E-mail individual enviado"
+    );
+    expect(AUDIT_ENTIDADES.broadcast_email).toBe(
+      "E-mail do administrador"
+    );
   });
 
   it("rejeita assunto ou texto vazio e assunto longo demais", () => {

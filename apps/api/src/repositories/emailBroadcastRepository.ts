@@ -37,6 +37,14 @@ const broadcastSelect = {
   status: true,
   criadoEm: true,
   remetente: { select: { nome: true } },
+  destinatarios: {
+    select: {
+      nutricionistaId: true,
+      email: true,
+      nutricionista: { select: { nome: true } },
+    },
+    orderBy: { email: "asc" },
+  },
 } as const;
 
 type BroadcastRowDb = Prisma.BroadcastEmailGetPayload<{
@@ -54,6 +62,11 @@ function toRecord(row: BroadcastRowDb): EmailBroadcastRecord {
     enviados: row.enviados,
     falhas: row.falhas,
     status: row.status,
+    destinatarios: row.destinatarios.map((destinatario) => ({
+      nutricionistaId: destinatario.nutricionistaId,
+      nome: destinatario.nutricionista.nome,
+      email: destinatario.email,
+    })),
     criadoEm: row.criadoEm.toISOString(),
   };
 }

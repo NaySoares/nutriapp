@@ -109,6 +109,13 @@ function baseBroadcastsEmail(): Array<Record<string, unknown>> {
       status: "enviado",
       criadoEm: new Date("2026-12-13T10:00:00.000Z"),
       remetente: { nome: "Admin" },
+      destinatarios: [
+        {
+          nutricionistaId: "00000000-0000-4000-8000-000000000002",
+          email: "ana@example.com",
+          nutricionista: { nome: "Ana Souza" },
+        },
+      ],
     },
   ];
 }
@@ -1343,6 +1350,13 @@ else process.env.SESSION_SECRET = previousSecret;
         totalDestinatarios: 1,
         enviados: 1,
         falhas: 0,
+        destinatarios: [
+          {
+            nutricionistaId: "00000000-0000-4000-8000-000000000002",
+            nome: "Ana Souza",
+            email: "ana@example.com",
+          },
+        ],
       })
     );
   });
@@ -1390,6 +1404,24 @@ else process.env.SESSION_SECRET = previousSecret;
       url: "/admin/email/broadcasts",
       headers: authHeaders(),
       payload: { assunto: " ", texto: "Texto do aviso." },
+    });
+
+    expect(response.statusCode).toBe(400);
+  });
+
+  it("responde 400 no POST individual com destino sem UUID", async () => {
+    stubPapel = "ADMINISTRADOR";
+    stubUsers = baseUsers();
+
+    const response = await app.inject({
+      method: "POST",
+      url: "/admin/email/broadcasts",
+      headers: authHeaders(),
+      payload: {
+        assunto: "Aviso",
+        texto: "Texto do aviso.",
+        destino: { tipo: "nutricionista", nutricionistaId: "ana" },
+      },
     });
 
     expect(response.statusCode).toBe(400);
