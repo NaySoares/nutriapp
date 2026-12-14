@@ -304,3 +304,55 @@ describe("planRepository.aplicarTemplate", () => {
     ).resolves.toBeNull();
   });
 });
+
+describe("planRepository.listTemplates — visibilidade de rascunhos (M5)", () => {
+  function repoComCaptura() {
+    const wheres: unknown[] = [];
+    const db = {
+      plano: {
+        findMany: async (args: { where: unknown }) => {
+          wheres.push(args.where);
+          return [];
+        },
+        count: async (args: { where: unknown }) => {
+          wheres.push(args.where);
+          return 0;
+        },
+      },
+    } as unknown as Parameters<typeof createPlanRepository>[0];
+    return { repository: createPlanRepository(db), wheres };
+  }
+
+  it("não-admin: só publicado ou próprio, mesmo filtrando publicado=false e buscando texto", async () => {
+    const { repository, wheres } = repoComCaptura();
+
+    await repository.listTemplates(
+      { publicado: false, q: "emagrecimento" },
+      { ownerId: "nutri-1", isAdmin: false }
+    );
+
+    const esperado = {
+      modelo: true,
+      AND: [
+        { OR: [{ publicado: true }, { criadoPor: "nutri-1" }] },
+        {
+          OR: [
+            { nome: { contains: "emagrecimento", mode: "insensitive" } },
+            { descricao: { contains: "emagrecimento", mode: "insensitive" } },
+            { objetivo: { contains: "emagrecimento", mode: "insensitive" } },
+          ],
+        },
+      ],
+      publicado: false,
+    };
+    expect(wheres).toEqual([esperado, esperado]);
+  });
+
+  it("admin: sem restrição de visibilidade", async () => {
+    const { repository, wheres } = repoComCaptura();
+
+    await repository.listTemplates({}, { ownerId: "admin-1", isAdmin: true });
+
+    expect(wheres).toEqual([{ modelo: true }, { modelo: true }]);
+  });
+});

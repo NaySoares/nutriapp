@@ -652,3 +652,168 @@ describe("planService — auditoria", () => {
     });
   });
 });
+
+describe("planService — rascunhos de planos-modelo (M5)", () => {
+  const rascunhoAlheio = () =>
+    planoModeloRecord({ publicado: false, criadoPor: OTHER_ID });
+
+  it("listagem informa o viewer ao repositório (não-admin só vê publicado + próprios)", async () => {
+    const chamadas: unknown[] = [];
+    const svc = service({
+      plans: plansMock({
+        listTemplates: async (filters, viewer) => {
+          chamadas.push({ filters, viewer });
+          return { items: [], total: 0, page: 1, pageSize: 50 };
+        },
+      }),
+    });
+
+    await svc.list(SESSION_ID, { publicado: false });
+
+    expect(chamadas).toEqual([
+      {
+        filters: { publicado: false },
+        viewer: { ownerId: OWNER_ID, isAdmin: false },
+      },
+    ]);
+  });
+
+  it("listagem do admin informa isAdmin (vê todos os rascunhos)", async () => {
+    const viewers: unknown[] = [];
+    const svc = service({
+      nutritionists: nutritionistsMock("ADMINISTRADOR"),
+      plans: plansMock({
+        listTemplates: async (_filters, viewer) => {
+          viewers.push(viewer);
+          return { items: [], total: 0, page: 1, pageSize: 50 };
+        },
+      }),
+    });
+
+    await svc.list(SESSION_ID, {});
+
+    expect(viewers).toEqual([{ ownerId: OWNER_ID, isAdmin: true }]);
+  });
+
+  it("detalhe de rascunho alheio responde NOT_FOUND (nem a existência vaza)", async () => {
+    const svc = service({
+      plans: plansMock({ findTemplate: async () => rascunhoAlheio() }),
+    });
+
+    expect(await svc.get(SESSION_ID, "plan-id")).toEqual({
+      success: false,
+      reason: "NOT_FOUND",
+    });
+  });
+
+  it("detalhe do próprio rascunho e de publicado alheio continua acessível", async () => {
+    const proprio = service({
+      plans: plansMock({
+        findTemplate: async () =>
+          planoModeloRecord({ publicado: false, criadoPor: OWNER_ID }),
+      }),
+    });
+    expect((await proprio.get(SESSION_ID, "plan-id")).success).toBe(true);
+
+    const publicado = service({
+      plans: plansMock({
+        findTemplate: async () =>
+          planoModeloRecord({ publicado: true, criadoPor: OTHER_ID }),
+      }),
+    });
+    expect((await publicado.get(SESSION_ID, "plan-id")).success).toBe(true);
+  });
+
+  it("admin vê rascunho alheio no detalhe", async () => {
+    const svc = service({
+      nutritionists: nutritionistsMock("ADMINISTRADOR"),
+      plans: plansMock({ findTemplate: async () => rascunhoAlheio() }),
+    });
+
+    expect((await svc.get(SESSION_ID, "plan-id")).success).toBe(true);
+  });
+
+  it("duplicar e aplicar rascunho alheio respondem NOT_FOUND sem tocar no repositório", async () => {
+    const duplicateTemplate = vi.fn(async () => planoModeloRecord());
+    const aplicarTemplate = vi.fn(async () => ({
+      planoId: "patient-plan-id",
+      nome: "Emagrecimento",
+    }));
+    const svc = service({
+      plans: plansMock({
+        findTemplate: async () => rascunhoAlheio(),
+        duplicateTemplate,
+        aplicarTemplate,
+      }),
+    });
+
+    expect(await svc.duplicate(SESSION_ID, "plan-id")).toEqual({
+      success: false,
+      reason: "NOT_FOUND",
+    });
+    expect(await svc.aplicar(SESSION_ID, "plan-id", PATIENT_ID)).toEqual({
+      success: false,
+      reason: "NOT_FOUND",
+    });
+    expect(duplicateTemplate).not.toHaveBeenCalled();
+    expect(aplicarTemplate).not.toHaveBeenCalled();
+  });
+
+  it("editar/apagar rascunho alheio responde NOT_FOUND, não FORBIDDEN", async () => {
+    const svc = service({
+      plans: plansMock({ findTemplate: async () => rascunhoAlheio() }),
+    });
+
+    expect(await svc.update(SESSION_ID, "plan-id", { nome: "X" })).toEqual({
+      success: false,
+      reason: "NOT_FOUND",
+    });
+    expect(await svc.remove(SESSION_ID, "plan-id")).toEqual({
+      success: false,
+      reason: "NOT_FOUND",
+    });
+  });
+
+  it("em modo persona, o admin vê a biblioteca como o alvo (rascunho de terceiro some, o do alvo aparece)", async () => {
+    const ADMIN_ID = "123e4567-e89b-12d3-a456-426614174010";
+    const ALVO_ID = "123e4567-e89b-12d3-a456-426614174011";
+    const perfis: Record<string, { papel: string }> = {
+      [ADMIN_ID]: { papel: "ADMINISTRADOR" },
+      [ALVO_ID]: { papel: "NUTRICIONISTA" },
+    };
+    const nutritionists = {
+      findProfile: async (id: string) =>
+        perfis[id]
+          ? {
+              id,
+              email: `${id}@exemplo.com`,
+              nome: "Pessoa",
+              crn: null,
+              papel: perfis[id].papel,
+            }
+          : null,
+    } as unknown as NutritionistRepository;
+
+    const deTerceiro = service({
+      sessions: sessionsMock(ADMIN_ID),
+      nutritionists,
+      plans: plansMock({ findTemplate: async () => rascunhoAlheio() }),
+    });
+    expect(await deTerceiro.get(SESSION_ID, "plan-id", ALVO_ID)).toEqual({
+      success: false,
+      reason: "NOT_FOUND",
+    });
+
+    const doAlvo = service({
+      sessions: sessionsMock(ADMIN_ID),
+      nutritionists,
+      plans: plansMock({
+        findTemplate: async () =>
+          planoModeloRecord({ publicado: false, criadoPor: ALVO_ID }),
+      }),
+    });
+    expect((await doAlvo.get(SESSION_ID, "plan-id", ALVO_ID)).success).toBe(
+      true
+    );
+  });
+});

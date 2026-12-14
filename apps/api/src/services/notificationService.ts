@@ -102,6 +102,32 @@ export function createNotificationService({
   audit,
   emails,
 }: NotificationServiceDependencies) {
+  /**
+   * Defesa em profundidade (M9): a central de avisos revalida o papel
+   * ADMINISTRADOR dentro do serviço, não só no middleware de rota.
+   * Sessão inexistente continua UNAUTHORIZED; sessão válida sem papel
+   * de admin vira FORBIDDEN (403 no formato único de erro).
+   */
+  async function requireAdmin(
+    sessionId: string
+  ): Promise<
+    | { success: true; adminId: string }
+    | { success: false; reason: "UNAUTHORIZED" }
+    | { success: false; reason: "FORBIDDEN"; mensagem: string }
+  > {
+    const adminId = await sessions.findSessionOwner(sessionId);
+    if (!adminId) return { success: false, reason: "UNAUTHORIZED" };
+    const profile = await nutritionists.findProfile(adminId);
+    if (profile?.papel !== "ADMINISTRADOR") {
+      return {
+        success: false,
+        reason: "FORBIDDEN",
+        mensagem: "Acesso restrito a administradores.",
+      };
+    }
+    return { success: true, adminId };
+  }
+
   type ConfigConsultorio = {
     timezone: string;
     intervaloRetornoDias: number;
@@ -558,8 +584,9 @@ export function createNotificationService({
       sessionId: string,
       input: AdminBroadcastCreateInput
     ): Promise<CreateBroadcastResult> {
-      const adminId = await sessions.findSessionOwner(sessionId);
-      if (!adminId) return { success: false, reason: "UNAUTHORIZED" };
+      const admin = await requireAdmin(sessionId);
+      if (!admin.success) return admin;
+      const adminId = admin.adminId;
       let destinatarios: { id: string; nome: string }[];
       if (input.destino.tipo === "todos") {
         const todos = await nutritionists.findAllWithSubscription();
@@ -613,8 +640,9 @@ export function createNotificationService({
       page: number,
       pageSize: number
     ): Promise<ListBroadcastsResult> {
-      const adminId = await sessions.findSessionOwner(sessionId);
-      if (!adminId) return { success: false, reason: "UNAUTHORIZED" };
+      const admin = await requireAdmin(sessionId);
+      if (!admin.success) return admin;
+      const adminId = admin.adminId;
       const rows = await notificacoes.listByRemetente(adminId);
       const nomes = new Map(
         (await nutritionists.findAllWithSubscription()).map((nutricionista) => [
@@ -730,8 +758,9 @@ export function createNotificationService({
       sessionId: string,
       loteId: string
     ): Promise<DeleteBroadcastResult> {
-      const adminId = await sessions.findSessionOwner(sessionId);
-      if (!adminId) return { success: false, reason: "UNAUTHORIZED" };
+      const admin = await requireAdmin(sessionId);
+      if (!admin.success) return admin;
+      const adminId = admin.adminId;
       const rows = await notificacoes.listByRemetente(adminId);
       const doLote = rows.filter((row) => row.loteId === loteId);
       let titulo: string;

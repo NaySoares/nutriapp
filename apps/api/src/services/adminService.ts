@@ -45,7 +45,7 @@ export type AdminServiceResult<T> =
   | { success: true; data: T }
   | {
       success: false;
-      reason: "UNAUTHORIZED" | "NOT_FOUND" | "INVALID_INPUT";
+      reason: "UNAUTHORIZED" | "FORBIDDEN" | "NOT_FOUND" | "INVALID_INPUT";
       mensagem?: string;
     };
 
@@ -692,6 +692,34 @@ export function createAdminService({
   enviarEmail: enviarEmailInjetado,
 }: AdminServiceDependencies) {
   const enviarEmail = enviarEmailInjetado ?? sendSimpleEmail;
+
+  /**
+   * Defesa em profundidade (M9): o papel ADMINISTRADOR é revalidado
+   * dentro do serviço, não só no middleware de rota — se uma rota admin
+   * for registrada fora do grupo protegido, o serviço recusa mesmo
+   * assim. Sessão inexistente continua UNAUTHORIZED; sessão válida sem
+   * papel de admin vira FORBIDDEN (403 no formato único de erro).
+   */
+  const requireAdmin = async (
+    sessionId: string
+  ): Promise<
+    | { success: true; ownerId: string }
+    | { success: false; reason: "UNAUTHORIZED" }
+    | { success: false; reason: "FORBIDDEN"; mensagem: string }
+  > => {
+    const ownerId = await sessions.findSessionOwner(sessionId);
+    if (!ownerId) return { success: false, reason: "UNAUTHORIZED" };
+    const profile = await nutritionists.findProfile(ownerId);
+    if (profile?.papel !== "ADMINISTRADOR") {
+      return {
+        success: false,
+        reason: "FORBIDDEN",
+        mensagem: "Acesso restrito a administradores.",
+      };
+    }
+    return { success: true, ownerId };
+  };
+
   return {
     async listUsers(
       sessionId: string,
@@ -706,8 +734,8 @@ export function createAdminService({
         };
       }>
     > {
-      const ownerId = await sessions.findSessionOwner(sessionId);
-      if (!ownerId) return { success: false, reason: "UNAUTHORIZED" };
+      const admin = await requireAdmin(sessionId);
+      if (!admin.success) return admin;
 
       const { page, pageSize, ...filters } = query;
       const [rows, total] = await Promise.all([
@@ -737,8 +765,9 @@ export function createAdminService({
       targetId: string,
       input: AtualizarPapelInput
     ): Promise<AdminServiceResult<{ usuario: AdminUsuario }>> {
-      const ownerId = await sessions.findSessionOwner(sessionId);
-      if (!ownerId) return { success: false, reason: "UNAUTHORIZED" };
+      const admin = await requireAdmin(sessionId);
+      if (!admin.success) return admin;
+      const ownerId = admin.ownerId;
 
       const target = await nutritionists.findWithSubscription(targetId);
       if (!target) return { success: false, reason: "NOT_FOUND" };
@@ -795,8 +824,9 @@ export function createAdminService({
       targetId: string,
       input: CancelarAssinaturaInput
     ): Promise<AdminServiceResult<{ usuario: AdminUsuario }>> {
-      const ownerId = await sessions.findSessionOwner(sessionId);
-      if (!ownerId) return { success: false, reason: "UNAUTHORIZED" };
+      const admin = await requireAdmin(sessionId);
+      if (!admin.success) return admin;
+      const ownerId = admin.ownerId;
 
       const target = await nutritionists.findWithSubscription(targetId);
       if (!target) return { success: false, reason: "NOT_FOUND" };
@@ -846,8 +876,9 @@ export function createAdminService({
       targetId: string,
       input: ConcederVipInput
     ): Promise<AdminServiceResult<{ usuario: AdminUsuario }>> {
-      const ownerId = await sessions.findSessionOwner(sessionId);
-      if (!ownerId) return { success: false, reason: "UNAUTHORIZED" };
+      const admin = await requireAdmin(sessionId);
+      if (!admin.success) return admin;
+      const ownerId = admin.ownerId;
 
       const target = await nutritionists.findWithSubscription(targetId);
       if (!target) return { success: false, reason: "NOT_FOUND" };
@@ -890,8 +921,9 @@ export function createAdminService({
       targetId: string,
       input: RevogarVipInput
     ): Promise<AdminServiceResult<{ usuario: AdminUsuario }>> {
-      const ownerId = await sessions.findSessionOwner(sessionId);
-      if (!ownerId) return { success: false, reason: "UNAUTHORIZED" };
+      const admin = await requireAdmin(sessionId);
+      if (!admin.success) return admin;
+      const ownerId = admin.ownerId;
 
       const target = await nutritionists.findWithSubscription(targetId);
       if (!target) return { success: false, reason: "NOT_FOUND" };
@@ -935,8 +967,9 @@ export function createAdminService({
       targetId: string,
       input: BloquearUsuarioInput
     ): Promise<AdminServiceResult<{ usuario: AdminUsuario }>> {
-      const ownerId = await sessions.findSessionOwner(sessionId);
-      if (!ownerId) return { success: false, reason: "UNAUTHORIZED" };
+      const admin = await requireAdmin(sessionId);
+      if (!admin.success) return admin;
+      const ownerId = admin.ownerId;
 
       const target = await nutritionists.findWithSubscription(targetId);
       if (!target) return { success: false, reason: "NOT_FOUND" };
@@ -996,8 +1029,9 @@ export function createAdminService({
       targetId: string,
       input: DesbloquearUsuarioInput
     ): Promise<AdminServiceResult<{ usuario: AdminUsuario }>> {
-      const ownerId = await sessions.findSessionOwner(sessionId);
-      if (!ownerId) return { success: false, reason: "UNAUTHORIZED" };
+      const admin = await requireAdmin(sessionId);
+      if (!admin.success) return admin;
+      const ownerId = admin.ownerId;
 
       const target = await nutritionists.findWithSubscription(targetId);
       if (!target) return { success: false, reason: "NOT_FOUND" };
@@ -1029,8 +1063,8 @@ export function createAdminService({
     async getSenhaPadrao(
       sessionId: string
     ): Promise<AdminServiceResult<{ senhaPadrao: string | null }>> {
-      const ownerId = await sessions.findSessionOwner(sessionId);
-      if (!ownerId) return { success: false, reason: "UNAUTHORIZED" };
+      const admin = await requireAdmin(sessionId);
+      if (!admin.success) return admin;
       return {
         success: true,
         data: { senhaPadrao: await configuracoesSistema.getSenhaPadrao() },
@@ -1041,8 +1075,9 @@ export function createAdminService({
       sessionId: string,
       input: SenhaPadraoUpdate
     ): Promise<AdminServiceResult<{ senhaPadrao: string }>> {
-      const ownerId = await sessions.findSessionOwner(sessionId);
-      if (!ownerId) return { success: false, reason: "UNAUTHORIZED" };
+      const admin = await requireAdmin(sessionId);
+      if (!admin.success) return admin;
+      const ownerId = admin.ownerId;
       const senhaPadrao = await configuracoesSistema.updateSenhaPadrao(
         input.senhaPadrao,
         ownerId
@@ -1067,8 +1102,9 @@ export function createAdminService({
       sessionId: string,
       targetId: string
     ): Promise<AdminServiceResult<{ usuario: AdminUsuario }>> {
-      const ownerId = await sessions.findSessionOwner(sessionId);
-      if (!ownerId) return { success: false, reason: "UNAUTHORIZED" };
+      const admin = await requireAdmin(sessionId);
+      if (!admin.success) return admin;
+      const ownerId = admin.ownerId;
 
       const target = await nutritionists.findWithSubscription(targetId);
       if (!target) return { success: false, reason: "NOT_FOUND" };
@@ -1114,8 +1150,8 @@ export function createAdminService({
     async metrics(
       sessionId: string
     ): Promise<AdminServiceResult<AdminMetricasResponse>> {
-      const ownerId = await sessions.findSessionOwner(sessionId);
-      if (!ownerId) return { success: false, reason: "UNAUTHORIZED" };
+      const admin = await requireAdmin(sessionId);
+      if (!admin.success) return admin;
 
       const rows = await nutritionists.findAllWithSubscription();
       return {
@@ -1130,8 +1166,8 @@ export function createAdminService({
       sessionId: string,
       query: AdminFinanceiroQuery
     ): Promise<AdminServiceResult<AdminFinanceiroResponse>> {
-      const ownerId = await sessions.findSessionOwner(sessionId);
-      if (!ownerId) return { success: false, reason: "UNAUTHORIZED" };
+      const admin = await requireAdmin(sessionId);
+      if (!admin.success) return admin;
 
       const agora = new Date();
       const mes = query.mes ?? mesCorrenteUtc(agora);
@@ -1158,8 +1194,8 @@ export function createAdminService({
       sessionId: string,
       query: AdminRelatorioPlataformaQuery
     ): Promise<AdminServiceResult<AdminRelatorioPlataformaResponse>> {
-      const ownerId = await sessions.findSessionOwner(sessionId);
-      if (!ownerId) return { success: false, reason: "UNAUTHORIZED" };
+      const admin = await requireAdmin(sessionId);
+      if (!admin.success) return admin;
 
       const agora = new Date();
       const { inicio, fim } =
@@ -1209,8 +1245,8 @@ export function createAdminService({
     async emailStatus(
       sessionId: string
     ): Promise<AdminServiceResult<{ configurado: boolean }>> {
-      const ownerId = await sessions.findSessionOwner(sessionId);
-      if (!ownerId) return { success: false, reason: "UNAUTHORIZED" };
+      const admin = await requireAdmin(sessionId);
+      if (!admin.success) return admin;
       return { success: true, data: { configurado: sesConfigurado() } };
     },
 
@@ -1225,8 +1261,9 @@ export function createAdminService({
       sessionId: string,
       input: EmailBroadcastCreateInput
     ): Promise<AdminServiceResult<{ broadcast: EmailBroadcast }>> {
-      const ownerId = await sessions.findSessionOwner(sessionId);
-      if (!ownerId) return { success: false, reason: "UNAUTHORIZED" };
+      const admin = await requireAdmin(sessionId);
+      if (!admin.success) return admin;
+      const ownerId = admin.ownerId;
       if (!sesConfigurado()) {
         return {
           success: false,
@@ -1306,8 +1343,8 @@ export function createAdminService({
       page: number,
       pageSize: number
     ): Promise<AdminServiceResult<EmailBroadcastListResponse>> {
-      const ownerId = await sessions.findSessionOwner(sessionId);
-      if (!ownerId) return { success: false, reason: "UNAUTHORIZED" };
+      const admin = await requireAdmin(sessionId);
+      if (!admin.success) return admin;
       const { items, total } = await broadcastsEmail.listar(
         (page - 1) * pageSize,
         pageSize
@@ -1333,8 +1370,9 @@ export function createAdminService({
         persona: { nutricionistaId: string; nome: string; email: string };
       }>
     > {
-      const ownerId = await sessions.findSessionOwner(sessionId);
-      if (!ownerId) return { success: false, reason: "UNAUTHORIZED" };
+      const admin = await requireAdmin(sessionId);
+      if (!admin.success) return admin;
+      const ownerId = admin.ownerId;
 
       const alvo = await nutritionists.findWithSubscription(nutricionistaId);
       if (!alvo) return { success: false, reason: "NOT_FOUND" };
@@ -1381,8 +1419,9 @@ export function createAdminService({
         persona: { nutricionistaId: string; nome: string; email: string };
       }>
     > {
-      const ownerId = await sessions.findSessionOwner(sessionId);
-      if (!ownerId) return { success: false, reason: "UNAUTHORIZED" };
+      const admin = await requireAdmin(sessionId);
+      if (!admin.success) return admin;
+      const ownerId = admin.ownerId;
 
       const alvo = await nutritionists.findWithSubscription(nutricionistaId);
       if (!alvo) return { success: false, reason: "NOT_FOUND" };
