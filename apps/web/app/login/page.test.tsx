@@ -35,12 +35,18 @@ vi.mock("next/link", () => ({
   }) => <a href={href}>{children}</a>,
 }));
 
+const { navigationMock } = vi.hoisted(() => ({
+  navigationMock: { searchParams: new URLSearchParams() },
+}));
+
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+  useSearchParams: () => navigationMock.searchParams,
 }));
 
 beforeEach(() => {
   vi.clearAllMocks();
+  navigationMock.searchParams = new URLSearchParams();
 });
 
 async function submitLogin() {
@@ -162,5 +168,25 @@ describe("LoginPage — e-mail não confirmado", () => {
     expect(
       await screen.findByText("Se o e-mail estiver cadastrado e ainda não confirmado, enviaremos um novo link de confirmação.")
     ).toBeInTheDocument();
+  });
+});
+
+describe("LoginPage — vindo do cadastro", () => {
+  it("com ?cadastro=ok, mostra o aviso de confirmar o e-mail (sem afirmar a criação da conta)", () => {
+    navigationMock.searchParams = new URLSearchParams("cadastro=ok");
+    render(<LoginPage />);
+
+    expect(
+      screen.getByText(/Se o e-mail ainda não tiver conta, enviaremos um link de confirmação/)
+    ).toBeInTheDocument();
+    expect(screen.getByText(/confirme antes de entrar/)).toBeInTheDocument();
+  });
+
+  it("sem o parâmetro, não mostra o aviso do cadastro", () => {
+    render(<LoginPage />);
+
+    expect(
+      screen.queryByText(/Se o e-mail ainda não tiver conta/)
+    ).not.toBeInTheDocument();
   });
 });

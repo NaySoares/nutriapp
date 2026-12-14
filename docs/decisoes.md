@@ -1007,3 +1007,31 @@
 - **Dev local sem HTTPS**: `__Host-` exige `Secure` e o navegador descartaria o cookie em `http://localhost`, quebrando o login. O prefixo só entra quando o cookie é `Secure` pelo critério da #111 (`NODE_ENV=production` ou requisição HTTPS); em dev HTTP valem os nomes de sempre (`nutri_access`/`nutri_refresh`/`nutri_csrf`, refresh em `/api/auth`). Produção sem HTTPS não é ambiente suportado. Nome/caminho/atributos vêm de uma fonte só (`sessionCookieConfig` em `authController.ts`): set, clear/logout (com os mesmos atributos, senão o navegador descarta o clear do `__Host-`), refresh e leitura no middleware usam a mesma configuração, sem fallback para o nome antigo em produção.
 - **Sessões existentes**: quem estiver logado no deploy entra de novo uma vez (o cookie antigo sem prefixo não é aceito em produção); os cookies legados são apagados no login, no logout e no refresh.
 - **Testes**: API — `auditService.test.ts` (falha loga estruturado sem detalhes e não lança), `authService.test.ts` (`LOGIN_FALHA` só com hash, correlação por e-mail normalizado, omissão sem segredo), `authController.test.ts` novo (configuração e set/clear/refresh/logout em produção e dev, incluindo o cookie CSRF, leitura sem fallback), `authenticate.test.ts` (produção lê `__Host-` e ignora o legado), `csrf.test.ts` (produção só aceita `__Host-nutri_csrf`, 403 emite o novo e limpa o legado) e `constants.test.ts` no shared (nome por Secure); web — fixture da tela de auditoria com o detalhe em formato de hash. Sem checagem visual (nenhuma tela mudou).
+
+## Cadastro redireciona para o login (2026-12-14)
+
+- **Pedido do usuário**: ao terminar o cadastro de conta, redirecionar
+  para o login. Antes, a tela de cadastro só mostrava a mensagem de
+  sucesso com um link "Ir para o login" para clicar.
+- **Como ficou**: sucesso no `POST /auth/register` leva direto para
+  `/login/?cadastro=ok` (`window.location.href`, mesmo padrão do
+  login → dashboard e do redefinir-senha → login). Sem login
+  automático — a conta continua precisando confirmar o e-mail antes
+  de entrar. Erro no cadastro continua na tela, com a mensagem, sem
+  redirecionar.
+- **Aviso preservado no login**: com `?cadastro=ok`, a tela de login
+  mostra o aviso de confirmar o e-mail no `FormMessage` existente
+  (mesmo card claro sobre o fundo escuro do `AuthShell`). A redação é
+  condicional ("Se o e-mail ainda não tiver conta, enviaremos um link
+  de confirmação...") e não afirma que a conta foi criada, para não
+  reabrir enumeração de contas — a resposta do cadastro já é
+  genérica (segurança A2) e o aviso mantém a mesma redação
+  condicional, incluindo o caso de quem já tinha conta. Se a pessoa tentar entrar sem confirmar, o aviso
+  do cadastro sai e fica só o bloco de e-mail não confirmado com o
+  botão de reenvio.
+- **Testes**: cadastro (+2: sucesso redireciona para
+  `/login/?cadastro=ok`, erro não redireciona; senhas divergentes
+  também sem redirect; o teste A2 da mensagem genérica passou a
+  conferir o redirect sem afirmar criação/existência) e login (+2:
+  aviso condicional com o parâmetro, sem aviso sem ele). O `useSearchParams()` do login exige o Suspense boundary
+  no export estático, mesmo padrão de confirmar-e-mail.
