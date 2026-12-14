@@ -193,7 +193,7 @@ export function DocumentoRelatorioPaciente({
       <Text style={estilosPdf.meta}>
         {`Período: ${rotuloPeriodo(relatorio.inicio, relatorio.fim)}`}
       </Text>
-      <Text style={estilosPdf.meta}>{`Gerado em ${hoje}`}</Text>
+      {/* Data de geração só no rodapé (sem duplicar no topo). */}
 
       <Secao titulo="Paciente">
         <CartaoDados itens={dadosPaciente} />
@@ -206,7 +206,7 @@ export function DocumentoRelatorioPaciente({
           <Tabela
             colunas={[
               { titulo: "Data", flex: 1.1 },
-              { titulo: "Horário", flex: 0.8 },
+              { titulo: "Horário", flex: 0.8, alinhamento: "centro" },
               { titulo: "Tipo", flex: 1.7 },
               { titulo: "Atendimento", flex: 1.1 },
               { titulo: "Status", flex: 1.1 },
@@ -223,13 +223,13 @@ export function DocumentoRelatorioPaciente({
           <Tabela
             colunas={[
               { titulo: "Data", flex: 1.1 },
-              { titulo: "Peso", flex: 0.9 },
-              { titulo: "Altura", flex: 0.9 },
-              { titulo: "IMC", flex: 0.7 },
-              { titulo: "% gordura", flex: 0.9 },
-              { titulo: "RCQ", flex: 0.7 },
-              { titulo: "TMB", flex: 1 },
-              { titulo: "GET", flex: 1 },
+              { titulo: "Peso", flex: 0.9, alinhamento: "direita" },
+              { titulo: "Altura", flex: 0.9, alinhamento: "direita" },
+              { titulo: "IMC", flex: 0.7, alinhamento: "direita" },
+              { titulo: "% gordura", flex: 0.9, alinhamento: "direita" },
+              { titulo: "RCQ", flex: 0.7, alinhamento: "direita" },
+              { titulo: "TMB", flex: 1, alinhamento: "direita" },
+              { titulo: "GET", flex: 1, alinhamento: "direita" },
             ]}
             linhas={linhasMedicoes}
           />
@@ -250,9 +250,9 @@ export function DocumentoRelatorioPaciente({
             <Tabela
               colunas={[
                 { titulo: "Indicador", flex: 1.6 },
-                { titulo: "Primeira", flex: 1.2 },
-                { titulo: "Última", flex: 1.2 },
-                { titulo: "Variação", flex: 1.4 },
+                { titulo: "Primeira", flex: 1.2, alinhamento: "direita" },
+                { titulo: "Última", flex: 1.2, alinhamento: "direita" },
+                { titulo: "Variação", flex: 1.4, alinhamento: "direita" },
               ]}
               linhas={linhasEvolucao.map((linha) => ({
                 celulas: [

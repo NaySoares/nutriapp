@@ -13,7 +13,7 @@ export const CORES_PDF = {
   suave: "#627368",
   linha: "#dfe7df",
   fundoSuave: "#f6f9f6",
-  zebra: "#fbfdfb",
+  zebra: "#f0f5f0",
   branco: "#ffffff",
 } as const;
 
@@ -27,7 +27,9 @@ export const estilosPdf = StyleSheet.create({
     fontFamily: "Helvetica",
     fontSize: 10,
     color: CORES_PDF.tinta,
-    paddingTop: 40,
+    // Reserva o topo para a faixa compacta das páginas seguintes
+    // (cabeçalho completo só na 1ª página, no fluxo do documento).
+    paddingTop: 58,
     paddingBottom: 48,
     paddingHorizontal: 48,
   },
@@ -45,6 +47,30 @@ export const estilosPdf = StyleSheet.create({
     fontSize: 9,
     color: CORES_PDF.suave,
     marginTop: 2,
+  },
+  /** Faixa compacta das páginas 2+: nome com prefixo + título curto. */
+  faixaCompactaPosicao: {
+    position: "absolute",
+    top: 26,
+    left: 48,
+    right: 48,
+  },
+  faixaCompacta: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "flex-end",
+    borderBottomWidth: 1,
+    borderBottomColor: CORES_PDF.linha,
+    paddingBottom: 6,
+  },
+  faixaCompactaNome: {
+    fontSize: 9,
+    fontWeight: "bold",
+    color: CORES_PDF.verde,
+  },
+  faixaCompactaTitulo: {
+    fontSize: 8.5,
+    color: CORES_PDF.suave,
   },
   titulo: {
     fontSize: 16,
@@ -92,6 +118,21 @@ export const estilosPdf = StyleSheet.create({
     flex: 1,
     fontSize: 10,
   },
+  /** Valor numérico/monetário do cartão, alinhado à direita. */
+  valorNumerico: {
+    textAlign: "right",
+  },
+  /** Linha de destaque do cartão (total/saldo): fundo verde suave. */
+  linhaDadoDestaque: {
+    backgroundColor: CORES_PDF.verdeSuave,
+    borderRadius: 3,
+    paddingHorizontal: 6,
+    marginHorizontal: -6,
+  },
+  valorDestaque: {
+    fontWeight: "bold",
+    color: CORES_PDF.verdeEscuro,
+  },
   tabela: {
     borderWidth: 1,
     borderColor: CORES_PDF.linha,
@@ -122,6 +163,21 @@ export const estilosPdf = StyleSheet.create({
     fontSize: 9.5,
     paddingVertical: 5,
     paddingHorizontal: 6,
+  },
+  /** Célula numérica/monetária, alinhada à direita para comparar. */
+  tabelaCelulaDireita: {
+    textAlign: "right",
+  },
+  tabelaCelulaCentro: {
+    textAlign: "center",
+  },
+  /** Linha de total da tabela: fundo verde suave + texto em negrito. */
+  tabelaLinhaDestaque: {
+    backgroundColor: CORES_PDF.verdeSuave,
+  },
+  tabelaCelulaDestaque: {
+    fontWeight: "bold",
+    color: CORES_PDF.verdeEscuro,
   },
   tabelaDetalhe: {
     fontSize: 8.5,

@@ -87,16 +87,30 @@ export function DocumentoExtrato({
   return (
     <PdfLayout
       titulo={`Extrato financeiro — ${mesBr}`}
+      tituloCurto="Extrato financeiro"
       perfil={perfil}
       geradoEm={hoje}
       rotuloDocumento="Extrato"
     >
       <CartaoDados
         itens={[
-          { rotulo: "Receitas pagas", valor: money(resumo.receitas) },
-          { rotulo: "Despesas pagas", valor: money(resumo.despesas) },
-          { rotulo: "Saldo", valor: money(resumo.saldo) },
-          { rotulo: "A receber", valor: money(resumo.aReceber) },
+          {
+            rotulo: "Receitas pagas",
+            valor: money(resumo.receitas),
+            numerico: true,
+          },
+          {
+            rotulo: "Despesas pagas",
+            valor: money(resumo.despesas),
+            numerico: true,
+          },
+          {
+            rotulo: "Saldo",
+            valor: money(resumo.saldo),
+            numerico: true,
+            destaque: true,
+          },
+          { rotulo: "A receber", valor: money(resumo.aReceber), numerico: true },
         ]}
       />
 
@@ -115,7 +129,7 @@ export function DocumentoExtrato({
               { titulo: "Categoria", flex: 1.1 },
               { titulo: "Pagamento", flex: 1.2 },
               { titulo: "Status", flex: 1.1 },
-              { titulo: "Valor", flex: 1.3 },
+              { titulo: "Valor", flex: 1.3, alinhamento: "direita" },
             ]}
             linhas={linhas}
           />
