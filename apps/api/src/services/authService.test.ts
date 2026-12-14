@@ -1,6 +1,6 @@
 import argon2 from "argon2";
 import { createHash } from "node:crypto";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { PasswordResetEmail, VerificationEmail } from "../email.js";
 import type { NutritionistRepository } from "../repositories/nutritionistRepository.js";
 import type { SessionRepository } from "../repositories/sessionRepository.js";
@@ -238,7 +238,8 @@ describe("authService.register", () => {
     expect(
       await argon2.verify(created[0]?.senhaHash ?? "", "senha-secreta")
     ).toBe(true);
-    expect(result.nutricionist.email).toBe(EMAIL);
+    // Sem enumeração (A2): o retorno não traz dados da conta.
+    expect(result).not.toHaveProperty("nutricionist");
     expect(result.precisaVerificarEmail).toBe(true);
     expect("session" in result).toBe(false);
     expect(createdVerifications).toHaveLength(1);
@@ -280,7 +281,8 @@ describe("authService.register", () => {
       nome: "Maria",
     });
 
-    expect(result.nutricionist.email).toBe(EMAIL);
+    // Sem enumeração (A2): o retorno não traz dados da conta.
+    expect(result).not.toHaveProperty("nutricionist");
     expect(result.precisaVerificarEmail).toBe(true);
   });
 
@@ -353,8 +355,99 @@ describe("authService.register", () => {
       nome: "Maria",
     });
 
-    expect(result.nutricionist.email).toBe(EMAIL);
+    // Sem enumeração (A2): o retorno não traz dados da conta.
+    expect(result).not.toHaveProperty("nutricionist");
     expect(result.precisaVerificarEmail).toBe(true);
+  });
+});
+
+describe("authService.register — e-mail já cadastrado (A2)", () => {
+  function duplicateService(
+    sendExistingAccountEmail: (email: { to: string }) => Promise<void>,
+    sentVerifications: VerificationEmail[]
+  ) {
+    return createAuthService(
+      {
+        nutritionists: nutritionistsMock({
+          create: async () => {
+            throw Object.assign(new Error("Unique constraint failed"), {
+              code: "P2002",
+            });
+          },
+        }),
+        sessions: sessionsMock(),
+        passwordResets: passwordResetsMock(),
+        emailVerifications: emailVerificationsMock(),
+      },
+      {
+        sendResetEmail: async () => undefined,
+        sendVerificationEmail: async (email) => {
+          sentVerifications.push(email);
+        },
+        sendExistingAccountEmail,
+      }
+    );
+  }
+
+  it("retorna o mesmo resultado do cadastro aceito, sem criar conta, e avisa o dono do e-mail", async () => {
+    const avisos: Array<{ to: string }> = [];
+    const sentVerifications: VerificationEmail[] = [];
+    const service = duplicateService(async (email) => {
+      avisos.push(email);
+    }, sentVerifications);
+
+    const result = await service.register({
+      email: "MARIA@Example.COM",
+      senha: "senha-secreta",
+      nome: "Outra Maria",
+    });
+
+    expect(result).toEqual({ precisaVerificarEmail: true });
+    expect(avisos).toEqual([{ to: EMAIL }]);
+    // Nenhum link de verificação: nenhuma conta nova foi criada.
+    expect(sentVerifications).toHaveLength(0);
+  });
+
+  it("retorna genérico mesmo quando o aviso ao dono falha (falha só no log)", async () => {
+    const logSpy = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => undefined);
+    try {
+      const service = duplicateService(async () => {
+        throw new Error("SES fora do ar");
+      }, []);
+
+      await expect(
+        service.register({
+          email: EMAIL,
+          senha: "senha-secreta",
+          nome: "Outra Maria",
+        })
+      ).resolves.toEqual({ precisaVerificarEmail: true });
+      expect(logSpy).toHaveBeenCalled();
+    } finally {
+      logSpy.mockRestore();
+    }
+  });
+
+  it("propaga erro de criação que não é unicidade", async () => {
+    const service = createAuthService(
+      {
+        nutritionists: nutritionistsMock({
+          create: async () => {
+            throw new Error("banco fora do ar");
+          },
+        }),
+        sessions: sessionsMock(),
+        passwordResets: passwordResetsMock(),
+        emailVerifications: emailVerificationsMock(),
+      },
+      noEmails()
+    );
+
+    await expect(
+      service.register({ email: EMAIL, senha: "senha-secreta", nome: "Maria" })
+    ).rejects.toThrow("banco fora do ar");
   });
 });
 
@@ -777,6 +870,48 @@ describe("authService.resendVerification", () => {
   });
 });
 
+describe("authService.resendVerification — falha do SES (A2)", () => {
+  it("não lança quando o envio falha: a falha fica só no log", async () => {
+    const logSpy = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => undefined);
+    try {
+      const service = createAuthService(
+        {
+          nutritionists: nutritionistsMock({
+            findNutritionistByEmail: async () => ({
+              id: OWNER_ID,
+              email: EMAIL,
+              nome: "Maria",
+              senhaHash: "hash",
+              papel: "NUTRICIONISTA",
+              bloqueadoEm: null,
+              bloqueioMotivo: null,
+              deveTrocarSenhaEm: null,
+              emailVerificadoEm: null,
+              assinatura: null,
+            }),
+          }),
+          sessions: sessionsMock(),
+          passwordResets: passwordResetsMock(),
+          emailVerifications: emailVerificationsMock(),
+        },
+        {
+          sendResetEmail: async () => undefined,
+          sendVerificationEmail: async () => {
+            throw new Error("SES fora do ar");
+          },
+        }
+      );
+
+      await expect(service.resendVerification(EMAIL)).resolves.toBeUndefined();
+      expect(logSpy).toHaveBeenCalled();
+    } finally {
+      logSpy.mockRestore();
+    }
+  });
+});
+
 describe("authService.requestPasswordReset", () => {
   it("não faz nada quando o e-mail não existe", async () => {
     const created: unknown[] = [];
@@ -856,6 +991,50 @@ describe("authService.requestPasswordReset", () => {
     expect(sent[0]?.token).toBeTruthy();
     expect(created[0]?.tokenHash).toBe(tokenHash(sent[0]?.token ?? ""));
     expect(created[0]?.expiraEm.getTime()).toBeGreaterThan(Date.now());
+  });
+});
+
+describe("authService.requestPasswordReset — falha do SES (A2)", () => {
+  it("não lança quando o envio falha para e-mail existente: a falha fica só no log", async () => {
+    const logSpy = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => undefined);
+    try {
+      const service = createAuthService(
+        {
+          nutritionists: nutritionistsMock({
+            findNutritionistByEmail: async () => ({
+              id: OWNER_ID,
+              email: EMAIL,
+              nome: "Maria",
+              senhaHash: "hash",
+              papel: "NUTRICIONISTA",
+              bloqueadoEm: null,
+              bloqueioMotivo: null,
+              deveTrocarSenhaEm: null,
+              emailVerificadoEm: new Date(),
+              assinatura: null,
+            }),
+          }),
+          sessions: sessionsMock(),
+          passwordResets: passwordResetsMock(),
+          emailVerifications: emailVerificationsMock(),
+        },
+        {
+          sendResetEmail: async () => {
+            throw new Error("SES fora do ar");
+          },
+          sendVerificationEmail: async () => undefined,
+        }
+      );
+
+      await expect(
+        service.requestPasswordReset(EMAIL)
+      ).resolves.toBeUndefined();
+      expect(logSpy).toHaveBeenCalled();
+    } finally {
+      logSpy.mockRestore();
+    }
   });
 });
 

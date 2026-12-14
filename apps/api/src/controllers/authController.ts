@@ -12,18 +12,15 @@ export function createAuthController(service: AuthService) {
       const input = registerSchema.safeParse(request.body);
       if (!input.success) return invalidInput(reply, input.error.flatten());
 
-      try {
-        const result = await service.register(input.data);
-        // Sem sessão: a conta só entra depois de confirmar o e-mail
-        // (ver docs/decisoes.md). O web mostra o aviso de verificação.
-        return reply.status(201).send({ nutricionista: result.nutricionist, precisaVerificarEmail: true });
-      } catch (error) {
-        if (isUniqueConstraintError(error)) return reply.status(409).send({
-          codigo: "EMAIL_JA_CADASTRADO",
-          mensagem: "Já existe uma conta com este e-mail."
-        });
-        throw error;
-      }
+      await service.register(input.data);
+      // Sem sessão: a conta só entra depois de confirmar o e-mail
+      // (ver docs/decisoes.md). O web mostra o aviso de verificação.
+      // Sem enumeração (segurança A2): a resposta é a mesma — status
+      // e corpo — tenha o e-mail conta ou não; antes, e-mail já
+      // cadastrado respondia 409 EMAIL_JA_CADASTRADO e entregava a
+      // existência da conta. Quem fica sabendo da tentativa é o dono
+      // do e-mail, avisado pelo serviço.
+      return reply.status(201).send(genericRegisterResponse);
     },
 
     login: async (request: FastifyRequest, reply: FastifyReply) => {
@@ -115,6 +112,14 @@ export function createAuthController(service: AuthService) {
   };
 }
 
+// Cadastro sem enumeração (segurança A2): idêntica para e-mail novo
+// e para e-mail que já tem conta — não confirma nem nega a existência.
+const genericRegisterResponse = {
+  status: "ok",
+  precisaVerificarEmail: true,
+  mensagem: "Se o e-mail ainda não tiver conta, enviaremos um link de confirmação para ele. Se já tiver, avisaremos o dono do e-mail.",
+};
+
 const genericResetResponse = {
   status: "ok",
   mensagem: "Se o e-mail estiver cadastrado, enviaremos instruções para redefinir a senha."
@@ -133,10 +138,6 @@ function invalidInput(reply: FastifyReply, detalhes: unknown) {
 
 function invalidSession(reply: FastifyReply, mensagem: string) {
   return reply.status(401).send({ codigo: "SESSAO_INVALIDA", mensagem });
-}
-
-function isUniqueConstraintError(error: unknown): boolean {
-  return typeof error === "object" && error !== null && "code" in error && error.code === "P2002";
 }
 
 function sessionSecret(): string {

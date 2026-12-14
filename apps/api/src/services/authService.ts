@@ -1,7 +1,7 @@
 import argon2 from "argon2";
 import { createHash, randomBytes } from "node:crypto";
 import { DURACAO_TESTE_DIAS } from "@salgaapp/shared";
-import type { PasswordResetEmail, VerificationEmail } from "../email.js";
+import type { ExistingAccountNoticeEmail, PasswordResetEmail, VerificationEmail } from "../email.js";
 import { NutritionistRepository } from "../repositories/nutritionistRepository.js";
 import { SessionRepository } from "../repositories/sessionRepository.js";
 import { PasswordResetRepository } from "../repositories/passwordResetRepository.js";
@@ -18,6 +18,13 @@ const EMAIL_VERIFICATION_TTL_MS = 60 * 60 * 1000;
 export type AuthEmailSenders = {
   sendResetEmail: (email: PasswordResetEmail) => Promise<void>;
   sendVerificationEmail: (email: VerificationEmail) => Promise<void>;
+  /**
+   * Aviso ao dono quando um cadastro usa um e-mail que já tem conta
+   * (segurança A2). Opcional para não quebrar quem monta o serviço
+   * sem ele (testes); em produção o `app.ts` sempre passa o envio
+   * real. Sem ele, o cadastro duplicado só responde genérico.
+   */
+  sendExistingAccountEmail?: (email: ExistingAccountNoticeEmail) => Promise<void>;
 };
 
 /** Fim do teste gratuito de uma conta nova (hoje + 15 dias). */
@@ -39,7 +46,7 @@ type AuthServiceDependencies = {
   subscriptions?: SubscriptionRepository;
 };
 
-export function createAuthService({ nutritionists, sessions, passwordResets, emailVerifications, audit, subscriptions }: AuthServiceDependencies, { sendResetEmail, sendVerificationEmail }: AuthEmailSenders) {
+export function createAuthService({ nutritionists, sessions, passwordResets, emailVerifications, audit, subscriptions }: AuthServiceDependencies, { sendResetEmail, sendVerificationEmail, sendExistingAccountEmail }: AuthEmailSenders) {
   return {
     // Cadastro (ver docs/decisoes.md): a conta nasce sem sessão — o
     // login só é liberado depois da confirmação do e-mail. O envio do
@@ -47,13 +54,37 @@ export function createAuthService({ nutritionists, sessions, passwordResets, ema
     // de tokens falhar, a conta continua criada e o usuário pede um
     // novo link na tela de login (reenvio) — o cadastro nunca trava
     // por falha do envio.
+    //
+    // Sem enumeração (segurança A2): e-mail que já tem conta NÃO
+    // revela a existência — o retorno é o mesmo do cadastro aceito
+    // (o controller responde o mesmo 201 genérico), nenhuma conta
+    // duplicada é criada e quem fica sabendo da tentativa é o dono
+    // do e-mail, avisado por e-mail. O hash da senha é calculado
+    // antes da tentativa de criação nos dois caminhos, para o tempo
+    // de resposta não entregar qual caminho foi tomado; os dois
+    // também fazem um envio de e-mail best-effort (confirmação para
+    // conta nova, aviso para o dono da conta existente).
     async register(input: { email: string; senha: string; nome: string }) {
+      const email = input.email.toLowerCase();
       const senhaHash = await argon2.hash(input.senha, { type: argon2.argon2id });
-      const nutricionist = await nutritionists.create({
-        email: input.email.toLowerCase(),
-        senhaHash,
-        nome: input.nome,
-      });
+      let nutricionist: Awaited<ReturnType<NutritionistRepository["create"]>>;
+      try {
+        nutricionist = await nutritionists.create({
+          email,
+          senhaHash,
+          nome: input.nome,
+        });
+      } catch (error) {
+        if (!isUniqueConstraintError(error)) throw error;
+        try {
+          await sendExistingAccountEmail?.({ to: email });
+        } catch (sendError) {
+          console.error("Falha ao avisar o dono do e-mail sobre tentativa de cadastro duplicado:", sendError);
+        }
+        return {
+          precisaVerificarEmail: true as const,
+        };
+      }
 
       // Conta nova começa o teste gratuito de 15 dias (ver
       // docs/decisoes.md). Best-effort: se a gravação falhar, o
@@ -94,7 +125,6 @@ export function createAuthService({ nutritionists, sessions, passwordResets, ema
       });
 
       return {
-        nutricionist,
         precisaVerificarEmail: true as const,
       };
     },
@@ -106,7 +136,14 @@ export function createAuthService({ nutritionists, sessions, passwordResets, ema
     // `acesso` avisa o web, que mostra o modal da assinatura.
     async login(input: { email: string; senha: string }) {
       const nutricionista = await nutritionists.findNutritionistByEmail(input.email.toLowerCase());
-      if (!nutricionista || !(await argon2.verify(nutricionista.senhaHash, input.senha))) {
+      // Sem enumeração por tempo (segurança A2): e-mail desconhecido
+      // também paga o custo do argon2.verify (contra um hash
+      // descartável), senão a resposta rápida entregaria que a conta
+      // não existe. A resposta já era genérica (401 igual).
+      const senhaConfere = nutricionista
+        ? await argon2.verify(nutricionista.senhaHash, input.senha)
+        : await verifyAgainstDummyHash(input.senha);
+      if (!nutricionista || !senhaConfere) {
         // Falha de login é registrada mesmo sem usuário conhecido (é o
         // evento que alimenta o KPI de falhas da tela de auditoria);
         await audit?.record({
@@ -180,41 +217,59 @@ export function createAuthService({ nutritionists, sessions, passwordResets, ema
 
     // Reenvio do link de verificação. Sem enumeração, como a
     // recuperação de senha: e-mail desconhecido ou já verificado não
-    // revela nada e não envia nada.
+    // revela nada e não envia nada — e falha do SES (ou do banco de
+    // tokens) também não revela: fica só no log do servidor e a
+    // resposta continua o 200 genérico do controller (segurança A2;
+    // antes a falha virava 500 só para e-mail existente não
+    // verificado, o que entregava a existência da conta).
     async resendVerification(email: string) {
       const nutricionista = await nutritionists.findNutritionistByEmail(email.toLowerCase());
       if (!nutricionista || nutricionista.emailVerificadoEm !== null) return;
-      const token = randomBytes(32).toString("base64url");
-      await emailVerifications.createEmailVerification({
-        nutricionistaId: nutricionista.id,
-        tokenHash: tokenHash(token),
-        expiraEm: new Date(Date.now() + EMAIL_VERIFICATION_TTL_MS),
-      });
-      await audit?.record({
-        nutricionistaId: nutricionista.id,
-        acao: "EMAIL_VERIFICACAO_REENVIADA",
-        entidade: "nutricionista",
-        entidadeId: nutricionista.id,
-      });
-      await sendVerificationEmail({ to: nutricionista.email, token });
+      try {
+        const token = randomBytes(32).toString("base64url");
+        await emailVerifications.createEmailVerification({
+          nutricionistaId: nutricionista.id,
+          tokenHash: tokenHash(token),
+          expiraEm: new Date(Date.now() + EMAIL_VERIFICATION_TTL_MS),
+        });
+        await audit?.record({
+          nutricionistaId: nutricionista.id,
+          acao: "EMAIL_VERIFICACAO_REENVIADA",
+          entidade: "nutricionista",
+          entidadeId: nutricionista.id,
+        });
+        await sendVerificationEmail({ to: nutricionista.email, token });
+      } catch (error) {
+        console.error("Falha ao reenviar o link de verificação de e-mail:", error);
+      }
     },
 
+    // Recuperação de senha sem enumeração (segurança A2): a resposta
+    // é sempre o 200 genérico do controller. E-mail desconhecido não
+    // faz nada; e-mail existente com falha do SES (ou do banco de
+    // tokens) também responde 200 — a falha fica só no log do
+    // servidor, nunca vira 500 (antes o 500/200 distinguia os dois
+    // casos).
     async requestPasswordReset(email: string) {
       const nutricionista = await nutritionists.findNutritionistByEmail(email.toLowerCase());
       if (!nutricionista) return;
-      const token = randomBytes(32).toString("base64url");
-      await passwordResets.createPasswordReset({
-        nutricionistaId: nutricionista.id,
-        tokenHash: tokenHash(token),
-        expiraEm: new Date(Date.now() + PASSWORD_RESET_TTL_MS)
-      });
-      await audit?.record({
-        nutricionistaId: nutricionista.id,
-        acao: "SENHA_RECUPERACAO_SOLICITADA",
-        entidade: "nutricionista",
-        entidadeId: nutricionista.id,
-      });
-      await sendResetEmail({ to: nutricionista.email, token });
+      try {
+        const token = randomBytes(32).toString("base64url");
+        await passwordResets.createPasswordReset({
+          nutricionistaId: nutricionista.id,
+          tokenHash: tokenHash(token),
+          expiraEm: new Date(Date.now() + PASSWORD_RESET_TTL_MS)
+        });
+        await audit?.record({
+          nutricionistaId: nutricionista.id,
+          acao: "SENHA_RECUPERACAO_SOLICITADA",
+          entidade: "nutricionista",
+          entidadeId: nutricionista.id,
+        });
+        await sendResetEmail({ to: nutricionista.email, token });
+      } catch (error) {
+        console.error("Falha ao enviar o e-mail de recuperação de senha:", error);
+      }
     },
 
     async resetPassword(token: string, novaSenha: string) {
@@ -281,6 +336,30 @@ export function createAuthService({ nutritionists, sessions, passwordResets, ema
       return revoked;
     }
   };
+}
+
+function isUniqueConstraintError(error: unknown): boolean {
+  return typeof error === "object" && error !== null && "code" in error && error.code === "P2002";
+}
+
+/**
+ * Hash descartável (de uma senha aleatória que ninguém conhece) só
+ * para o login de e-mail desconhecido pagar o mesmo custo de
+ * argon2.verify que o de e-mail existente — sem isso o tempo de
+ * resposta revelaria a existência da conta (segurança A2). Criado
+ * uma vez, na primeira necessidade, com os mesmos parâmetros do
+ * cadastro. O resultado da verificação é sempre descartado.
+ */
+let dummyHashPromise: Promise<string> | undefined;
+
+async function verifyAgainstDummyHash(senha: string): Promise<false> {
+  dummyHashPromise ??= argon2.hash(randomBytes(32).toString("base64url"), { type: argon2.argon2id });
+  try {
+    await argon2.verify(await dummyHashPromise, senha);
+  } catch {
+    // O custo já foi pago; qualquer falha aqui não muda a resposta.
+  }
+  return false;
 }
 
 async function createSession(repository: SessionRepository, nutricionistaId: string) {
