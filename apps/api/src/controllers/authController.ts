@@ -52,7 +52,7 @@ export function createAuthController(service: AuthService) {
         });
       }
 
-      setAuthCookies(reply, result.session.id, result.session.refreshToken);
+      setAuthCookies(request, reply, result.session.id, result.session.refreshToken);
       return reply.send({ nutricionista: result.nutricionista, acesso: result.acesso });
     },
 
@@ -98,17 +98,17 @@ export function createAuthController(service: AuthService) {
 
       const result = await service.refresh(refreshToken);
       if (!result) {
-        clearAuthCookies(reply);
+        clearAuthCookies(request, reply);
         return invalidSession(reply, "A sessão é inválida ou expirou.");
       }
 
-      setAuthCookies(reply, result.sessionId, result.refreshToken);
+      setAuthCookies(request, reply, result.sessionId, result.refreshToken);
       return reply.send({ status: "ok" });
     },
 
     logout: async (request: FastifyRequest, reply: FastifyReply) => {
       await service.revokeSession(readAccessToken(request.cookies[ACCESS_COOKIE]), request.cookies[REFRESH_COOKIE]);
-      clearAuthCookies(reply);
+      clearAuthCookies(request, reply);
 
       return reply.send({ status: "ok" });
     }
@@ -171,15 +171,30 @@ export function readAccessToken(token: string | undefined): string | undefined {
   }
 }
 
-function setAuthCookies(reply: FastifyReply, sessionId: string, refreshToken: string): void {
-  const secure = process.env.NODE_ENV === "production";
+/**
+ * `Secure` nos cookies de sessão (achado A4): sempre em produção e
+ * sempre que a requisição chegou por HTTPS — atrás do Caddy de
+ * produção o `request.protocol` é "https" (X-Forwarded-Proto, com o
+ * trustProxy restrito a loopback/rede privada em app.ts). A segunda
+ * condição é a rede de segurança: mesmo que o deploy esqueça o
+ * NODE_ENV=production, cookie emitido sobre HTTPS nunca sai sem
+ * `Secure`. Em dev HTTP (localhost) fica sem, senão o navegador
+ * descartaria o cookie e o login local quebraria.
+ */
+export function authCookieSecure(protocol: string): boolean {
+  return process.env.NODE_ENV === "production" || protocol === "https";
+}
+
+function setAuthCookies(request: FastifyRequest, reply: FastifyReply, sessionId: string, refreshToken: string): void {
+  const secure = authCookieSecure(request.protocol);
   reply.setCookie(ACCESS_COOKIE, createAccessToken(sessionId), { httpOnly: true, secure, sameSite: "lax", path: "/", maxAge: 15 * 60 });
   reply.setCookie(REFRESH_COOKIE, refreshToken, { httpOnly: true, secure, sameSite: "lax", path: "/api/auth", maxAge: 30 * 24 * 60 * 60 });
 }
 
-function clearAuthCookies(reply: FastifyReply): void {
-  reply.clearCookie(ACCESS_COOKIE, { path: "/" });
-  reply.clearCookie(REFRESH_COOKIE, { path: "/api/auth" });
+function clearAuthCookies(request: FastifyRequest, reply: FastifyReply): void {
+  const secure = authCookieSecure(request.protocol);
+  reply.clearCookie(ACCESS_COOKIE, { httpOnly: true, secure, sameSite: "lax", path: "/" });
+  reply.clearCookie(REFRESH_COOKIE, { httpOnly: true, secure, sameSite: "lax", path: "/api/auth" });
 }
 
 import { createHmac, timingSafeEqual } from "node:crypto";

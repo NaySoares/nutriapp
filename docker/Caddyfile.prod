@@ -1,0 +1,54 @@
+# Caddy de PRODUÇÃO (achado A4): HTTPS com TLS automático do Caddy
+# (Let's Encrypt) no domínio de SALGAAPP_DOMAIN, redirecionando
+# HTTP -> HTTPS, com os cabeçalhos de segurança.
+#
+# O que o deploy precisa para o TLS automático funcionar:
+#   1. SALGAAPP_DOMAIN definido (ex.: app.exemplo.com.br) — sem a
+#      variável o Caddy não sobe (falha fechada, de propósito).
+#   2. DNS do domínio apontando para a VM (registro A/AAAA) ANTES de
+#      subir: a emissão do certificado valida o domínio pela
+#      internet (portas 80 e 443 abertas no firewall da VM).
+#   3. Volumes persistentes /data e /config no container (o
+#      docker-compose.prod.yml já declara): sem eles o certificado é
+#      reemitido a cada restart e o Let's Encrypt aplica rate limit.
+#   4. APP_URL=https://<domínio> e NODE_ENV=production na API (o
+#      docker-compose.prod.yml força o NODE_ENV; o APP_URL vem do
+#      .env) — é isso que liga o `Secure` nos cookies de sessão.
+#
+# Uso: docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
+# (ver a seção "Produção (HTTPS)" do README e docs/decisoes.md).
+#
+# A CSP precisa de 'unsafe-inline' em script-src/style-src porque o
+# export estático do Next embute scripts inline (payload RSC e
+# anti-flash de tema) e o React usa estilos inline — ver o comentário
+# em apps/web/next.config.ts, que declara a mesma política como
+# segunda camada. Ao mudar um valor, mude nos três lugares (este
+# arquivo, Caddyfile e next.config.ts).
+{$SALGAAPP_DOMAIN} {
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		-Server
+	}
+	root * /srv
+	encode gzip
+	handle /api/* {
+		uri strip_prefix /api
+		reverse_proxy api:3001
+	}
+	handle {
+		try_files {path} /index.html
+		file_server
+	}
+}
+
+# HTTP só redireciona para HTTPS (o bloco do domínio acima já faria
+# isso pelo TLS automático; o bloco explícito deixa a intenção clara
+# e cobre qualquer Host que chegue na porta 80).
+:80 {
+	redir https://{host}{uri} permanent
+}

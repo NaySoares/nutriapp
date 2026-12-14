@@ -895,3 +895,61 @@
 - **Janela**: só avisos criados nas últimas 24h são enviados — ligar o e-mail depois não dispara um "retorno amanhã" já vencido. O aviso de dados faltando é estado (linha sincronizada): se a preferência for ligada depois de 24h da criação, ele não vai por e-mail (continua no sino).
 - **Conteúdo**: assunto é o título do aviso + "— SalgaApp"; corpo com a mensagem e link `${APP_URL}${link}` (ex.: `/app/agenda`, `/app/financeiro`); título e mensagem escapados no HTML. O aviso "O envio por e-mail está em breve" foi removido da tela de Configurações (aba Lembretes).
 - **Testes**: API (+13 em `notificationEmailService.test.ts`: preferência por tipo, sem SES, janela de 24h, falha sem marcar, sem duplicata por tipo; +2 em `notificationService.test.ts` para `enviarEmailsPendentes`; agendador +2: e-mail após as regras no mesmo tick). Verificação local: suíte da API, typecheck e lint; `next build` OK. Sem checagem visual (navegador) nesta PR.
+
+## HTTPS e cabeçalhos de segurança (2026-12-13, segurança item 4 — A4)
+
+- **Problema**: o único Caddyfile servia só `:80` (HTTP, sem TLS nem
+  cabeçalhos), o `next.config.ts` não declarava `headers()` e o cookie
+  de sessão só recebia `Secure` com `NODE_ENV=production` — que o
+  compose de desenvolvimento não define. Usar esse desenho em produção
+  exporia dados de saúde e cookies em texto claro, sem defesa contra
+  clickjacking/MIME sniffing.
+- **Produção separada do dev**: `docker/Caddyfile` continua sendo o de
+  desenvolvimento/local (`:80`, sem TLS, para não quebrar o ambiente
+  local) e ganhou os cabeçalhos (menos HSTS). O novo
+  `docker/Caddyfile.prod` serve o domínio de `SALGAAPP_DOMAIN` com TLS
+  automático do Caddy (Let's Encrypt, `:443`) e redireciona `:80` para
+  HTTPS; sem a variável ele não sobe. O `docker-compose.prod.yml` é um
+  override sobre o compose base: troca o Caddyfile, persiste
+  `caddy_data`/`caddy_config` (certificado entre restarts) e força
+  `NODE_ENV=production` na API.
+- **Cabeçalhos (três camadas, mesmos valores)**: HSTS
+  `max-age=31536000; includeSubDomains` (sem `preload` — isso é decisão
+  do domínio), CSP, `X-Content-Type-Options: nosniff`,
+  `X-Frame-Options: DENY`, `Referrer-Policy:
+  strict-origin-when-cross-origin` e `Permissions-Policy` fechando
+  câmera/microfone/geolocalização. Camadas: (1) Caddy — a que vale em
+  produção, porque o web é export estático e quem serve é o Caddy;
+  (2) `headers()` no `next.config.ts` — segunda camada para quando o
+  Next serve ele mesmo (`next dev`/`next start`); com `output:
+  "export"` o Next NÃO emite esses cabeçalhos no export, então eles não
+  substituem o Caddy; (3) hook `onRequest` na API (`app.ts`), com CSP
+  `default-src 'none'` (a API só devolve JSON/imagem/download) e HSTS
+  só sobre HTTPS/produção, para não fixar HTTPS no localhost de dev.
+- **CSP do web e o `'unsafe-inline'`**: o export estático embute
+  scripts inline no HTML (payload RSC e o anti-flash de tema) e o React
+  usa estilos inline; sem servidor não há nonce por requisição, então
+  `script-src`/`style-src` levam `'unsafe-inline'` — sem isso o app não
+  hidrata. Todo o resto é mesma origem (`default-src 'self'`, API em
+  `/api`, imagens `data:`/`blob:` para preview da logo e downloads,
+  `object-src 'none'`, `frame-ancestors 'none'`). Em dev o
+  `next.config.ts` soma `'unsafe-eval'` + `ws:`/`wss:` para o HMR.
+- **Cookie `Secure`**: `authCookieSecure()` liga o `Secure` em produção
+  OU quando a requisição chegou por HTTPS (`request.protocol`, atrás do
+  Caddy com o `trustProxy` restrito já existente) — mesmo que o deploy
+  esqueça o `NODE_ENV`, cookie emitido sobre HTTPS nunca sai sem
+  `Secure`. Em dev HTTP continua sem, senão o navegador descarta o
+  cookie e o login local quebra. A limpeza no logout usa os mesmos
+  atributos.
+- **O que o deploy precisa (ação humana, categoria deploy)**: domínio
+  com DNS (A/AAAA) apontando para a VM antes de subir, portas 80/443
+  abertas no firewall (emissão/renovação do certificado), `.env` com
+  `APP_URL=https://<domínio>` e subida com
+  `SALGAAPP_DOMAIN=<domínio> docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d`.
+  A parte de TLS só vale nesse deploy real — neste ambiente não há
+  domínio nem Docker para validar a emissão do certificado.
+- **Testes**: API (+7 em `securityHeaders.test.ts`: cabeçalhos em
+  `/health` e em 404, HSTS ausente em HTTP de dev e presente com
+  `X-Forwarded-Proto: https`, regra do cookie `Secure` nos três
+  cenários). Sem checagem visual (navegador) nesta PR — nenhuma tela
+  mudou.

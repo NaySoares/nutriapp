@@ -90,6 +90,27 @@ export async function buildApp(
   });
   app.decorateRequest("authSession", null);
 
+  // Cabeçalhos de segurança em toda resposta da API (achado A4).
+  // Em produção o Caddy (docker/Caddyfile.prod) aplica os mesmos
+  // cabeçalhos na borda — inclusive nas respostas de /api —, mas a
+  // API não depende disso: acesso direto (dev, diagnóstico) também
+  // responde com eles. A CSP da API é a mais fechada possível
+  // (`default-src 'none'`): a API só devolve JSON/imagem/download,
+  // nunca HTML para renderizar. O HSTS só vai quando a requisição
+  // chegou por HTTPS (atrás do Caddy, via X-Forwarded-Proto com o
+  // trustProxy acima) ou em produção — em dev HTTP ele fixaria
+  // HTTPS no localhost e quebraria o ambiente local.
+  app.addHook("onRequest", async (request, reply) => {
+    reply.header("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'");
+    reply.header("X-Content-Type-Options", "nosniff");
+    reply.header("X-Frame-Options", "DENY");
+    reply.header("Referrer-Policy", "strict-origin-when-cross-origin");
+    reply.header("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
+    if (request.protocol === "https" || process.env.NODE_ENV === "production") {
+      reply.header("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
+    }
+  });
+
   void app.register(sensible);
   void app.register(cookie);
   void app.register(multipart, { limits: { fileSize: 5 * 1024 * 1024, files: 1 } });
