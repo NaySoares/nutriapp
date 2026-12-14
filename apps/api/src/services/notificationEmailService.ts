@@ -9,6 +9,7 @@ import {
   sendEmail,
   type SendEmailInput,
 } from "../email.js";
+import { escapeHtml } from "../emailTemplate.js";
 import type {
   NotificacaoParaEmail,
   NotificationRepository,
@@ -97,15 +98,11 @@ export function emailHabilitadoPara(
   }
 }
 
-function escaparHtml(texto: string): string {
-  return texto
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
-}
-
-/** Assunto e corpo do e-mail de um aviso (texto + HTML mínimo). */
+/**
+ * Assunto e corpo do e-mail de um aviso (texto + HTML mínimo). A
+ * moldura do template padrão (emailTemplate.ts) entra aqui na PR E2
+ * da categoria layout; nesta PR só o escape foi unificado.
+ */
 export function montarEmailNotificacao(
   notificacao: Pick<NotificacaoParaEmail, "titulo" | "mensagem" | "link">,
   baseUrl: string
@@ -114,7 +111,7 @@ export function montarEmailNotificacao(
   return {
     assunto: `${notificacao.titulo} — SalgaApp`,
     texto: `${notificacao.titulo}\n\n${notificacao.mensagem}\n\nAbrir no SalgaApp: ${link}`,
-    html: `<p><strong>${escaparHtml(notificacao.titulo)}</strong></p><p>${escaparHtml(notificacao.mensagem)}</p><p><a href="${escaparHtml(link)}">Abrir no SalgaApp</a></p>`,
+    html: `<p><strong>${escapeHtml(notificacao.titulo)}</strong></p><p>${escapeHtml(notificacao.mensagem)}</p><p><a href="${escapeHtml(link)}">Abrir no SalgaApp</a></p>`,
   };
 }
 
