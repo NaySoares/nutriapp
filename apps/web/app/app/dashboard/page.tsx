@@ -15,7 +15,7 @@ import {
   Wallet,
   X,
 } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { useHeaderStore } from '../../../stores/header-store';
 import { useRouter } from 'next/navigation';
@@ -43,6 +43,8 @@ import {
 } from '@salgaapp/shared';
 import { getInitials } from '../../../utils/name';
 import { FormsNewAppointment } from '../../../components/agenda/forms-appointment';
+import { useKeyboardShortcut } from '../../../hooks/use-keyboard-shortcut';
+import { ShortcutLabel } from '../../../components/ui/label';
 import {
   DayStrip,
   WeekNavigatorMinimal,
@@ -195,6 +197,14 @@ export default function DashboardPage() {
     return () => { ignore = true; };
   }, [persona?.nutricionistaId]);
 
+  const abrirNovoAtendimento = useCallback(() => {
+    openModal(<FormsNewAppointment onClose={() => { closeModal(); }} />);
+  }, [openModal, closeModal]);
+
+  // Mesmo atalho das outras telas (Agenda, Pacientes etc.): Ctrl+N
+  // abre a ação principal do header — aqui, novo atendimento.
+  useKeyboardShortcut('n', abrirNovoAtendimento);
+
   useEffect(() => {
     setConfig({
       title: "Visão Geral",
@@ -202,17 +212,18 @@ export default function DashboardPage() {
       actions: (
         <button
           className="btn-primary"
-          onClick={() => openModal(<FormsNewAppointment onClose={() => { closeModal(); }} />)}
+          onClick={abrirNovoAtendimento}
         >
           <Plus size={15} />
           Novo atendimento
+          <ShortcutLabel label="Ctrl N" />
         </button>
       )
     });
 
     return reset;
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [setConfig, reset]);
+  }, [setConfig, reset, abrirNovoAtendimento]);
 
   const goTo = (href: string) => {
     router.push(href);

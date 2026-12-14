@@ -11,6 +11,7 @@ import type {
   VisaoGeralRelatorio,
 } from "@salgaapp/shared";
 import { useHeaderStore } from "../../../stores/header-store";
+import { useModalStore } from "../../../stores/modal-store";
 import DashboardPage from "./page";
 
 const { apiMock, pushMock } = vi.hoisted(() => ({
@@ -203,6 +204,7 @@ function mockSemDados() {
 beforeEach(() => {
   vi.clearAllMocks();
   useHeaderStore.getState().reset();
+  useModalStore.getState().closeAllModals();
 });
 
 describe("DashboardPage", () => {
@@ -275,5 +277,23 @@ describe("DashboardPage", () => {
       screen.getByText("Sem dados financeiros no período."),
     ).toBeInTheDocument();
     expect(screen.getByText("Nenhum atendimento neste dia.")).toBeInTheDocument();
+  });
+
+  it("botão do header mostra Ctrl N e o atalho abre novo atendimento", async () => {
+    mockSemDados();
+    render(<DashboardPage />);
+
+    // A ação do header é registrada na store; renderiza para conferir
+    // o rótulo do atalho, igual ao das outras telas.
+    const { actions } = useHeaderStore.getState().config;
+    render(<>{actions}</>);
+    expect(screen.getByText("Novo atendimento")).toBeInTheDocument();
+    expect(screen.getByText("Ctrl N")).toBeInTheDocument();
+
+    expect(useModalStore.getState().modalStack).toHaveLength(0);
+    fireEvent.keyDown(window, { key: "n", ctrlKey: true });
+    await waitFor(() => {
+      expect(useModalStore.getState().modalStack).toHaveLength(1);
+    });
   });
 });
