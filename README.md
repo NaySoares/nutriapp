@@ -114,6 +114,39 @@ o navegador mostra a origem `3000`, mas a API recebe a requisição na
 porta `3001`. Não configure uma URL absoluta no cliente, pois isso
 quebraria os cookies de sessão e a mesma origem usada em produção.
 
+## Produção (HTTPS)
+
+Em produção o Caddy serve o web e a API em HTTPS com TLS automático
+(certificado Let's Encrypt emitido e renovado pelo próprio Caddy),
+redirecionando HTTP para HTTPS e aplicando os cabeçalhos de segurança
+(HSTS, CSP, `nosniff`, anti-frame, referrer). O `docker/Caddyfile`
+continua sendo o de desenvolvimento/local, sem TLS — não use ele em
+produção.
+
+O que o deploy precisa:
+
+1. Um domínio (ex.: `app.exemplo.com.br`) com o DNS (registro A/AAAA)
+   apontando para a VM **antes** de subir — a emissão do certificado
+   valida o domínio pela internet.
+2. Portas 80 e 443 abertas no firewall da VM (80 para a validação e o
+   redirect, 443 para o HTTPS).
+3. `.env` com `APP_URL=https://<domínio>` (links dos e-mails) e os
+   demais segredos de produção; o export do web gerado em
+   `apps/web/out`.
+4. Subir com o override de produção, que troca o Caddyfile pelo
+   `docker/Caddyfile.prod`, persiste o certificado nos volumes
+   `caddy_data`/`caddy_config` e roda a API com
+   `NODE_ENV=production` (cookies de sessão com `Secure`):
+
+```bash
+SALGAAPP_DOMAIN=app.exemplo.com.br \
+  docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
+```
+
+Sem `SALGAAPP_DOMAIN` o compose de produção recusa subir. Detalhes e
+o porquê de cada cabeçalho estão em `docs/decisoes.md` (seção "HTTPS
+e cabeçalhos de segurança").
+
 Comandos úteis (na raiz):
 
 ```bash

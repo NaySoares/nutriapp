@@ -1,0 +1,34 @@
+# Override de PRODUÇÃO (achado A4 — HTTPS e cabeçalhos de segurança).
+# Não substitui o docker-compose.yml: é aplicado por cima dele.
+#
+#   SALGAAPP_DOMAIN=app.exemplo.com.br \
+#     docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
+#
+# O que muda em relação ao compose de desenvolvimento:
+#   - o Caddy usa docker/Caddyfile.prod: HTTPS com TLS automático no
+#     domínio de SALGAAPP_DOMAIN + redirect da porta 80 para HTTPS +
+#     cabeçalhos de segurança (HSTS, CSP, nosniff, frame, referrer);
+#   - volumes caddy_data/caddy_config persistem certificado e conta
+#     ACME entre restarts (sem isso o Let's Encrypt limita a emissão);
+#   - a API roda com NODE_ENV=production, que é a condição do
+#     `Secure` nos cookies de sessão (além da detecção de HTTPS no
+#     próprio código).
+#
+# Pré-requisitos do deploy (ver README, seção "Produção (HTTPS)"):
+# DNS do domínio apontando para a VM, portas 80/443 abertas no
+# firewall, APP_URL=https://<domínio> no .env e o export do web
+# gerado (apps/web/out). Sem SALGAAPP_DOMAIN o compose recusa subir.
+services:
+  api:
+    environment:
+      NODE_ENV: production
+  caddy:
+    environment:
+      SALGAAPP_DOMAIN: "${SALGAAPP_DOMAIN:?Defina SALGAAPP_DOMAIN com o dominio publico da aplicacao}"
+    volumes:
+      - ./docker/Caddyfile.prod:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+volumes:
+  caddy_data:
+  caddy_config:

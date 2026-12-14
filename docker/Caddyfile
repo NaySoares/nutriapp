@@ -1,12 +1,35 @@
+# Caddy de DESENVOLVIMENTO/local (sem TLS): serve o export estático
+# em HTTP na porta 80, como sempre. Produção usa o
+# docker/Caddyfile.prod (HTTPS com TLS automático) via
+# docker-compose.prod.yml — NÃO use este arquivo em produção: sem
+# HTTPS, dados de saúde e cookies de sessão trafegam em texto claro
+# (achado A4 do relatório de segurança).
+#
+# Os cabeçalhos abaixo são os mesmos da produção, menos o HSTS
+# (Strict-Transport-Security só vale sobre HTTPS; em HTTP o navegador
+# ignora). A CSP precisa de 'unsafe-inline' em script-src/style-src
+# porque o export estático do Next embute scripts inline (payload RSC
+# e anti-flash de tema) e o React usa estilos inline — ver o
+# comentário em apps/web/next.config.ts, que declara a mesma
+# política como segunda camada. Ao mudar um valor, mude nos três
+# lugares (este arquivo, Caddyfile.prod e next.config.ts).
 :80 {
-  root * /srv
-  encode gzip
-  handle /api/* {
-    uri strip_prefix /api
-    reverse_proxy api:3001
-  }
-  handle {
-    try_files {path} /index.html
-    file_server
-  }
+	header {
+		Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		-Server
+	}
+	root * /srv
+	encode gzip
+	handle /api/* {
+		uri strip_prefix /api
+		reverse_proxy api:3001
+	}
+	handle {
+		try_files {path} /index.html
+		file_server
+	}
 }
