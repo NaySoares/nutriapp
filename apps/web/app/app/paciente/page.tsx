@@ -41,6 +41,7 @@ import { useHeaderStore } from '../../../stores/header-store';
 import { toast } from 'sonner';
 import { useModalStore } from '../../../stores/modal-store';
 import { apiRequest } from '../../../lib/api';
+import { baixarPlanoAlimentarDoRegistroPdf } from '../../../lib/baixar-plano-alimentar-pdf';
 import { useAuthStore } from '../../../stores/auth-store';
 import { usePersonaStore } from '../../../stores/persona-store';
 import { confirmarAcaoEmPersona } from '../../../lib/persona';
@@ -200,6 +201,7 @@ function PatientDetailPageContent() {
   // Arquivamento: abre o diálogo de confirmação da ficha.
   const [archiveOpen, setArchiveOpen] = useState(false);
   const [archiving, setArchiving] = useState(false);
+  const [gerandoPdfPlano, setGerandoPdfPlano] = useState(false);
   const [lembretes, setLembretes] = useState<LembreteRecord[]>([]);
   const [mostrarFormLembrete, setMostrarFormLembrete] = useState(false);
   const [novoLembreteTitulo, setNovoLembreteTitulo] = useState('');
@@ -323,9 +325,13 @@ function PatientDetailPageContent() {
             <Pencil size={14} />
             {editing ? 'Concluir edição' : 'Editar cadastro'}
           </button>
-          <button onClick={printPlan} className="btn-primary">
+          <button
+            onClick={() => void baixarPdfPlano()}
+            className="btn-primary"
+            disabled={gerandoPdfPlano}
+          >
             <Printer size={15} />
-            Imprimir plano
+            {gerandoPdfPlano ? 'Gerando PDF…' : 'Imprimir plano'}
           </button>
           <button
             onClick={() => {
@@ -346,9 +352,10 @@ function PatientDetailPageContent() {
   // botão nunca voltava para "Editar cadastro" nem desligava a edição.
   // `patient` pelo mesmo motivo: sem ele, o botão "Arquivar paciente"
   // guardava o `patient` da primeira renderização (ainda `undefined`) e
-  // nunca abria o diálogo.
+  // nunca abria o diálogo. `planos`/`gerandoPdfPlano` idem para o
+  // "Imprimir plano" gerar o PDF do plano vigente já carregado.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [setConfig, reset, editing, patient]);
+  }, [setConfig, reset, editing, patient, planos, gerandoPdfPlano]);
 
   useEffect(() => {
     // Sem id na URL não há ficha para buscar: antes, a página pedia
@@ -432,8 +439,29 @@ function PatientDetailPageContent() {
     setNotice(message);
     window.setTimeout(() => setNotice(''), 3200);
   }
-  function printPlan() {
-    window.print();
+  /**
+   * "Imprimir plano" gera e baixa o PDF do plano vigente (documento
+   * próprio, layout P2), em vez de imprimir a ficha na tela. Sem plano
+   * vigente, avisa em vez de gerar documento vazio.
+   */
+  async function baixarPdfPlano() {
+    if (gerandoPdfPlano) return;
+    const planoVigente = planos[0] ?? null;
+    if (!planoVigente) {
+      notify('Nenhum plano alimentar ainda. Crie um plano na aba Plano alimentar.');
+      return;
+    }
+    setGerandoPdfPlano(true);
+    try {
+      await baixarPlanoAlimentarDoRegistroPdf(
+        planoVigente,
+        patient?.nome ?? '',
+      );
+    } catch {
+      toast.error('Não foi possível gerar o PDF do plano. Tente novamente.');
+    } finally {
+      setGerandoPdfPlano(false);
+    }
   }
   function emailPlan() {
     notify(
@@ -715,7 +743,7 @@ function PatientDetailPageContent() {
     <div className="min-h-screen bg-[var(--panel-soft)] text-[var(--ink-soft)]">
       <main className="main">
         <div className="content">
-          <div className="mb-5 flex items-center gap-2 text-[11px] text-[var(--muted)] print:hidden">
+          <div className="mb-5 flex items-center gap-2 text-[11px] text-[var(--muted)]">
             <Link href="/app/pacientes" className="hover:text-[var(--green-text)]">
               Pacientes
             </Link>
@@ -775,7 +803,7 @@ function PatientDetailPageContent() {
                     </div>
                   </div>
                 </div>
-                <div className="flex flex-wrap gap-2 print:hidden">
+                <div className="flex flex-wrap gap-2">
                   <button className="btn-secondary" onClick={emailPlan}>
                     <Mail size={14} />
                     Enviar por e-mail
@@ -846,7 +874,7 @@ function PatientDetailPageContent() {
             )}
           </section>
 
-          <div className="mb-5 flex gap-1 overflow-x-auto border-b border-[var(--line)] print:hidden">
+          <div className="mb-5 flex gap-1 overflow-x-auto border-b border-[var(--line)]">
             {tabs.map((item) => (
               <button
                 key={item}
@@ -1491,7 +1519,7 @@ function PatientDetailPageContent() {
             />
           )}
 
-          <div className="mt-5 flex flex-wrap items-center justify-between gap-3 print:hidden">
+          <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
             <div className="text-[10px] text-[var(--muted)]">
               Última atualização da ficha:{' '}
               {patient?.atualizadoEm

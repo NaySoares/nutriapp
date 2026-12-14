@@ -17,8 +17,12 @@ import { useHeaderStore } from "../../../stores/header-store";
 import { InputSex } from "../../../components/ui/input";
 import { calculateAgeByDate } from "../../../utils/date";
 
-const { apiMock, searchParamsState, routerPush } = vi.hoisted(() => ({
+const { apiMock, pdfMock, searchParamsState, routerPush } = vi.hoisted(() => ({
   apiMock: { apiRequest: vi.fn() },
+  pdfMock: {
+    baixarPlanoAlimentarPdf: vi.fn(async () => undefined),
+    baixarPlanoAlimentarDoRegistroPdf: vi.fn(async () => undefined),
+  },
   // URL sem `id=` simula a navegação sem paciente (caso da Agenda antes
   // da correção): a ficha não pode pedir GET /patients/null.
   searchParamsState: { value: "" },
@@ -28,6 +32,8 @@ const { apiMock, searchParamsState, routerPush } = vi.hoisted(() => ({
 vi.mock("../../../lib/api", () => ({
   apiRequest: apiMock.apiRequest,
 }));
+
+vi.mock("../../../lib/baixar-plano-alimentar-pdf", () => pdfMock);
 
 // A confirmação dupla em persona é testada em lib/persona.test.ts; aqui
 // ela resolve sempre (fora de persona, a função real já resolve).
@@ -1231,5 +1237,30 @@ describe("PatientDetailPage — alérgicos (busca + criação)", () => {
       "/alergicos",
       expect.objectContaining({ method: "POST" }),
     );
+  });
+});
+
+describe("PatientDetailPage — PDF do plano alimentar (layout P2)", () => {
+  it("Imprimir plano no header gera o PDF do plano vigente, sem imprimir a tela", async () => {
+    const imprimir = vi
+      .spyOn(window, "print")
+      .mockImplementation(() => undefined);
+    render(<PatientDetailPage />);
+    await screen.findAllByText("Maria Silva");
+    // Espera a lista de planos chegar (o plano vigente aparece no Resumo).
+    await screen.findByText("Emagrecimento — semana 1");
+
+    const actions = useHeaderStore.getState().config.actions as ReactElement;
+    const header = render(actions);
+    fireEvent.click(header.getByRole("button", { name: "Imprimir plano" }));
+
+    await waitFor(() => {
+      expect(pdfMock.baixarPlanoAlimentarDoRegistroPdf).toHaveBeenCalledWith(
+        expect.objectContaining({ id: "plan-1" }),
+        "Maria Silva",
+      );
+    });
+    expect(imprimir).not.toHaveBeenCalled();
+    imprimir.mockRestore();
   });
 });
