@@ -8,14 +8,12 @@ import { apiRequest } from "../../lib/api";
 import { avaliarSenhaNova, mensagemSenhaFraca, SENHA_REGRA_TEXTO } from "@salgaapp/shared";
 
 export default function RegisterPage() {
-  const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError("");
-    setMessage("");
     setLoading(true);
 
     const form = new FormData(event.currentTarget);
@@ -38,13 +36,15 @@ export default function RegisterPage() {
 
     try {
       await apiRequest("/auth/register", { method: "POST", data });
-      // Sem sessão até confirmar o e-mail (ver docs/decisoes.md): não
-      // há redirect para dentro — o usuário confirma pelo link e
-      // depois entra pela tela de login. A resposta da API é genérica
-      // (segurança A2: não revela se o e-mail já tinha conta), então a
-      // mensagem também é: quem já tinha conta é avisado no próprio
-      // e-mail e pode entrar ou recuperar a senha.
-      setMessage("Se o e-mail ainda não tiver conta, enviaremos um link de confirmação para ele — confirme antes de entrar. Se já tiver conta, avisaremos o dono do e-mail: tente entrar ou recuperar a senha.");
+      // Sem sessão até confirmar o e-mail (ver docs/decisoes.md):
+      // ao terminar o cadastro, vai direto para o login, que mostra
+      // o aviso de confirmar o e-mail pelo link enviado
+      // (`?cadastro=ok`). Não loga automaticamente. A resposta da API
+      // é genérica (segurança A2: não revela se o e-mail já tinha
+      // conta), e o aviso no login também é condicional: quem já
+      // tinha conta é avisado no próprio e-mail e pode entrar ou
+      // recuperar a senha.
+      window.location.href = "/login/?cadastro=ok";
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Não foi possível criar sua conta.");
     } finally {
@@ -59,7 +59,6 @@ export default function RegisterPage() {
         className="space-y-5"
       >
         <FormMessage message={error} error />
-        <FormMessage message={message} />
         <Field label="Nome completo" name="nome" />
         <Field label="E-mail profissional" name="email" type="email" />
         <Field label="Senha (mínimo de 8 caracteres)" name="senha" type="password" toggleSenha />
@@ -74,13 +73,6 @@ export default function RegisterPage() {
             Entrar
           </Link>
         </p>
-        {message && (
-          <p className="text-center text-sm">
-            <Link className="font-semibold text-[var(--green-text)] hover:underline" href="/login/">
-              Ir para o login
-            </Link>
-          </p>
-        )}
       </form>
     </AuthShell>
   );

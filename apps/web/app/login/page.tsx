@@ -1,7 +1,8 @@
 'use client'
 
 import Link from "next/link";
-import { useState } from "react";
+import { Suspense, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { loginResponseSchema } from "@salgaapp/shared";
 import { Field } from "../../components/auth-forms";
 import { ApiError, apiRequest } from "../../lib/api";
@@ -23,7 +24,12 @@ function ehNaoVerificado(reason: unknown): boolean {
   return payload?.codigo === "EMAIL_NAO_VERIFICADO";
 }
 
-export default function LoginPage() {
+function LoginForm() {
+  // Vindo do cadastro (`/login/?cadastro=ok`): o cadastro redireciona
+  // para cá ao terminar, e o aviso de confirmar o e-mail aparece já
+  // na tela de login. A redação é condicional de propósito — não
+  // afirma que a conta foi criada (ver docs/decisoes.md).
+  const veioDoCadastro = useSearchParams()?.get("cadastro") === "ok";
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   // Conta bloqueada (ver docs/decisoes.md): o login não cria sessão e
@@ -87,6 +93,9 @@ export default function LoginPage() {
     <AuthShell title="Bem-vindo de volta" description="Entre para acessar seu espaço de atendimento.">
       <form onSubmit={submit} className="space-y-5">
         <FormMessage message={error} error />
+        {veioDoCadastro && !naoVerificado && (
+          <FormMessage message="Se o e-mail ainda não tiver conta, enviaremos um link de confirmação para ele — confirme antes de entrar. Se já tiver conta, avisaremos o dono do e-mail: tente entrar ou recuperar a senha." />
+        )}
         <FormMessage message={reenvio} />
         {naoVerificado && (
           <div className="space-y-5">
@@ -120,4 +129,16 @@ export default function LoginPage() {
       {bloqueio && <AvisoAcessoModal tipo="bloqueado" />}
     </AuthShell>
   )
+}
+
+// O `useSearchParams()` da página exige um Suspense boundary para o
+// `next build` com `output: 'export'` conseguir pré-renderizar a
+// página estática (o `?cadastro=ok` vem por query string, sem valor
+// em build) — mesmo padrão da tela de confirmar e-mail.
+export default function LoginPage() {
+  return (
+    <Suspense>
+      <LoginForm />
+    </Suspense>
+  );
 }
