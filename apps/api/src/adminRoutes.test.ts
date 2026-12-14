@@ -1,5 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createHmac } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import type { FastifyInstance } from "fastify";
 import type { PrismaClient } from "@prisma/client";
 import { buildApp } from "./app.js";
@@ -1384,5 +1386,84 @@ else process.env.SESSION_SECRET = previousSecret;
     });
 
     expect(response.statusCode).toBe(400);
+  });
+});
+
+// M9: nenhuma rota /admin/* pode existir fora do grupo protegido
+// (authenticate + requireAdmin). O teste lê o registro de rotas do
+// app.ts — toda rota "/admin..." precisa ser registrada via `adminApp`
+// — e ainda injeta cada uma delas como nutricionista comum e sem
+// sessão, esperando 403/401. Uma rota admin nova registrada no grupo
+// errado falha aqui antes de chegar em produção.
+describe("grupo protegido das rotas /admin/* (M9)", () => {
+  const previousSecret = process.env.SESSION_SECRET;
+  let app: FastifyInstance;
+
+  beforeAll(async () => {
+    process.env.SESSION_SECRET = TEST_SECRET;
+    app = await buildApp(prismaStub(), {
+      sendResetEmail: async () => undefined,
+      sendVerificationEmail: async () => undefined,
+    });
+    await app.ready();
+  });
+
+  afterAll(async () => {
+    await app.close();
+    if (previousSecret === undefined) delete process.env.SESSION_SECRET;
+    else process.env.SESSION_SECRET = previousSecret;
+  });
+
+  function rotasAdminRegistradas() {
+    const fonte = readFileSync(join(__dirname, "app.ts"), "utf8");
+    const rotas = [
+      ...fonte.matchAll(
+        /adminApp\.(get|post|patch|put|delete)\(\s*"([^"]+)"/g
+      ),
+    ].map((match) => ({
+      method: match[1]!.toUpperCase(),
+      url: match[2]!,
+    }));
+    // Todo literal "/admin..." do arquivo tem que ser uma dessas rotas:
+    // se alguém registrar /admin/* em `app`/`privateApp` (ou outro
+    // receptor), a contagem diverge e o teste falha.
+    const literaisAdmin = fonte.match(/"\/admin/g) ?? [];
+    expect(literaisAdmin.length).toBe(rotas.length);
+    expect(rotas.length).toBeGreaterThan(0);
+    expect(rotas.every((rota) => rota.url.startsWith("/admin"))).toBe(true);
+    return rotas;
+  }
+
+  it("toda rota /admin/* é registrada no grupo adminApp", () => {
+    rotasAdminRegistradas();
+  });
+
+  it("toda rota /admin/* responde 403 para nutricionista comum e 401 sem sessão", async () => {
+    stubPapel = "NUTRICIONISTA";
+    stubUsers = baseUsers();
+
+    for (const rota of rotasAdminRegistradas()) {
+      const url = rota.url.replace(/:[^/]+/g, NUTRI_ID);
+      const comoNutricionista = await app.inject({
+        method: rota.method as "GET" | "POST" | "PATCH" | "PUT" | "DELETE",
+        url,
+        headers: authHeaders(),
+        payload: {},
+      });
+      expect(
+        comoNutricionista.statusCode,
+        `${rota.method} ${rota.url} como nutricionista comum`
+      ).toBe(403);
+
+      const semSessao = await app.inject({
+        method: rota.method as "GET" | "POST" | "PATCH" | "PUT" | "DELETE",
+        url,
+        payload: {},
+      });
+      expect(
+        semSessao.statusCode,
+        `${rota.method} ${rota.url} sem sessão`
+      ).toBe(401);
+    }
   });
 });

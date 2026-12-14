@@ -424,6 +424,20 @@ function reportsMock(
 
 function nutritionistsMock(rows: AdminUserRow[]): NutritionistRepository {
   return {
+    // M9: o serviço revalida o papel na central de avisos.
+    findProfile: async (id: string) => {
+      const row = rows.find((item) => item.id === id);
+      return row
+        ? {
+            id: row.id,
+            email: row.email,
+            nome: row.nome,
+            crn: row.crn,
+            logoPath: null,
+            papel: row.papel,
+          }
+        : null;
+    },
     findAllWithSubscription: async () => rows,
     findWithSubscription: async (id: string) =>
       rows.find((row) => row.id === id) ?? null,
@@ -1326,5 +1340,33 @@ describe("enviarEmailsPendentes", () => {
       falhas: 0,
     });
     expect(enviarPendentes).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("central de avisos — revalidação de papel no serviço (M9)", () => {
+  const recusado = {
+    success: false,
+    reason: "FORBIDDEN",
+    mensagem: "Acesso restrito a administradores.",
+  };
+
+  it("não-admin chamando criarAviso/listarAvisos/removerAviso direto é recusado", async () => {
+    const { service } = montarServico({
+      nutritionists: nutritionistsMock([
+        adminUserRow({ id: OWNER_ID, nome: "Nutri", papel: "NUTRICIONISTA" }),
+        adminUserRow({ id: "nutri-1", nome: "Dra. Ana" }),
+      ]),
+    });
+
+    // SESSION_ID é a sessão do nutricionista comum (OWNER_ID).
+    expect(
+      await service.criarAviso(SESSION_ID, {
+        titulo: "Aviso",
+        mensagem: "Mensagem",
+        destino: { tipo: "todos" },
+      })
+    ).toEqual(recusado);
+    expect(await service.listarAvisos(SESSION_ID, 1, 20)).toEqual(recusado);
+    expect(await service.removerAviso(SESSION_ID, "lote-1")).toEqual(recusado);
   });
 });

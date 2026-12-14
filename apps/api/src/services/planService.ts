@@ -44,8 +44,22 @@ export function createPlanService({
   };
 
   /**
+   * Quem pode ver/usar um modelo (M5): publicado é compartilhado;
+   * rascunho (publicado=false) só o criador ou o admin. O `ownerId` é o
+   * dono efetivo da requisição — em modo persona, o alvo: o admin em
+   * persona vê a biblioteca como o nutricionista alvo (mesmo critério
+   * já usado para editar/apagar), não com os olhos de admin.
+   */
+  const podeVer = async (record: PlanoModeloRecord, ownerId: string): Promise<boolean> => {
+    if (record.publicado) return true;
+    if (record.criadoPor && record.criadoPor === ownerId) return true;
+    return isAdmin(ownerId);
+  };
+
+  /**
    * Quem pode editar/apagar um modelo: quem criou ou o admin. Duplicar e
-   * aplicar pode qualquer nutricionista (o modelo é compartilhado).
+   * aplicar pode qualquer nutricionista — mas só modelo que ele pode ver
+   * (publicado, próprio ou, sendo admin, qualquer um).
    */
   const podeGerenciar = async (record: PlanoModeloRecord, ownerId: string): Promise<boolean> => {
     if (record.criadoPor && record.criadoPor === ownerId) return true;
@@ -57,7 +71,10 @@ export function createPlanService({
       const dono = await resolvePersonaOwner({ sessions, nutritionists }, sessionId, personaAlvoId);
       if (!dono.success) return dono;
 
-      const result = await plans.listTemplates(filters);
+      const result = await plans.listTemplates(filters, {
+        ownerId: dono.ownerId,
+        isAdmin: await isAdmin(dono.ownerId),
+      });
       return { success: true, data: result };
     },
 
@@ -66,7 +83,10 @@ export function createPlanService({
       if (!dono.success) return dono;
 
       const result = await plans.findTemplate(id);
-      if (!result) return { success: false, reason: "NOT_FOUND" };
+      // Rascunho alheio responde como inexistente: nem a existência vaza.
+      if (!result || !(await podeVer(result, dono.ownerId))) {
+        return { success: false, reason: "NOT_FOUND" };
+      }
       return { success: true, data: result };
     },
 
@@ -112,7 +132,9 @@ export function createPlanService({
       const ownerId = dono.ownerId;
 
       const existing = await plans.findTemplate(id);
-      if (!existing) return { success: false, reason: "NOT_FOUND" };
+      if (!existing || !(await podeVer(existing, ownerId))) {
+        return { success: false, reason: "NOT_FOUND" };
+      }
       if (!(await podeGerenciar(existing, ownerId))) return { success: false, reason: "FORBIDDEN" };
 
       let refeicoes: RefeicaoPlanoSnapshot[] | undefined;
@@ -148,7 +170,9 @@ export function createPlanService({
       const ownerId = dono.ownerId;
 
       const existing = await plans.findTemplate(id);
-      if (!existing) return { success: false, reason: "NOT_FOUND" };
+      if (!existing || !(await podeVer(existing, ownerId))) {
+        return { success: false, reason: "NOT_FOUND" };
+      }
       if (!(await podeGerenciar(existing, ownerId))) return { success: false, reason: "FORBIDDEN" };
 
       // Planos de paciente copiados do modelo não são apagados: a cópia é
@@ -168,6 +192,11 @@ export function createPlanService({
       const dono = await resolvePersonaOwner({ sessions, nutritionists }, sessionId, personaAlvoId);
       if (!dono.success) return dono;
       const ownerId = dono.ownerId;
+
+      const existing = await plans.findTemplate(id);
+      if (!existing || !(await podeVer(existing, ownerId))) {
+        return { success: false, reason: "NOT_FOUND" };
+      }
 
       const result = await plans.duplicateTemplate(id, ownerId);
       if (!result) return { success: false, reason: "NOT_FOUND" };
@@ -198,7 +227,9 @@ export function createPlanService({
       const ownerId = dono.ownerId;
 
       const template = await plans.findTemplate(id);
-      if (!template) return { success: false, reason: "NOT_FOUND" };
+      if (!template || !(await podeVer(template, ownerId))) {
+        return { success: false, reason: "NOT_FOUND" };
+      }
 
       const paciente = await patients.findPatient(ownerId, pacienteId);
       if (!paciente) return { success: false, reason: "PATIENT_NOT_FOUND" };

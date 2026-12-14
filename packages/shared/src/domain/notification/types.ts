@@ -75,6 +75,7 @@ export type DeleteBroadcastResult =
       data: { loteId: string; titulo: string; removidas: number };
     }
   | { success: false; reason: "UNAUTHORIZED" }
+  | { success: false; reason: "FORBIDDEN"; mensagem: string }
   | { success: false; reason: "NOT_FOUND" }
   | { success: false; reason: "PERSONA_INVALIDA" };
 
@@ -109,12 +110,14 @@ export type CreateBroadcastResult =
       data: { loteId: string; titulo: string; mensagem: string; total: number };
     }
   | { success: false; reason: "UNAUTHORIZED" }
+  | { success: false; reason: "FORBIDDEN"; mensagem: string }
   | { success: false; reason: "NOT_FOUND" }
   | { success: false; reason: "PERSONA_INVALIDA" };
 
 export type ListBroadcastsResult =
   | { success: true; data: AdminBroadcastListData }
   | { success: false; reason: "UNAUTHORIZED" }
+  | { success: false; reason: "FORBIDDEN"; mensagem: string }
   | { success: false; reason: "PERSONA_INVALIDA" };
 
 export type AdminEmailStatusResult =

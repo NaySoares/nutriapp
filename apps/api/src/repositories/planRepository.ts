@@ -19,6 +19,12 @@ type Db = Pick<
   $transaction: PrismaClient["$transaction"];
 };
 
+/** Quem está vendo a biblioteca de modelos (M5): rascunho alheio não aparece. */
+export type PlanoModeloViewer = {
+  ownerId: string;
+  isAdmin: boolean;
+};
+
 export type PlanoModeloFilters = {
   q?: string;
   objetivo?: string;
@@ -302,21 +308,35 @@ export function createPlanRepository(db: Db) {
     findTemplate,
     createTemplate,
 
-    async listTemplates(filters: PlanoModeloFilters = {}): Promise<PlanoModeloPage> {
+    async listTemplates(
+      filters: PlanoModeloFilters,
+      viewer: PlanoModeloViewer,
+    ): Promise<PlanoModeloPage> {
       const pageSize = Math.min(Math.max(filters.pageSize ?? 50, 1), 100);
       const page = Math.max(filters.page ?? 1, 1);
 
+      // M5: modelo publicado é compartilhado; rascunho (publicado=false)
+      // só aparece para quem criou ou para o admin. A busca por texto e a
+      // visibilidade vão em AND separados para um OR não anular o outro.
+      const condicoes: Prisma.PlanoWhereInput[] = [];
+      if (!viewer.isAdmin) {
+        condicoes.push({
+          OR: [{ publicado: true }, { criadoPor: viewer.ownerId }],
+        });
+      }
+      if (filters.q) {
+        condicoes.push({
+          OR: [
+            { nome: { contains: filters.q, mode: "insensitive" } },
+            { descricao: { contains: filters.q, mode: "insensitive" } },
+            { objetivo: { contains: filters.q, mode: "insensitive" } },
+          ],
+        });
+      }
+
       const where: Prisma.PlanoWhereInput = {
         modelo: true,
-        ...(filters.q
-          ? {
-              OR: [
-                { nome: { contains: filters.q, mode: "insensitive" } },
-                { descricao: { contains: filters.q, mode: "insensitive" } },
-                { objetivo: { contains: filters.q, mode: "insensitive" } },
-              ],
-            }
-          : {}),
+        ...(condicoes.length > 0 ? { AND: condicoes } : {}),
         ...(filters.objetivo ? { objetivo: filters.objetivo } : {}),
         ...(filters.categoria ? { categoria: filters.categoria } : {}),
         ...(filters.publicado !== undefined ? { publicado: filters.publicado } : {}),

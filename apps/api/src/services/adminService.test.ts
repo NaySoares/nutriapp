@@ -60,7 +60,15 @@ function nutritionistsMock(
     findNutritionistByEmail: async () => null,
     findSenhaHash: async () => null,
     updatePassword: async () => undefined,
-    findProfile: async () => null,
+    // M9: o serviço revalida o papel — o dono da sessão dos testes é admin.
+    findProfile: async () => ({
+      id: OWNER_ID,
+      email: "admin@salgaapp.local",
+      nome: "Admin",
+      crn: null,
+      logoPath: null,
+      papel: "ADMINISTRADOR" as const,
+    }),
     updateProfile: async () => ({
       id: OWNER_ID,
       email: "admin@salgaapp.local",
@@ -2413,5 +2421,56 @@ describe("adminService broadcast de e-mail", () => {
     const { service } = setup({ ownerId: null });
     const result = await service.listarBroadcastsEmail(SESSION_ID, 1, 20);
     expect(result).toEqual({ success: false, reason: "UNAUTHORIZED" });
+  });
+});
+
+describe("adminService — revalidação de papel no serviço (M9)", () => {
+  function servicoComoNutricionista() {
+    const record = vi.fn(async () => undefined);
+    const service = createAdminService({
+      sessions: sessionsMock(OWNER_ID),
+      nutritionists: nutritionistsMock({
+        findProfile: async () => ({
+          id: OWNER_ID,
+          email: "nutri@exemplo.com",
+          nome: "Nutri",
+          crn: "12345",
+          logoPath: null,
+          papel: "NUTRICIONISTA" as const,
+        }),
+        findWithSubscription: async () => adminRow(),
+      }),
+      subscriptions: subscriptionsMock(),
+      cobrancas: cobrancasMock(),
+      plataforma: plataformaMock(),
+      configuracoesSistema: configuracoesSistemaMock(),
+      broadcastsEmail: broadcastsEmailMock(),
+      audit: { record },
+    });
+    return { service, record };
+  }
+
+  const recusado = {
+    success: false,
+    reason: "FORBIDDEN",
+    mensagem: "Acesso restrito a administradores.",
+  };
+
+  it("não-admin chamando o serviço direto é recusado em leitura e escrita", async () => {
+    const { service, record } = servicoComoNutricionista();
+    const alvoId = adminRow().id;
+
+    expect(await service.listUsers(SESSION_ID, { page: 1, pageSize: 20 })).toEqual(recusado);
+    expect(
+      await service.updateRole(SESSION_ID, alvoId, { papel: "ADMINISTRADOR" })
+    ).toEqual(recusado);
+    expect(await service.metrics(SESSION_ID)).toEqual(recusado);
+    expect(await service.getSenhaPadrao(SESSION_ID)).toEqual(recusado);
+    expect(await service.emailStatus(SESSION_ID)).toEqual(recusado);
+    expect(await service.listarBroadcastsEmail(SESSION_ID, 1, 20)).toEqual(recusado);
+    expect(
+      await service.iniciarPersona(SESSION_ID, alvoId)
+    ).toEqual(recusado);
+    expect(record).not.toHaveBeenCalled();
   });
 });
