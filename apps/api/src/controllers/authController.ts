@@ -2,6 +2,7 @@ import type { FastifyReply, FastifyRequest } from "fastify";
 import { forgotPasswordSchema, loginSchema, registerSchema, resendVerificationSchema, resetPasswordSchema, verifyEmailSchema } from "@salgaapp/shared";
 import { z } from "zod";
 import type { AuthService } from "../services/authService.js";
+import { clearCsrfCookie, setCsrfCookie } from "../middleware/csrf.js";
 
 export const ACCESS_COOKIE = "nutri_access";
 export const REFRESH_COOKIE = "nutri_refresh";
@@ -189,12 +190,16 @@ function setAuthCookies(request: FastifyRequest, reply: FastifyReply, sessionId:
   const secure = authCookieSecure(request.protocol);
   reply.setCookie(ACCESS_COOKIE, createAccessToken(sessionId), { httpOnly: true, secure, sameSite: "lax", path: "/", maxAge: 15 * 60 });
   reply.setCookie(REFRESH_COOKIE, refreshToken, { httpOnly: true, secure, sameSite: "lax", path: "/api/auth", maxAge: 30 * 24 * 60 * 60 });
+  // Token anti-CSRF (double-submit) rotaciona junto da sessão: login
+  // e refresh emitem um novo (ver middleware/csrf.ts).
+  setCsrfCookie(request, reply);
 }
 
 function clearAuthCookies(request: FastifyRequest, reply: FastifyReply): void {
   const secure = authCookieSecure(request.protocol);
   reply.clearCookie(ACCESS_COOKIE, { httpOnly: true, secure, sameSite: "lax", path: "/" });
   reply.clearCookie(REFRESH_COOKIE, { httpOnly: true, secure, sameSite: "lax", path: "/api/auth" });
+  clearCsrfCookie(request, reply);
 }
 
 import { createHmac, timingSafeEqual } from "node:crypto";
