@@ -2,6 +2,7 @@
 
 import { AlertTriangle, ShieldAlert } from 'lucide-react';
 import { useRouter } from 'next/navigation';
+import { EMAIL_SUPORTE } from '../lib/email-suporte';
 
 /**
  * Modal de acesso (ver docs/decisoes.md): aparece quando o usuário loga
@@ -14,11 +15,9 @@ import { useRouter } from 'next/navigation';
  *   suporte; só sai para a página inicial pública — não há como
  *   continuar no sistema.
  *
- * E-MAIL PROVISÓRIO: `suporte@salgaapp.local` é um endereço fictício
- * (domínio .local, sem entrega real) e deve ser trocado pelo e-mail de
- * suporte real quando ele existir (ver docs/decisoes.md).
+ * O e-mail de suporte vem de NEXT_PUBLIC_EMAIL_SUPORTE, com padrão
+ * suporte@axioslab.com.br (ver lib/email-suporte.ts).
  */
-export const EMAIL_SUPORTE_PROVISORIO = "suporte@salgaapp.local";
 
 export function AvisoAcessoModal({
   tipo,
@@ -61,9 +60,9 @@ export function AvisoAcessoModal({
             e-mail{' '}
             <a
               className="font-semibold text-[var(--green-text)] hover:underline"
-              href={`mailto:${EMAIL_SUPORTE_PROVISORIO}`}
+              href={`mailto:${EMAIL_SUPORTE}`}
             >
-              {EMAIL_SUPORTE_PROVISORIO}
+              {EMAIL_SUPORTE}
             </a>
             .
           </p>

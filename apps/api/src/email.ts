@@ -42,14 +42,18 @@ export type SendEmailInput = {
 };
 
 /**
- * E-mail de suporte exibido no aviso de troca. PROVISÓRIO: é um
- * endereço fictício (`suporte@salgaapp.local`, mesmo da #69) até existir
- * um e-mail real de suporte — trocar aqui e em
- * `apps/web/components/acesso-modal.tsx` quando ele existir (ver
- * docs/decisoes.md, categoria e-mail). O cancelamento pelo link não
- * depende dele: funciona mesmo sem suporte.
+ * E-mail de suporte exibido nos e-mails transacionais (ex.: aviso de
+ * troca de e-mail). Vem da variável de ambiente EMAIL_SUPORTE — trocar
+ * o endereço no futuro é mudar só essa variável no .env. Sem a
+ * variável, usa o endereço real atual, suporte@axioslab.com.br
+ * (encaminhamento via SES confirmado em 2026-12-13), para quem já tem
+ * um .env antigo continuar funcionando. No front, o equivalente é
+ * NEXT_PUBLIC_EMAIL_SUPORTE (ver apps/web/lib/email-suporte.ts) —
+ * manter os dois com o mesmo valor.
  */
-export const EMAIL_SUPORTE_PROVISORIO = "suporte@salgaapp.local";
+export function emailSuporte(): string {
+  return process.env.EMAIL_SUPORTE?.trim() || "suporte@axioslab.com.br";
+}
 
 /** URL pública do web (usada nos links dos e-mails). */
 export function appUrl(): string {
@@ -210,11 +214,11 @@ export async function sendEmailChangedNotificationEmail({ to, novoEmail, cancelT
         Subject: { Data: "Seu e-mail no SalgaApp foi trocado", Charset: "UTF-8" },
         Body: {
           Text: {
-            Data: `O e-mail da sua conta SalgaApp foi trocado para ${novoEmail}.\n\nSe não foi você, cancele a troca aqui (vale por 24 horas): ${link}\n\nDepois desse prazo, ou se precisar de ajuda, fale com o suporte: ${EMAIL_SUPORTE_PROVISORIO}.`,
+            Data: `O e-mail da sua conta SalgaApp foi trocado para ${novoEmail}.\n\nSe não foi você, cancele a troca aqui (vale por 24 horas): ${link}\n\nDepois desse prazo, ou se precisar de ajuda, fale com o suporte: ${emailSuporte()}.`,
             Charset: "UTF-8"
           },
           Html: {
-            Data: `<p>O e-mail da sua conta SalgaApp foi trocado para ${novoEmail}.</p><p>Se não foi você, <a href="${link}">cancele a troca aqui</a> — o link vale por 24 horas.</p><p>Depois desse prazo, ou se precisar de ajuda, fale com o suporte: ${EMAIL_SUPORTE_PROVISORIO}.</p>`,
+            Data: `<p>O e-mail da sua conta SalgaApp foi trocado para ${novoEmail}.</p><p>Se não foi você, <a href="${link}">cancele a troca aqui</a> — o link vale por 24 horas.</p><p>Depois desse prazo, ou se precisar de ajuda, fale com o suporte: ${emailSuporte()}.</p>`,
             Charset: "UTF-8"
           }
         }
