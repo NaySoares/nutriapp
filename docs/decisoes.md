@@ -953,3 +953,29 @@
   `X-Forwarded-Proto: https`, regra do cookie `Secure` nos três
   cenários). Sem checagem visual (navegador) nesta PR — nenhuma tela
   mudou.
+
+## Cadastro redireciona para o login (2026-12-14)
+
+- **Pedido do usuário**: ao terminar o cadastro de conta, redirecionar
+  para o login. Antes, a tela de cadastro só mostrava a mensagem de
+  sucesso com um link "Ir para o login" para clicar.
+- **Como ficou**: sucesso no `POST /auth/register` leva direto para
+  `/login/?cadastro=ok` (`window.location.href`, mesmo padrão do
+  login → dashboard e do redefinir-senha → login). Sem login
+  automático — a conta continua precisando confirmar o e-mail antes
+  de entrar. Erro no cadastro continua na tela, com a mensagem, sem
+  redirecionar.
+- **Aviso preservado no login**: com `?cadastro=ok`, a tela de login
+  mostra o aviso de confirmar o e-mail no `FormMessage` existente
+  (mesmo card claro sobre o fundo escuro do `AuthShell`). A redação é
+  condicional ("Se o e-mail ainda não tiver conta, enviaremos um link
+  de confirmação...") e não afirma que a conta foi criada, para não
+  reabrir enumeração de contas quando a resposta genérica do
+  cadastro entrar. Se a pessoa tentar entrar sem confirmar, o aviso
+  do cadastro sai e fica só o bloco de e-mail não confirmado com o
+  botão de reenvio.
+- **Testes**: cadastro (+2: sucesso redireciona para
+  `/login/?cadastro=ok`, erro não redireciona; senhas divergentes
+  também sem redirect) e login (+2: aviso com o parâmetro, sem aviso
+  sem ele). O `useSearchParams()` do login exige o Suspense boundary
+  no export estático, mesmo padrão de confirmar-e-mail.
