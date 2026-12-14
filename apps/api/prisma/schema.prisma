@@ -12,6 +12,12 @@ enum PapelNutricionista {
   ADMINISTRADOR
 }
 
+/** Prefixo de tratamento exibido antes do nome ("Dr."/"Dra."). Null = nenhum. */
+enum PrefixoNome {
+  dr
+  dra
+}
+
 enum StatusAssinatura {
   ativa
   inadimplente
@@ -132,6 +138,10 @@ model Nutricionista {
   email        String             @unique
   senhaHash    String             @map("senha_hash")
   nome         String
+  /** Prefixo de exibição escolhido em Configurações > Conta, guardado
+   * separado do nome (ver docs/decisoes.md). Null = nenhum; contas
+   * existentes nascem sem prefixo e o nome gravado não muda. */
+  prefixoNome  PrefixoNome?       @map("prefixo_nome")
   crn          String?
   /** Chave do arquivo da logo no S3 (ver `POST /me/logo`). Null sem logo. */
   logoPath     String?            @map("logo_path")

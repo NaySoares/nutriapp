@@ -8,3 +8,21 @@ export const PAPEL_ADMINISTRADOR = "ADMINISTRADOR" as const;
 export const PAPEIS = [PAPEL_NUTRICIONISTA, PAPEL_ADMINISTRADOR] as const;
 
 export type Papel = (typeof PAPEIS)[number];
+
+// Prefixo de tratamento exibido antes do nome (Configurações > Conta):
+// "dr" vira "Dr." e "dra" vira "Dra."; null é "Nenhum". Guardado
+// separado do nome (coluna `prefixo_nome`, enum PrefixoNome) para a
+// pessoa não precisar escrever no nome — e quem já escreveu "Dr."/"Dra."
+// no nome não ganha o prefixo duplicado (ver `nomeComPrefixo`). Não há
+// cadastro de sexo do nutricionista: a escolha é da pessoa.
+export const PREFIXO_DR = "dr" as const;
+export const PREFIXO_DRA = "dra" as const;
+
+export const PREFIXOS_NOME = [PREFIXO_DR, PREFIXO_DRA] as const;
+
+export type PrefixoNome = (typeof PREFIXOS_NOME)[number];
+
+export const PREFIXO_NOME_LABELS: Record<PrefixoNome, string> = {
+  dr: "Dr.",
+  dra: "Dra.",
+};

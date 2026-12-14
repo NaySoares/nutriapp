@@ -8,6 +8,7 @@ type Db = Pick<PrismaClient, "nutricionista">;
 const adminUserSelect = {
   id: true,
   nome: true,
+  prefixoNome: true,
   email: true,
   crn: true,
   papel: true,
@@ -35,6 +36,8 @@ type AdminUserRowDb = Prisma.NutricionistaGetPayload<{
 export type AdminUserRow = {
   id: string;
   nome: string;
+  /** Prefixo de exibição ("dr"/"dra"); null = nenhum. Busca e ordenação seguem pelo nome puro. */
+  prefixoNome: "dr" | "dra" | null;
   email: string;
   crn: string | null;
   papel: "NUTRICIONISTA" | "ADMINISTRADOR";
@@ -90,6 +93,7 @@ function toAdminUserRow(row: AdminUserRowDb): AdminUserRow {
   return {
     id: row.id,
     nome: row.nome,
+    prefixoNome: row.prefixoNome,
     email: row.email,
     crn: row.crn,
     papel: row.papel,
@@ -115,6 +119,7 @@ const profileSelect = {
   id: true,
   email: true,
   nome: true,
+  prefixoNome: true,
   crn: true,
   logoPath: true,
   papel: true,
@@ -160,6 +165,7 @@ export function createNutritionistRepository(db: Db) {
           id: true,
           email: true,
           nome: true,
+          prefixoNome: true,
           senhaHash: true,
           papel: true,
           bloqueadoEm: true,

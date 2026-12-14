@@ -60,6 +60,7 @@ describe("acesso do usuário — login e /me", () => {
           id: NUTRI_ID,
           email: "ana@example.com",
           nome: "Ana Souza",
+          prefixoNome: "dra",
           role: "NUTRICIONISTA",
         },
         acesso: {
@@ -92,6 +93,7 @@ describe("acesso do usuário — login e /me", () => {
         nutricionista: {
           id: NUTRI_ID,
           nome: "Ana Souza",
+          prefixoNome: null,
           email: "ana@example.com",
           role: "NUTRICIONISTA",
           crn: null,

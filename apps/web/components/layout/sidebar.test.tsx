@@ -37,6 +37,7 @@ const subscriptionState = vi.hoisted(() => ({
 const user: User = {
   id: "nutri-1",
   nome: "Ana Souza",
+  prefixoNome: null,
   email: "ana@example.com",
   role: "NUTRICIONISTA",
   crn: "CRN-123",
@@ -47,6 +48,7 @@ const user: User = {
 const adminUser: User = {
   id: "admin-1",
   nome: "Admin",
+  prefixoNome: null,
   email: "admin@salgaapp.local",
   role: "ADMINISTRADOR",
   crn: null,
@@ -388,5 +390,31 @@ describe("SideBar — card de pagamento da assinatura", () => {
     expect(
       screen.queryByRole("button", { name: "Ir para a área de pagamentos" }),
     ).not.toBeInTheDocument();
+  });
+});
+
+describe("SideBar — prefixo do nome", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockSubscriptionApi();
+  });
+
+  it("mostra Dra. antes do nome quando o prefixo é dra", () => {
+    useAuthStore.setState({
+      user: { ...user, prefixoNome: "dra" as const },
+      isAuthenticated: true,
+    });
+    renderSidebar();
+    expect(screen.getByText("Dra. Ana Souza")).toBeInTheDocument();
+  });
+
+  it("não duplica quando o nome já começa com o prefixo escrito", () => {
+    useAuthStore.setState({
+      user: { ...user, nome: "Dra. Ana Souza", prefixoNome: "dra" as const },
+      isAuthenticated: true,
+    });
+    renderSidebar();
+    expect(screen.getByText("Dra. Ana Souza")).toBeInTheDocument();
+    expect(screen.queryByText("Dra. Dra. Ana Souza")).not.toBeInTheDocument();
   });
 });

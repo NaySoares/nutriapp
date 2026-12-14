@@ -44,6 +44,7 @@ vi.mock("next/navigation", () => ({
 const user: User = {
   id: "nutri-1",
   nome: "Ana Souza",
+  prefixoNome: null,
   email: "ana@example.com",
   role: "NUTRICIONISTA",
   crn: "CRN-1 12345",
@@ -1110,5 +1111,86 @@ describe("SettingsPage — aba por query string (?aba=)", () => {
     renderPage();
     await waitForLoaded();
     expect(screen.getByText("Valor base da consulta")).toBeInTheDocument();
+  });
+});
+
+describe("SettingsPage — prefixo do nome (Dr./Dra.)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    useAuthStore.setState({ user, isAuthenticated: true });
+  });
+
+  async function openContaTab() {
+    renderPage();
+    await waitForLoaded();
+    fireEvent.click(screen.getByRole("button", { name: /Conta/ }));
+    await waitFor(() =>
+      expect(screen.getByLabelText("Prefixo do nome")).toBeInTheDocument(),
+    );
+  }
+
+  it("escolher Dra. salva o prefixo separado do nome e atualiza a store", async () => {
+    apiMock.apiRequest.mockImplementation(
+      async (path: string, options?: { method?: string; data?: unknown }) => {
+        if (path === "/me/settings") return { configuracoes: settings };
+        if (path === "/me" && options?.method === "PATCH") {
+          return {
+            nutricionista: { ...user, prefixoNome: "dra" as const },
+          };
+        }
+        throw new Error(`rota não mockada: ${path}`);
+      },
+    );
+    await openContaTab();
+
+    const select = screen.getByLabelText("Prefixo do nome");
+    expect(select).toHaveValue("");
+    fireEvent.change(select, { target: { value: "dra" } });
+    // A prévia mostra como o nome vai aparecer, sem escrever no campo.
+    expect(screen.getByText(/Dra\. Ana Souza/)).toBeInTheDocument();
+    expect(screen.getByLabelText("Nome")).toHaveValue("Ana Souza");
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Salvar dados da conta" }),
+    );
+    await waitFor(() =>
+      expect(apiMock.apiRequest).toHaveBeenCalledWith("/me", {
+        method: "PATCH",
+        data: { nome: "Ana Souza", prefixoNome: "dra", crn: "12345" },
+      }),
+    );
+    await waitFor(() =>
+      expect(useAuthStore.getState().user?.prefixoNome).toBe("dra"),
+    );
+  });
+
+  it("recarrega o prefixo salvo e voltar para Nenhum envia null", async () => {
+    useAuthStore.setState({
+      user: { ...user, prefixoNome: "dr" as const },
+      isAuthenticated: true,
+    });
+    apiMock.apiRequest.mockImplementation(
+      async (path: string, options?: { method?: string; data?: unknown }) => {
+        if (path === "/me/settings") return { configuracoes: settings };
+        if (path === "/me" && options?.method === "PATCH") {
+          return { nutricionista: { ...user, prefixoNome: null } };
+        }
+        throw new Error(`rota não mockada: ${path}`);
+      },
+    );
+    await openContaTab();
+
+    const select = screen.getByLabelText("Prefixo do nome");
+    expect(select).toHaveValue("dr");
+    fireEvent.change(select, { target: { value: "" } });
+    fireEvent.click(
+      screen.getByRole("button", { name: "Salvar dados da conta" }),
+    );
+    await waitFor(() =>
+      expect(apiMock.apiRequest).toHaveBeenCalledWith("/me", {
+        method: "PATCH",
+        data: { nome: "Ana Souza", prefixoNome: null, crn: "12345" },
+      }),
+    );
   });
 });

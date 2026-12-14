@@ -2,7 +2,7 @@ import type {
   FormaPagamento,
   LancamentoFinanceiroRecord,
 } from "@salgaapp/shared";
-import { FORMAS_PAGAMENTO_LABELS } from "@salgaapp/shared";
+import { FORMAS_PAGAMENTO_LABELS, nomeComPrefixo } from "@salgaapp/shared";
 import { Text, View } from "@react-pdf/renderer";
 import type { PerfilConsultorio } from "../pdf-cabecalho";
 import { formatarData } from "../../app/app/financeiro/financeiro-utils";
@@ -80,7 +80,9 @@ export function DocumentoRecibo({
         <Text style={estilosPdf.assinaturaLinha}>
           ________________________________________
         </Text>
-        <Text style={estilosPdf.assinaturaNome}>{perfil.nome}</Text>
+        <Text style={estilosPdf.assinaturaNome}>
+          {nomeComPrefixo(perfil.nome, perfil.prefixoNome)}
+        </Text>
         {perfil.crn ? (
           <Text style={estilosPdf.assinaturaCrn}>CRN {perfil.crn}</Text>
         ) : null}
