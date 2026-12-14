@@ -121,7 +121,9 @@ export async function buildApp(
 
   const repositories = createRepositories(prisma);
 
-  const auditService = createAuditService({ audit: repositories.auditoria });
+  // O logger do Fastify (pino) recebe a falha de gravação da
+  // auditoria como erro estruturado (B3) — ver auditService.
+  const auditService = createAuditService({ audit: repositories.auditoria, logger: app.log });
 
   const auth = createAuthController(createAuthService({
     nutritionists: repositories.nutritionists,

@@ -1,5 +1,5 @@
 import argon2 from "argon2";
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, createHmac, randomBytes } from "node:crypto";
 import { DURACAO_TESTE_DIAS } from "@salgaapp/shared";
 import type { PasswordResetEmail, VerificationEmail } from "../email.js";
 import { NutritionistRepository } from "../repositories/nutritionistRepository.js";
@@ -28,6 +28,28 @@ export function fimTesteGratuito(inicio = new Date()): Date {
 }
 
 export const tokenHash = (token: string): string => createHash("sha256").update(token).digest("hex");
+
+/**
+ * Detalhe da LOGIN_FALHA sem o e-mail cru (B3): HMAC-SHA256 do e-mail
+ * normalizado com o SESSION_SECRET como pepper (segredo já existente,
+ * sem variável nova), truncado em 16 hex — o admin correlaciona
+ * tentativas repetidas contra o mesmo endereço na tela de auditoria
+ * ("e-mail tentado (hash): …") sem a tabela guardar o endereço de
+ * quem nem conta tem, e sem o segredo não dá para reverter por
+ * dicionário. Trocar o SESSION_SECRET muda os hashes (a correlação
+ * vale dentro da mesma época do segredo). Sem segredo válido, omite
+ * o detalhe em vez de gravar hash fraco ou quebrar a resposta do
+ * login.
+ */
+export function detalhesLoginFalha(email: string): string | undefined {
+  const secret = process.env.SESSION_SECRET;
+  if (!secret || secret.length < 32) return undefined;
+  const hash = createHmac("sha256", secret)
+    .update(`salgaapp:login-falha-email:v1:${email.trim().toLowerCase()}`)
+    .digest("hex")
+    .slice(0, 16);
+  return `e-mail tentado (hash): ${hash}`;
+}
 
 type AuthServiceDependencies = {
   nutritionists: NutritionistRepository;
@@ -115,7 +137,8 @@ export function createAuthService({ nutritionists, sessions, passwordResets, ema
           entidade: "autenticacao",
           entidadeId: null,
           sucesso: false,
-          detalhes: input.email.toLowerCase(),
+          // Sem e-mail cru na auditoria (B3): só o hash com pepper.
+          detalhes: detalhesLoginFalha(input.email),
         });
         return null;
       }

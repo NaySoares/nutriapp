@@ -76,6 +76,7 @@ describe("auditService.record", () => {
           throw new Error("banco indisponível");
         },
       }),
+      logger: { error: () => undefined },
     });
 
     await expect(
@@ -86,6 +87,46 @@ describe("auditService.record", () => {
         entidadeId: OWNER_ID,
       })
     ).resolves.toBeUndefined();
+  });
+
+  it("loga erro estruturado quando a gravação falha, sem os detalhes", async () => {
+    const logged: Array<{ obj: Record<string, unknown>; msg?: string }> = [];
+    const service = createAuditService({
+      audit: auditRepositoryMock({
+        record: async () => {
+          throw Object.assign(new Error("banco indisponível"), {
+            code: "P1001",
+          });
+        },
+      }),
+      logger: {
+        error: (obj, msg) => {
+          logged.push({ obj, msg });
+        },
+      },
+    });
+
+    await service.record({
+      nutricionistaId: null,
+      acao: "LOGIN_FALHA",
+      entidade: "autenticacao",
+      entidadeId: null,
+      sucesso: false,
+      detalhes: "e-mail tentado (hash): 0123456789abcdef",
+    });
+
+    expect(logged).toHaveLength(1);
+    expect(logged[0]?.obj).toEqual({
+      evento: "auditoria_falha_gravacao",
+      acao: "LOGIN_FALHA",
+      entidade: "autenticacao",
+      sucesso: false,
+      nutricionistaId: null,
+      err: { name: "Error", message: "banco indisponível", code: "P1001" },
+    });
+    expect(logged[0]?.msg).toBe("Falha ao gravar evento de auditoria");
+    // O detalhe do evento não vai para o log do servidor.
+    expect(JSON.stringify(logged)).not.toContain("0123456789abcdef");
   });
 });
 
