@@ -34,6 +34,7 @@ const ROTAS_SEM_PERSONA = ["/auth", "/admin", "/webhooks"];
 // (checkout e portal da assinatura) do nutricionista-alvo.
 const ACOES_BLOQUEADAS_EM_PERSONA: { method: string; url: string }[] = [
   { method: "post", url: "/me/password" },
+  { method: "post", url: "/me/sessions/revoke-others" },
   { method: "post", url: "/me/email/change-request" },
   { method: "post", url: "/me/email/confirm" },
   { method: "post", url: "/me/email/cancel" },

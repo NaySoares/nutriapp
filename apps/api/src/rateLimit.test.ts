@@ -48,6 +48,9 @@ function prismaStub(): PrismaClient {
       create: async () => ({ id: "session-id", nutricionistaId: "owner-id" }),
       findFirst: async () => null,
     },
+    sessaoRefreshTokenAnterior: {
+      findUnique: async () => null,
+    },
     resetSenha: {
       findFirst: async () => null,
     },

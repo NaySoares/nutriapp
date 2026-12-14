@@ -8,6 +8,7 @@ import { PrismaClient } from "@prisma/client";
 import { apiErrorSchema, healthResponseSchema } from "@salgaapp/shared";
 import { sendPasswordResetEmail, sendVerificationEmail, sendEmailChangeConfirmationEmail, sendEmailChangedNotificationEmail, type EmailChangeConfirmationEmail, type EmailChangedNotificationEmail } from "./email.js";
 import { createAuthController } from "./controllers/authController.js";
+import { validateSessionSecrets } from "./sessionSecret.js";
 import { createAuthService, type AuthEmailSenders } from "./services/authService.js";
 import { createEmailChangeController } from "./controllers/emailChangeController.js";
 import { createEmailChangeService } from "./services/emailChangeService.js";
@@ -73,6 +74,11 @@ export async function buildApp(
   sendChangeConfirmationEmail: (email: EmailChangeConfirmationEmail) => Promise<void> = sendEmailChangeConfirmationEmail,
   sendChangedNotificationEmail: (email: EmailChangedNotificationEmail) => Promise<void> = sendEmailChangedNotificationEmail,
 ): Promise<FastifyInstance> {
+  // Segredo de sessão validado na inicialização (segurança item 5 —
+  // B2): em produção, ausente/fraco derruba a subida aqui, em vez de
+  // responder 500 em toda rota autenticada. O `server.ts` valida
+  // sempre, em qualquer ambiente.
+  if (process.env.NODE_ENV === "production") validateSessionSecrets();
   const app = Fastify({
     logger: {
       transport: process.env.NODE_ENV === "development"
@@ -371,6 +377,7 @@ export async function buildApp(
     privateApp.get("/me", profile.get);
     privateApp.patch("/me", profile.update);
     privateApp.post("/me/password", profile.changePassword);
+    privateApp.post("/me/sessions/revoke-others", auth.revokeOtherSessions);
     privateApp.post("/me/email/change-request", emailChange.request);
     privateApp.post("/me/logo", profile.uploadLogo);
     privateApp.get("/me/logo", profile.getLogo);

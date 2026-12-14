@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import type { PasswordResetEmail, VerificationEmail } from "../email.js";
 import type { NutritionistRepository } from "../repositories/nutritionistRepository.js";
-import type { SessionRepository } from "../repositories/sessionRepository.js";
+import type { AuthSessionRepository } from "../repositories/sessionRepository.js";
 import type { PasswordResetRepository } from "../repositories/passwordResetRepository.js";
 import type { EmailVerificationRepository } from "../repositories/emailVerificationRepository.js";
 import type { AuditRecordInput } from "../repositories/auditRepository.js";
@@ -140,13 +140,14 @@ function nutritionistsMock(
 }
 
 function sessionsMock(
-  overrides: Partial<SessionRepository> = {}
-): SessionRepository {
+  overrides: Partial<AuthSessionRepository> = {}
+): AuthSessionRepository {
   return {
     createSession: async () => ({ id: SESSION_ID, nutricionistaId: OWNER_ID }),
     findValidSession: async () => null,
     findSessionOwner: async () => OWNER_ID,
     rotateSession: async () => 1,
+    findRotatedRefreshToken: async () => null,
     revokeSession: async () => 1,
     revokeSessions: async () => 1,
     ...overrides,
@@ -983,6 +984,7 @@ describe("authService.refresh", () => {
           findValidSession: async () => ({
             id: SESSION_ID,
             nutricionistaId: OWNER_ID,
+            criadoEm: new Date(),
           }),
           rotateSession: async () => 0,
         }),
@@ -1008,6 +1010,7 @@ describe("authService.refresh", () => {
           findValidSession: async () => ({
             id: SESSION_ID,
             nutricionistaId: OWNER_ID,
+            criadoEm: new Date(),
           }),
           rotateSession: async (
             id,
@@ -1035,6 +1038,179 @@ describe("authService.refresh", () => {
     expect(rotated[0]?.newRefreshTokenHash).toBe(
       tokenHash(result?.refreshToken ?? "")
     );
+  });
+});
+
+describe("authService.refresh — reuso e validade absoluta (M1)", () => {
+  it("reuso de refresh token já rotacionado revoga todas as sessões e audita", async () => {
+    const revokedAll: string[] = [];
+    const recorded: AuditRecordInput[] = [];
+    const service = createAuthService(
+      {
+        nutritionists: nutritionistsMock(),
+        sessions: sessionsMock({
+          findValidSession: async () => null,
+          findRotatedRefreshToken: async (hash) =>
+            hash === tokenHash("refresh-antigo")
+              ? { sessaoId: SESSION_ID, nutricionistaId: OWNER_ID }
+              : null,
+          revokeSessions: async (nutricionistaId) => {
+            revokedAll.push(nutricionistaId);
+            return 3;
+          },
+        }),
+        passwordResets: passwordResetsMock(),
+        emailVerifications: emailVerificationsMock(),
+        audit: {
+          record: async (input) => {
+            recorded.push(input);
+            return undefined;
+          },
+        },
+      },
+      noEmails()
+    );
+
+    await expect(service.refresh("refresh-antigo")).resolves.toBeNull();
+    expect(revokedAll).toEqual([OWNER_ID]);
+    expect(recorded).toHaveLength(1);
+    expect(recorded[0]).toMatchObject({
+      nutricionistaId: OWNER_ID,
+      acao: "REFRESH_TOKEN_REUTILIZADO",
+      entidade: "sessao",
+      entidadeId: SESSION_ID,
+      sucesso: false,
+    });
+  });
+
+  it("token desconhecido não revoga nada", async () => {
+    const revokedAll: string[] = [];
+    const service = createAuthService(
+      {
+        nutritionists: nutritionistsMock(),
+        sessions: sessionsMock({
+          revokeSessions: async (nutricionistaId) => {
+            revokedAll.push(nutricionistaId);
+            return 1;
+          },
+        }),
+        passwordResets: passwordResetsMock(),
+        emailVerifications: emailVerificationsMock(),
+      },
+      noEmails()
+    );
+
+    await expect(service.refresh("refresh-inventado")).resolves.toBeNull();
+    expect(revokedAll).toHaveLength(0);
+  });
+
+  it("a renovação não passa do teto absoluto de 30 dias desde o login", async () => {
+    const criadoEm = new Date(Date.now() - 29 * 24 * 60 * 60 * 1000);
+    let expiraEm: Date | undefined;
+    const service = createAuthService(
+      {
+        nutritionists: nutritionistsMock(),
+        sessions: sessionsMock({
+          findValidSession: async () => ({
+            id: SESSION_ID,
+            nutricionistaId: OWNER_ID,
+            criadoEm,
+          }),
+          rotateSession: async (_id, _old, _new, expiry) => {
+            expiraEm = expiry;
+            return 1;
+          },
+        }),
+        passwordResets: passwordResetsMock(),
+        emailVerifications: emailVerificationsMock(),
+      },
+      noEmails()
+    );
+
+    const result = await service.refresh("refresh-valido");
+
+    expect(result).not.toBeNull();
+    // Sem o teto, renovar no dia 29 daria validade até o dia 59.
+    expect(expiraEm?.getTime()).toBe(
+      criadoEm.getTime() + 30 * 24 * 60 * 60 * 1000
+    );
+  });
+
+  it("sessão além do teto absoluto não renova, mesmo com expiraEm futuro", async () => {
+    let rotations = 0;
+    const service = createAuthService(
+      {
+        nutritionists: nutritionistsMock(),
+        sessions: sessionsMock({
+          findValidSession: async () => ({
+            id: SESSION_ID,
+            nutricionistaId: OWNER_ID,
+            criadoEm: new Date(Date.now() - 31 * 24 * 60 * 60 * 1000),
+          }),
+          rotateSession: async () => {
+            rotations += 1;
+            return 1;
+          },
+        }),
+        passwordResets: passwordResetsMock(),
+        emailVerifications: emailVerificationsMock(),
+      },
+      noEmails()
+    );
+
+    await expect(service.refresh("refresh-valido")).resolves.toBeNull();
+    expect(rotations).toBe(0);
+  });
+});
+
+describe("authService.revokeOtherSessions (M1)", () => {
+  it("encerra as outras sessões e mantém a atual", async () => {
+    const calls: Array<[string, string | undefined]> = [];
+    const recorded: AuditRecordInput[] = [];
+    const service = createAuthService(
+      {
+        nutritionists: nutritionistsMock(),
+        sessions: sessionsMock({
+          findSessionOwner: async () => OWNER_ID,
+          revokeSessions: async (nutricionistaId, exceptSessionId) => {
+            calls.push([nutricionistaId, exceptSessionId]);
+            return 2;
+          },
+        }),
+        passwordResets: passwordResetsMock(),
+        emailVerifications: emailVerificationsMock(),
+        audit: {
+          record: async (input) => {
+            recorded.push(input);
+            return undefined;
+          },
+        },
+      },
+      noEmails()
+    );
+
+    await expect(service.revokeOtherSessions(SESSION_ID)).resolves.toBe(2);
+    expect(calls).toEqual([[OWNER_ID, SESSION_ID]]);
+    expect(recorded[0]).toMatchObject({
+      nutricionistaId: OWNER_ID,
+      acao: "SESSOES_ENCERRADAS",
+      entidade: "sessao",
+      entidadeId: SESSION_ID,
+    });
+  });
+
+  it("responde null quando a sessão atual não é válida", async () => {
+    const service = createAuthService(
+      {
+        nutritionists: nutritionistsMock(),
+        sessions: sessionsMock({ findSessionOwner: async () => null }),
+        passwordResets: passwordResetsMock(),
+        emailVerifications: emailVerificationsMock(),
+      },
+      noEmails()
+    );
+
+    await expect(service.revokeOtherSessions(SESSION_ID)).resolves.toBeNull();
   });
 });
 
@@ -1142,6 +1318,7 @@ describe("authService registra auditoria", () => {
           findValidSession: async () => ({
             id: SESSION_ID,
             nutricionistaId: OWNER_ID,
+            criadoEm: new Date(),
           }),
         }),
         passwordResets: passwordResetsMock({
