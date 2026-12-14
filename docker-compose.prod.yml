@@ -12,16 +12,24 @@
 #     ACME entre restarts (sem isso o Let's Encrypt limita a emissão);
 #   - a API roda com NODE_ENV=production, que é a condição do
 #     `Secure` nos cookies de sessão (além da detecção de HTTPS no
-#     próprio código).
+#     próprio código);
+#   - banco e API não publicam porta nenhuma no host (achado A1):
+#     o acesso externo é só pelo Caddy, e o banco só é alcançado
+#     pela rede interna do compose.
 #
 # Pré-requisitos do deploy (ver README, seção "Produção (HTTPS)"):
 # DNS do domínio apontando para a VM, portas 80/443 abertas no
 # firewall, APP_URL=https://<domínio> no .env e o export do web
 # gerado (apps/web/out). Sem SALGAAPP_DOMAIN o compose recusa subir.
 services:
+  db:
+    # !override substitui a lista de portas do compose base em vez de
+    # somar: em produção o Postgres não escuta em porta do host.
+    ports: !override []
   api:
     environment:
       NODE_ENV: production
+    ports: !override []
   caddy:
     environment:
       SALGAAPP_DOMAIN: "${SALGAAPP_DOMAIN:?Defina SALGAAPP_DOMAIN com o dominio publico da aplicacao}"

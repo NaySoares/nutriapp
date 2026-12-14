@@ -100,11 +100,19 @@ pnpm web
 Para iniciar PostgreSQL, API e Caddy:
 
 ```bash
+cp .env.example .env   # preencha POSTGRES_PASSWORD e SESSION_SECRET
 docker compose up --build
 ```
 
+Nenhum segredo fica no repositório: a senha do Postgres e o
+`SESSION_SECRET` vêm do `.env` (gere valores próprios, ex.:
+`openssl rand -hex 24` e `openssl rand -hex 32`) e o compose recusa
+subir sem eles. As portas do banco (5432) e da API (3001) só escutam
+em `127.0.0.1` — acessíveis da própria máquina para desenvolvimento,
+nunca da rede; em produção o override remove até essas portas.
+
 A API responde em `http://localhost/api/health` quando acessada pelo
-Caddy e diretamente em `http://localhost:3001/health`.
+Caddy e diretamente em `http://localhost:3001/health` (só local).
 
 (Esse caminho é usado em `pnpm web`.) Para desenvolvimento separado,
 mantenha o Compose com o serviço `api` ativo e execute
@@ -209,15 +217,25 @@ caseiras, refeições, planos modelo, um plano de paciente, lançamentos
 financeiros, despesas recorrentes e eventos de auditoria:
 
 ```bash
-pnpm --filter @salgaapp/api seed
+ALLOW_SEED=true NODE_ENV=development pnpm --filter @salgaapp/api seed
 ```
 
+O seed só roda liberado explicitamente (`ALLOW_SEED=true`) e com
+`NODE_ENV` igual a `development` ou `test` — sem a variável, em
+produção ou com `NODE_ENV` ausente, ele recusa executar.
+
 O comando é idempotente para os registros de demonstração e não apaga
-os demais dados. A conta de demonstração é `demo@salgaapp.local` com
-senha `SalgaApp123!`. A conta de demonstração do administrador é
-`admin@salgaapp.local` com senha `SalgaAppAdmin123!` — só ela acessa a
-tela de auditoria. Use somente em desenvolvimento; o script recusa
-execução quando `NODE_ENV=production`.
+os demais dados. As contas de demonstração são
+`demo@salgaapp.local`, `demo2@salgaapp.local` e o administrador
+`admin@salgaapp.local` (só ele acessa a tela de auditoria) — mas
+**não existe mais senha fixa conhecida**: as senhas vêm de
+`SEED_DEMO_PASSWORD` / `SEED_ADMIN_PASSWORD` no `.env` ou, sem as
+variáveis, são geradas aleatórias na execução e impressas uma única
+vez, só para as contas criadas naquela execução. Anote a senha
+impressa na primeira execução; conta que já existe mantém a senha
+que tem e o seed nunca a redefine. Quem já tinha um banco semeado
+com as senhas fixas antigas precisa trocá-las manualmente — esta
+mudança impede a redefinição futura, não troca senha já existente.
 
 ## Decisões
 

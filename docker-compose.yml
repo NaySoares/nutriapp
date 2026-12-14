@@ -1,16 +1,26 @@
+# Compose de DESENVOLVIMENTO/local (achado A1 do relatório de
+# segurança de 2026-12-09).
+#
+# Nenhum segredo fica escrito neste arquivo: senha do Postgres e
+# SESSION_SECRET vêm do .env (copie .env.example para .env e gere
+# valores próprios) e o compose recusa subir sem eles. As portas do
+# banco e da API só escutam em 127.0.0.1 — acessíveis da própria
+# máquina para desenvolvimento, nunca da rede. Em produção, o
+# docker-compose.prod.yml remove até essas portas do host: quem
+# expõe o sistema é só o Caddy (80/443).
 services:
   db:
     image: postgres:16-alpine
     environment:
-      POSTGRES_DB: salgaapp
-      POSTGRES_USER: salgaapp
-      POSTGRES_PASSWORD: salgaapp
+      POSTGRES_DB: "${POSTGRES_DB:-salgaapp}"
+      POSTGRES_USER: "${POSTGRES_USER:-salgaapp}"
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?Defina POSTGRES_PASSWORD no .env (gere uma senha propria, ex.: openssl rand -hex 24)}"
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U salgaapp -d salgaapp"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-salgaapp} -d ${POSTGRES_DB:-salgaapp}"]
       interval: 5s
       timeout: 5s
       retries: 10
@@ -19,12 +29,12 @@ services:
       context: .
       dockerfile: docker/Dockerfile.api
     environment:
-      DATABASE_URL: postgresql://salgaapp:salgaapp@db:5432/salgaapp?schema=public
-      SESSION_SECRET: local-development-secret-change-me-please-32
-      NODE_ENV: development
+      DATABASE_URL: "postgresql://${POSTGRES_USER:-salgaapp}:${POSTGRES_PASSWORD:?Defina POSTGRES_PASSWORD no .env}@db:5432/${POSTGRES_DB:-salgaapp}?schema=public"
+      SESSION_SECRET: "${SESSION_SECRET:?Defina SESSION_SECRET no .env (gere um segredo proprio, ex.: openssl rand -hex 32)}"
+      NODE_ENV: "${NODE_ENV:-development}"
       PORT: 3001
     ports:
-      - "3001:3001"
+      - "127.0.0.1:3001:3001"
     env_file:
       - .env
     depends_on:

@@ -6,17 +6,17 @@ import {
   DEFAULT_ACTIVITY_FACTORS,
   calculateNutritionalMetrics,
 } from "@salgaapp/shared";
+import { assertSeedAllowed, resolveSeedPasswords } from "./seedConfig.js";
 
 const prisma = new PrismaClient();
 
 const demoNutritionistId = "10000000-0000-4000-8000-000000000001";
 const nutritionistEmail = "demo@salgaapp.local";
-const demoPassword = "SalgaApp123!";
 const adminId = "10000000-0000-4000-8000-000000000002";
 const adminEmail = "admin@salgaapp.local";
-const adminPassword = "SalgaAppAdmin123!";
 // Segundo nutricionista (demonstração): valida a regra de apagar alimento
-// criado por outro nutricionista. Mesma senha da demonstração.
+// criado por outro nutricionista. Quando criado pelo seed, usa a mesma
+// senha da demonstração (SEED_DEMO_PASSWORD ou a gerada na execução).
 const secondNutritionistId = "10000000-0000-4000-8000-000000000003";
 const secondNutritionistEmail = "demo2@salgaapp.local";
 const formula = "mifflin" as const;
@@ -606,11 +606,33 @@ function nutrientTotals(items: { foodId: string; gramas: number }[]) {
 }
 
 async function seed() {
-  if (process.env.NODE_ENV === "production") {
-    throw new Error("O seed de demonstração não pode ser executado com NODE_ENV=production.");
-  }
+  // Achado C1: o seed só roda liberado explicitamente e fora de
+  // produção (ALLOW_SEED=true + NODE_ENV development/test), e nenhuma
+  // senha fica escrita no código — vem do ambiente ou é gerada
+  // aleatória nesta execução (ver seedConfig.ts).
+  assertSeedAllowed(process.env);
+  const seedPasswords = resolveSeedPasswords(process.env);
 
-  const senhaHash = await argon2.hash(demoPassword, { type: argon2.argon2id });
+  // Quem já existe mantém a senha que tem: o upsert abaixo nunca
+  // redefine senhaHash. Saber quem será criado também decide o que
+  // pode ser impresso no fim — senha gerada só aparece, uma única
+  // vez, para conta criada nesta execução.
+  const existingAccounts = await prisma.nutricionista.findMany({
+    where: { email: { in: [nutritionistEmail, adminEmail, secondNutritionistEmail] } },
+    select: { email: true },
+  });
+  const existingEmails = new Set(existingAccounts.map((account) => account.email));
+  const createdDemo = !existingEmails.has(nutritionistEmail);
+  const createdAdmin = !existingEmails.has(adminEmail);
+  const createdSecond = !existingEmails.has(secondNutritionistEmail);
+
+  const senhaHash =
+    createdDemo || createdSecond
+      ? await argon2.hash(seedPasswords.demoPassword, { type: argon2.argon2id })
+      : "";
+  const adminSenhaHash = createdAdmin
+    ? await argon2.hash(seedPasswords.adminPassword, { type: argon2.argon2id })
+    : "";
 
   const nutritionist = await prisma.nutricionista.upsert({
     where: { email: nutritionistEmail },
@@ -624,11 +646,11 @@ async function seed() {
       // o e-mail é @example.local e não recebe o link.
       emailVerificadoEm: new Date(),
     },
-    update: { senhaHash, nome: "Dra. Ana Nutricionista", crn: "CRN-3 12345", emailVerificadoEm: new Date() },
+    // Sem senhaHash no update: conta existente mantém a própria senha.
+    update: { nome: "Dra. Ana Nutricionista", crn: "CRN-3 12345", emailVerificadoEm: new Date() },
   });
 
-  // Perfil administrador (demonstração): único papel que acessa auditoria. A senha está documentada
-  const adminSenhaHash = await argon2.hash(adminPassword, { type: argon2.argon2id });
+  // Perfil administrador (demonstração): único papel que acessa auditoria.
   const admin = await prisma.nutricionista.upsert({
     where: { email: adminEmail },
     create: {
@@ -640,12 +662,14 @@ async function seed() {
       papel: "ADMINISTRADOR",
       emailVerificadoEm: new Date(),
     },
-    update: { senhaHash: adminSenhaHash, nome: "Administrador SalgaApp", crn: null, papel: "ADMINISTRADOR", emailVerificadoEm: new Date() },
+    // Sem senhaHash no update: rodar o seed de novo nunca volta a
+    // senha do admin para um valor conhecido (achado C1).
+    update: { nome: "Administrador SalgaApp", crn: null, papel: "ADMINISTRADOR", emailVerificadoEm: new Date() },
   });
 
   // Segundo nutricionista (demonstração): valida a regra de apagar alimento
   // criado por outro nutricionista — só quem criou ou o admin gerencia.
-  // Mesma senha da demonstração; login documentado no fim do seed.
+  // Quando criado, usa a mesma senha da demonstração.
   const secondNutritionist = await prisma.nutricionista.upsert({
     where: { email: secondNutritionistEmail },
     create: {
@@ -656,7 +680,7 @@ async function seed() {
       crn: "CRN-3 54321",
       emailVerificadoEm: new Date(),
     },
-    update: { senhaHash, nome: "Dr. Bruno Nutricionista", crn: "CRN-3 54321", emailVerificadoEm: new Date() },
+    update: { nome: "Dr. Bruno Nutricionista", crn: "CRN-3 54321", emailVerificadoEm: new Date() },
   });
 
   await prisma.configuracaoNutricionista.upsert({
@@ -1719,11 +1743,34 @@ async function seed() {
   }
 
   console.info("Seed de demonstração concluído.");
+  // Senha só é impressa quando foi gerada nesta execução para uma
+  // conta criada agora — é a única chance de conhecê-la. Senha vinda
+  // do ambiente não é exibida, e conta que já existia mantém a senha
+  // dela, que o seed não conhece nem altera.
+  const describePassword = (
+    created: boolean,
+    password: string,
+    fromEnv: boolean,
+    variable: string,
+  ): string => {
+    if (!created) return "conta já existia — senha mantida, sem alteração";
+    if (fromEnv) return `senha definida em ${variable} (não exibida)`;
+    return `senha gerada nesta execução (anote agora, não será exibida de novo): ${password}`;
+  };
   console.info(`Login: ${nutritionistEmail}`);
-  console.info(`Senha: ${demoPassword}`);
-  console.info(`Login do segundo nutricionista: ${secondNutritionistEmail} (mesma senha)`);
+  console.info(
+    `Senha da demonstração: ${describePassword(createdDemo, seedPasswords.demoPassword, seedPasswords.demoPasswordFromEnv, "SEED_DEMO_PASSWORD")}`,
+  );
+  console.info(`Login do segundo nutricionista: ${secondNutritionistEmail}`);
+  console.info(
+    createdSecond && (createdDemo || seedPasswords.demoPasswordFromEnv)
+      ? "Senha do segundo nutricionista: a mesma da demonstração, acima."
+      : `Senha do segundo nutricionista: ${describePassword(createdSecond, seedPasswords.demoPassword, seedPasswords.demoPasswordFromEnv, "SEED_DEMO_PASSWORD")}`,
+  );
   console.info(`Login do administrador: ${adminEmail}`);
-  console.info(`Senha do administrador: ${adminPassword}`);
+  console.info(
+    `Senha do administrador: ${describePassword(createdAdmin, seedPasswords.adminPassword, seedPasswords.adminPasswordFromEnv, "SEED_ADMIN_PASSWORD")}`,
+  );
   console.info("Assinaturas de demonstração (aba Plano):");
   console.info(`- ${nutritionistEmail}: teste gratuito de 15 dias (plano Único), sem cobranças.`);
   console.info(`- ${secondNutritionistEmail}: plano Único pago (R$ 35/mês), com 2 cobranças fictícias pagas (cartão e Pix) e 1 pendente na próxima cobrança.`);
