@@ -75,6 +75,17 @@ describe("RegisterPage — confirmação de senha", () => {
     );
   });
 
+  it("mostra mensagem genérica após enviar, sem afirmar que a conta foi criada nem que o e-mail já existia (A2)", async () => {
+    apiMock.apiRequest.mockResolvedValue({});
+    preencherFormulario("senha-secreta-123", "senha-secreta-123");
+
+    expect(
+      await screen.findByText(/Se o e-mail ainda não tiver conta/)
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Conta criada/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/já existe/i)).not.toBeInTheDocument();
+  });
+
   it("senhas escondidas por padrão, com mostrar/esconder nos dois campos", () => {
     render(<RegisterPage />);
 

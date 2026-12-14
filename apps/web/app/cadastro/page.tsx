@@ -33,8 +33,11 @@ export default function RegisterPage() {
       await apiRequest("/auth/register", { method: "POST", data });
       // Sem sessão até confirmar o e-mail (ver docs/decisoes.md): não
       // há redirect para dentro — o usuário confirma pelo link e
-      // depois entra pela tela de login.
-      setMessage("Conta criada. Enviamos um link de confirmação para o seu e-mail — confirme antes de entrar.");
+      // depois entra pela tela de login. A resposta da API é genérica
+      // (segurança A2: não revela se o e-mail já tinha conta), então a
+      // mensagem também é: quem já tinha conta é avisado no próprio
+      // e-mail e pode entrar ou recuperar a senha.
+      setMessage("Se o e-mail ainda não tiver conta, enviaremos um link de confirmação para ele — confirme antes de entrar. Se já tiver conta, avisaremos o dono do e-mail: tente entrar ou recuperar a senha.");
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Não foi possível criar sua conta.");
     } finally {

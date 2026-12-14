@@ -6,7 +6,7 @@ import rateLimit from "@fastify/rate-limit";
 import { AUTH_RATE_LIMITS, rateLimitOptions } from "./rateLimit.js";
 import { PrismaClient } from "@prisma/client";
 import { apiErrorSchema, healthResponseSchema } from "@salgaapp/shared";
-import { sendPasswordResetEmail, sendVerificationEmail, sendEmailChangeConfirmationEmail, sendEmailChangedNotificationEmail, type EmailChangeConfirmationEmail, type EmailChangedNotificationEmail } from "./email.js";
+import { sendPasswordResetEmail, sendVerificationEmail, sendExistingAccountNoticeEmail, sendEmailChangeConfirmationEmail, sendEmailChangedNotificationEmail, type EmailChangeConfirmationEmail, type EmailChangedNotificationEmail } from "./email.js";
 import { createAuthController } from "./controllers/authController.js";
 import { createAuthService, type AuthEmailSenders } from "./services/authService.js";
 import { createEmailChangeController } from "./controllers/emailChangeController.js";
@@ -64,6 +64,7 @@ export type BuildAppOptions = {
 const defaultAuthEmailSenders: AuthEmailSenders = {
   sendResetEmail: sendPasswordResetEmail,
   sendVerificationEmail,
+  sendExistingAccountEmail: sendExistingAccountNoticeEmail,
 };
 
 export async function buildApp(

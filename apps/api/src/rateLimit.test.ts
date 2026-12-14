@@ -108,7 +108,10 @@ describe("rate limit nas rotas de auth", () => {
       String(AUTH_RATE_LIMITS.login.max)
     );
     expect(limited.headers["x-ratelimit-remaining"]).toBe("0");
-  });
+    // Timeout maior: cada login paga argon2.verify mesmo com e-mail
+    // inexistente (hash descartável, segurança A2) — o laço inteiro
+    // passa do timeout padrão em máquina lenta.
+  }, 30_000);
 
   it("o limite é por rota: login esgotado não bloqueia a recuperação de senha", async () => {
     const response = await post(
@@ -144,7 +147,8 @@ describe("rate limit nas rotas de auth", () => {
     );
     expect(limited.statusCode).toBe(429);
     expect(limited.json().codigo).toBe(RATE_LIMIT_ERROR_CODE);
-  });
+    // Timeout maior: cada cadastro calcula o hash argon2 da senha.
+  }, 30_000);
 
   it("limita a recuperação de senha após o máximo configurado", async () => {
     for (let i = 0; i < AUTH_RATE_LIMITS.forgotPassword.max; i++) {
