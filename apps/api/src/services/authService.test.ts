@@ -13,6 +13,11 @@ import {
   tokenHash,
   type AuthEmailSenders,
 } from "./authService.js";
+import {
+  AccountRateLimiter,
+  EMAIL_ACCOUNT_LIMIT,
+  LOGIN_ACCOUNT_LIMIT,
+} from "../accountRateLimit.js";
 
 const OWNER_ID = "owner-id";
 const SESSION_ID = "session-id";
@@ -525,7 +530,7 @@ describe("authService.login", () => {
     const result = await service.login({ email: EMAIL, senha: "senha-certa" });
 
     expect(result).not.toBeNull();
-    if (!result || "bloqueado" in result || "naoVerificado" in result) {
+    if (!result || "bloqueado" in result || "naoVerificado" in result || "limitado" in result) {
       throw new Error("esperava login com sessão");
     }
     expect(result.nutricionista).toEqual({
@@ -570,7 +575,7 @@ describe("authService.login", () => {
 
     const result = await service.login({ email: EMAIL, senha: "senha-certa" });
 
-    if (!result || "bloqueado" in result || "naoVerificado" in result) {
+    if (!result || "bloqueado" in result || "naoVerificado" in result || "limitado" in result) {
       throw new Error("esperava login com sessão");
     }
     expect(result.acesso).toEqual({
@@ -673,7 +678,7 @@ describe("authService.login", () => {
 
     const result = await service.login({ email: EMAIL, senha: "senha-certa" });
 
-    if (!result || "bloqueado" in result || "naoVerificado" in result) {
+    if (!result || "bloqueado" in result || "naoVerificado" in result || "limitado" in result) {
       throw new Error("esperava login com sessão");
     }
     expect(result.acesso).toEqual({
@@ -1624,5 +1629,197 @@ describe("authService registra auditoria", () => {
         sucesso: false,
       },
     ]);
+  });
+});
+
+describe("authService — limite por conta (rate limiting)", () => {
+  // Relógio manual injetado nos limitadores: determinístico, sem
+  // depender de tempo real.
+  function relogioManual() {
+    let agora = 1_000_000;
+    return {
+      agora: () => agora,
+      avancar: (ms: number) => {
+        agora += ms;
+      },
+    };
+  }
+
+  async function servicoComConta(relogio: ReturnType<typeof relogioManual>) {
+    const senhaHash = await hashedPassword("senha-certa");
+    return createAuthService(
+      {
+        nutritionists: nutritionistsMock({
+          findNutritionistByEmail: async (email: string) =>
+            email === EMAIL
+              ? {
+                  id: OWNER_ID,
+                  email: EMAIL,
+                  nome: "Maria",
+                  senhaHash,
+                  papel: "NUTRICIONISTA" as const,
+                  bloqueadoEm: null,
+                  bloqueioMotivo: null,
+                  deveTrocarSenhaEm: null,
+                  emailVerificadoEm: new Date(),
+                  assinatura: null,
+                }
+              : null,
+        }),
+        sessions: sessionsMock(),
+        passwordResets: passwordResetsMock(),
+        emailVerifications: emailVerificationsMock(),
+        accountLimits: {
+          login: new AccountRateLimiter(LOGIN_ACCOUNT_LIMIT, relogio.agora),
+          forgotPassword: new AccountRateLimiter(EMAIL_ACCOUNT_LIMIT, relogio.agora),
+          resendVerification: new AccountRateLimiter(EMAIL_ACCOUNT_LIMIT, relogio.agora),
+        },
+      },
+      noEmails()
+    );
+  }
+
+  it("login: após 5 falhas na conta, nem a senha certa entra até o bloqueio acabar", async () => {
+    const relogio = relogioManual();
+    const service = await servicoComConta(relogio);
+
+    for (let i = 0; i < 5; i++) {
+      await expect(
+        service.login({ email: EMAIL, senha: "senha-errada" })
+      ).resolves.toBeNull();
+    }
+    await expect(
+      service.login({ email: EMAIL, senha: "senha-certa" })
+    ).resolves.toEqual({ limitado: true, retryAfterMs: 60_000 });
+
+    // Outra conta não é afetada pelo bloqueio desta.
+    await expect(
+      service.login({ email: "joao@example.com", senha: "qualquer" })
+    ).resolves.toBeNull();
+
+    // Passado o bloqueio, a senha certa entra e zera o histórico.
+    relogio.avancar(60_000);
+    const result = await service.login({ email: EMAIL, senha: "senha-certa" });
+    expect(result).not.toBeNull();
+    if (!result || !("nutricionista" in result)) {
+      throw new Error("esperava login com sessão");
+    }
+    // Histórico zerado: uma falha nova não bloqueia (a semântica
+    // completa do reset está nos testes de accountRateLimit).
+    await expect(
+      service.login({ email: EMAIL, senha: "senha-errada" })
+    ).resolves.toBeNull();
+    // Várias verificações Argon2id seguidas: timeout folgado para não
+    // depender da carga da máquina (o comportamento é determinístico).
+  }, 30_000);
+
+  it("login: e-mail inexistente bloqueia igual (sem revelar se a conta existe)", async () => {
+    const relogio = relogioManual();
+    const service = await servicoComConta(relogio);
+
+    for (let i = 0; i < 5; i++) {
+      await expect(
+        service.login({ email: "ninguem@example.com", senha: "qualquer" })
+      ).resolves.toBeNull();
+    }
+    await expect(
+      service.login({ email: "ninguem@example.com", senha: "qualquer" })
+    ).resolves.toEqual({ limitado: true, retryAfterMs: 60_000 });
+  });
+
+  it("forgot: acima de 3 pedidos para o mesmo e-mail, para de enviar em silêncio", async () => {
+    const relogio = relogioManual();
+    const created: unknown[] = [];
+    const sent: PasswordResetEmail[] = [];
+    const service = createAuthService(
+      {
+        nutritionists: nutritionistsMock({
+          findNutritionistByEmail: async () => ({
+            id: OWNER_ID,
+            email: EMAIL,
+            nome: "Maria",
+            senhaHash: "hash",
+            papel: "NUTRICIONISTA" as const,
+            bloqueadoEm: null,
+            bloqueioMotivo: null,
+            deveTrocarSenhaEm: null,
+            emailVerificadoEm: new Date(),
+            assinatura: null,
+          }),
+        }),
+        sessions: sessionsMock(),
+        passwordResets: passwordResetsMock({
+          createPasswordReset: async (data) => {
+            created.push(data);
+            return undefined;
+          },
+        }),
+        emailVerifications: emailVerificationsMock(),
+        accountLimits: {
+          forgotPassword: new AccountRateLimiter(EMAIL_ACCOUNT_LIMIT, relogio.agora),
+        },
+      },
+      {
+        sendResetEmail: async (email) => {
+          sent.push(email);
+        },
+        sendVerificationEmail: async () => undefined,
+      }
+    );
+
+    for (let i = 0; i < 5; i++) await service.requestPasswordReset(EMAIL);
+    expect(created).toHaveLength(3);
+    expect(sent).toHaveLength(3);
+
+    // Passado o bloqueio de 15 min, volta a enviar.
+    relogio.avancar(15 * 60_000);
+    await service.requestPasswordReset(EMAIL);
+    expect(created).toHaveLength(4);
+    expect(sent).toHaveLength(4);
+  });
+
+  it("resend: acima de 3 pedidos para o mesmo e-mail, para de enviar em silêncio", async () => {
+    const relogio = relogioManual();
+    const created: unknown[] = [];
+    const sent: VerificationEmail[] = [];
+    const service = createAuthService(
+      {
+        nutritionists: nutritionistsMock({
+          findNutritionistByEmail: async () => ({
+            id: OWNER_ID,
+            email: EMAIL,
+            nome: "Maria",
+            senhaHash: "hash",
+            papel: "NUTRICIONISTA" as const,
+            bloqueadoEm: null,
+            bloqueioMotivo: null,
+            deveTrocarSenhaEm: null,
+            emailVerificadoEm: null,
+            assinatura: null,
+          }),
+        }),
+        sessions: sessionsMock(),
+        passwordResets: passwordResetsMock(),
+        emailVerifications: emailVerificationsMock({
+          createEmailVerification: async (data) => {
+            created.push(data);
+            return undefined;
+          },
+        }),
+        accountLimits: {
+          resendVerification: new AccountRateLimiter(EMAIL_ACCOUNT_LIMIT, relogio.agora),
+        },
+      },
+      {
+        sendResetEmail: async () => undefined,
+        sendVerificationEmail: async (email) => {
+          sent.push(email);
+        },
+      }
+    );
+
+    for (let i = 0; i < 5; i++) await service.resendVerification(EMAIL);
+    expect(created).toHaveLength(3);
+    expect(sent).toHaveLength(3);
   });
 });

@@ -3,7 +3,7 @@ import cookie from "@fastify/cookie";
 import sensible from "@fastify/sensible";
 import multipart from "@fastify/multipart";
 import rateLimit from "@fastify/rate-limit";
-import { AUTH_RATE_LIMITS, rateLimitOptions } from "./rateLimit.js";
+import { ASAAS_WEBHOOK_RATE_LIMIT, AUTH_RATE_LIMITS, rateLimitOptions } from "./rateLimit.js";
 import { PrismaClient } from "@prisma/client";
 import { apiErrorSchema, healthResponseSchema } from "@salgaapp/shared";
 import { sendPasswordResetEmail, sendVerificationEmail, sendExistingAccountNoticeEmail, sendEmailChangeConfirmationEmail, sendEmailChangedNotificationEmail, type EmailChangeConfirmationEmail, type EmailChangedNotificationEmail } from "./email.js";
@@ -353,7 +353,9 @@ export async function buildApp(
 
   // Webhook do Asaas: rota pública (sem sessão), com verificação do
   // token `asaas-access-token` no serviço. O Caddy faz proxy de /api para cá.
-  app.post("/webhooks/asaas", subscriptions.webhook);
+  // Rate limit generoso por IP (ver ASAAS_WEBHOOK_RATE_LIMIT): só contra
+  // inundação da rota, nunca a ponto de rejeitar retry legítimo do gateway.
+  app.post("/webhooks/asaas", { config: { rateLimit: ASAAS_WEBHOOK_RATE_LIMIT } }, subscriptions.webhook);
 
   app.post("/auth/register", { config: { rateLimit: AUTH_RATE_LIMITS.register } }, auth.register);
   app.post("/auth/login", { config: { rateLimit: AUTH_RATE_LIMITS.login } }, auth.login);
