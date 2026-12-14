@@ -157,7 +157,7 @@ describe("admin — código de auditoria de exclusão de aviso", () => {
 });
 
 describe("admin — senha padrão do reset", () => {
-  it("aceita senha padrão com ao menos 12 caracteres", () => {
+  it("aceita senha padrão que atende à política (8+ caracteres, número e símbolo)", () => {
     expect(
       senhaPadraoUpdateSchema.safeParse({ senhaPadrao: "senha-padrao-123" })
         .success

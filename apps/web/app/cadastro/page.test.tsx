@@ -34,7 +34,7 @@ function preencherFormulario(senha: string, confirmarSenha: string) {
   fireEvent.change(screen.getByLabelText("E-mail profissional"), {
     target: { value: "ana@example.com" },
   });
-  fireEvent.change(screen.getByLabelText("Senha (mínimo de 12 caracteres)"), {
+  fireEvent.change(screen.getByLabelText("Senha (mínimo de 8 caracteres)"), {
     target: { value: senha },
   });
   fireEvent.change(screen.getByLabelText("Confirme a senha"), {
@@ -89,7 +89,7 @@ describe("RegisterPage — confirmação de senha", () => {
   it("senhas escondidas por padrão, com mostrar/esconder nos dois campos", () => {
     render(<RegisterPage />);
 
-    const senha = screen.getByLabelText("Senha (mínimo de 12 caracteres)");
+    const senha = screen.getByLabelText("Senha (mínimo de 8 caracteres)");
     const confirmar = screen.getByLabelText("Confirme a senha");
     expect(senha).toHaveAttribute("type", "password");
     expect(confirmar).toHaveAttribute("type", "password");

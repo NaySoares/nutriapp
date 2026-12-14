@@ -26,6 +26,9 @@ import { iniciarPersona, encerrarPersona } from '../../../lib/persona';
 import { toast } from 'sonner';
 import {
   adminBroadcastCreateResponseSchema,
+  avaliarSenhaNova,
+  mensagemSenhaFraca,
+  SENHA_REGRA_TEXTO,
   adminBroadcastDeleteResponseSchema,
   adminBroadcastListResponseSchema,
   adminEmailStatusResponseSchema,
@@ -415,8 +418,9 @@ export default function AdminPage() {
 
   async function salvarSenhaPadrao() {
     const nova = senhaPadraoEditada.trim();
-    if (nova.length < 12) {
-      toast.error('A senha padrão precisa ter ao menos 12 caracteres.');
+    const motivoSenha = avaliarSenhaNova(nova);
+    if (motivoSenha) {
+      toast.error(mensagemSenhaFraca(motivoSenha, 'A senha padrão'));
       return;
     }
     if (salvandoSenhaPadrao) return;
@@ -977,7 +981,7 @@ export default function AdminPage() {
               Ao resetar a senha de um usuário, ela volta para esta senha e
               ele precisa criar uma senha própria no próximo login. Informe
               a senha padrão a ele por outro canal — ela não é enviada por
-              e-mail.
+              e-mail. {SENHA_REGRA_TEXTO}
             </p>
             <div className="mt-4 flex flex-wrap items-end gap-2">
               <label className="min-w-[220px] flex-1">

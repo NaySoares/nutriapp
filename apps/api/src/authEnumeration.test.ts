@@ -120,12 +120,12 @@ describe("auth sem enumeração de contas (A2)", () => {
   it("cadastro com e-mail já existente responde igual ao cadastro aceito e avisa o dono", async () => {
     const aceito = await post(app, "/auth/register", {
       email: NOVO,
-      senha: "Senha12345678",
+      senha: "Senha-Forte-123",
       nome: "Ana",
     });
     const duplicado = await post(app, "/auth/register", {
       email: EXISTENTE,
-      senha: "Senha12345678",
+      senha: "Senha-Forte-123",
       nome: "Ana",
     });
 

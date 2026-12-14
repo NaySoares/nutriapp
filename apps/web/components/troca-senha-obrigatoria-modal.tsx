@@ -4,6 +4,11 @@ import { KeyRound } from 'lucide-react';
 import { useState } from 'react';
 import { ApiError, apiRequest } from '../lib/api';
 import { toast } from 'sonner';
+import {
+  avaliarSenhaNova,
+  mensagemSenhaFraca,
+  SENHA_REGRA_TEXTO,
+} from '@salgaapp/shared';
 
 /**
  * Modal de troca obrigatória de senha (ver docs/decisoes.md): aparece
@@ -28,8 +33,9 @@ export function TrocaSenhaObrigatoriaModal({
   async function trocarSenha(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setErro('');
-    if (senhaNova.length < 12) {
-      setErro('A nova senha precisa ter ao menos 12 caracteres.');
+    const motivoSenha = avaliarSenhaNova(senhaNova);
+    if (motivoSenha) {
+      setErro(mensagemSenhaFraca(motivoSenha, 'A nova senha'));
       return;
     }
     if (senhaNova !== senhaConfirmacao) {
@@ -115,8 +121,8 @@ export function TrocaSenhaObrigatoriaModal({
             </p>
           )}
           <p className="text-[11px] text-[var(--muted)]">
-            A senha nova precisa ter ao menos 12 caracteres. Ao trocar,
-            suas outras sessões são encerradas.
+            {SENHA_REGRA_TEXTO} Ao trocar, suas outras sessões são
+            encerradas.
           </p>
           <div className="flex flex-wrap justify-end gap-2">
             <button

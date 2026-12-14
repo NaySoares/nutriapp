@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { senhaNovaSchema } from "../auth/passwordPolicy.js";
 import { dataLancamentoSchema, mesSchema } from "../finance/schemas.js";
 import {
   formaPagamentoAssinaturaSchema,
@@ -97,14 +98,11 @@ export type AdminUsuarioResponse = z.infer<typeof adminUsuarioResponseSchema>;
  * é variável de ambiente nem valor fixo em código. A senha viaja em
  * texto claro nas respostas do admin porque o administrador precisa
  * vê-la (para informá-la ao nutricionista) e o reset a usa como
- * senha nova; só administradores leem/alteram. Regra de tamanho igual
- * à do cadastro (mínimo 12 caracteres). Sem valor configurado, a
+ * senha nova; só administradores leem/alteram. Segue a mesma
+ * política de senha do cadastro (ver passwordPolicy). Sem valor configurado, a
  * senha é null e o reset é recusado até o admin definir uma.
  */
-export const senhaPadraoSchema = z
-  .string()
-  .min(12, "A senha padrão deve ter ao menos 12 caracteres.")
-  .max(128);
+export const senhaPadraoSchema = senhaNovaSchema("A senha padrão");
 
 /** Corpo de PATCH /admin/configuracoes/senha-padrao. */
 export const senhaPadraoUpdateSchema = z.object({
