@@ -2,6 +2,7 @@ import type { FastifyReply, FastifyRequest } from "fastify";
 import { forgotPasswordSchema, loginSchema, registerSchema, resendVerificationSchema, resetPasswordSchema, verifyEmailSchema } from "@salgaapp/shared";
 import { z } from "zod";
 import type { AuthService } from "../services/authService.js";
+import { RATE_LIMIT_ERROR_CODE, rateLimitMessageFromMs } from "../rateLimit.js";
 
 export const ACCESS_COOKIE = "nutri_access";
 export const REFRESH_COOKIE = "nutri_refresh";
@@ -32,6 +33,19 @@ export function createAuthController(service: AuthService) {
 
       const result = await service.login(input.data);
       if (!result) return reply.status(401).send({ codigo: "CREDENCIAIS_INVALIDAS", mensagem: "E-mail ou senha inválidos." });
+
+      // Limite por conta (falhas repetidas contra o mesmo e-mail):
+      // mesmo 429 e mesma mensagem genérica do limite por IP, sem
+      // revelar se a conta existe.
+      if ("limitado" in result) {
+        return reply
+          .status(429)
+          .header("retry-after", String(Math.ceil(result.retryAfterMs / 1000)))
+          .send({
+            codigo: RATE_LIMIT_ERROR_CODE,
+            mensagem: rateLimitMessageFromMs(result.retryAfterMs),
+          });
+      }
 
       // Conta bloqueada: sem sessão e sem redirecionar para dentro — o
       // web mostra o modal do bloqueio (sem o motivo) e volta para a

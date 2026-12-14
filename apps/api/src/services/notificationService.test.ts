@@ -23,6 +23,7 @@ import type { SessionRepository } from "../repositories/sessionRepository.js";
 import type { SettingsRepository } from "../repositories/settingsRepository.js";
 import {
   createNotificationService,
+  INTERVALO_MINIMO_REGRAS_LEITURA_MS,
   pagamentoPendenteNotificationInput,
 } from "./notificationService.js";
 import type { AuditRecorder } from "./auditService.js";
@@ -783,6 +784,108 @@ describe("list (derivação na leitura)", () => {
   });
 });
 
+describe("list (throttle do motor de regras)", () => {
+  it("não roda o motor a cada leitura: dentro do intervalo mínimo, a condição nova espera", async () => {
+    const porData: Record<string, AppointmentRecord[]> = {};
+    const { service, notificacoes } = montarServico({
+      appointments: appointmentsMock(porData),
+    });
+
+    const primeira = await service.list(SESSION_ID, { page: 1, pageSize: 50 });
+    expect(primeira.success).toBe(true);
+    if (!primeira.success) return;
+    expect(primeira.data.total).toBe(0);
+
+    // Surge uma consulta amanhã, mas a leitura seguinte está dentro
+    // do intervalo mínimo: o motor não roda e nada é derivado ainda.
+    porData["2026-12-10"] = [
+      appointmentRecord({
+        id: "appt-amanha-1",
+        data: "2026-12-10",
+        horario: "09:00",
+        pacienteNome: "Maria Silva",
+      }),
+    ];
+    const segunda = await service.list(SESSION_ID, { page: 1, pageSize: 50 });
+    expect(segunda.success).toBe(true);
+    if (!segunda.success) return;
+    expect(segunda.data.total).toBe(0);
+    expect(notificacoes.criados).toHaveLength(0);
+
+    // Passado o intervalo, a leitura volta a derivar.
+    vi.setSystemTime(AGORA.getTime() + INTERVALO_MINIMO_REGRAS_LEITURA_MS);
+    const terceira = await service.list(SESSION_ID, { page: 1, pageSize: 50 });
+    expect(terceira.success).toBe(true);
+    if (!terceira.success) return;
+    expect(terceira.data.total).toBe(1);
+    expect(notificacoes.criados).toHaveLength(1);
+  });
+
+  it("o agendador roda sempre e alimenta o throttle da leitura", async () => {
+    const porData: Record<string, AppointmentRecord[]> = {
+      "2026-12-10": [
+        appointmentRecord({
+          id: "appt-amanha-1",
+          data: "2026-12-10",
+          horario: "09:00",
+          pacienteNome: "Maria Silva",
+        }),
+      ],
+    };
+    const { service, notificacoes } = montarServico({
+      appointments: appointmentsMock(porData),
+      nutritionists: nutritionistsMock([
+        adminUserRow({ id: OWNER_ID, nome: "Maria" }),
+      ]),
+    });
+
+    await service.rodarRegrasParaTodos(AGORA);
+    expect(notificacoes.criados).toHaveLength(1);
+
+    // Leitura logo depois do agendador não repete o motor (a condição
+    // nova espera o intervalo), mas lista o que já foi derivado.
+    porData["2026-12-10"] = [
+      ...porData["2026-12-10"]!,
+      appointmentRecord({
+        id: "appt-amanha-2",
+        data: "2026-12-10",
+        horario: "10:00",
+        pacienteNome: "João Santos",
+      }),
+    ];
+    const leitura = await service.list(SESSION_ID, { page: 1, pageSize: 50 });
+    expect(leitura.success).toBe(true);
+    if (!leitura.success) return;
+    expect(leitura.data.total).toBe(1);
+    expect(notificacoes.criados).toHaveLength(1);
+
+    // E o agendador, mesmo dentro do intervalo, roda de novo: a
+    // segunda consulta de amanhã vira aviso (o mock conta também a
+    // re-tentativa da primeira, deduplicada pela chave no store).
+    await service.rodarRegrasParaTodos(AGORA);
+    expect(notificacoes.store).toHaveLength(2);
+  });
+
+  it("evento imediato (criar) não passa pelo throttle", async () => {
+    const { service, notificacoes } = montarServico();
+    await service.list(SESSION_ID, { page: 1, pageSize: 50 });
+
+    await service.criar({
+      nutricionistaId: OWNER_ID,
+      tipo: "pagamento",
+      titulo: "Pagamento pendente",
+      mensagem: "Consulta concluída sem pagamento.",
+      chave: "pagamento-pendente:appt-1",
+    });
+
+    const leitura = await service.list(SESSION_ID, { page: 1, pageSize: 50 });
+    expect(leitura.success).toBe(true);
+    if (!leitura.success) return;
+    expect(leitura.data.total).toBe(1);
+    expect(notificacoes.criados).toHaveLength(1);
+  });
+});
+
 describe("criar (eventos reais)", () => {
   it("cria a notificação e nunca lança, mesmo se o repositório falhar", async () => {
     const { service, notificacoes } = montarServico();
@@ -1089,8 +1192,10 @@ describe("dispensa de derivadas (o sino não volta após limpar)", () => {
     expect(notificacoes.store).toHaveLength(0);
     expect(notificacoes.dispensas).toHaveLength(1);
 
-    // A leitura seguinte roda o motor de regras de novo: a mesma
-    // consulta de amanhã não pode voltar.
+    // A leitura seguinte (passado o throttle da derivação) roda o
+    // motor de regras de novo: a mesma consulta de amanhã não pode
+    // voltar.
+    vi.setSystemTime(AGORA.getTime() + INTERVALO_MINIMO_REGRAS_LEITURA_MS);
     const segunda = await service.list(SESSION_ID, { page: 1, pageSize: 50 });
     expect(segunda.success).toBe(true);
     if (!segunda.success) return;
@@ -1109,6 +1214,7 @@ describe("dispensa de derivadas (o sino não volta após limpar)", () => {
     expect(removida).toEqual({ success: true });
     expect(notificacoes.dispensas).toHaveLength(1);
 
+    vi.setSystemTime(AGORA.getTime() + INTERVALO_MINIMO_REGRAS_LEITURA_MS);
     await service.list(SESSION_ID, { page: 1, pageSize: 50 });
     expect(notificacoes.store).toHaveLength(0);
     expect(notificacoes.criados).toHaveLength(1);
@@ -1153,7 +1259,9 @@ describe("dispensa de derivadas (o sino não volta após limpar)", () => {
 
     // O paciente cadastrou o telefone: a condição mudou (outro
     // conteúdo), então o aviso volta — agora com a lista atualizada.
+    // (Passado o throttle da derivação na leitura.)
     paciente.telefone = "(91) 99999-2222";
+    vi.setSystemTime(AGORA.getTime() + INTERVALO_MINIMO_REGRAS_LEITURA_MS);
     const segunda = await service.list(SESSION_ID, { page: 1, pageSize: 50 });
     expect(segunda.success).toBe(true);
     if (!segunda.success) return;

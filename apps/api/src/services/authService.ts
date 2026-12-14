@@ -8,12 +8,43 @@ import { PasswordResetRepository } from "../repositories/passwordResetRepository
 import type { EmailVerificationRepository } from "../repositories/emailVerificationRepository.js";
 import type { SubscriptionRepository } from "../repositories/subscriptionRepository.js";
 import type { AuditRecorder } from "./auditService.js";
+import {
+  AccountRateLimiter,
+  EMAIL_ACCOUNT_LIMIT,
+  LOGIN_ACCOUNT_LIMIT,
+} from "../accountRateLimit.js";
 
 export const ACCESS_TTL_SECONDS = 15 * 60;
 export const REFRESH_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const PASSWORD_RESET_TTL_MS = 60 * 60 * 1000;
 /** Mesmo prazo do reset de senha: 1h, uso único (ver docs/decisoes.md). */
 const EMAIL_VERIFICATION_TTL_MS = 60 * 60 * 1000;
+
+/**
+ * Resultado do login: `null` = credenciais inválidas (genérico, sem
+ * revelar se o e-mail existe); `limitado` = limite por conta ativo;
+ * `bloqueado`/`naoVerificado` = senha certa, sem sessão; senão, sessão
+ * criada.
+ */
+export type LoginResult =
+  | null
+  | { limitado: true; retryAfterMs: number }
+  | { bloqueado: true }
+  | { naoVerificado: true; email: string }
+  | {
+      nutricionista: {
+        id: string;
+        email: string;
+        nome: string;
+        role: "NUTRICIONISTA" | "ADMINISTRADOR";
+      };
+      session: { id: string; refreshToken: string };
+      acesso: {
+        bloqueado: boolean;
+        assinaturaCancelada: boolean;
+        deveTrocarSenha: boolean;
+      };
+    };
 
 export type AuthEmailSenders = {
   sendResetEmail: (email: PasswordResetEmail) => Promise<void>;
@@ -37,9 +68,22 @@ type AuthServiceDependencies = {
   audit?: AuditRecorder;
   // Opcional: sem ele o cadastro não inicia o teste gratuito.
   subscriptions?: SubscriptionRepository;
+  /**
+   * Limites por conta (e-mail alvo), complementares ao limite por IP
+   * das rotas — ver accountRateLimit.ts. Injetáveis para os testes
+   * usarem relógio manual; em produção nascem aqui, em memória.
+   */
+  accountLimits?: {
+    login?: AccountRateLimiter;
+    forgotPassword?: AccountRateLimiter;
+    resendVerification?: AccountRateLimiter;
+  };
 };
 
-export function createAuthService({ nutritionists, sessions, passwordResets, emailVerifications, audit, subscriptions }: AuthServiceDependencies, { sendResetEmail, sendVerificationEmail }: AuthEmailSenders) {
+export function createAuthService({ nutritionists, sessions, passwordResets, emailVerifications, audit, subscriptions, accountLimits }: AuthServiceDependencies, { sendResetEmail, sendVerificationEmail }: AuthEmailSenders) {
+  const loginLimit = accountLimits?.login ?? new AccountRateLimiter(LOGIN_ACCOUNT_LIMIT);
+  const forgotLimit = accountLimits?.forgotPassword ?? new AccountRateLimiter(EMAIL_ACCOUNT_LIMIT);
+  const resendLimit = accountLimits?.resendVerification ?? new AccountRateLimiter(EMAIL_ACCOUNT_LIMIT);
   return {
     // Cadastro (ver docs/decisoes.md): a conta nasce sem sessão — o
     // login só é liberado depois da confirmação do e-mail. O envio do
@@ -104,9 +148,23 @@ export function createAuthService({ nutritionists, sessions, passwordResets, ema
     // motivo do bloqueio (o motivo fica só no admin e na auditoria).
     // Assinatura cancelada não impede o login: a sessão é criada e o
     // `acesso` avisa o web, que mostra o modal da assinatura.
-    async login(input: { email: string; senha: string }) {
-      const nutricionista = await nutritionists.findNutritionistByEmail(input.email.toLowerCase());
+    async login(input: { email: string; senha: string }): Promise<LoginResult> {
+      const email = input.email.toLowerCase();
+      // Limite por conta (além do por IP da rota): falhas repetidas
+      // contra o mesmo e-mail — de qualquer IP — bloqueiam novas
+      // tentativas por um prazo crescente (ver accountRateLimit.ts).
+      // A checagem é pelo e-mail tentado, exista a conta ou não, e a
+      // resposta é a mesma mensagem genérica do limite por IP: não
+      // revela se a conta existe. Durante o bloqueio nem a senha
+      // certa entra (é o que trava a força bruta distribuída), mas o
+      // prazo nunca se estende e o sucesso zera o histórico.
+      const limite = loginLimit.verificar(email);
+      if (limite.bloqueado) {
+        return { limitado: true as const, retryAfterMs: limite.retryAfterMs };
+      }
+      const nutricionista = await nutritionists.findNutritionistByEmail(email);
       if (!nutricionista || !(await argon2.verify(nutricionista.senhaHash, input.senha))) {
+        loginLimit.registrarTentativa(email);
         // Falha de login é registrada mesmo sem usuário conhecido (é o
         // evento que alimenta o KPI de falhas da tela de auditoria);
         await audit?.record({
@@ -115,10 +173,13 @@ export function createAuthService({ nutritionists, sessions, passwordResets, ema
           entidade: "autenticacao",
           entidadeId: null,
           sucesso: false,
-          detalhes: input.email.toLowerCase(),
+          detalhes: email,
         });
         return null;
       }
+      // A senha conferiu: zera o histórico de falhas da conta, mesmo
+      // se o login parar nos avisos de bloqueado/não verificado.
+      loginLimit.registrarSucesso(email);
       if (nutricionista.bloqueadoEm !== null) {
         return {
           bloqueado: true as const,
@@ -182,7 +243,13 @@ export function createAuthService({ nutritionists, sessions, passwordResets, ema
     // recuperação de senha: e-mail desconhecido ou já verificado não
     // revela nada e não envia nada.
     async resendVerification(email: string) {
-      const nutricionista = await nutritionists.findNutritionistByEmail(email.toLowerCase());
+      // Limite por conta alvo (além do por IP): pedidos repetidos
+      // para o mesmo e-mail param de enviar em silêncio, com a mesma
+      // resposta genérica — sem revelar se o e-mail existe.
+      const alvo = email.toLowerCase();
+      if (resendLimit.verificar(alvo).bloqueado) return;
+      resendLimit.registrarTentativa(alvo);
+      const nutricionista = await nutritionists.findNutritionistByEmail(alvo);
       if (!nutricionista || nutricionista.emailVerificadoEm !== null) return;
       const token = randomBytes(32).toString("base64url");
       await emailVerifications.createEmailVerification({
@@ -200,7 +267,15 @@ export function createAuthService({ nutritionists, sessions, passwordResets, ema
     },
 
     async requestPasswordReset(email: string) {
-      const nutricionista = await nutritionists.findNutritionistByEmail(email.toLowerCase());
+      // Limite por conta alvo (além do por IP): pedidos repetidos
+      // para o mesmo e-mail param de enviar em silêncio, com a mesma
+      // resposta genérica — sem revelar se o e-mail existe. O pedido
+      // conta mesmo para e-mail inexistente, para o comportamento
+      // ser idêntico nos dois casos.
+      const alvo = email.toLowerCase();
+      if (forgotLimit.verificar(alvo).bloqueado) return;
+      forgotLimit.registrarTentativa(alvo);
+      const nutricionista = await nutritionists.findNutritionistByEmail(alvo);
       if (!nutricionista) return;
       const token = randomBytes(32).toString("base64url");
       await passwordResets.createPasswordReset({
