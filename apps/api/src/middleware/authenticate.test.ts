@@ -1,7 +1,7 @@
 import { createHmac } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { FastifyReply, FastifyRequest } from "fastify";
-import { ACCESS_COOKIE } from "../controllers/authController.js";
+import { accessCookieName } from "../controllers/authController.js";
 import { authenticate, requireSession } from "./authenticate.js";
 
 const TEST_SECRET = "segredo-de-teste-com-mais-de-32-caracteres";
@@ -71,7 +71,7 @@ describe("authenticate", () => {
   });
 
   it("responde 401 quando o token está malformado", async () => {
-    const request = createRequest({ [ACCESS_COOKIE]: "token-invalido" });
+    const request = createRequest({ [accessCookieName()]: "token-invalido" });
     const { reply, capture } = createReply();
 
     await authenticate(request, reply);
@@ -86,7 +86,7 @@ describe("authenticate", () => {
       Math.floor(Date.now() / 1000) + 900,
       "outro-segredo-com-mais-de-32-caracteres"
     );
-    const request = createRequest({ [ACCESS_COOKIE]: token });
+    const request = createRequest({ [accessCookieName()]: token });
     const { reply, capture } = createReply();
 
     await authenticate(request, reply);
@@ -101,7 +101,7 @@ describe("authenticate", () => {
       Math.floor(Date.now() / 1000) - 60,
       TEST_SECRET
     );
-    const request = createRequest({ [ACCESS_COOKIE]: token });
+    const request = createRequest({ [accessCookieName()]: token });
     const { reply, capture } = createReply();
 
     await authenticate(request, reply);
@@ -116,13 +116,40 @@ describe("authenticate", () => {
       Math.floor(Date.now() / 1000) + 900,
       TEST_SECRET
     );
-    const request = createRequest({ [ACCESS_COOKIE]: token });
+    const request = createRequest({ [accessCookieName()]: token });
     const { reply, capture } = createReply();
 
     await authenticate(request, reply);
 
     expect(capture.statusCode).toBeNull();
     expect(request.authSession).toBe(SESSION_ID);
+  });
+
+  it("em produção lê o cookie __Host- e ignora o nome antigo sem prefixo", async () => {
+    const previousEnv = process.env.NODE_ENV;
+    process.env.NODE_ENV = "production";
+    try {
+      const token = makeToken(
+        SESSION_ID,
+        Math.floor(Date.now() / 1000) + 900,
+        TEST_SECRET
+      );
+
+      const legacy = createRequest({ nutri_access: token });
+      const legacyReply = createReply();
+      await authenticate(legacy, legacyReply.reply);
+      expect(legacyReply.capture.statusCode).toBe(401);
+      expect(legacy.authSession).toBeUndefined();
+
+      const request = createRequest({ "__Host-nutri_access": token });
+      const { reply, capture } = createReply();
+      await authenticate(request, reply);
+      expect(capture.statusCode).toBeNull();
+      expect(request.authSession).toBe(SESSION_ID);
+    } finally {
+      if (previousEnv === undefined) delete process.env.NODE_ENV;
+      else process.env.NODE_ENV = previousEnv;
+    }
   });
 });
 

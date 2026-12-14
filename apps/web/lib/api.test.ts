@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { z } from "zod";
 import { api, apiRequest, ApiError, setSessionExpiredHandler } from "./api";
@@ -141,6 +142,37 @@ describe("api (instância axios)", () => {
 
     requestInterceptorHandler!(config);
     expect(set).not.toHaveBeenCalled();
+  });
+
+  it("anexa o header CSRF (cookie nutri_csrf) nas mutações, não nos GETs", () => {
+    document.cookie = "nutri_csrf=token-csrf-de-teste; path=/";
+    try {
+      for (const method of ["POST", "PUT", "PATCH", "DELETE"]) {
+        const set = vi.fn();
+        requestInterceptorHandler!({
+          url: "/patients",
+          method,
+          headers: { set },
+        } as never);
+        expect(set).toHaveBeenCalledWith(
+          "x-csrf-token",
+          "token-csrf-de-teste",
+        );
+      }
+      const set = vi.fn();
+      requestInterceptorHandler!({
+        url: "/patients",
+        method: "GET",
+        headers: { set },
+      } as never);
+      expect(set).not.toHaveBeenCalledWith(
+        "x-csrf-token",
+        expect.anything(),
+      );
+    } finally {
+      document.cookie =
+        "nutri_csrf=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT";
+    }
   });
 });
 
@@ -322,6 +354,57 @@ describe("interceptor de refresh de sessão", () => {
     const error = { isAxiosError: true, response: { status: 401 }, config: original };
     await expect(errorHandler(error)).rejects.toBe(error);
     expect(mocks.post).not.toHaveBeenCalled();
+  });
+
+  it("refaz a mutação uma vez no 403 de CSRF (token novo emitido na resposta)", async () => {
+    const original = { url: "/patients", method: "POST" };
+    const error = {
+      isAxiosError: true,
+      response: { status: 403, data: { codigo: "CSRF_INVALIDO" } },
+      config: original,
+    };
+    mocks.request.mockResolvedValue({ data: "refeita" });
+
+    await expect(errorHandler(error)).resolves.toEqual({ data: "refeita" });
+    expect(mocks.request).toHaveBeenCalledTimes(1);
+    expect(mocks.request).toHaveBeenCalledWith(
+      expect.objectContaining({ url: "/patients", _csrfRetry: true }),
+    );
+    expect(mocks.post).not.toHaveBeenCalled();
+  });
+
+  it("não refaz de novo uma mutação que já foi refeita por CSRF", async () => {
+    const original = { url: "/patients", method: "POST", _csrfRetry: true };
+    const error = {
+      isAxiosError: true,
+      response: { status: 403, data: { codigo: "CSRF_INVALIDO" } },
+      config: original,
+    };
+    await expect(errorHandler(error)).rejects.toBe(error);
+    expect(mocks.request).not.toHaveBeenCalled();
+  });
+
+  it("refresh envia o header CSRF do cookie", async () => {
+    document.cookie = "nutri_csrf=token-csrf-refresh; path=/";
+    try {
+      const original = { url: "/patients", method: "GET" };
+      const error = {
+        isAxiosError: true,
+        response: { status: 401 },
+        config: original,
+      };
+      mocks.post.mockResolvedValue({ data: {} });
+      mocks.request.mockResolvedValue({ data: "refeita" });
+
+      await expect(errorHandler(error)).resolves.toEqual({ data: "refeita" });
+      expect(mocks.post).toHaveBeenCalledWith("/api/auth/refresh", {}, {
+        withCredentials: true,
+        headers: { "x-csrf-token": "token-csrf-refresh" },
+      });
+    } finally {
+      document.cookie =
+        "nutri_csrf=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT";
+    }
   });
 
   it("chama o handler de sessão expirada e devolve o 401 original quando o refresh falha", async () => {

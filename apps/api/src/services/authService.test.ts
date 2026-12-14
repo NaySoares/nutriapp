@@ -1,9 +1,9 @@
 import argon2 from "argon2";
 import { createHash } from "node:crypto";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { PasswordResetEmail, VerificationEmail } from "../email.js";
 import type { NutritionistRepository } from "../repositories/nutritionistRepository.js";
-import type { SessionRepository } from "../repositories/sessionRepository.js";
+import type { AuthSessionRepository } from "../repositories/sessionRepository.js";
 import type { PasswordResetRepository } from "../repositories/passwordResetRepository.js";
 import type { EmailVerificationRepository } from "../repositories/emailVerificationRepository.js";
 import type { AuditRecordInput } from "../repositories/auditRepository.js";
@@ -13,6 +13,11 @@ import {
   tokenHash,
   type AuthEmailSenders,
 } from "./authService.js";
+import {
+  AccountRateLimiter,
+  EMAIL_ACCOUNT_LIMIT,
+  LOGIN_ACCOUNT_LIMIT,
+} from "../accountRateLimit.js";
 
 const OWNER_ID = "owner-id";
 const SESSION_ID = "session-id";
@@ -140,13 +145,14 @@ function nutritionistsMock(
 }
 
 function sessionsMock(
-  overrides: Partial<SessionRepository> = {}
-): SessionRepository {
+  overrides: Partial<AuthSessionRepository> = {}
+): AuthSessionRepository {
   return {
     createSession: async () => ({ id: SESSION_ID, nutricionistaId: OWNER_ID }),
     findValidSession: async () => null,
     findSessionOwner: async () => OWNER_ID,
     rotateSession: async () => 1,
+    findRotatedRefreshToken: async () => null,
     revokeSession: async () => 1,
     revokeSessions: async () => 1,
     ...overrides,
@@ -238,7 +244,8 @@ describe("authService.register", () => {
     expect(
       await argon2.verify(created[0]?.senhaHash ?? "", "senha-secreta")
     ).toBe(true);
-    expect(result.nutricionist.email).toBe(EMAIL);
+    // Sem enumeração (A2): o retorno não traz dados da conta.
+    expect(result).not.toHaveProperty("nutricionist");
     expect(result.precisaVerificarEmail).toBe(true);
     expect("session" in result).toBe(false);
     expect(createdVerifications).toHaveLength(1);
@@ -280,7 +287,8 @@ describe("authService.register", () => {
       nome: "Maria",
     });
 
-    expect(result.nutricionist.email).toBe(EMAIL);
+    // Sem enumeração (A2): o retorno não traz dados da conta.
+    expect(result).not.toHaveProperty("nutricionist");
     expect(result.precisaVerificarEmail).toBe(true);
   });
 
@@ -353,8 +361,99 @@ describe("authService.register", () => {
       nome: "Maria",
     });
 
-    expect(result.nutricionist.email).toBe(EMAIL);
+    // Sem enumeração (A2): o retorno não traz dados da conta.
+    expect(result).not.toHaveProperty("nutricionist");
     expect(result.precisaVerificarEmail).toBe(true);
+  });
+});
+
+describe("authService.register — e-mail já cadastrado (A2)", () => {
+  function duplicateService(
+    sendExistingAccountEmail: (email: { to: string }) => Promise<void>,
+    sentVerifications: VerificationEmail[]
+  ) {
+    return createAuthService(
+      {
+        nutritionists: nutritionistsMock({
+          create: async () => {
+            throw Object.assign(new Error("Unique constraint failed"), {
+              code: "P2002",
+            });
+          },
+        }),
+        sessions: sessionsMock(),
+        passwordResets: passwordResetsMock(),
+        emailVerifications: emailVerificationsMock(),
+      },
+      {
+        sendResetEmail: async () => undefined,
+        sendVerificationEmail: async (email) => {
+          sentVerifications.push(email);
+        },
+        sendExistingAccountEmail,
+      }
+    );
+  }
+
+  it("retorna o mesmo resultado do cadastro aceito, sem criar conta, e avisa o dono do e-mail", async () => {
+    const avisos: Array<{ to: string }> = [];
+    const sentVerifications: VerificationEmail[] = [];
+    const service = duplicateService(async (email) => {
+      avisos.push(email);
+    }, sentVerifications);
+
+    const result = await service.register({
+      email: "MARIA@Example.COM",
+      senha: "senha-secreta",
+      nome: "Outra Maria",
+    });
+
+    expect(result).toEqual({ precisaVerificarEmail: true });
+    expect(avisos).toEqual([{ to: EMAIL }]);
+    // Nenhum link de verificação: nenhuma conta nova foi criada.
+    expect(sentVerifications).toHaveLength(0);
+  });
+
+  it("retorna genérico mesmo quando o aviso ao dono falha (falha só no log)", async () => {
+    const logSpy = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => undefined);
+    try {
+      const service = duplicateService(async () => {
+        throw new Error("SES fora do ar");
+      }, []);
+
+      await expect(
+        service.register({
+          email: EMAIL,
+          senha: "senha-secreta",
+          nome: "Outra Maria",
+        })
+      ).resolves.toEqual({ precisaVerificarEmail: true });
+      expect(logSpy).toHaveBeenCalled();
+    } finally {
+      logSpy.mockRestore();
+    }
+  });
+
+  it("propaga erro de criação que não é unicidade", async () => {
+    const service = createAuthService(
+      {
+        nutritionists: nutritionistsMock({
+          create: async () => {
+            throw new Error("banco fora do ar");
+          },
+        }),
+        sessions: sessionsMock(),
+        passwordResets: passwordResetsMock(),
+        emailVerifications: emailVerificationsMock(),
+      },
+      noEmails()
+    );
+
+    await expect(
+      service.register({ email: EMAIL, senha: "senha-secreta", nome: "Maria" })
+    ).rejects.toThrow("banco fora do ar");
   });
 });
 
@@ -431,7 +530,7 @@ describe("authService.login", () => {
     const result = await service.login({ email: EMAIL, senha: "senha-certa" });
 
     expect(result).not.toBeNull();
-    if (!result || "bloqueado" in result || "naoVerificado" in result) {
+    if (!result || "bloqueado" in result || "naoVerificado" in result || "limitado" in result) {
       throw new Error("esperava login com sessão");
     }
     expect(result.nutricionista).toEqual({
@@ -476,7 +575,7 @@ describe("authService.login", () => {
 
     const result = await service.login({ email: EMAIL, senha: "senha-certa" });
 
-    if (!result || "bloqueado" in result || "naoVerificado" in result) {
+    if (!result || "bloqueado" in result || "naoVerificado" in result || "limitado" in result) {
       throw new Error("esperava login com sessão");
     }
     expect(result.acesso).toEqual({
@@ -579,7 +678,7 @@ describe("authService.login", () => {
 
     const result = await service.login({ email: EMAIL, senha: "senha-certa" });
 
-    if (!result || "bloqueado" in result || "naoVerificado" in result) {
+    if (!result || "bloqueado" in result || "naoVerificado" in result || "limitado" in result) {
       throw new Error("esperava login com sessão");
     }
     expect(result.acesso).toEqual({
@@ -777,6 +876,48 @@ describe("authService.resendVerification", () => {
   });
 });
 
+describe("authService.resendVerification — falha do SES (A2)", () => {
+  it("não lança quando o envio falha: a falha fica só no log", async () => {
+    const logSpy = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => undefined);
+    try {
+      const service = createAuthService(
+        {
+          nutritionists: nutritionistsMock({
+            findNutritionistByEmail: async () => ({
+              id: OWNER_ID,
+              email: EMAIL,
+              nome: "Maria",
+              senhaHash: "hash",
+              papel: "NUTRICIONISTA",
+              bloqueadoEm: null,
+              bloqueioMotivo: null,
+              deveTrocarSenhaEm: null,
+              emailVerificadoEm: null,
+              assinatura: null,
+            }),
+          }),
+          sessions: sessionsMock(),
+          passwordResets: passwordResetsMock(),
+          emailVerifications: emailVerificationsMock(),
+        },
+        {
+          sendResetEmail: async () => undefined,
+          sendVerificationEmail: async () => {
+            throw new Error("SES fora do ar");
+          },
+        }
+      );
+
+      await expect(service.resendVerification(EMAIL)).resolves.toBeUndefined();
+      expect(logSpy).toHaveBeenCalled();
+    } finally {
+      logSpy.mockRestore();
+    }
+  });
+});
+
 describe("authService.requestPasswordReset", () => {
   it("não faz nada quando o e-mail não existe", async () => {
     const created: unknown[] = [];
@@ -856,6 +997,50 @@ describe("authService.requestPasswordReset", () => {
     expect(sent[0]?.token).toBeTruthy();
     expect(created[0]?.tokenHash).toBe(tokenHash(sent[0]?.token ?? ""));
     expect(created[0]?.expiraEm.getTime()).toBeGreaterThan(Date.now());
+  });
+});
+
+describe("authService.requestPasswordReset — falha do SES (A2)", () => {
+  it("não lança quando o envio falha para e-mail existente: a falha fica só no log", async () => {
+    const logSpy = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => undefined);
+    try {
+      const service = createAuthService(
+        {
+          nutritionists: nutritionistsMock({
+            findNutritionistByEmail: async () => ({
+              id: OWNER_ID,
+              email: EMAIL,
+              nome: "Maria",
+              senhaHash: "hash",
+              papel: "NUTRICIONISTA",
+              bloqueadoEm: null,
+              bloqueioMotivo: null,
+              deveTrocarSenhaEm: null,
+              emailVerificadoEm: new Date(),
+              assinatura: null,
+            }),
+          }),
+          sessions: sessionsMock(),
+          passwordResets: passwordResetsMock(),
+          emailVerifications: emailVerificationsMock(),
+        },
+        {
+          sendResetEmail: async () => {
+            throw new Error("SES fora do ar");
+          },
+          sendVerificationEmail: async () => undefined,
+        }
+      );
+
+      await expect(
+        service.requestPasswordReset(EMAIL)
+      ).resolves.toBeUndefined();
+      expect(logSpy).toHaveBeenCalled();
+    } finally {
+      logSpy.mockRestore();
+    }
   });
 });
 
@@ -983,6 +1168,7 @@ describe("authService.refresh", () => {
           findValidSession: async () => ({
             id: SESSION_ID,
             nutricionistaId: OWNER_ID,
+            criadoEm: new Date(),
           }),
           rotateSession: async () => 0,
         }),
@@ -1008,6 +1194,7 @@ describe("authService.refresh", () => {
           findValidSession: async () => ({
             id: SESSION_ID,
             nutricionistaId: OWNER_ID,
+            criadoEm: new Date(),
           }),
           rotateSession: async (
             id,
@@ -1035,6 +1222,179 @@ describe("authService.refresh", () => {
     expect(rotated[0]?.newRefreshTokenHash).toBe(
       tokenHash(result?.refreshToken ?? "")
     );
+  });
+});
+
+describe("authService.refresh — reuso e validade absoluta (M1)", () => {
+  it("reuso de refresh token já rotacionado revoga todas as sessões e audita", async () => {
+    const revokedAll: string[] = [];
+    const recorded: AuditRecordInput[] = [];
+    const service = createAuthService(
+      {
+        nutritionists: nutritionistsMock(),
+        sessions: sessionsMock({
+          findValidSession: async () => null,
+          findRotatedRefreshToken: async (hash) =>
+            hash === tokenHash("refresh-antigo")
+              ? { sessaoId: SESSION_ID, nutricionistaId: OWNER_ID }
+              : null,
+          revokeSessions: async (nutricionistaId) => {
+            revokedAll.push(nutricionistaId);
+            return 3;
+          },
+        }),
+        passwordResets: passwordResetsMock(),
+        emailVerifications: emailVerificationsMock(),
+        audit: {
+          record: async (input) => {
+            recorded.push(input);
+            return undefined;
+          },
+        },
+      },
+      noEmails()
+    );
+
+    await expect(service.refresh("refresh-antigo")).resolves.toBeNull();
+    expect(revokedAll).toEqual([OWNER_ID]);
+    expect(recorded).toHaveLength(1);
+    expect(recorded[0]).toMatchObject({
+      nutricionistaId: OWNER_ID,
+      acao: "REFRESH_TOKEN_REUTILIZADO",
+      entidade: "sessao",
+      entidadeId: SESSION_ID,
+      sucesso: false,
+    });
+  });
+
+  it("token desconhecido não revoga nada", async () => {
+    const revokedAll: string[] = [];
+    const service = createAuthService(
+      {
+        nutritionists: nutritionistsMock(),
+        sessions: sessionsMock({
+          revokeSessions: async (nutricionistaId) => {
+            revokedAll.push(nutricionistaId);
+            return 1;
+          },
+        }),
+        passwordResets: passwordResetsMock(),
+        emailVerifications: emailVerificationsMock(),
+      },
+      noEmails()
+    );
+
+    await expect(service.refresh("refresh-inventado")).resolves.toBeNull();
+    expect(revokedAll).toHaveLength(0);
+  });
+
+  it("a renovação não passa do teto absoluto de 30 dias desde o login", async () => {
+    const criadoEm = new Date(Date.now() - 29 * 24 * 60 * 60 * 1000);
+    let expiraEm: Date | undefined;
+    const service = createAuthService(
+      {
+        nutritionists: nutritionistsMock(),
+        sessions: sessionsMock({
+          findValidSession: async () => ({
+            id: SESSION_ID,
+            nutricionistaId: OWNER_ID,
+            criadoEm,
+          }),
+          rotateSession: async (_id, _old, _new, expiry) => {
+            expiraEm = expiry;
+            return 1;
+          },
+        }),
+        passwordResets: passwordResetsMock(),
+        emailVerifications: emailVerificationsMock(),
+      },
+      noEmails()
+    );
+
+    const result = await service.refresh("refresh-valido");
+
+    expect(result).not.toBeNull();
+    // Sem o teto, renovar no dia 29 daria validade até o dia 59.
+    expect(expiraEm?.getTime()).toBe(
+      criadoEm.getTime() + 30 * 24 * 60 * 60 * 1000
+    );
+  });
+
+  it("sessão além do teto absoluto não renova, mesmo com expiraEm futuro", async () => {
+    let rotations = 0;
+    const service = createAuthService(
+      {
+        nutritionists: nutritionistsMock(),
+        sessions: sessionsMock({
+          findValidSession: async () => ({
+            id: SESSION_ID,
+            nutricionistaId: OWNER_ID,
+            criadoEm: new Date(Date.now() - 31 * 24 * 60 * 60 * 1000),
+          }),
+          rotateSession: async () => {
+            rotations += 1;
+            return 1;
+          },
+        }),
+        passwordResets: passwordResetsMock(),
+        emailVerifications: emailVerificationsMock(),
+      },
+      noEmails()
+    );
+
+    await expect(service.refresh("refresh-valido")).resolves.toBeNull();
+    expect(rotations).toBe(0);
+  });
+});
+
+describe("authService.revokeOtherSessions (M1)", () => {
+  it("encerra as outras sessões e mantém a atual", async () => {
+    const calls: Array<[string, string | undefined]> = [];
+    const recorded: AuditRecordInput[] = [];
+    const service = createAuthService(
+      {
+        nutritionists: nutritionistsMock(),
+        sessions: sessionsMock({
+          findSessionOwner: async () => OWNER_ID,
+          revokeSessions: async (nutricionistaId, exceptSessionId) => {
+            calls.push([nutricionistaId, exceptSessionId]);
+            return 2;
+          },
+        }),
+        passwordResets: passwordResetsMock(),
+        emailVerifications: emailVerificationsMock(),
+        audit: {
+          record: async (input) => {
+            recorded.push(input);
+            return undefined;
+          },
+        },
+      },
+      noEmails()
+    );
+
+    await expect(service.revokeOtherSessions(SESSION_ID)).resolves.toBe(2);
+    expect(calls).toEqual([[OWNER_ID, SESSION_ID]]);
+    expect(recorded[0]).toMatchObject({
+      nutricionistaId: OWNER_ID,
+      acao: "SESSOES_ENCERRADAS",
+      entidade: "sessao",
+      entidadeId: SESSION_ID,
+    });
+  });
+
+  it("responde null quando a sessão atual não é válida", async () => {
+    const service = createAuthService(
+      {
+        nutritionists: nutritionistsMock(),
+        sessions: sessionsMock({ findSessionOwner: async () => null }),
+        passwordResets: passwordResetsMock(),
+        emailVerifications: emailVerificationsMock(),
+      },
+      noEmails()
+    );
+
+    await expect(service.revokeOtherSessions(SESSION_ID)).resolves.toBeNull();
   });
 });
 
@@ -1142,6 +1502,7 @@ describe("authService registra auditoria", () => {
           findValidSession: async () => ({
             id: SESSION_ID,
             nutricionistaId: OWNER_ID,
+            criadoEm: new Date(),
           }),
         }),
         passwordResets: passwordResetsMock({
@@ -1173,31 +1534,78 @@ describe("authService registra auditoria", () => {
     ]);
   });
 
-  it("registra LOGIN_FALHA sem ator quando o e-mail não existe", async () => {
-    const recorded: AuditRecordInput[] = [];
-    const service = createAuthService(
-      {
-        nutritionists: nutritionistsMock(),
-        sessions: sessionsMock(),
-        passwordResets: passwordResetsMock(),
-        emailVerifications: emailVerificationsMock(),
-        audit: auditMock(recorded),
-      },
-      noEmails()
-    );
+  it("registra LOGIN_FALHA sem ator e sem e-mail cru quando o e-mail não existe", async () => {
+    const previousSecret = process.env.SESSION_SECRET;
+    process.env.SESSION_SECRET = "segredo-de-teste-com-mais-de-32-caracteres";
+    try {
+      const recorded: AuditRecordInput[] = [];
+      const service = createAuthService(
+        {
+          nutritionists: nutritionistsMock(),
+          sessions: sessionsMock(),
+          passwordResets: passwordResetsMock(),
+          emailVerifications: emailVerificationsMock(),
+          audit: auditMock(recorded),
+        },
+        noEmails()
+      );
 
-    await service.login({ email: "ninguem@example.com", senha: "qualquer" });
+      await service.login({ email: "Ninguem@Example.com", senha: "qualquer" });
+      await service.login({ email: "ninguem@example.com", senha: "outra" });
+      await service.login({ email: "outra@example.com", senha: "qualquer" });
 
-    expect(recorded).toEqual([
-      {
-        nutricionistaId: null,
-        acao: "LOGIN_FALHA",
-        entidade: "autenticacao",
-        entidadeId: null,
-        sucesso: false,
-        detalhes: "ninguem@example.com",
-      },
-    ]);
+      expect(recorded).toHaveLength(3);
+      for (const event of recorded) {
+        expect(event).toMatchObject({
+          nutricionistaId: null,
+          acao: "LOGIN_FALHA",
+          entidade: "autenticacao",
+          entidadeId: null,
+          sucesso: false,
+        });
+        // Só o hash com pepper, nunca o endereço tentado.
+        expect(event.detalhes).toMatch(
+          /^e-mail tentado \(hash\): [0-9a-f]{16}$/
+        );
+        expect(event.detalhes).not.toContain("@");
+      }
+      // Mesmo e-mail (normalizado) correlaciona; e-mail diferente, não.
+      expect(recorded[0]?.detalhes).toBe(recorded[1]?.detalhes);
+      expect(recorded[2]?.detalhes).not.toBe(recorded[0]?.detalhes);
+    } finally {
+      if (previousSecret === undefined) delete process.env.SESSION_SECRET;
+      else process.env.SESSION_SECRET = previousSecret;
+    }
+  });
+
+  it("LOGIN_FALHA omite o detalhe sem SESSION_SECRET válido", async () => {
+    const previousSecret = process.env.SESSION_SECRET;
+    delete process.env.SESSION_SECRET;
+    try {
+      const recorded: AuditRecordInput[] = [];
+      const service = createAuthService(
+        {
+          nutritionists: nutritionistsMock(),
+          sessions: sessionsMock(),
+          passwordResets: passwordResetsMock(),
+          emailVerifications: emailVerificationsMock(),
+          audit: auditMock(recorded),
+        },
+        noEmails()
+      );
+
+      const result = await service.login({
+        email: "ninguem@example.com",
+        senha: "qualquer",
+      });
+
+      expect(result).toBeNull();
+      expect(recorded).toHaveLength(1);
+      expect(recorded[0]?.detalhes).toBeUndefined();
+    } finally {
+      if (previousSecret === undefined) delete process.env.SESSION_SECRET;
+      else process.env.SESSION_SECRET = previousSecret;
+    }
   });
 
   it("registra LOGIN_FALHA com o ator quando a senha está errada", async () => {
@@ -1210,6 +1618,7 @@ describe("authService registra auditoria", () => {
     expect(recorded[0]?.acao).toBe("LOGIN_FALHA");
     expect(recorded[0]?.nutricionistaId).toBe(OWNER_ID);
     expect(recorded[0]?.sucesso).toBe(false);
+    expect(recorded[0]?.detalhes ?? "").not.toContain(EMAIL);
   });
 
   it("registra LOGOUT ao revogar a sessão", async () => {
@@ -1268,5 +1677,197 @@ describe("authService registra auditoria", () => {
         sucesso: false,
       },
     ]);
+  });
+});
+
+describe("authService — limite por conta (rate limiting)", () => {
+  // Relógio manual injetado nos limitadores: determinístico, sem
+  // depender de tempo real.
+  function relogioManual() {
+    let agora = 1_000_000;
+    return {
+      agora: () => agora,
+      avancar: (ms: number) => {
+        agora += ms;
+      },
+    };
+  }
+
+  async function servicoComConta(relogio: ReturnType<typeof relogioManual>) {
+    const senhaHash = await hashedPassword("senha-certa");
+    return createAuthService(
+      {
+        nutritionists: nutritionistsMock({
+          findNutritionistByEmail: async (email: string) =>
+            email === EMAIL
+              ? {
+                  id: OWNER_ID,
+                  email: EMAIL,
+                  nome: "Maria",
+                  senhaHash,
+                  papel: "NUTRICIONISTA" as const,
+                  bloqueadoEm: null,
+                  bloqueioMotivo: null,
+                  deveTrocarSenhaEm: null,
+                  emailVerificadoEm: new Date(),
+                  assinatura: null,
+                }
+              : null,
+        }),
+        sessions: sessionsMock(),
+        passwordResets: passwordResetsMock(),
+        emailVerifications: emailVerificationsMock(),
+        accountLimits: {
+          login: new AccountRateLimiter(LOGIN_ACCOUNT_LIMIT, relogio.agora),
+          forgotPassword: new AccountRateLimiter(EMAIL_ACCOUNT_LIMIT, relogio.agora),
+          resendVerification: new AccountRateLimiter(EMAIL_ACCOUNT_LIMIT, relogio.agora),
+        },
+      },
+      noEmails()
+    );
+  }
+
+  it("login: após 5 falhas na conta, nem a senha certa entra até o bloqueio acabar", async () => {
+    const relogio = relogioManual();
+    const service = await servicoComConta(relogio);
+
+    for (let i = 0; i < 5; i++) {
+      await expect(
+        service.login({ email: EMAIL, senha: "senha-errada" })
+      ).resolves.toBeNull();
+    }
+    await expect(
+      service.login({ email: EMAIL, senha: "senha-certa" })
+    ).resolves.toEqual({ limitado: true, retryAfterMs: 60_000 });
+
+    // Outra conta não é afetada pelo bloqueio desta.
+    await expect(
+      service.login({ email: "joao@example.com", senha: "qualquer" })
+    ).resolves.toBeNull();
+
+    // Passado o bloqueio, a senha certa entra e zera o histórico.
+    relogio.avancar(60_000);
+    const result = await service.login({ email: EMAIL, senha: "senha-certa" });
+    expect(result).not.toBeNull();
+    if (!result || !("nutricionista" in result)) {
+      throw new Error("esperava login com sessão");
+    }
+    // Histórico zerado: uma falha nova não bloqueia (a semântica
+    // completa do reset está nos testes de accountRateLimit).
+    await expect(
+      service.login({ email: EMAIL, senha: "senha-errada" })
+    ).resolves.toBeNull();
+    // Várias verificações Argon2id seguidas: timeout folgado para não
+    // depender da carga da máquina (o comportamento é determinístico).
+  }, 30_000);
+
+  it("login: e-mail inexistente bloqueia igual (sem revelar se a conta existe)", async () => {
+    const relogio = relogioManual();
+    const service = await servicoComConta(relogio);
+
+    for (let i = 0; i < 5; i++) {
+      await expect(
+        service.login({ email: "ninguem@example.com", senha: "qualquer" })
+      ).resolves.toBeNull();
+    }
+    await expect(
+      service.login({ email: "ninguem@example.com", senha: "qualquer" })
+    ).resolves.toEqual({ limitado: true, retryAfterMs: 60_000 });
+  });
+
+  it("forgot: acima de 3 pedidos para o mesmo e-mail, para de enviar em silêncio", async () => {
+    const relogio = relogioManual();
+    const created: unknown[] = [];
+    const sent: PasswordResetEmail[] = [];
+    const service = createAuthService(
+      {
+        nutritionists: nutritionistsMock({
+          findNutritionistByEmail: async () => ({
+            id: OWNER_ID,
+            email: EMAIL,
+            nome: "Maria",
+            senhaHash: "hash",
+            papel: "NUTRICIONISTA" as const,
+            bloqueadoEm: null,
+            bloqueioMotivo: null,
+            deveTrocarSenhaEm: null,
+            emailVerificadoEm: new Date(),
+            assinatura: null,
+          }),
+        }),
+        sessions: sessionsMock(),
+        passwordResets: passwordResetsMock({
+          createPasswordReset: async (data) => {
+            created.push(data);
+            return undefined;
+          },
+        }),
+        emailVerifications: emailVerificationsMock(),
+        accountLimits: {
+          forgotPassword: new AccountRateLimiter(EMAIL_ACCOUNT_LIMIT, relogio.agora),
+        },
+      },
+      {
+        sendResetEmail: async (email) => {
+          sent.push(email);
+        },
+        sendVerificationEmail: async () => undefined,
+      }
+    );
+
+    for (let i = 0; i < 5; i++) await service.requestPasswordReset(EMAIL);
+    expect(created).toHaveLength(3);
+    expect(sent).toHaveLength(3);
+
+    // Passado o bloqueio de 15 min, volta a enviar.
+    relogio.avancar(15 * 60_000);
+    await service.requestPasswordReset(EMAIL);
+    expect(created).toHaveLength(4);
+    expect(sent).toHaveLength(4);
+  });
+
+  it("resend: acima de 3 pedidos para o mesmo e-mail, para de enviar em silêncio", async () => {
+    const relogio = relogioManual();
+    const created: unknown[] = [];
+    const sent: VerificationEmail[] = [];
+    const service = createAuthService(
+      {
+        nutritionists: nutritionistsMock({
+          findNutritionistByEmail: async () => ({
+            id: OWNER_ID,
+            email: EMAIL,
+            nome: "Maria",
+            senhaHash: "hash",
+            papel: "NUTRICIONISTA" as const,
+            bloqueadoEm: null,
+            bloqueioMotivo: null,
+            deveTrocarSenhaEm: null,
+            emailVerificadoEm: null,
+            assinatura: null,
+          }),
+        }),
+        sessions: sessionsMock(),
+        passwordResets: passwordResetsMock(),
+        emailVerifications: emailVerificationsMock({
+          createEmailVerification: async (data) => {
+            created.push(data);
+            return undefined;
+          },
+        }),
+        accountLimits: {
+          resendVerification: new AccountRateLimiter(EMAIL_ACCOUNT_LIMIT, relogio.agora),
+        },
+      },
+      {
+        sendResetEmail: async () => undefined,
+        sendVerificationEmail: async (email) => {
+          sent.push(email);
+        },
+      }
+    );
+
+    for (let i = 0; i < 5; i++) await service.resendVerification(EMAIL);
+    expect(created).toHaveLength(3);
+    expect(sent).toHaveLength(3);
   });
 });

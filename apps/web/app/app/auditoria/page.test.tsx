@@ -74,7 +74,7 @@ const auditResponse: AuditListResponse = {
         entidade: "autenticacao",
         entidadeId: null,
         sucesso: false,
-        detalhes: "tentativa@exemplo.local",
+        detalhes: "e-mail tentado (hash): 0123456789abcdef",
         ocorridoEm: "2026-12-06T11:00:00.000Z",
         nutricionista: null,
       },
@@ -134,7 +134,7 @@ describe("AuditoriaPage — admin", () => {
     // "Falha de login" aparece no filtro de ação e na pill da tabela
     expect(screen.getAllByText("Falha de login")).toHaveLength(2);
     expect(screen.getByText("Usuário desconhecido")).toBeInTheDocument();
-    expect(screen.getByText("tentativa@exemplo.local")).toBeInTheDocument();
+    expect(screen.getByText("e-mail tentado (hash): 0123456789abcdef")).toBeInTheDocument();
     // Entidade exibe o rótulo legível, não o valor bruto do banco
     expect(screen.getByText("Nutricionista")).toBeInTheDocument();
     expect(screen.getByText("Autenticação")).toBeInTheDocument();

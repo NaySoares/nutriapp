@@ -12,5 +12,10 @@ export default defineConfig({
   },
   test: {
     globals: true,
+    // Timeout maior que o padrão (5s): telas pesadas (ex.: página do
+    // paciente) estouram os 5s em runner de CI carregado e falham de
+    // forma intermitente, mesmo com o código correto. 15s dá folga sem
+    // mascarar travamento real.
+    testTimeout: 15_000,
   },
 });

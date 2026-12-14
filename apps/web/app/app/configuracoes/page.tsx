@@ -39,7 +39,10 @@ import {
   LEMBRETE_CANAL_LABELS,
   PLANOS_ASSINATURA,
   formatarExpediente,
+  avaliarSenhaNova,
+  mensagemSenhaFraca,
   metodoPagamentoResponseSchema,
+  SENHA_REGRA_TEXTO,
   parseFoodCsv,
   settingsResponseSchema,
   type Assinatura,
@@ -370,6 +373,7 @@ function SettingsPageContent() {
   const [senhaNova, setSenhaNova] = useState('');
   const [senhaConfirmacao, setSenhaConfirmacao] = useState('');
   const [changingPassword, setChangingPassword] = useState(false);
+  const [revokingOtherSessions, setRevokingOtherSessions] = useState(false);
 
   // Troca de e-mail (aba Conta): o pedido envia o link de confirmação
   // para o endereço novo; `emailChangeRequested` guarda para qual
@@ -886,8 +890,10 @@ function SettingsPageContent() {
     }
   }
 
-  async function changePassword() {    if (senhaNova.length < 12) {
-      toast.error('A senha nova precisa ter ao menos 12 caracteres.');
+  async function changePassword() {
+    const motivoSenha = avaliarSenhaNova(senhaNova);
+    if (motivoSenha) {
+      toast.error(mensagemSenhaFraca(motivoSenha, 'A nova senha'));
       return;
     }
     if (senhaNova !== senhaConfirmacao) {
@@ -916,6 +922,31 @@ function SettingsPageContent() {
       );
     } finally {
       setChangingPassword(false);
+    }
+  }
+
+  // "Encerrar outras sessões" (segurança item 5): mantém este
+  // aparelho conectado e desloga os demais.
+  async function revokeOtherSessions() {
+    setRevokingOtherSessions(true);
+    try {
+      const response = await apiRequest<{ sessoesEncerradas: number }>(
+        '/me/sessions/revoke-others',
+        { method: 'POST', data: {} },
+      );
+      toast.success(
+        response.sessoesEncerradas > 0
+          ? 'Outras sessões encerradas. Este aparelho continua conectado.'
+          : 'Nenhuma outra sessão ativa. Só este aparelho está conectado.',
+      );
+    } catch (reason) {
+      toast.error(
+        reason instanceof Error
+          ? reason.message
+          : 'Não foi possível encerrar as outras sessões.',
+      );
+    } finally {
+      setRevokingOtherSessions(false);
     }
   }
 
@@ -1687,8 +1718,8 @@ function SettingsPageContent() {
                           Trocar senha
                         </div>
                         <p className="mt-1 text-[11px] text-[var(--muted)]">
-                          A senha nova precisa ter ao menos 12 caracteres. Ao
-                          trocar, suas outras sessões são encerradas.
+                          {SENHA_REGRA_TEXTO} Ao trocar, suas outras
+                          sessões são encerradas.
                         </p>
                         <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
                           <label className="block text-[11px] font-semibold text-[var(--ink-soft)]">
@@ -1737,6 +1768,32 @@ function SettingsPageContent() {
                           >
                             <LockKeyhole size={14} />
                             {changingPassword ? 'Alterando...' : 'Alterar senha'}
+                          </button>
+                        </div>
+                      </div>
+                      )}
+                      {!persona && (
+                      <div className="py-5">
+                        <div className="text-[12px] font-semibold text-[var(--ink)]">
+                          Sessões
+                        </div>
+                        <p className="mt-1 text-[11px] text-[var(--muted)]">
+                          Encerra o acesso em todos os outros aparelhos e
+                          navegadores. Este aparelho continua conectado.
+                          Use se você entrou em um computador que não é
+                          seu ou suspeita de acesso indevido.
+                        </p>
+                        <div className="mt-4 flex justify-end">
+                          <button
+                            type="button"
+                            className="btn-secondary disabled:cursor-not-allowed disabled:opacity-50"
+                            onClick={revokeOtherSessions}
+                            disabled={revokingOtherSessions}
+                          >
+                            <ShieldCheck size={14} />
+                            {revokingOtherSessions
+                              ? 'Encerrando...'
+                              : 'Encerrar outras sessões'}
                           </button>
                         </div>
                       </div>

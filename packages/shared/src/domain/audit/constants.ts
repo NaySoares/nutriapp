@@ -7,6 +7,8 @@ export const AUDIT_ACTIONS = {
   LOGIN_SUCESSO: "Login",
   LOGIN_FALHA: "Falha de login",
   LOGOUT: "Logout",
+  REFRESH_TOKEN_REUTILIZADO: "Reuso de refresh token",
+  SESSOES_ENCERRADAS: "Outras sessões encerradas",
   CADASTRO: "Cadastro",
   SENHA_RECUPERACAO_SOLICITADA: "Recuperação de senha solicitada",
   SENHA_REDEFINIDA: "Senha redefinida",

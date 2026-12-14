@@ -3,11 +3,12 @@ import cookie from "@fastify/cookie";
 import sensible from "@fastify/sensible";
 import multipart from "@fastify/multipart";
 import rateLimit from "@fastify/rate-limit";
-import { AUTH_RATE_LIMITS, rateLimitOptions } from "./rateLimit.js";
+import { ASAAS_WEBHOOK_RATE_LIMIT, AUTH_RATE_LIMITS, rateLimitOptions } from "./rateLimit.js";
 import { PrismaClient } from "@prisma/client";
 import { apiErrorSchema, healthResponseSchema } from "@salgaapp/shared";
-import { sendPasswordResetEmail, sendVerificationEmail, sendEmailChangeConfirmationEmail, sendEmailChangedNotificationEmail, type EmailChangeConfirmationEmail, type EmailChangedNotificationEmail } from "./email.js";
+import { sendPasswordResetEmail, sendVerificationEmail, sendExistingAccountNoticeEmail, sendEmailChangeConfirmationEmail, sendEmailChangedNotificationEmail, type EmailChangeConfirmationEmail, type EmailChangedNotificationEmail } from "./email.js";
 import { createAuthController } from "./controllers/authController.js";
+import { validateSessionSecrets } from "./sessionSecret.js";
 import { createAuthService, type AuthEmailSenders } from "./services/authService.js";
 import { createEmailChangeController } from "./controllers/emailChangeController.js";
 import { createEmailChangeService } from "./services/emailChangeService.js";
@@ -31,6 +32,7 @@ import { createAlergicoService } from "./services/alergicoService.js";
 import { createFoodController } from "./controllers/foodController.js";
 import { createAlergicoController } from "./controllers/alergicoController.js";
 import { authenticate } from "./middleware/authenticate.js";
+import { requireCsrf } from "./middleware/csrf.js";
 import { createRepositories } from "./repositories/index.js";
 import { createMealService } from "./services/mealService.js";
 import { createMealController } from "./controllers/mealController.js";
@@ -64,6 +66,7 @@ export type BuildAppOptions = {
 const defaultAuthEmailSenders: AuthEmailSenders = {
   sendResetEmail: sendPasswordResetEmail,
   sendVerificationEmail,
+  sendExistingAccountEmail: sendExistingAccountNoticeEmail,
 };
 
 export async function buildApp(
@@ -73,6 +76,11 @@ export async function buildApp(
   sendChangeConfirmationEmail: (email: EmailChangeConfirmationEmail) => Promise<void> = sendEmailChangeConfirmationEmail,
   sendChangedNotificationEmail: (email: EmailChangedNotificationEmail) => Promise<void> = sendEmailChangedNotificationEmail,
 ): Promise<FastifyInstance> {
+  // Segredo de sessão validado na inicialização (segurança item 5 —
+  // B2): em produção, ausente/fraco derruba a subida aqui, em vez de
+  // responder 500 em toda rota autenticada. O `server.ts` valida
+  // sempre, em qualquer ambiente.
+  if (process.env.NODE_ENV === "production") validateSessionSecrets();
   const app = Fastify({
     logger: {
       transport: process.env.NODE_ENV === "development"
@@ -121,7 +129,9 @@ export async function buildApp(
 
   const repositories = createRepositories(prisma);
 
-  const auditService = createAuditService({ audit: repositories.auditoria });
+  // O logger do Fastify (pino) recebe a falha de gravação da
+  // auditoria como erro estruturado (B3) — ver auditService.
+  const auditService = createAuditService({ audit: repositories.auditoria, logger: app.log });
 
   const auth = createAuthController(createAuthService({
     nutritionists: repositories.nutritionists,
@@ -346,7 +356,9 @@ export async function buildApp(
 
   // Webhook do Asaas: rota pública (sem sessão), com verificação do
   // token `asaas-access-token` no serviço. O Caddy faz proxy de /api para cá.
-  app.post("/webhooks/asaas", subscriptions.webhook);
+  // Rate limit generoso por IP (ver ASAAS_WEBHOOK_RATE_LIMIT): só contra
+  // inundação da rota, nunca a ponto de rejeitar retry legítimo do gateway.
+  app.post("/webhooks/asaas", { config: { rateLimit: ASAAS_WEBHOOK_RATE_LIMIT } }, subscriptions.webhook);
 
   app.post("/auth/register", { config: { rateLimit: AUTH_RATE_LIMITS.register } }, auth.register);
   app.post("/auth/login", { config: { rateLimit: AUTH_RATE_LIMITS.login } }, auth.login);
@@ -354,8 +366,13 @@ export async function buildApp(
   app.post("/auth/resend-verification", { config: { rateLimit: AUTH_RATE_LIMITS.resendVerification } }, auth.resendVerification);
   app.post("/auth/forgot-password", { config: { rateLimit: AUTH_RATE_LIMITS.forgotPassword } }, auth.forgotPassword);
   app.post("/auth/reset-password", { config: { rateLimit: AUTH_RATE_LIMITS.resetPassword } }, auth.resetPassword);
-  app.post("/auth/refresh", { config: { rateLimit: AUTH_RATE_LIMITS.refresh } }, auth.refresh);
-  app.post("/auth/logout", auth.logout);
+  // Refresh e logout autenticam por cookie de sessão, então exigem o
+  // token anti-CSRF (double-submit) como as rotas privadas. As demais
+  // rotas públicas acima não usam cookie de sessão (a credencial é a
+  // senha ou o token do corpo) e o webhook tem token próprio — ficam
+  // fora da exigência (ver middleware/csrf.ts).
+  app.post("/auth/refresh", { config: { rateLimit: AUTH_RATE_LIMITS.refresh }, preHandler: requireCsrf }, auth.refresh);
+  app.post("/auth/logout", { preHandler: requireCsrf }, auth.logout);
   // Confirmação da troca de e-mail: pública, como o reset de senha — o
   // token do link é a credencial (ver emailChangeService).
   app.post("/me/email/confirm", { config: { rateLimit: AUTH_RATE_LIMITS.emailChangeConfirm } }, emailChange.confirm);
@@ -367,10 +384,12 @@ export async function buildApp(
   // Rotas Privadas
   app.register(async (privateApp) => {
     privateApp.addHook("preHandler", authenticate);
+    privateApp.addHook("preHandler", requireCsrf);
 
     privateApp.get("/me", profile.get);
     privateApp.patch("/me", profile.update);
     privateApp.post("/me/password", profile.changePassword);
+    privateApp.post("/me/sessions/revoke-others", auth.revokeOtherSessions);
     privateApp.post("/me/email/change-request", emailChange.request);
     privateApp.post("/me/logo", profile.uploadLogo);
     privateApp.get("/me/logo", profile.getLogo);
@@ -477,6 +496,7 @@ export async function buildApp(
   app.register(async (adminApp) => {
     adminApp.addHook("preHandler", authenticate);
     adminApp.addHook("preHandler", requireAdmin);
+    adminApp.addHook("preHandler", requireCsrf);
 
     adminApp.get("/admin/auditoria", audit.list);
     adminApp.post("/admin/foods/import", foods.importFoods);

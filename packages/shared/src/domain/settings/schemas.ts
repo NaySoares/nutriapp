@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { senhaNovaSchema } from "../auth/passwordPolicy.js";
 
 export const formulaSchema = z.enum([
   "mifflin",
@@ -144,10 +145,10 @@ export const settingsUpdateSchema = settingsCreateSchema
     { message: "Informe ao menos um campo para atualizar." }
   );
 
-/** Troca de senha: exige a senha atual; a nova segue a regra do cadastro (mínimo 12 caracteres). */
+/** Troca de senha: exige a senha atual; a nova segue a política do cadastro (ver passwordPolicy). */
 export const changePasswordSchema = z.object({
   senhaAtual: z.string().min(1, "Informe a senha atual.").max(128),
-  senhaNova: z.string().min(12, "A nova senha deve ter ao menos 12 caracteres.").max(128),
+  senhaNova: senhaNovaSchema("A nova senha"),
 });
 
 /**

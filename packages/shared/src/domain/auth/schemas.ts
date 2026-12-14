@@ -1,8 +1,9 @@
 import { z } from "zod";
+import { senhaNovaSchema } from "./passwordPolicy.js";
 
 export const registerSchema = z.object({
   email: z.string().trim().email().max(320),
-  senha: z.string().min(12).max(128),
+  senha: senhaNovaSchema("A senha"),
   nome: z.string().trim().min(1).max(120),
 });
 
@@ -17,7 +18,7 @@ export const forgotPasswordSchema = z.object({
 
 export const resetPasswordSchema = z.object({
   token: z.string().min(32).max(256),
-  novaSenha: z.string().min(12).max(128),
+  novaSenha: senhaNovaSchema("A nova senha"),
 });
 
 /** Token do link de confirmação de e-mail (`/verificar-email?token=`). */
@@ -30,14 +31,14 @@ export const resendVerificationSchema = z.object({
 });
 
 /** Resposta de POST /auth/register: a conta nasce sem sessão — o login
- * só é liberado depois da confirmação do e-mail (ver docs/decisoes.md). */
+ * só é liberado depois da confirmação do e-mail (ver docs/decisoes.md).
+ * Sem enumeração (segurança A2): a resposta é idêntica para e-mail
+ * novo e para e-mail que já tem conta — não traz id/nome da conta nem
+ * confirma a existência dela; o dono do e-mail é avisado por e-mail. */
 export const registerResponseSchema = z.object({
-  nutricionista: z.object({
-    id: z.string().uuid(),
-    nome: z.string(),
-    email: z.string().email(),
-  }),
+  status: z.literal("ok"),
   precisaVerificarEmail: z.literal(true),
+  mensagem: z.string(),
 });
 
 export type RegisterResponse = z.infer<typeof registerResponseSchema>;

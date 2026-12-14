@@ -280,7 +280,7 @@ describe("AuthBoundary", () => {
     );
 
     expect(
-      await screen.findByText("A nova senha precisa ter ao menos 12 caracteres.")
+      await screen.findByText("A nova senha deve ter ao menos 8 caracteres.")
     ).toBeInTheDocument();
     expect(apiMock.apiRequest).not.toHaveBeenCalledWith(
       "/me/password",
