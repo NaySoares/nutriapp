@@ -1534,31 +1534,78 @@ describe("authService registra auditoria", () => {
     ]);
   });
 
-  it("registra LOGIN_FALHA sem ator quando o e-mail não existe", async () => {
-    const recorded: AuditRecordInput[] = [];
-    const service = createAuthService(
-      {
-        nutritionists: nutritionistsMock(),
-        sessions: sessionsMock(),
-        passwordResets: passwordResetsMock(),
-        emailVerifications: emailVerificationsMock(),
-        audit: auditMock(recorded),
-      },
-      noEmails()
-    );
+  it("registra LOGIN_FALHA sem ator e sem e-mail cru quando o e-mail não existe", async () => {
+    const previousSecret = process.env.SESSION_SECRET;
+    process.env.SESSION_SECRET = "segredo-de-teste-com-mais-de-32-caracteres";
+    try {
+      const recorded: AuditRecordInput[] = [];
+      const service = createAuthService(
+        {
+          nutritionists: nutritionistsMock(),
+          sessions: sessionsMock(),
+          passwordResets: passwordResetsMock(),
+          emailVerifications: emailVerificationsMock(),
+          audit: auditMock(recorded),
+        },
+        noEmails()
+      );
 
-    await service.login({ email: "ninguem@example.com", senha: "qualquer" });
+      await service.login({ email: "Ninguem@Example.com", senha: "qualquer" });
+      await service.login({ email: "ninguem@example.com", senha: "outra" });
+      await service.login({ email: "outra@example.com", senha: "qualquer" });
 
-    expect(recorded).toEqual([
-      {
-        nutricionistaId: null,
-        acao: "LOGIN_FALHA",
-        entidade: "autenticacao",
-        entidadeId: null,
-        sucesso: false,
-        detalhes: "ninguem@example.com",
-      },
-    ]);
+      expect(recorded).toHaveLength(3);
+      for (const event of recorded) {
+        expect(event).toMatchObject({
+          nutricionistaId: null,
+          acao: "LOGIN_FALHA",
+          entidade: "autenticacao",
+          entidadeId: null,
+          sucesso: false,
+        });
+        // Só o hash com pepper, nunca o endereço tentado.
+        expect(event.detalhes).toMatch(
+          /^e-mail tentado \(hash\): [0-9a-f]{16}$/
+        );
+        expect(event.detalhes).not.toContain("@");
+      }
+      // Mesmo e-mail (normalizado) correlaciona; e-mail diferente, não.
+      expect(recorded[0]?.detalhes).toBe(recorded[1]?.detalhes);
+      expect(recorded[2]?.detalhes).not.toBe(recorded[0]?.detalhes);
+    } finally {
+      if (previousSecret === undefined) delete process.env.SESSION_SECRET;
+      else process.env.SESSION_SECRET = previousSecret;
+    }
+  });
+
+  it("LOGIN_FALHA omite o detalhe sem SESSION_SECRET válido", async () => {
+    const previousSecret = process.env.SESSION_SECRET;
+    delete process.env.SESSION_SECRET;
+    try {
+      const recorded: AuditRecordInput[] = [];
+      const service = createAuthService(
+        {
+          nutritionists: nutritionistsMock(),
+          sessions: sessionsMock(),
+          passwordResets: passwordResetsMock(),
+          emailVerifications: emailVerificationsMock(),
+          audit: auditMock(recorded),
+        },
+        noEmails()
+      );
+
+      const result = await service.login({
+        email: "ninguem@example.com",
+        senha: "qualquer",
+      });
+
+      expect(result).toBeNull();
+      expect(recorded).toHaveLength(1);
+      expect(recorded[0]?.detalhes).toBeUndefined();
+    } finally {
+      if (previousSecret === undefined) delete process.env.SESSION_SECRET;
+      else process.env.SESSION_SECRET = previousSecret;
+    }
   });
 
   it("registra LOGIN_FALHA com o ator quando a senha está errada", async () => {
@@ -1571,6 +1618,7 @@ describe("authService registra auditoria", () => {
     expect(recorded[0]?.acao).toBe("LOGIN_FALHA");
     expect(recorded[0]?.nutricionistaId).toBe(OWNER_ID);
     expect(recorded[0]?.sucesso).toBe(false);
+    expect(recorded[0]?.detalhes ?? "").not.toContain(EMAIL);
   });
 
   it("registra LOGOUT ao revogar a sessão", async () => {

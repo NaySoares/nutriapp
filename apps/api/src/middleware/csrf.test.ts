@@ -274,4 +274,46 @@ describe("CSRF (double-submit) — rotas", () => {
       ),
     ).toBe(true);
   });
+
+  it("produção: cookie CSRF é __Host- sem fallback para o nome antigo (B5)", async () => {
+    const previousEnv = process.env.NODE_ENV;
+    process.env.NODE_ENV = "production";
+    try {
+      const csrf = createCsrfToken();
+      // Só o cookie antigo sem prefixo: recusado, e o 403 emite o
+      // __Host- (limpando o legado) para o retry do web.
+      const legado = await app.inject({
+        method: "POST",
+        url: "/alergicos",
+        headers: {
+          cookie: `__Host-nutri_access=${accessToken(SESSION_ID)}; nutri_csrf=${csrf}`,
+          "x-csrf-token": csrf,
+        },
+        payload: { nome: "Amendoim" },
+      });
+      expect(legado.statusCode).toBe(403);
+      expect(legado.json()).toMatchObject({ codigo: "CSRF_INVALIDO" });
+      const emitidos = setCookies(legado);
+      expect(
+        emitidos.some(
+          (c) => c.startsWith("__Host-nutri_csrf=") && c.includes("Secure"),
+        ),
+      ).toBe(true);
+      expect(emitidos.some((c) => c.startsWith("nutri_csrf=;"))).toBe(true);
+
+      const atual = await app.inject({
+        method: "POST",
+        url: "/alergicos",
+        headers: {
+          cookie: `__Host-nutri_access=${accessToken(SESSION_ID)}; __Host-nutri_csrf=${csrf}`,
+          "x-csrf-token": csrf,
+        },
+        payload: { nome: "Amendoim" },
+      });
+      expect(atual.statusCode).toBe(201);
+    } finally {
+      if (previousEnv === undefined) delete process.env.NODE_ENV;
+      else process.env.NODE_ENV = previousEnv;
+    }
+  });
 });
