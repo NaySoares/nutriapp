@@ -32,6 +32,7 @@ import { createAlergicoService } from "./services/alergicoService.js";
 import { createFoodController } from "./controllers/foodController.js";
 import { createAlergicoController } from "./controllers/alergicoController.js";
 import { authenticate } from "./middleware/authenticate.js";
+import { requireCsrf } from "./middleware/csrf.js";
 import { createRepositories } from "./repositories/index.js";
 import { createMealService } from "./services/mealService.js";
 import { createMealController } from "./controllers/mealController.js";
@@ -363,8 +364,13 @@ export async function buildApp(
   app.post("/auth/resend-verification", { config: { rateLimit: AUTH_RATE_LIMITS.resendVerification } }, auth.resendVerification);
   app.post("/auth/forgot-password", { config: { rateLimit: AUTH_RATE_LIMITS.forgotPassword } }, auth.forgotPassword);
   app.post("/auth/reset-password", { config: { rateLimit: AUTH_RATE_LIMITS.resetPassword } }, auth.resetPassword);
-  app.post("/auth/refresh", { config: { rateLimit: AUTH_RATE_LIMITS.refresh } }, auth.refresh);
-  app.post("/auth/logout", auth.logout);
+  // Refresh e logout autenticam por cookie de sessão, então exigem o
+  // token anti-CSRF (double-submit) como as rotas privadas. As demais
+  // rotas públicas acima não usam cookie de sessão (a credencial é a
+  // senha ou o token do corpo) e o webhook tem token próprio — ficam
+  // fora da exigência (ver middleware/csrf.ts).
+  app.post("/auth/refresh", { config: { rateLimit: AUTH_RATE_LIMITS.refresh }, preHandler: requireCsrf }, auth.refresh);
+  app.post("/auth/logout", { preHandler: requireCsrf }, auth.logout);
   // Confirmação da troca de e-mail: pública, como o reset de senha — o
   // token do link é a credencial (ver emailChangeService).
   app.post("/me/email/confirm", { config: { rateLimit: AUTH_RATE_LIMITS.emailChangeConfirm } }, emailChange.confirm);
@@ -376,6 +382,7 @@ export async function buildApp(
   // Rotas Privadas
   app.register(async (privateApp) => {
     privateApp.addHook("preHandler", authenticate);
+    privateApp.addHook("preHandler", requireCsrf);
 
     privateApp.get("/me", profile.get);
     privateApp.patch("/me", profile.update);
@@ -487,6 +494,7 @@ export async function buildApp(
   app.register(async (adminApp) => {
     adminApp.addHook("preHandler", authenticate);
     adminApp.addHook("preHandler", requireAdmin);
+    adminApp.addHook("preHandler", requireCsrf);
 
     adminApp.get("/admin/auditoria", audit.list);
     adminApp.post("/admin/foods/import", foods.importFoods);

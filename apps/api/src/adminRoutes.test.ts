@@ -5,6 +5,7 @@ import { join } from "node:path";
 import type { FastifyInstance } from "fastify";
 import type { PrismaClient } from "@prisma/client";
 import { buildApp } from "./app.js";
+import { createCsrfToken } from "./middleware/csrf.js";
 
 // Mesmo padrão do adminAuditoria.test.ts: o app importa o Prisma Client de
 // verdade (valor); sem o client gerado o módulo é mockado e o `buildApp`
@@ -326,7 +327,13 @@ function accessToken(sessionId: string): string {
 }
 
 function authHeaders() {
-  return { cookie: `nutri_access=${accessToken(SESSION_ID)}` };
+  // Mutação autenticada por cookie exige o token anti-CSRF
+  // (double-submit): cookie + header com o mesmo valor.
+  const csrf = createCsrfToken();
+  return {
+    cookie: `nutri_access=${accessToken(SESSION_ID)}; nutri_csrf=${csrf}`,
+    "x-csrf-token": csrf,
+  };
 }
 
 describe("GET /admin/usuarios", () => {
