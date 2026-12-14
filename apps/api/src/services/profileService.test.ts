@@ -616,6 +616,21 @@ describe("createS3LogoStorage", () => {
     return (command as { input: Record<string, unknown> }).input;
   }
 
+  const pngBytes = Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    Buffer.from("resto-do-png"),
+  ]);
+  const jpegBytes = Buffer.concat([
+    Buffer.from([0xff, 0xd8, 0xff, 0xe0]),
+    Buffer.from("resto-do-jpeg"),
+  ]);
+  const webpBytes = Buffer.concat([
+    Buffer.from("RIFF"),
+    Buffer.from([0x10, 0x00, 0x00, 0x00]),
+    Buffer.from("WEBP"),
+    Buffer.from("resto-do-webp"),
+  ]);
+
   it("lança erro quando o bucket não está configurado", async () => {
     delete process.env.S3_BUCKET;
     const storage = createS3LogoStorage(fakeClient([]));
@@ -625,9 +640,9 @@ describe("createS3LogoStorage", () => {
         nutritionistId: OWNER_ID,
         filename: "logo.png",
         mimetype: "image/png",
-        file: Readable.from([Buffer.from("x")]),
+        file: Readable.from([pngBytes]),
       })
-    ).rejects.toThrow("S3_BUCKET e um tipo de imagem válido são obrigatórios.");
+    ).rejects.toThrow("S3_BUCKET não configurado para o upload de logo.");
   });
 
   it("lança erro quando o tipo da imagem não é permitido", async () => {
@@ -638,9 +653,56 @@ describe("createS3LogoStorage", () => {
         nutritionistId: OWNER_ID,
         filename: "logo.gif",
         mimetype: "image/gif",
-        file: Readable.from([Buffer.from("x")]),
+        file: Readable.from([Buffer.from("GIF89a")]),
       })
-    ).rejects.toThrow("S3_BUCKET e um tipo de imagem válido são obrigatórios.");
+    ).rejects.toThrow("Envie uma imagem PNG, JPEG ou WebP válida.");
+  });
+
+  it("recusa arquivo renomeado com conteúdo falso (HTML/SVG com script chamado de .png)", async () => {
+    const captured: unknown[] = [];
+    const storage = createS3LogoStorage(fakeClient(captured));
+
+    await expect(
+      storage.upload({
+        nutritionistId: OWNER_ID,
+        filename: "logo.png",
+        mimetype: "image/png",
+        file: Readable.from([
+          Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>'),
+        ]),
+      })
+    ).rejects.toThrow("Envie uma imagem PNG, JPEG ou WebP válida.");
+    expect(captured).toHaveLength(0);
+  });
+
+  it("recusa quando o conteúdo não bate com a extensão/mimetype declarados", async () => {
+    const captured: unknown[] = [];
+    const storage = createS3LogoStorage(fakeClient(captured));
+
+    await expect(
+      storage.upload({
+        nutritionistId: OWNER_ID,
+        filename: "logo.jpg",
+        mimetype: "image/jpeg",
+        file: Readable.from([pngBytes]),
+      })
+    ).rejects.toThrow("Envie uma imagem PNG, JPEG ou WebP válida.");
+    expect(captured).toHaveLength(0);
+  });
+
+  it("aceita WebP válido pelos magic bytes", async () => {
+    const captured: unknown[] = [];
+    const storage = createS3LogoStorage(fakeClient(captured));
+
+    const key = await storage.upload({
+      nutritionistId: OWNER_ID,
+      filename: "logo.webp",
+      mimetype: "image/webp",
+      file: Readable.from([webpBytes]),
+    });
+
+    expect(key).toMatch(/^logos\/owner-id\/[0-9a-f-]+\.webp$/);
+    expect(commandInput(captured[0])["ContentType"]).toBe("image/webp");
   });
 
   it("lança erro quando a logo passa de 5 MB", async () => {
@@ -664,7 +726,7 @@ describe("createS3LogoStorage", () => {
       nutritionistId: OWNER_ID,
       filename: "logo.jpg",
       mimetype: "image/jpeg",
-      file: Readable.from([Buffer.from("conteudo-da-logo")]),
+      file: Readable.from([jpegBytes]),
     });
 
     expect(key).toMatch(/^logos\/owner-id\/[0-9a-f-]+\.jpg$/);
@@ -673,7 +735,30 @@ describe("createS3LogoStorage", () => {
     expect(input["Bucket"]).toBe("bucket-teste");
     expect(input["Key"]).toBe(key);
     expect(input["ContentType"]).toBe("image/jpeg");
-    expect((input["Body"] as Buffer).toString()).toBe("conteudo-da-logo");
+    expect(input["Body"]).toEqual(jpegBytes);
+  });
+
+  it("download devolve o Content-Type do conteúdo validado, não da extensão da chave", async () => {
+    const client = {
+      send: async () => ({ Body: Readable.from([pngBytes]) }),
+    } as unknown as S3Client;
+    const storage = createS3LogoStorage(client);
+
+    const result = await storage.download("logos/owner-id/logo.jpg");
+
+    expect(result?.contentType).toBe("image/png");
+    expect(result?.body).toEqual(pngBytes);
+  });
+
+  it("download não serve objeto antigo com conteúdo que não é imagem aceita", async () => {
+    const client = {
+      send: async () => ({
+        Body: Readable.from([Buffer.from("<html><script>alert(1)</script></html>")]),
+      }),
+    } as unknown as S3Client;
+    const storage = createS3LogoStorage(client);
+
+    await expect(storage.download("logos/owner-id/logo.png")).resolves.toBeNull();
   });
 });
 
