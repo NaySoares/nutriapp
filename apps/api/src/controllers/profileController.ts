@@ -102,17 +102,40 @@ export function createProfileController(service: ProfileService) {
       // da identidade do nutricionista-alvo.
       if (bloquearEmPersona(request, reply)) return;
 
-      let file: { filename: string; mimetype: string; file: NodeJS.ReadableStream } | null = null;
-      for await (const part of request.parts()) {
-        if (part.type !== "file") continue;
-        const extension = part.filename.slice(part.filename.lastIndexOf(".")).toLowerCase();
-        if (!allowedLogoExtensions.has(extension)) {
+      let file: { filename: string; mimetype: string; body: Buffer } | null = null;
+      try {
+        for await (const part of request.parts()) {
+          if (part.type !== "file") continue;
+          // O arquivo precisa ser consumido DENTRO da iteração: o
+          // busboy só avança para a próxima parte depois que o stream
+          // é lido. Guardar o stream para ler depois do loop trava a
+          // requisição para sempre (front em timeout, nada no S3 e
+          // nenhum log, porque a requisição nunca termina nem erra).
+          const body = await part.toBuffer();
+          const extension = part.filename.slice(part.filename.lastIndexOf(".")).toLowerCase();
+          if (!allowedLogoExtensions.has(extension)) {
+            return reply.status(400).send({
+              codigo: "VALIDACAO_INVALIDA",
+              mensagem: "Envie uma imagem PNG, JPEG ou WebP.",
+            });
+          }
+          file = { filename: part.filename, mimetype: part.mimetype, body };
+        }
+      } catch (error) {
+        // toBuffer() lança quando o arquivo passa do limite do
+        // multipart (5 MB): é erro de validação do usuário, não do
+        // servidor.
+        if (isFileTooLargeError(error)) {
           return reply.status(400).send({
             codigo: "VALIDACAO_INVALIDA",
-            mensagem: "Envie uma imagem PNG, JPEG ou WebP.",
+            mensagem: "A logo deve ter no máximo 5 MB.",
           });
         }
-        file = { filename: part.filename, mimetype: part.mimetype, file: part.file };
+        request.log.error({ err: error }, "Falha ao ler o upload da logo");
+        return reply.status(400).send({
+          codigo: "VALIDACAO_INVALIDA",
+          mensagem: "Não foi possível ler o arquivo enviado. Tente novamente.",
+        });
       }
       if (!file) {
         return reply.status(400).send({
@@ -126,20 +149,19 @@ export function createProfileController(service: ProfileService) {
         if (logoPath === null) return unauthorized(reply);
         return reply.send({ logoPath });
       } catch (error) {
-        // B1: só erro de validação (formato/tamanho) mostra a própria
-        // mensagem. Erro interno (ex.: bucket não configurado, falha
-        // do S3) devolve mensagem genérica — o detalhe vai só para o
-        // log do servidor, sem vazar configuração ao cliente.
+        // Validação (formato/tamanho): mensagem segura para o cliente.
         if (error instanceof LogoUploadError) {
           return reply.status(400).send({
             codigo: "VALIDACAO_INVALIDA",
             mensagem: error.message,
           });
         }
-        request.log.error(error);
-        return reply.status(500).send({
-          codigo: "ERRO_INTERNO",
-          mensagem: "Não foi possível enviar a logo.",
+        // Falha de armazenamento (S3 fora, bucket/credencial errados):
+        // detalhe só no log do servidor, cliente recebe genérico.
+        request.log.error({ err: error }, "Falha ao enviar a logo para o armazenamento");
+        return reply.status(502).send({
+          codigo: "ARMAZENAMENTO_INDISPONIVEL",
+          mensagem: "Não foi possível enviar a logo agora. Tente novamente em alguns minutos.",
         });
       }
     },
@@ -149,16 +171,7 @@ export function createProfileController(service: ProfileService) {
       const sessionId = requireSession(request);
       const logo = await service.getLogo(sessionId, personaAlvoId(request));
       if (!logo) return reply.status(404).send({ codigo: "NAO_ENCONTRADO", mensagem: "Logo não encontrada." });
-      // B8: logo é dado por usuário — cache só privado (nunca
-      // compartilhado entre usuários) e revalidado a cada uso, para a
-      // troca de logo aparecer na hora; nosniff impede o navegador de
-      // reinterpretar os bytes como outro tipo de conteúdo.
-      return reply
-        .header("Content-Type", logo.contentType)
-        .header("X-Content-Type-Options", "nosniff")
-        .header("Cache-Control", "private, no-cache")
-        .header("Content-Disposition", "inline")
-        .send(logo.body);
+      return reply.header("Content-Type", logo.contentType).send(logo.body);
     },
 
     /** Remove a logo do perfil (a coluna volta a null). */
@@ -175,4 +188,9 @@ export function createProfileController(service: ProfileService) {
 
 function unauthorized(reply: FastifyReply) {
   return reply.status(401).send({ codigo: "NAO_AUTENTICADO", mensagem: "É necessário estar autenticado." });
+}
+
+function isFileTooLargeError(error: unknown): boolean {
+  const code = (error as { code?: unknown } | null)?.code;
+  return code === "FST_REQ_FILE_TOO_LARGE" || code === "FST_FILES_LIMIT";
 }

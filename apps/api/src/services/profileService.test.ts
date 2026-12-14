@@ -319,7 +319,7 @@ describe("profileService.uploadLogo", () => {
       service.uploadLogo(SESSION_ID, {
         filename: "logo.png",
         mimetype: "image/png",
-        file: Readable.from([Buffer.from("x")]),
+        body: Buffer.from("x"),
       })
     ).resolves.toBeNull();
   });
@@ -361,7 +361,7 @@ describe("profileService.uploadLogo", () => {
     const result = await service.uploadLogo(SESSION_ID, {
       filename: "logo.png",
       mimetype: "image/png",
-      file: Readable.from([Buffer.from("x")]),
+      body: Buffer.from("x"),
     });
 
     expect(result).toBe("logos/owner-id/nova-logo.png");
@@ -694,7 +694,7 @@ describe("createS3LogoStorage", () => {
         nutritionistId: OWNER_ID,
         filename: "logo.png",
         mimetype: "image/png",
-        file: Readable.from([pngBytes]),
+        body: pngBytes,
       })
     ).rejects.toThrow("S3_BUCKET não configurado para o upload de logo.");
   });
@@ -707,7 +707,7 @@ describe("createS3LogoStorage", () => {
         nutritionistId: OWNER_ID,
         filename: "logo.gif",
         mimetype: "image/gif",
-        file: Readable.from([Buffer.from("GIF89a")]),
+        body: Buffer.from("GIF89a"),
       })
     ).rejects.toThrow("Envie uma imagem PNG, JPEG ou WebP válida.");
   });
@@ -721,9 +721,7 @@ describe("createS3LogoStorage", () => {
         nutritionistId: OWNER_ID,
         filename: "logo.png",
         mimetype: "image/png",
-        file: Readable.from([
-          Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>'),
-        ]),
+        body: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>'),
       })
     ).rejects.toThrow("Envie uma imagem PNG, JPEG ou WebP válida.");
     expect(captured).toHaveLength(0);
@@ -738,7 +736,7 @@ describe("createS3LogoStorage", () => {
         nutritionistId: OWNER_ID,
         filename: "logo.jpg",
         mimetype: "image/jpeg",
-        file: Readable.from([pngBytes]),
+        body: pngBytes,
       })
     ).rejects.toThrow("Envie uma imagem PNG, JPEG ou WebP válida.");
     expect(captured).toHaveLength(0);
@@ -752,7 +750,7 @@ describe("createS3LogoStorage", () => {
       nutritionistId: OWNER_ID,
       filename: "logo.webp",
       mimetype: "image/webp",
-      file: Readable.from([webpBytes]),
+      body: webpBytes,
     });
 
     expect(key).toMatch(/^logos\/owner-id\/[0-9a-f-]+\.webp$/);
@@ -767,7 +765,7 @@ describe("createS3LogoStorage", () => {
         nutritionistId: OWNER_ID,
         filename: "logo.png",
         mimetype: "image/png",
-        file: Readable.from([Buffer.alloc(5 * 1024 * 1024 + 1)]),
+        body: Buffer.alloc(5 * 1024 * 1024 + 1),
       })
     ).rejects.toThrow("A logo deve ter no máximo 5 MB.");
   });
@@ -780,7 +778,7 @@ describe("createS3LogoStorage", () => {
       nutritionistId: OWNER_ID,
       filename: "logo.jpg",
       mimetype: "image/jpeg",
-      file: Readable.from([jpegBytes]),
+      body: jpegBytes,
     });
 
     expect(key).toMatch(/^logos\/owner-id\/[0-9a-f-]+\.jpg$/);
@@ -951,7 +949,7 @@ describe("profileService — auditoria", () => {
     await service.uploadLogo(SESSION_ID, {
       filename: "logo.png",
       mimetype: "image/png",
-      file: Readable.from([Buffer.from("x")]),
+      body: Buffer.from("x"),
     });
     expect(record).toHaveBeenCalledWith({
       nutricionistaId: OWNER_ID,

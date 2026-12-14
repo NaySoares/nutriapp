@@ -383,6 +383,49 @@ describe("SettingsPage — logo do consultório", () => {
     );
   });
 
+  it("mostra a porcentagem no botão enquanto envia, segurando em 99% até a resposta", async () => {
+    let resolveUpload: (value: { logoPath: string }) => void = () => {};
+    apiMock.apiRequest.mockImplementation(
+      async (
+        path: string,
+        options?: {
+          method?: string;
+          onUploadProgress?: (event: { loaded: number; total: number }) => void;
+        },
+      ) => {
+        if (path === "/me/settings") return { configuracoes: settings };
+        if (path === "/me/logo" && options?.method === "POST") {
+          options.onUploadProgress?.({ loaded: 50, total: 100 });
+          return new Promise<{ logoPath: string }>((resolve) => {
+            resolveUpload = resolve;
+          });
+        }
+        throw new Error(`rota não mockada: ${path}`);
+      },
+    );
+    await openContaTab();
+
+    const file = new File(["logo"], "logo.png", { type: "image/png" });
+    const input = document.querySelector(
+      'input[type="file"]',
+    ) as HTMLInputElement;
+    fireEvent.change(input, { target: { files: [file] } });
+    fireEvent.click(screen.getByRole("button", { name: "Enviar logo" }));
+
+    const button = await screen.findByRole("button", {
+      name: /Enviando logo… 50%/,
+    });
+    expect(button).toBeDisabled();
+
+    resolveUpload({ logoPath: "logos/nutri-1/nova-logo.png" });
+    await waitFor(() =>
+      expect(screen.getByAltText("Logo do consultório")).toHaveAttribute(
+        "src",
+        "/api/me/logo?v=1",
+      ),
+    );
+  });
+
   it("recusa arquivo que não é imagem", async () => {
     await openContaTab();
 

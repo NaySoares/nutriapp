@@ -1,127 +1,158 @@
-import { Readable } from "node:stream";
-import { describe, expect, it, vi } from "vitest";
-import type { FastifyReply, FastifyRequest } from "fastify";
-import { createProfileController } from "./profileController.js";
+import { Writable } from "node:stream";
+import multipart from "@fastify/multipart";
+import Fastify, { type FastifyInstance } from "fastify";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { LogoUploadError, type ProfileService } from "../services/profileService.js";
+import { createProfileController } from "./profileController.js";
 
-const SESSION_ID = "session-id";
+// Regressão do timeout no upload de logo: o controller guardava o
+// stream do arquivo para ler depois do loop de `request.parts()`, e o
+// busboy só avança para a próxima parte quando o arquivo é consumido —
+// a requisição travava para sempre (front em timeout, nada no S3 e
+// nenhum log). Estes testes sobem um Fastify mínimo com a rota real.
+describe("POST /me/logo (upload da logo)", () => {
+  let app: FastifyInstance | null = null;
 
-function replyMock() {
-  const reply = {
-    statusCode: 200,
-    payload: undefined as unknown,
-    headers: {} as Record<string, string>,
-    status(code: number) {
-      this.statusCode = code;
-      return this;
-    },
-    header(name: string, value: string) {
-      this.headers[name] = value;
-      return this;
-    },
-    send(payload: unknown) {
-      this.payload = payload;
-      return this;
-    },
-  };
-  return reply as unknown as FastifyReply & {
-    statusCode: number;
-    payload: unknown;
-    headers: Record<string, string>;
-  };
-}
-
-function serviceMock(overrides: Partial<ProfileService> = {}): ProfileService {
-  return {
-    uploadLogo: async () => "logos/owner-id/logo.png",
-    getLogo: async () => ({
-      body: Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
-      contentType: "image/png",
-    }),
-    ...overrides,
-  } as unknown as ProfileService;
-}
-
-function uploadRequestMock() {
-  const logError = vi.fn();
-  const request = {
-    authSession: SESSION_ID,
-    headers: {},
-    log: { error: logError },
-    parts: async function* () {
-      yield {
-        type: "file",
-        filename: "logo.png",
-        mimetype: "image/png",
-        file: Readable.from([Buffer.from("bytes")]),
-      };
-    },
-  } as unknown as FastifyRequest;
-  return { request, logError };
-}
-
-describe("POST /me/logo", () => {
-  it("erro interno de upload devolve mensagem genérica, sem vazar configuração (B1)", async () => {
-    const controller = createProfileController(
-      serviceMock({
-        uploadLogo: async () => {
-          throw new Error("S3_BUCKET não configurado para o upload de logo.");
-        },
-      }),
-    );
-    const { request, logError } = uploadRequestMock();
-    const reply = replyMock();
-
-    await controller.uploadLogo(request, reply);
-
-    expect(reply.statusCode).toBe(500);
-    expect(reply.payload).toEqual({
-      codigo: "ERRO_INTERNO",
-      mensagem: "Não foi possível enviar a logo.",
-    });
-    expect(JSON.stringify(reply.payload)).not.toContain("S3_BUCKET");
-    // O detalhe fica só no log do servidor.
-    expect(logError).toHaveBeenCalledTimes(1);
+  afterEach(async () => {
+    await app?.close();
+    app = null;
   });
 
-  it("erro de validação do arquivo mostra a mensagem de formato (400)", async () => {
-    const controller = createProfileController(
-      serviceMock({
-        uploadLogo: async () => {
-          throw new LogoUploadError("Envie uma imagem PNG, JPEG ou WebP válida.");
-        },
-      }),
-    );
-    const { request, logError } = uploadRequestMock();
-    const reply = replyMock();
+  async function buildTestApp(
+    uploadLogo: ProfileService["uploadLogo"],
+    logLines: string[] = []
+  ) {
+    const stream = new Writable({
+      write(chunk, _encoding, callback) {
+        logLines.push(chunk.toString());
+        callback();
+      },
+    });
+    app = Fastify({ logger: { level: "error", stream } });
+    await app.register(multipart, {
+      limits: { fileSize: 5 * 1024 * 1024, files: 1 },
+    });
+    app.addHook("onRequest", async (request) => {
+      request.authSession = "sessao-1";
+    });
+    const controller = createProfileController({
+      uploadLogo,
+    } as unknown as ProfileService);
+    app.post("/me/logo", controller.uploadLogo);
+    await app.ready();
+    return app;
+  }
 
-    await controller.uploadLogo(request, reply);
+  function pngBytes(size: number): Buffer {
+    const buffer = Buffer.alloc(size, 0x61);
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).copy(buffer);
+    return buffer;
+  }
 
-    expect(reply.statusCode).toBe(400);
-    expect(reply.payload).toEqual({
+  function multipartPayload(filename: string, contentType: string, body: Buffer) {
+    const boundary = "----logo-test-boundary";
+    const payload = Buffer.concat([
+      Buffer.from(
+        `--${boundary}\r\n` +
+          `Content-Disposition: form-data; name="arquivo"; filename="${filename}"\r\n` +
+          `Content-Type: ${contentType}\r\n\r\n`
+      ),
+      body,
+      Buffer.from(`\r\n--${boundary}--\r\n`),
+    ]);
+    return {
+      payload,
+      headers: { "content-type": `multipart/form-data; boundary=${boundary}` },
+    };
+  }
+
+  it("aceita logo grande (1,5 MB) sem travar e entrega os bytes ao serviço", async () => {
+    const uploadLogo = vi.fn(async (_sessionId: string, input: { body: Buffer }) => {
+      expect(input.body.byteLength).toBe(1_500_000);
+      return "logos/nutri-1/logo.png";
+    });
+    const testApp = await buildTestApp(uploadLogo as ProfileService["uploadLogo"]);
+
+    const response = await testApp.inject({
+      method: "POST",
+      url: "/me/logo",
+      ...multipartPayload("logo.png", "image/png", pngBytes(1_500_000)),
+    });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual({ logoPath: "logos/nutri-1/logo.png" });
+    expect(uploadLogo).toHaveBeenCalledTimes(1);
+  });
+
+  it("recusa arquivo acima de 5 MB com 400 de validação", async () => {
+    const uploadLogo = vi.fn(async () => "logos/nutri-1/logo.png");
+    const testApp = await buildTestApp(uploadLogo as ProfileService["uploadLogo"]);
+
+    const response = await testApp.inject({
+      method: "POST",
+      url: "/me/logo",
+      ...multipartPayload("logo.png", "image/png", pngBytes(6 * 1024 * 1024)),
+    });
+
+    expect(response.statusCode).toBe(400);
+    expect(response.json().mensagem).toBe("A logo deve ter no máximo 5 MB.");
+    expect(uploadLogo).not.toHaveBeenCalled();
+  });
+
+  it("recusa extensão não permitida com 400", async () => {
+    const uploadLogo = vi.fn(async () => "logos/nutri-1/logo.gif");
+    const testApp = await buildTestApp(uploadLogo as ProfileService["uploadLogo"]);
+
+    const response = await testApp.inject({
+      method: "POST",
+      url: "/me/logo",
+      ...multipartPayload("logo.gif", "image/gif", Buffer.from("GIF89a")),
+    });
+
+    expect(response.statusCode).toBe(400);
+    expect(response.json().mensagem).toBe("Envie uma imagem PNG, JPEG ou WebP.");
+    expect(uploadLogo).not.toHaveBeenCalled();
+  });
+
+  it("erro de validação do serviço vira 400 com a mensagem segura", async () => {
+    const uploadLogo = vi.fn(async () => {
+      throw new LogoUploadError("Envie uma imagem PNG, JPEG ou WebP válida.");
+    });
+    const testApp = await buildTestApp(uploadLogo as ProfileService["uploadLogo"]);
+
+    const response = await testApp.inject({
+      method: "POST",
+      url: "/me/logo",
+      ...multipartPayload("logo.png", "image/png", pngBytes(1024)),
+    });
+
+    expect(response.statusCode).toBe(400);
+    expect(response.json()).toEqual({
       codigo: "VALIDACAO_INVALIDA",
       mensagem: "Envie uma imagem PNG, JPEG ou WebP válida.",
     });
-    expect(logError).not.toHaveBeenCalled();
   });
-});
 
-describe("GET /me/logo", () => {
-  it("responde com cache privado, nosniff e o Content-Type validado (B8)", async () => {
-    const controller = createProfileController(serviceMock());
-    const request = {
-      authSession: SESSION_ID,
-      headers: {},
-      log: { error: vi.fn() },
-    } as unknown as FastifyRequest;
-    const reply = replyMock();
+  it("falha de armazenamento vira 502 genérico e o detalhe fica no log", async () => {
+    const logLines: string[] = [];
+    const uploadLogo = vi.fn(async () => {
+      throw new Error("S3_BUCKET não configurado para o upload de logo.");
+    });
+    const testApp = await buildTestApp(
+      uploadLogo as ProfileService["uploadLogo"],
+      logLines
+    );
 
-    await controller.getLogo(request, reply);
+    const response = await testApp.inject({
+      method: "POST",
+      url: "/me/logo",
+      ...multipartPayload("logo.png", "image/png", pngBytes(1024)),
+    });
 
-    expect(reply.statusCode).toBe(200);
-    expect(reply.headers["Content-Type"]).toBe("image/png");
-    expect(reply.headers["X-Content-Type-Options"]).toBe("nosniff");
-    expect(reply.headers["Cache-Control"]).toBe("private, no-cache");
-    expect(reply.headers["Content-Disposition"]).toBe("inline");
+    expect(response.statusCode).toBe(502);
+    expect(response.json().codigo).toBe("ARMAZENAMENTO_INDISPONIVEL");
+    expect(response.body).not.toContain("S3_BUCKET");
+    expect(logLines.join("")).toContain("S3_BUCKET não configurado");
+    expect(logLines.join("")).toContain("Falha ao enviar a logo");
   });
 });

@@ -395,6 +395,10 @@ function SettingsPageContent() {
   const [logoPreview, setLogoPreview] = useState<string | null>(null);
   const [logoVersion, setLogoVersion] = useState(0);
   const [uploadingLogo, setUploadingLogo] = useState(false);
+  // Porcentagem do envio da logo (0-99 durante o upload; 100 só com a
+  // resposta da API — o progresso mede os bytes enviados, e a API
+  // ainda valida e grava no S3 depois de receber tudo).
+  const [logoUploadProgress, setLogoUploadProgress] = useState(0);
   const [removingLogo, setRemovingLogo] = useState(false);
 
   // Snapshot do último estado salvo, para o aviso de alterações não salvas.
@@ -821,13 +825,23 @@ function SettingsPageContent() {
   async function uploadLogo() {
     if (!logoFile || !user) return;
     setUploadingLogo(true);
+    setLogoUploadProgress(0);
     try {
       const formData = new FormData();
       formData.append('arquivo', logoFile);
       const response = await apiRequest<{ logoPath: string }>('/me/logo', {
         method: 'POST',
         data: formData,
+        // Upload de até 5 MB em conexão lenta passa dos 15s padrão.
+        timeout: 60_000,
+        onUploadProgress: (event) => {
+          if (!event.total) return;
+          const percent = Math.round((event.loaded / event.total) * 100);
+          // Segura em 99%: 100% só quando a API confirmar que salvou.
+          setLogoUploadProgress(Math.min(99, percent));
+        },
       });
+      setLogoUploadProgress(100);
       setUser({ ...user, logoPath: response.logoPath });
       updateStoreUser({ logoPath: response.logoPath });
       setLogoVersion((version) => version + 1);
@@ -841,6 +855,7 @@ function SettingsPageContent() {
       );
     } finally {
       setUploadingLogo(false);
+      setLogoUploadProgress(0);
     }
   }
 
@@ -1667,7 +1682,9 @@ function SettingsPageContent() {
                                   disabled={uploadingLogo}
                                 >
                                   <UploadCloud size={14} />
-                                  {uploadingLogo ? 'Enviando...' : 'Enviar logo'}
+                                  {uploadingLogo
+                                    ? `Enviando logo… ${logoUploadProgress}%`
+                                    : 'Enviar logo'}
                                 </button>
                               )}
                               {user?.logoPath && !logoFile && (

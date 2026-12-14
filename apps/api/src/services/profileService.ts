@@ -52,7 +52,10 @@ export function detectLogoType(body: Buffer): { mimetype: string; extension: str
 export type LogoUpload = {
   filename: string;
   mimetype: string;
-  file: NodeJS.ReadableStream;
+  // Bytes já lidos pelo controller dentro da iteração do multipart.
+  // Guardar o stream para ler depois trava a requisição: o busboy só
+  // avança para a próxima parte quando o arquivo é consumido.
+  body: Buffer;
 };
 
 export type LogoDownload = {
@@ -61,12 +64,27 @@ export type LogoDownload = {
 };
 
 export type LogoStorage = {
-  upload: (input: { nutritionistId: string; filename: string; mimetype: string; file: NodeJS.ReadableStream }) => Promise<string>;
+  upload: (input: { nutritionistId: string; filename: string; mimetype: string; body: Buffer }) => Promise<string>;
   download: (key: string) => Promise<LogoDownload | null>;
   remove: (key: string) => Promise<void>;
 };
 
-export function createS3LogoStorage(client = new S3Client({ region: process.env.AWS_REGION ?? process.env.AWS_DEFAULT_REGION })) {
+// Timeout de cada operação no S3: sem ele, uma falha de rede/credencial
+// pode segurar a requisição por minutos nos retries do SDK e o front
+// só vê timeout, sem log útil no servidor.
+const S3_TIMEOUT_MS = 10_000;
+
+export function createS3LogoStorage(
+  client = new S3Client({
+    // AWS_REGION é a região do bucket da logo; SES_REGION entra como
+    // reserva porque as duas vivem na mesma conta/região hoje.
+    region:
+      process.env.AWS_REGION ??
+      process.env.AWS_DEFAULT_REGION ??
+      process.env.SES_REGION,
+    maxAttempts: 2,
+  })
+) {
   const bucket = () => {
     const value = process.env.S3_BUCKET;
     if (!value) throw new Error("S3_BUCKET não configurado para o upload de logo.");
@@ -75,7 +93,10 @@ export function createS3LogoStorage(client = new S3Client({ region: process.env.
 
   return {
     async upload(input: LogoUpload & { nutritionistId: string }): Promise<string> {
-      const body = await streamToBuffer(input.file);
+      const body = input.body;
+      if (body.byteLength > MAX_LOGO_BYTES) {
+        throw new LogoUploadError("A logo deve ter no máximo 5 MB.");
+      }
       // M7: o conteúdo precisa ser de fato PNG/JPEG/WebP e bater com o
       // mimetype e a extensão declarados — arquivo renomeado (ex.: HTML
       // ou SVG com script chamado de logo.png) é recusado aqui, antes
@@ -90,21 +111,27 @@ export function createS3LogoStorage(client = new S3Client({ region: process.env.
         throw new LogoUploadError("Envie uma imagem PNG, JPEG ou WebP válida.");
       }
       const key = `logos/${input.nutritionistId}/${randomUUID()}.${detected.extension}`;
-      await client.send(new PutObjectCommand({
-        Bucket: bucket(),
-        Key: key,
-        Body: body,
-        ContentType: detected.mimetype
-      }));
+      await client.send(
+        new PutObjectCommand({
+          Bucket: bucket(),
+          Key: key,
+          Body: body,
+          ContentType: detected.mimetype
+        }),
+        { abortSignal: AbortSignal.timeout(S3_TIMEOUT_MS) }
+      );
       return key;
     },
 
     async download(key: string): Promise<LogoDownload | null> {
       try {
-        const response = await client.send(new GetObjectCommand({
-          Bucket: bucket(),
-          Key: key,
-        }));
+        const response = await client.send(
+          new GetObjectCommand({
+            Bucket: bucket(),
+            Key: key,
+          }),
+          { abortSignal: AbortSignal.timeout(S3_TIMEOUT_MS) }
+        );
         if (!response.Body) return null;
         const body = await streamToBuffer(response.Body as NodeJS.ReadableStream);
         // B8/M7: o Content-Type sai do conteúdo validado, não da
@@ -120,10 +147,13 @@ export function createS3LogoStorage(client = new S3Client({ region: process.env.
 
     async remove(key: string): Promise<void> {
       try {
-        await client.send(new DeleteObjectCommand({
-          Bucket: bucket(),
-          Key: key,
-        }));
+        await client.send(
+          new DeleteObjectCommand({
+            Bucket: bucket(),
+            Key: key,
+          }),
+          { abortSignal: AbortSignal.timeout(S3_TIMEOUT_MS) }
+        );
       } catch {
         // Remoção do objeto é best-effort: a coluna já foi limpa.
       }
