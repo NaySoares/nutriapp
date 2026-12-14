@@ -63,7 +63,7 @@ describe("ResetPasswordPage — token da URL", () => {
     const novaSenha = screen.getByLabelText("Nova senha (mínimo de 12 caracteres)");
     expect(novaSenha).toHaveAttribute("type", "password");
 
-    fireEvent.change(novaSenha, { target: { value: "nova-senha-secreta" } });
+    fireEvent.change(novaSenha, { target: { value: "nova-senha-secreta1" } });
     fireEvent.click(screen.getByRole("button", { name: "Redefinir senha" }));
 
     // O apiRequest é chamado de forma síncrona no submit; só o
@@ -72,7 +72,7 @@ describe("ResetPasswordPage — token da URL", () => {
       "/auth/reset-password",
       expect.objectContaining({
         method: "POST",
-        data: { token: TOKEN, novaSenha: "nova-senha-secreta" },
+        data: { token: TOKEN, novaSenha: "nova-senha-secreta1" },
       })
     );
   });
@@ -83,7 +83,7 @@ describe("ResetPasswordPage — token da URL", () => {
     render(<ResetPasswordPage />);
 
     fireEvent.change(screen.getByLabelText("Nova senha (mínimo de 12 caracteres)"), {
-      target: { value: "nova-senha-secreta" },
+      target: { value: "nova-senha-secreta1" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Redefinir senha" }));
 
@@ -119,7 +119,7 @@ describe("ResetPasswordPage — token da URL", () => {
     render(<ResetPasswordPage />);
 
     fireEvent.change(screen.getByLabelText("Nova senha (mínimo de 12 caracteres)"), {
-      target: { value: "nova-senha-secreta" },
+      target: { value: "nova-senha-secreta1" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Redefinir senha" }));
 

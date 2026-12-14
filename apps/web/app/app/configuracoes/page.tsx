@@ -39,7 +39,10 @@ import {
   LEMBRETE_CANAL_LABELS,
   PLANOS_ASSINATURA,
   formatarExpediente,
+  avaliarSenhaNova,
+  mensagemSenhaFraca,
   metodoPagamentoResponseSchema,
+  SENHA_REGRA_TEXTO,
   parseFoodCsv,
   settingsResponseSchema,
   type Assinatura,
@@ -886,8 +889,10 @@ function SettingsPageContent() {
     }
   }
 
-  async function changePassword() {    if (senhaNova.length < 12) {
-      toast.error('A senha nova precisa ter ao menos 12 caracteres.');
+  async function changePassword() {
+    const motivoSenha = avaliarSenhaNova(senhaNova);
+    if (motivoSenha) {
+      toast.error(mensagemSenhaFraca(motivoSenha, 'A nova senha'));
       return;
     }
     if (senhaNova !== senhaConfirmacao) {
@@ -1687,8 +1692,8 @@ function SettingsPageContent() {
                           Trocar senha
                         </div>
                         <p className="mt-1 text-[11px] text-[var(--muted)]">
-                          A senha nova precisa ter ao menos 12 caracteres. Ao
-                          trocar, suas outras sessões são encerradas.
+                          {SENHA_REGRA_TEXTO} Ao trocar, suas outras
+                          sessões são encerradas.
                         </p>
                         <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
                           <label className="block text-[11px] font-semibold text-[var(--ink-soft)]">

@@ -471,7 +471,7 @@ describe("AdminPage — admin", () => {
       screen.getByText("Senha padrão do reset")
     ).toBeInTheDocument();
 
-    fireEvent.change(campo, { target: { value: "outra-senha-padrao" } });
+    fireEvent.change(campo, { target: { value: "Outra-senha-padrao1" } });
     fireEvent.click(screen.getByText("Salvar senha padrão"));
 
     await waitFor(() =>
@@ -479,7 +479,7 @@ describe("AdminPage — admin", () => {
         "/admin/configuracoes/senha-padrao",
         expect.objectContaining({
           method: "PATCH",
-          data: { senhaPadrao: "outra-senha-padrao" },
+          data: { senhaPadrao: "Outra-senha-padrao1" },
         })
       )
     );

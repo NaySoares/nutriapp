@@ -953,3 +953,11 @@
   `X-Forwarded-Proto: https`, regra do cookie `Secure` nos três
   cenários). Sem checagem visual (navegador) nesta PR — nenhuma tela
   mudou.
+
+## Política de senha (2026-12-13, segurança item 10 — M8)
+
+- **Regra**: além do tamanho (12–128), a senha nova precisa misturar ao menos 3 das 4 classes (minúsculas, maiúsculas, números e símbolos) e não pode ser uma senha comum da lista local embutida em `packages/shared/src/domain/auth/passwordPolicy.ts` (comparação sem caixa, ignorando dígitos/símbolos no fim — "Senha123456!" e "Futebol2024!" são recusadas). A lista é local de propósito: nenhuma chamada externa ao definir a senha.
+- **Onde vale**: só onde a senha é definida — cadastro, redefinição por link, troca em Configurações (incluindo o modal de troca obrigatória) e a senha padrão do admin. O schema compartilhado (`senhaNovaSchema`) é a fonte única; as telas usam o mesmo `avaliarSenhaNova` para mostrar a mensagem em pt-BR antes de enviar. **Login não valida a política**: quem já tem senha antiga mais fraca continua entrando e só é cobrado ao trocar.
+- **Senha padrão já gravada**: se a senha padrão atual não atender à política, o reset do admin continua usando-a (o usuário é forçado a trocar no próximo login, e a troca já segue a política); ao editar a senha padrão, o admin precisa definir uma que atenda. As senhas demo do seed têm 4 classes, mas são conhecidas/documentadas — defini-las pela tela é recusado pela lista de comuns ("salgaapp").
+- **Passo futuro possível (não nesta PR)**: verificar contra senhas vazadas via Have I Been Pwned com k-anonymity. Ganho: cobertura muito maior que a lista local. Custo: dependência externa no cadastro/reset (latência e um ponto de falha a tratar com fail-open/closed), e o envio do prefixo do hash SHA-1 da senha a um terceiro — o k-anonymity protege a senha, mas é uma decisão de privacidade a tomar com calma.
+- **Testes**: +9 em `passwordPolicy.test.ts` (só minúsculas longa recusada, 2 classes recusada, 3 e 4 classes aceitas, comum recusada mesmo com classes, política nos quatro schemas, login com senha antiga fraca aceito); fixtures de testes antigos ajustadas para senhas que atendem à política. Sem checagem visual (navegador) nesta PR — as telas só ganharam a linha da regra (11px, `--muted`) e a validação prévia com a mensagem do shared.

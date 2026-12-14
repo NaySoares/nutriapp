@@ -996,11 +996,11 @@ describe("GET/PATCH /admin/configuracoes/senha-padrao e POST /admin/usuarios/:id
       method: "PATCH",
       url: "/admin/configuracoes/senha-padrao",
       headers: authHeaders(),
-      payload: { senhaPadrao: "nova-senha-padrao" },
+      payload: { senhaPadrao: "Nova-senha-padrao1" },
     });
     expect(response.statusCode).toBe(200);
-    expect(response.json()).toEqual({ senhaPadrao: "nova-senha-padrao" });
-    expect(stubSenhaPadrao).toBe("nova-senha-padrao");
+    expect(response.json()).toEqual({ senhaPadrao: "Nova-senha-padrao1" });
+    expect(stubSenhaPadrao).toBe("Nova-senha-padrao1");
     expect(stubAuditoria).toHaveLength(1);
     expect(stubAuditoria[0]).toMatchObject({
       acao: "SENHA_PADRAO_ALTERADA",

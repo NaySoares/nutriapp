@@ -26,7 +26,7 @@ const FRESH_IP = "203.0.113.99";
 const loginBody = { email: "maria@example.com", senha: "Senha123" };
 const registerBody = {
   email: "maria@example.com",
-  senha: "Senha12345678",
+  senha: "Senha-Forte-123",
   nome: "Maria",
 };
 const forgotBody = { email: "maria@example.com" };
