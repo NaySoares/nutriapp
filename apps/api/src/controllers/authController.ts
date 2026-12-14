@@ -12,8 +12,97 @@ import { clearCsrfCookie, setCsrfCookie } from "../middleware/csrf.js";
 
 export { createAccessToken, readAccessToken };
 
-export const ACCESS_COOKIE = "nutri_access";
-export const REFRESH_COOKIE = "nutri_refresh";
+/**
+ * Cookies de sessão (B5). Em produção os nomes levam o prefixo
+ * `__Host-`, que o navegador só aceita com `Secure`, `Path=/` e sem
+ * `Domain` — um subdomínio ou outra origem não consegue plantar nem
+ * sobrescrever o cookie de sessão. Consequências explícitas:
+ *
+ * - O refresh sai do `Path=/api/auth` e passa a `Path=/` em produção
+ *   (exigência do prefixo): ele viaja em toda requisição same-origin,
+ *   continua `httpOnly` + `Secure` + `SameSite=Lax` e rotaciona a
+ *   cada refresh.
+ * - `__Host-` exige `Secure`, então em dev local sem HTTPS o prefixo
+ *   quebraria o login (o navegador descartaria o cookie). Por isso o
+ *   prefixo só entra quando o cookie é `Secure` pelo critério da
+ *   #111 (`authCookieSecure`): `NODE_ENV=production` ou requisição
+ *   HTTPS. Em dev HTTP os nomes são os de sempre
+ *   (`nutri_access`/`nutri_refresh`, refresh em `Path=/api/auth`) e
+ *   produção sem HTTPS não é um ambiente suportado.
+ * - Nome, caminho e atributos vêm de uma fonte só
+ *   (`sessionCookieConfig`): set, clear/logout, refresh e leitura
+ *   (middleware) usam a mesma configuração do ambiente, sem fallback
+ *   para o nome antigo em produção — aceitar o cookie sem prefixo
+ *   anularia a proteção. Quem estiver logado no deploy entra de novo
+ *   uma vez; os cookies antigos são limpos no login/logout/refresh.
+ */
+export type SessionCookieConfig = {
+  secure: boolean;
+  accessName: string;
+  refreshName: string;
+  accessPath: string;
+  refreshPath: string;
+};
+
+const LEGACY_ACCESS_COOKIE = "nutri_access";
+const LEGACY_REFRESH_COOKIE = "nutri_refresh";
+const LEGACY_REFRESH_PATH = "/api/auth";
+
+/** `Secure` da #111 (A4): sempre em produção e sempre em HTTPS. */
+export function authCookieSecure(
+  protocol?: string,
+  nodeEnv: string | undefined = process.env.NODE_ENV
+): boolean {
+  return nodeEnv === "production" || protocol === "https";
+}
+
+export function sessionCookieConfig(
+  protocol?: string,
+  nodeEnv: string | undefined = process.env.NODE_ENV
+): SessionCookieConfig {
+  const secure = authCookieSecure(protocol, nodeEnv);
+  return secure
+    ? {
+        secure,
+        accessName: "__Host-nutri_access",
+        refreshName: "__Host-nutri_refresh",
+        accessPath: "/",
+        refreshPath: "/",
+      }
+    : {
+        secure,
+        accessName: LEGACY_ACCESS_COOKIE,
+        refreshName: LEGACY_REFRESH_COOKIE,
+        accessPath: "/",
+        refreshPath: LEGACY_REFRESH_PATH,
+      };
+}
+
+export function accessCookieName(
+  protocol?: string,
+  nodeEnv: string | undefined = process.env.NODE_ENV
+): string {
+  return sessionCookieConfig(protocol, nodeEnv).accessName;
+}
+
+export function refreshCookieName(
+  protocol?: string,
+  nodeEnv: string | undefined = process.env.NODE_ENV
+): string {
+  return sessionCookieConfig(protocol, nodeEnv).refreshName;
+}
+
+/** Lê os cookies de sessão pelos nomes do ambiente atual (sem fallback). */
+export function readSessionCookies(
+  cookies: { [name: string]: string | undefined },
+  protocol?: string
+): { accessToken: string | undefined; refreshToken: string | undefined } {
+  const config = sessionCookieConfig(protocol);
+  return {
+    accessToken: cookies[config.accessName],
+    refreshToken: cookies[config.refreshName],
+  };
+}
 
 export function createAuthController(service: AuthService) {
   return {
@@ -112,8 +201,13 @@ export function createAuthController(service: AuthService) {
     },
 
     refresh: async (request: FastifyRequest, reply: FastifyReply) => {
-      const refreshToken = request.cookies[REFRESH_COOKIE];
-      if (!refreshToken) return invalidSession(reply, "A sessão é inválida ou expirou.");
+      const { refreshToken } = readSessionCookies(request.cookies, request.protocol);
+      if (!refreshToken) {
+        // Sem refresh válido (inclusive só cookie antigo sem prefixo
+        // em produção): limpa os cookies de sessão e os legados.
+        clearAuthCookies(request, reply);
+        return invalidSession(reply, "A sessão é inválida ou expirou.");
+      }
 
       const result = await service.refresh(refreshToken);
       if (!result) {
@@ -144,7 +238,8 @@ export function createAuthController(service: AuthService) {
     },
 
     logout: async (request: FastifyRequest, reply: FastifyReply) => {
-      await service.revokeSession(readAccessToken(request.cookies[ACCESS_COOKIE]), request.cookies[REFRESH_COOKIE]);
+      const { accessToken, refreshToken } = readSessionCookies(request.cookies, request.protocol);
+      await service.revokeSession(readAccessToken(accessToken), refreshToken);
       clearAuthCookies(request, reply);
 
       return reply.send({ status: "ok" });
@@ -181,33 +276,30 @@ function invalidSession(reply: FastifyReply, mensagem: string) {
 }
 
 
-/**
- * `Secure` nos cookies de sessão (achado A4): sempre em produção e
- * sempre que a requisição chegou por HTTPS — atrás do Caddy de
- * produção o `request.protocol` é "https" (X-Forwarded-Proto, com o
- * trustProxy restrito a loopback/rede privada em app.ts). A segunda
- * condição é a rede de segurança: mesmo que o deploy esqueça o
- * NODE_ENV=production, cookie emitido sobre HTTPS nunca sai sem
- * `Secure`. Em dev HTTP (localhost) fica sem, senão o navegador
- * descartaria o cookie e o login local quebraria.
- */
-export function authCookieSecure(protocol: string): boolean {
-  return process.env.NODE_ENV === "production" || protocol === "https";
-}
-
 function setAuthCookies(request: FastifyRequest, reply: FastifyReply, sessionId: string, refreshToken: string): void {
-  const secure = authCookieSecure(request.protocol);
-  reply.setCookie(ACCESS_COOKIE, createAccessToken(sessionId), { httpOnly: true, secure, sameSite: "lax", path: "/", maxAge: ACCESS_TTL_SECONDS });
-  reply.setCookie(REFRESH_COOKIE, refreshToken, { httpOnly: true, secure, sameSite: "lax", path: "/api/auth", maxAge: REFRESH_TTL_MS / 1000 });
+  const config = sessionCookieConfig(request.protocol);
+  // Transição: com cookie Secure, apaga os cookies sem prefixo de
+  // sessões anteriores ao deploy para não ficarem órfãos no navegador.
+  if (config.secure) clearLegacyAuthCookies(reply, config);
+  reply.setCookie(config.accessName, createAccessToken(sessionId), { httpOnly: true, secure: config.secure, sameSite: "lax", path: config.accessPath, maxAge: ACCESS_TTL_SECONDS });
+  reply.setCookie(config.refreshName, refreshToken, { httpOnly: true, secure: config.secure, sameSite: "lax", path: config.refreshPath, maxAge: REFRESH_TTL_MS / 1000 });
   // Token anti-CSRF (double-submit) rotaciona junto da sessão: login
   // e refresh emitem um novo (ver middleware/csrf.ts).
   setCsrfCookie(request, reply);
 }
 
 function clearAuthCookies(request: FastifyRequest, reply: FastifyReply): void {
-  const secure = authCookieSecure(request.protocol);
-  reply.clearCookie(ACCESS_COOKIE, { httpOnly: true, secure, sameSite: "lax", path: "/" });
-  reply.clearCookie(REFRESH_COOKIE, { httpOnly: true, secure, sameSite: "lax", path: "/api/auth" });
+  const config = sessionCookieConfig(request.protocol);
+  // O clear precisa dos mesmos atributos do set: um `__Host-` sem
+  // `Secure`/`Path=/` é descartado pelo navegador e o cookie ficaria.
+  reply.clearCookie(config.accessName, { httpOnly: true, secure: config.secure, sameSite: "lax", path: config.accessPath });
+  reply.clearCookie(config.refreshName, { httpOnly: true, secure: config.secure, sameSite: "lax", path: config.refreshPath });
+  if (config.secure) clearLegacyAuthCookies(reply, config);
   clearCsrfCookie(request, reply);
+}
+
+function clearLegacyAuthCookies(reply: FastifyReply, config: SessionCookieConfig): void {
+  reply.clearCookie(LEGACY_ACCESS_COOKIE, { httpOnly: true, secure: config.secure, sameSite: "lax", path: "/" });
+  reply.clearCookie(LEGACY_REFRESH_COOKIE, { httpOnly: true, secure: config.secure, sameSite: "lax", path: LEGACY_REFRESH_PATH });
 }
 

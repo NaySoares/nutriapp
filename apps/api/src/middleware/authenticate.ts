@@ -1,11 +1,11 @@
 import type { FastifyReply, FastifyRequest } from "fastify";
-import { ACCESS_COOKIE, readAccessToken } from "../controllers/authController.js";
+import { readAccessToken, readSessionCookies } from "../controllers/authController.js";
 
 export async function authenticate(
   request: FastifyRequest,
   reply: FastifyReply
 ) {
-  const session = readAccessToken(request.cookies[ACCESS_COOKIE]);
+  const session = readAccessToken(readSessionCookies(request.cookies, request.protocol).accessToken);
 
   if (!session) {
     return reply.status(401).send({

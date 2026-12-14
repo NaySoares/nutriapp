@@ -1,6 +1,6 @@
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import type { FastifyReply, FastifyRequest } from "fastify";
-import { CSRF_COOKIE, CSRF_HEADER } from "@salgaapp/shared";
+import { CSRF_COOKIE, CSRF_HEADER, csrfCookieName } from "@salgaapp/shared";
 
 /**
  * Proteção CSRF por double-submit (achado M3 do relatório de segurança):
@@ -8,7 +8,9 @@ import { CSRF_COOKIE, CSRF_HEADER } from "@salgaapp/shared";
  *
  * A API emite o token no cookie `nutri_csrf` — legível pelo JS
  * (não-httpOnly), SameSite=Lax, Secure em produção ou sobre HTTPS
- * (mesma regra A4 dos cookies de sessão) e Path=/ — e exige o mesmo valor no header `x-csrf-token`
+ * (mesma regra A4 dos cookies de sessão) e Path=/; com Secure o nome
+ * leva o prefixo `__Host-` (B5, mesmo critério dos cookies de sessão,
+ * sem fallback para o nome antigo) — e exige o mesmo valor no header `x-csrf-token`
  * em toda mutação (POST/PUT/PATCH/DELETE) autenticada por cookie: as
  * rotas privadas, as de admin e `POST /auth/refresh`/`/auth/logout`.
  * Uma página de outra origem não lê o cookie, então não consegue
@@ -78,10 +80,21 @@ function csrfCookieSecure(request: FastifyRequest): boolean {
 }
 
 export function setCsrfCookie(request: FastifyRequest, reply: FastifyReply): void {
-  reply.setCookie(CSRF_COOKIE, createCsrfToken(), {
+  const secure = csrfCookieSecure(request);
+  // Transição: com `__Host-`, apaga o cookie sem prefixo de sessões
+  // anteriores ao deploy para não ficar órfão (nem ser lido por engano).
+  if (secure) {
+    reply.clearCookie(CSRF_COOKIE, {
+      httpOnly: false,
+      secure,
+      sameSite: "lax",
+      path: "/",
+    });
+  }
+  reply.setCookie(csrfCookieName(secure), createCsrfToken(), {
     // Legível pelo JS de propósito: é o web quem lê e devolve no header.
     httpOnly: false,
-    secure: csrfCookieSecure(request),
+    secure,
     sameSite: "lax",
     path: "/",
     // Mesmo teto do refresh token; o refresh rotaciona antes disso.
@@ -90,12 +103,23 @@ export function setCsrfCookie(request: FastifyRequest, reply: FastifyReply): voi
 }
 
 export function clearCsrfCookie(request: FastifyRequest, reply: FastifyReply): void {
-  reply.clearCookie(CSRF_COOKIE, {
+  const secure = csrfCookieSecure(request);
+  // O clear precisa dos mesmos atributos do set: um `__Host-` sem
+  // `Secure`/`Path=/` é descartado pelo navegador e o cookie ficaria.
+  reply.clearCookie(csrfCookieName(secure), {
     httpOnly: false,
-    secure: csrfCookieSecure(request),
+    secure,
     sameSite: "lax",
     path: "/",
   });
+  if (secure) {
+    reply.clearCookie(CSRF_COOKIE, {
+      httpOnly: false,
+      secure,
+      sameSite: "lax",
+      path: "/",
+    });
+  }
 }
 
 /**
@@ -109,7 +133,7 @@ export async function requireCsrf(
   request: FastifyRequest,
   reply: FastifyReply,
 ): Promise<void> {
-  const cookieToken = request.cookies[CSRF_COOKIE];
+  const cookieToken = request.cookies[csrfCookieName(csrfCookieSecure(request))];
 
   if (SAFE_METHODS.has(request.method)) {
     if (!isValidCsrfToken(cookieToken)) setCsrfCookie(request, reply);

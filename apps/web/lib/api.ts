@@ -1,6 +1,6 @@
 import axios, { AxiosError, type AxiosRequestConfig, type InternalAxiosRequestConfig,} from "axios";
 import { ZodError, type ZodType } from "zod";
-import { API_BASE_URL, apiErrorSchema, CSRF_COOKIE, CSRF_HEADER, PERSONA_HEADER } from "@salgaapp/shared";
+import { API_BASE_URL, apiErrorSchema, CSRF_HEADER, csrfCookieName, PERSONA_HEADER } from "@salgaapp/shared";
 import { usePersonaStore } from "../stores/persona-store";
 
 export class ApiError extends Error {
@@ -66,7 +66,8 @@ function levaHeaderPersona(config: PersonaRequestConfig): boolean {
 }
 
 // CSRF (double-submit): a API emite o token no cookie `nutri_csrf`
-// (legível pelo JS) e exige o mesmo valor no header `x-csrf-token` em
+// (legível pelo JS; `__Host-nutri_csrf` quando Secure — produção/HTTPS,
+// mesmo critério dos cookies de sessão) e exige o mesmo valor no header `x-csrf-token` em
 // toda mutação autenticada por cookie. Como todas as chamadas do web
 // passam por este cliente (inclusive upload de logo e importação CSV,
 // que usam apiRequest com FormData), anexar aqui cobre tudo. O cookie
@@ -75,9 +76,12 @@ const METODOS_MUTACAO = new Set(["post", "put", "patch", "delete"]);
 
 function lerTokenCsrf(): string | undefined {
   if (typeof document === "undefined") return undefined;
+  // Mesmo critério da API (B5): página HTTPS lê só o `__Host-`, dev
+  // HTTP lê só o nome sem prefixo — sem fallback entre os dois.
+  const nomeCookie = csrfCookieName(window.location.protocol === "https:");
   for (const parte of document.cookie.split(";")) {
     const [nome, ...resto] = parte.trim().split("=");
-    if (nome === CSRF_COOKIE) return decodeURIComponent(resto.join("="));
+    if (nome === nomeCookie) return decodeURIComponent(resto.join("="));
   }
   return undefined;
 }

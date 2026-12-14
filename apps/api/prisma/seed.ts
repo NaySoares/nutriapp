@@ -1675,7 +1675,8 @@ async function seed() {
       entidade: "autenticacao",
       entidadeId: null,
       sucesso: false,
-      detalhes: "tentativa@exemplo.local",
+      // Sem e-mail cru (B3): mesmo formato do hash da LOGIN_FALHA real.
+      detalhes: "e-mail tentado (hash): 0123456789abcdef",
       ocorridoEm: hoursAgo(5),
     },
     {
