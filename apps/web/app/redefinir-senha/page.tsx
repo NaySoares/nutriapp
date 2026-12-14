@@ -7,6 +7,7 @@ import { FormMessage } from "../../components/auth-shell";
 import { Field } from "../../components/auth-forms";
 import { AuthShell } from "../../components/auth-shell";
 import { apiRequest } from "../../lib/api";
+import { avaliarSenhaNova, mensagemSenhaFraca, SENHA_REGRA_TEXTO } from "@salgaapp/shared";
 
 /** Segundos até o redirect automático para o login após o sucesso. */
 const SEGUNDOS_REDIRECT = 5;
@@ -36,10 +37,16 @@ function ResetPasswordForm() {
     setError("");
     setLoading(true);
 
+    const novaSenha = String(new FormData(event.currentTarget).get("novaSenha") ?? "");
+    const motivoSenha = avaliarSenhaNova(novaSenha);
+    if (motivoSenha) {
+      setError(mensagemSenhaFraca(motivoSenha, "A nova senha"));
+      return;
+    }
     try {
       await apiRequest("/auth/reset-password", {
         method: "POST",
-        data: { token, novaSenha: String(new FormData(event.currentTarget).get("novaSenha") ?? "") },
+        data: { token, novaSenha },
       });
       setMessage("Senha redefinida. Você já pode entrar.");
     } catch (reason) {
@@ -83,7 +90,8 @@ function ResetPasswordForm() {
   return (
     <form onSubmit={submit} className="space-y-5">
       <FormMessage message={error} error />
-      <Field label="Nova senha (mínimo de 12 caracteres)" name="novaSenha" type="password" toggleSenha />
+      <Field label="Nova senha (mínimo de 8 caracteres)" name="novaSenha" type="password" toggleSenha />
+      <p className="-mt-3 text-[11px] leading-4 text-[var(--muted)]">{SENHA_REGRA_TEXTO}</p>
       <button disabled={loading} className="w-full rounded-xl bg-emerald-600 px-4 py-3 font-semibold text-white hover:bg-emerald-700 disabled:opacity-60">
           {loading ? "Salvando..." : "Redefinir senha"}
       </button>
