@@ -7,6 +7,15 @@ import { FonteAlimento } from "@prisma/client";
 import type { AuditRecorder } from "./auditService.js";
 import { resolvePersonaOwner, comDetalhesPersona } from "./personaService.js";
 
+/**
+ * Teto de linhas da importação CSV de alimentos (achados M4/B4): cada
+ * linha gera ao menos uma consulta e uma escrita sequenciais, e o
+ * único limite anterior era o multipart de 5 MB — dezenas de milhares
+ * de linhas. Acima do teto nada é importado (sem parcial silencioso):
+ * o admin divide o arquivo e importa em partes.
+ */
+export const MAX_LINHAS_IMPORTACAO_CSV = 2_000;
+
 type FoodServiceDependencies = {
   sessions: SessionRepository;
   foods: FoodRepository;
@@ -294,10 +303,14 @@ export function createFoodService({
     },
 
     /**
-     * Importação em massa por CSV (só administradores — a rota é /admin).
-     * Linhas válidas viram alimentos com fonte `manual`; linhas inválidas
-     * são ignoradas e listadas em `erros`. Com `sobrescrever`, alimentos
-     * com o mesmo nome são atualizados em vez de ignorados.
+     * Importação em massa por CSV (só administradores — a rota é /admin
+     * e o papel é revalidado aqui dentro, como no merge: a checagem do
+     * middleware não é a única barreira). Linhas válidas viram
+     * alimentos com fonte `manual`; linhas inválidas são ignoradas e
+     * listadas em `erros`. Com `sobrescrever`, alimentos com o mesmo
+     * nome são atualizados em vez de ignorados. Arquivo acima de
+     * MAX_LINHAS_IMPORTACAO_CSV linhas é recusado inteiro, antes de
+     * qualquer escrita — nunca importa parcial em silêncio.
      */
     async importFoods(
       sessionId: string,
@@ -307,8 +320,16 @@ export function createFoodService({
       const dono = await resolvePersonaOwner({ sessions, nutritionists }, sessionId, personaAlvoId);
       if (!dono.success) return dono;
       const ownerId = dono.ownerId;
+      if (!(await isAdmin(ownerId))) return { success: false, reason: "FORBIDDEN" };
 
       const rows = parseFoodCsv(input.csvText);
+      if (rows.length > MAX_LINHAS_IMPORTACAO_CSV) {
+        return {
+          success: false,
+          reason: "INVALID_INPUT",
+          mensagem: `O arquivo tem ${rows.length.toLocaleString("pt-BR")} linhas e o limite é de ${MAX_LINHAS_IMPORTACAO_CSV.toLocaleString("pt-BR")} linhas por importação. Divida o arquivo em partes menores e importe uma de cada vez — nenhum alimento foi importado.`,
+        };
+      }
       const erros: FoodImportError[] = [];
       let importados = 0;
       let atualizados = 0;

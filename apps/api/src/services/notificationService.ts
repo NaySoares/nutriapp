@@ -63,6 +63,23 @@ export type NotificationEmailSender = {
   }>;
 };
 
+/**
+ * Intervalo mínimo entre execuções do motor de regras disparadas pela
+ * leitura (`GET /notifications`), por nutricionista (achado M4): sem
+ * isso, cada chamada da listagem varria pacientes, medições,
+ * lançamentos e agenda — um cliente com defeito (ou abusivo) podia
+ * sobrecarregar a API só recarregando o sino. A derivação na leitura
+ * continua existindo como rede de segurança para janelas perdidas,
+ * mas no máximo uma vez por minuto por nutricionista; um aviso
+ * derivado novo pode levar até esse intervalo para aparecer na
+ * leitura. O agendador de 5 minutos NÃO é afetado (roda sempre e
+ * também atualiza o relógio do throttle, para a leitura logo depois
+ * não repetir o trabalho), e os eventos imediatos (`criar`, ex.:
+ * pagamento pendente ao concluir consulta) gravam na hora, sem
+ * passar pelo motor.
+ */
+export const INTERVALO_MINIMO_REGRAS_LEITURA_MS = 60_000;
+
 function somarDias(data: string, dias: number): string {
   const [ano, mes, dia] = data.split("-").map(Number);
   const proxima = new Date(Date.UTC(ano!, mes! - 1, dia! + dias));
@@ -398,6 +415,11 @@ export function createNotificationService({
     await notificacoes.sincronizar(input);
   }
 
+  // Última execução do motor por nutricionista (throttle da leitura,
+  // ver INTERVALO_MINIMO_REGRAS_LEITURA_MS). Em memória: reiniciar a
+  // API só faz a próxima leitura rodar o motor uma vez.
+  const ultimaExecucaoRegras = new Map<string, number>();
+
   // Motor de regras para um nutricionista: roda todas as regras na ordem
   // e nunca deixa uma regra falhar as outras (cada uma tem seu try/catch).
   // Usado pelo agendador e pela listagem (rede de segurança para janelas
@@ -406,6 +428,10 @@ export function createNotificationService({
     nutricionistaId: string,
     agora: Date = new Date()
   ): Promise<void> {
+    // Marca ANTES de rodar: leituras concorrentes do mesmo
+    // nutricionista não duplicam a execução, e o agendador também
+    // alimenta o throttle da leitura.
+    ultimaExecucaoRegras.set(nutricionistaId, agora.getTime());
     const config = await carregarConfig(nutricionistaId);
     const hoje = hojeNoFuso(config.timezone, agora);
     const horaAtual = horaNoFuso(config.timezone, agora);
@@ -439,13 +465,21 @@ export function createNotificationService({
       const dono = await resolvePersonaOwner({ sessions, nutritionists }, sessionId, personaAlvoId);
       if (!dono.success) return dono;
       const ownerId = dono.ownerId;
-      try {
-        // Rede de segurança: gera os avisos de janelas perdidas enquanto
-        // o sistema estava desligado. Se falhar, a listagem segue com as
-        // notificações já gravadas.
-        await executarRegras(ownerId);
-      } catch {
-        // A derivação é um complemento: se falhar, a listagem segue.
+      // Rede de segurança com throttle (ver
+      // INTERVALO_MINIMO_REGRAS_LEITURA_MS): gera os avisos de janelas
+      // perdidas enquanto o sistema estava desligado, no máximo uma
+      // vez por minuto por nutricionista. Se falhar, a listagem segue
+      // com as notificações já gravadas.
+      const ultima = ultimaExecucaoRegras.get(ownerId);
+      if (
+        ultima === undefined ||
+        Date.now() - ultima >= INTERVALO_MINIMO_REGRAS_LEITURA_MS
+      ) {
+        try {
+          await executarRegras(ownerId);
+        } catch {
+          // A derivação é um complemento: se falhar, a listagem segue.
+        }
       }
       const { items, total } = await notificacoes.list(ownerId, query);
       const naoLidas = await notificacoes.countUnread(ownerId);

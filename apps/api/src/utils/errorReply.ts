@@ -21,10 +21,13 @@ function notFound(reply: FastifyReply) {
   });
 }
 
-function invalidInput(reply: FastifyReply, detalhes: unknown) {
+function invalidInput(reply: FastifyReply, detalhes: unknown, mensagem?: string) {
   return reply.status(400).send({
     codigo: "DADOS_INVALIDOS",
-    mensagem: "Os dados enviados são inválidos.",
+    // Quando o serviço explica o problema (ex.: CSV acima do teto de
+    // linhas, merge de alimento consigo mesmo), a explicação chega ao
+    // usuário em vez da mensagem genérica.
+    mensagem: mensagem ?? "Os dados enviados são inválidos.",
     detalhes,
   });
 }
@@ -142,7 +145,8 @@ export function sendErrorReply(
     case "INVALID_INPUT":
       return invalidInput(
         reply,
-        detalhes ?? { erro: "Dados inválidos" }
+        detalhes ?? { erro: "Dados inválidos" },
+        result.mensagem
       );
     case "PATIENT_NOT_FOUND":
       return patientNotFound(reply);

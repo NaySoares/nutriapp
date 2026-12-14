@@ -78,6 +78,26 @@ describe("sendErrorReply", () => {
     });
   });
 
+  it("INVALID_INPUT com mensagem do serviço mostra a explicação ao usuário", () => {
+    const { reply, capture } = createReply();
+
+    sendErrorReply(
+      {
+        success: false,
+        reason: "INVALID_INPUT",
+        mensagem: "O arquivo tem 2.001 linhas e o limite é de 2.000.",
+      },
+      reply
+    );
+
+    expect(capture.statusCode).toBe(400);
+    expect(capture.payload).toEqual({
+      codigo: "DADOS_INVALIDOS",
+      mensagem: "O arquivo tem 2.001 linhas e o limite é de 2.000.",
+      detalhes: { erro: "Dados inválidos" },
+    });
+  });
+
   it("responde 404 PACIENTE_NAO_ENCONTRADO para PATIENT_NOT_FOUND", () => {
     const { reply, capture } = createReply();
 

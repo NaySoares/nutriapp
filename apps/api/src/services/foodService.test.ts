@@ -571,6 +571,7 @@ describe("foodService.importFoods", () => {
   it("importa as linhas válidas como alimentos manuais", async () => {
     const created: Array<{ nome: string; fonte: string }> = [];
     const svc = service({
+      nutritionists: nutritionistsMock("ADMINISTRADOR"),
       foods: foodsMock({
         create: async (data) => {
           created.push({ nome: data.nome, fonte: data.fonte });
@@ -593,7 +594,9 @@ describe("foodService.importFoods", () => {
   });
 
   it("ignora linhas inválidas e lista o motivo por linha", async () => {
-    const result = await service().importFoods(SESSION_ID, {
+    const result = await service({
+      nutritionists: nutritionistsMock("ADMINISTRADOR"),
+    }).importFoods(SESSION_ID, {
       csvText:
         "nome,kcal,proteina,carboidrato,gordura\n" +
         ",100,1,2,3\n" +
@@ -617,6 +620,7 @@ describe("foodService.importFoods", () => {
     const updated: string[] = [];
     const created: string[] = [];
     const svc = service({
+      nutritionists: nutritionistsMock("ADMINISTRADOR"),
       foods: foodsMock({
         findByNomeBusca: async (_fonte, nomeBusca) =>
           nomeBusca === "banana-prata" ? existing : null,
@@ -663,6 +667,84 @@ describe("foodService.importFoods", () => {
       data: { importados: 0, atualizados: 1, ignorados: 0, erros: [] },
     });
     expect(updated).toEqual(["food-id"]);
+  });
+
+  it("responde FORBIDDEN quando quem importa não é admin (revalidação no serviço)", async () => {
+    const created: string[] = [];
+    const svc = service({
+      foods: foodsMock({
+        create: async (data) => {
+          created.push(data.nome);
+          return foodRecord({ nome: data.nome });
+        },
+      }),
+    });
+
+    const result = await svc.importFoods(SESSION_ID, {
+      csvText: CSV_VALIDO,
+      sobrescrever: false,
+    });
+
+    expect(result).toEqual({ success: false, reason: "FORBIDDEN" });
+    expect(created).toHaveLength(0);
+  });
+
+  it("recusa o arquivo inteiro acima de 2.000 linhas, sem importar parcial", async () => {
+    const created: string[] = [];
+    const svc = service({
+      nutritionists: nutritionistsMock("ADMINISTRADOR"),
+      foods: foodsMock({
+        create: async (data) => {
+          created.push(data.nome);
+          return foodRecord({ nome: data.nome });
+        },
+      }),
+    });
+    const linhas = Array.from(
+      { length: 2_001 },
+      (_, i) => `Alimento ${i},100,1,2,3`
+    );
+    const csvText = ["nome,kcal,proteina,carboidrato,gordura", ...linhas].join("\n");
+
+    const result = await svc.importFoods(SESSION_ID, {
+      csvText,
+      sobrescrever: false,
+    });
+
+    expect(result.success).toBe(false);
+    if (result.success || result.reason !== "INVALID_INPUT") return;
+    expect(result.mensagem).toContain("2.001 linhas");
+    expect(result.mensagem).toContain("nenhum alimento foi importado");
+    expect(created).toHaveLength(0);
+  });
+
+  it("aceita exatamente 2.000 linhas", async () => {
+    let criados = 0;
+    const svc = service({
+      nutritionists: nutritionistsMock("ADMINISTRADOR"),
+      foods: foodsMock({
+        create: async (data) => {
+          criados++;
+          return foodRecord({ nome: data.nome });
+        },
+      }),
+    });
+    const linhas = Array.from(
+      { length: 2_000 },
+      (_, i) => `Alimento ${i},100,1,2,3`
+    );
+    const csvText = ["nome,kcal,proteina,carboidrato,gordura", ...linhas].join("\n");
+
+    const result = await svc.importFoods(SESSION_ID, {
+      csvText,
+      sobrescrever: false,
+    });
+
+    expect(result).toEqual({
+      success: true,
+      data: { importados: 2_000, atualizados: 0, ignorados: 0, erros: [] },
+    });
+    expect(criados).toBe(2_000);
   });
 });
 
@@ -732,7 +814,10 @@ describe("foodService — auditoria", () => {
 
   it("registra a importação com as contagens", async () => {
     const { audit, record } = auditMock();
-    const svc = service({ audit });
+    const svc = service({
+      audit,
+      nutritionists: nutritionistsMock("ADMINISTRADOR"),
+    });
 
     const result = await svc.importFoods(SESSION_ID, {
       csvText:

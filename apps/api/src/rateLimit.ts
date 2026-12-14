@@ -36,15 +36,34 @@ export const AUTH_RATE_LIMITS = {
   refresh: { max: 60, timeWindow: "15 minutes" },
 } as const;
 
+/**
+ * Webhook do Asaas (achado M4): limite por IP generoso, só contra
+ * inundação da rota pública. 300/minuto fica muito acima de qualquer
+ * rajada legítima do gateway num piloto de ~10 nutricionistas
+ * (eventos de assinatura/cobrança são raros e os retries do Asaas
+ * são espaçados), então um evento válido nunca é rejeitado pelo
+ * limite — quem passa dele é tráfego abusivo, que recebe 429.
+ */
+export const ASAAS_WEBHOOK_RATE_LIMIT = { max: 300, timeWindow: "1 minute" } as const;
+
 type RateLimitError = Error & { statusCode: number; codigo: string };
 
-function rateLimitMessage(context: errorResponseBuilderContext): string {
-  const segundos = Math.ceil(context.ttl / 1000);
+/**
+ * Mensagem genérica de limite, compartilhada pelo limite por IP e
+ * pelo limite por conta (`accountRateLimit.ts`): não diz qual balde
+ * estourou nem se a conta existe.
+ */
+export function rateLimitMessageFromMs(ms: number): string {
+  const segundos = Math.ceil(ms / 1000);
   if (segundos >= 60) {
     const minutos = Math.ceil(segundos / 60);
     return `Muitas tentativas. Tente novamente em ${minutos} ${minutos === 1 ? "minuto" : "minutos"}.`;
   }
   return `Muitas tentativas. Tente novamente em ${segundos} ${segundos === 1 ? "segundo" : "segundos"}.`;
+}
+
+function rateLimitMessage(context: errorResponseBuilderContext): string {
+  return rateLimitMessageFromMs(context.ttl);
 }
 
 /**
@@ -63,7 +82,7 @@ export function buildRateLimitError(
 }
 
 export const rateLimitOptions: RateLimitPluginOptions = {
-  // Só as rotas com `config.rateLimit` são limitadas (as de auth).
+  // Só as rotas com `config.rateLimit` são limitadas (auth e webhook).
   global: false,
   // Store em memória (padrão): uma única instância, sem Redis.
   errorResponseBuilder: (
