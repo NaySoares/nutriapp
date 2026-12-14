@@ -15,11 +15,39 @@ const allowedTypes = new Map([
   ["image/png", "png"],
   ["image/webp", "webp"]
 ]);
-const contentTypeByExtension = new Map([
-  ["jpg", "image/jpeg"],
-  ["png", "image/png"],
-  ["webp", "image/webp"],
-]);
+
+/**
+ * Erro de validação do upload cuja mensagem é segura para o cliente
+ * (formato/tamanho). Qualquer outro erro (ex.: bucket não configurado,
+ * falha do S3) é interno: o controller devolve mensagem genérica e o
+ * detalhe fica só no log do servidor (B1).
+ */
+export class LogoUploadError extends Error {}
+
+/**
+ * Formato real da imagem pelos magic bytes (M7), ou null se o conteúdo
+ * não for PNG, JPEG ou WebP. SVG não é aceito (é XML e pode embutir
+ * script): cai em null como qualquer outro conteúdo. A extensão e o
+ * mimetype declarados pelo cliente não provam nada — quem decide é o
+ * conteúdo.
+ */
+export function detectLogoType(body: Buffer): { mimetype: string; extension: string } | null {
+  const png = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+  if (body.byteLength >= png.length && png.every((byte, index) => body[index] === byte)) {
+    return { mimetype: "image/png", extension: "png" };
+  }
+  if (body.byteLength >= 3 && body[0] === 0xff && body[1] === 0xd8 && body[2] === 0xff) {
+    return { mimetype: "image/jpeg", extension: "jpg" };
+  }
+  if (
+    body.byteLength >= 12 &&
+    body.toString("ascii", 0, 4) === "RIFF" &&
+    body.toString("ascii", 8, 12) === "WEBP"
+  ) {
+    return { mimetype: "image/webp", extension: "webp" };
+  }
+  return null;
+}
 
 export type LogoUpload = {
   filename: string;
@@ -41,30 +69,37 @@ export type LogoStorage = {
 export function createS3LogoStorage(client = new S3Client({ region: process.env.AWS_REGION ?? process.env.AWS_DEFAULT_REGION })) {
   const bucket = () => {
     const value = process.env.S3_BUCKET;
-    if (!value) throw new Error("S3_BUCKET e um tipo de imagem válido são obrigatórios.");
+    if (!value) throw new Error("S3_BUCKET não configurado para o upload de logo.");
     return value;
   };
 
   return {
     async upload(input: LogoUpload & { nutritionistId: string }): Promise<string> {
-      const extension = allowedTypes.get(input.mimetype);
-      const bucketName = bucket();
-      if (!extension) throw new Error("S3_BUCKET e um tipo de imagem válido são obrigatórios.");
       const body = await streamToBuffer(input.file);
-      if (body.byteLength > MAX_LOGO_BYTES) throw new Error("A logo deve ter no máximo 5 MB.");
-      const key = `logos/${input.nutritionistId}/${randomUUID()}.${extension}`;
+      // M7: o conteúdo precisa ser de fato PNG/JPEG/WebP e bater com o
+      // mimetype e a extensão declarados — arquivo renomeado (ex.: HTML
+      // ou SVG com script chamado de logo.png) é recusado aqui, antes
+      // de qualquer acesso ao bucket.
+      const detected = detectLogoType(body);
+      const declaredExtension = input.filename.split(".").pop()?.toLowerCase() ?? "";
+      const extensionMatches =
+        detected !== null &&
+        (declaredExtension === detected.extension ||
+          (detected.extension === "jpg" && declaredExtension === "jpeg"));
+      if (!detected || detected.mimetype !== input.mimetype || !allowedTypes.has(input.mimetype) || !extensionMatches) {
+        throw new LogoUploadError("Envie uma imagem PNG, JPEG ou WebP válida.");
+      }
+      const key = `logos/${input.nutritionistId}/${randomUUID()}.${detected.extension}`;
       await client.send(new PutObjectCommand({
-        Bucket: bucketName,
+        Bucket: bucket(),
         Key: key,
         Body: body,
-        ContentType: input.mimetype
+        ContentType: detected.mimetype
       }));
       return key;
     },
 
     async download(key: string): Promise<LogoDownload | null> {
-      const extension = key.split(".").pop() ?? "";
-      const contentType = contentTypeByExtension.get(extension) ?? "application/octet-stream";
       try {
         const response = await client.send(new GetObjectCommand({
           Bucket: bucket(),
@@ -72,7 +107,12 @@ export function createS3LogoStorage(client = new S3Client({ region: process.env.
         }));
         if (!response.Body) return null;
         const body = await streamToBuffer(response.Body as NodeJS.ReadableStream);
-        return { body, contentType };
+        // B8/M7: o Content-Type sai do conteúdo validado, não da
+        // extensão da chave. Objeto antigo com conteúdo que não é
+        // imagem aceita não é servido.
+        const detected = detectLogoType(body);
+        if (!detected) return null;
+        return { body, contentType: detected.mimetype };
       } catch {
         return null;
       }
@@ -305,7 +345,7 @@ async function streamToBuffer(stream: NodeJS.ReadableStream): Promise<Buffer> {
   for await (const chunk of stream) {
     chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk as string | Uint8Array));
     if (chunks.reduce((total, item) => total + item.byteLength, 0) > MAX_LOGO_BYTES) {
-      throw new Error("A logo deve ter no máximo 5 MB.");
+      throw new LogoUploadError("A logo deve ter no máximo 5 MB.");
     }
   }
   return Buffer.concat(chunks);

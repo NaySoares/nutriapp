@@ -1,6 +1,6 @@
 import type { FastifyReply, FastifyRequest } from "fastify";
 import { changePasswordSchema, nutritionistUpdateSchema, settingsUpdateSchema } from "@salgaapp/shared";
-import type { ProfileService } from "../services/profileService.js";
+import { LogoUploadError, type ProfileService } from "../services/profileService.js";
 import { requireSession } from "../middleware/authenticate.js";
 import { personaAlvoId, bloquearEmPersona } from "../utils/personaHeader.js";
 
@@ -126,9 +126,20 @@ export function createProfileController(service: ProfileService) {
         if (logoPath === null) return unauthorized(reply);
         return reply.send({ logoPath });
       } catch (error) {
-        return reply.status(400).send({
-          codigo: "VALIDACAO_INVALIDA",
-          mensagem: error instanceof Error ? error.message : "Não foi possível enviar a logo.",
+        // B1: só erro de validação (formato/tamanho) mostra a própria
+        // mensagem. Erro interno (ex.: bucket não configurado, falha
+        // do S3) devolve mensagem genérica — o detalhe vai só para o
+        // log do servidor, sem vazar configuração ao cliente.
+        if (error instanceof LogoUploadError) {
+          return reply.status(400).send({
+            codigo: "VALIDACAO_INVALIDA",
+            mensagem: error.message,
+          });
+        }
+        request.log.error(error);
+        return reply.status(500).send({
+          codigo: "ERRO_INTERNO",
+          mensagem: "Não foi possível enviar a logo.",
         });
       }
     },
@@ -138,7 +149,16 @@ export function createProfileController(service: ProfileService) {
       const sessionId = requireSession(request);
       const logo = await service.getLogo(sessionId, personaAlvoId(request));
       if (!logo) return reply.status(404).send({ codigo: "NAO_ENCONTRADO", mensagem: "Logo não encontrada." });
-      return reply.header("Content-Type", logo.contentType).send(logo.body);
+      // B8: logo é dado por usuário — cache só privado (nunca
+      // compartilhado entre usuários) e revalidado a cada uso, para a
+      // troca de logo aparecer na hora; nosniff impede o navegador de
+      // reinterpretar os bytes como outro tipo de conteúdo.
+      return reply
+        .header("Content-Type", logo.contentType)
+        .header("X-Content-Type-Options", "nosniff")
+        .header("Cache-Control", "private, no-cache")
+        .header("Content-Disposition", "inline")
+        .send(logo.body);
     },
 
     /** Remove a logo do perfil (a coluna volta a null). */
