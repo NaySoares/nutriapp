@@ -17,6 +17,16 @@ export type VerificationEmail = {
   token: string;
 };
 
+/**
+ * Aviso ao dono de um e-mail que já tem conta quando alguém tenta se
+ * cadastrar com ele (segurança A2): a resposta do cadastro é genérica
+ * e não revela a existência da conta, então quem fica sabendo da
+ * tentativa é o dono, por este e-mail. Sem token: nada muda na conta.
+ */
+export type ExistingAccountNoticeEmail = {
+  to: string;
+};
+
 /** Confirmação da troca de e-mail: vai para o endereço NOVO. */
 export type EmailChangeConfirmationEmail = {
   to: string;
@@ -126,6 +136,17 @@ export async function sendVerificationEmail({ to, token }: VerificationEmail): P
       }
     }
   }));
+}
+
+export async function sendExistingAccountNoticeEmail({ to }: ExistingAccountNoticeEmail): Promise<void> {
+  const loginLink = `${appUrl()}/login`;
+  const resetLink = `${appUrl()}/recuperar-senha`;
+  await sendEmail({
+    to,
+    subject: "Tentativa de cadastro com seu e-mail — SalgaApp",
+    text: `Alguém tentou criar uma conta no SalgaApp com este e-mail, mas já existe uma conta com ele. Nenhuma conta nova foi criada e sua senha não mudou.\n\nSe foi você, entre na sua conta: ${loginLink}\nSe esqueceu a senha, recupere aqui: ${resetLink}\n\nSe não foi você, ignore este e-mail.`,
+    html: `<p>Alguém tentou criar uma conta no SalgaApp com este e-mail, mas já existe uma conta com ele. Nenhuma conta nova foi criada e sua senha não mudou.</p><p>Se foi você, <a href="${loginLink}">entre na sua conta</a>. Se esqueceu a senha, <a href="${resetLink}">recupere aqui</a>.</p><p>Se não foi você, ignore este e-mail.</p>`,
+  });
 }
 
 function escapeHtml(value: string): string {

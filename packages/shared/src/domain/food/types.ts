@@ -123,4 +123,6 @@ export type FoodImportSummary = {
 export type ImportFoodsResult =
   | { success: true; data: FoodImportSummary }
   | { success: false; reason: "UNAUTHORIZED" }
+  | { success: false; reason: "FORBIDDEN" }
+  | { success: false; reason: "INVALID_INPUT"; mensagem: string }
   | { success: false; reason: "PERSONA_INVALIDA" };

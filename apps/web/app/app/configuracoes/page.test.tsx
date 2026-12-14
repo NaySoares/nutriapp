@@ -531,6 +531,49 @@ describe("SettingsPage — troca de e-mail", () => {
   });
 });
 
+describe("SettingsPage — sessões", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    useAuthStore.setState({ user, isAuthenticated: true });
+    apiMock.apiRequest.mockImplementation(async (path: string) => {
+      if (path === "/me/settings") return { configuracoes: settings };
+      throw new Error(`rota não mockada: ${path}`);
+    });
+  });
+
+  it("encerra as outras sessões pelo botão da aba Conta", async () => {
+    const { toast } = await import("sonner");
+    apiMock.apiRequest.mockImplementation(async (path: string) => {
+      if (path === "/me/settings") return { configuracoes: settings };
+      if (path === "/me/sessions/revoke-others")
+        return { status: "ok", sessoesEncerradas: 2 };
+      throw new Error(`rota não mockada: ${path}`);
+    });
+    renderPage();
+    await waitForLoaded();
+    fireEvent.click(screen.getByRole("button", { name: /Conta/ }));
+    await waitFor(() =>
+      expect(screen.getByText("Sessões")).toBeInTheDocument(),
+    );
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Encerrar outras sessões" }),
+    );
+
+    await waitFor(() =>
+      expect(apiMock.apiRequest).toHaveBeenCalledWith(
+        "/me/sessions/revoke-others",
+        expect.objectContaining({ method: "POST" }),
+      ),
+    );
+    await waitFor(() =>
+      expect(toast.success).toHaveBeenCalledWith(
+        "Outras sessões encerradas. Este aparelho continua conectado.",
+      ),
+    );
+  });
+});
+
 describe("SettingsPage — plano e cobrança", () => {
   const assignMock = vi.fn();
   const originalLocation = window.location;

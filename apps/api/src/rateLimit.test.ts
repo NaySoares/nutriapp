@@ -2,7 +2,8 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { FastifyInstance } from "fastify";
 import type { PrismaClient } from "@prisma/client";
 import { buildApp } from "./app.js";
-import { AUTH_RATE_LIMITS, RATE_LIMIT_ERROR_CODE } from "./rateLimit.js";
+import { ASAAS_WEBHOOK_RATE_LIMIT, AUTH_RATE_LIMITS, RATE_LIMIT_ERROR_CODE } from "./rateLimit.js";
+import { createCsrfToken } from "./middleware/csrf.js";
 
 // O app importa o Prisma Client de verdade (valor); sem o client gerado
 // (o `prisma generate` não roda neste ambiente) o módulo é mockado —
@@ -48,6 +49,9 @@ function prismaStub(): PrismaClient {
       create: async () => ({ id: "session-id", nutricionistaId: "owner-id" }),
       findFirst: async () => null,
     },
+    sessaoRefreshTokenAnterior: {
+      findUnique: async () => null,
+    },
     resetSenha: {
       findFirst: async () => null,
     },
@@ -92,12 +96,20 @@ describe("rate limit nas rotas de auth", () => {
   });
 
   it("limita o login após o máximo configurado para o mesmo IP", async () => {
+    // E-mails distintos a cada tentativa: isola o balde por IP do
+    // limite por conta (5 falhas no mesmo e-mail bloqueariam antes).
     for (let i = 0; i < AUTH_RATE_LIMITS.login.max; i++) {
-      const response = await post(app, "/auth/login", LOGIN_IP, loginBody);
+      const response = await post(app, "/auth/login", LOGIN_IP, {
+        email: `maria${i}@example.com`,
+        senha: loginBody.senha,
+      });
       expect(response.statusCode).toBe(401);
     }
 
-    const limited = await post(app, "/auth/login", LOGIN_IP, loginBody);
+    const limited = await post(app, "/auth/login", LOGIN_IP, {
+      email: "outra@example.com",
+      senha: loginBody.senha,
+    });
     expect(limited.statusCode).toBe(429);
     expect(limited.json()).toEqual({
       codigo: RATE_LIMIT_ERROR_CODE,
@@ -108,7 +120,10 @@ describe("rate limit nas rotas de auth", () => {
       String(AUTH_RATE_LIMITS.login.max)
     );
     expect(limited.headers["x-ratelimit-remaining"]).toBe("0");
-  });
+    // Timeout maior: cada login paga argon2.verify mesmo com e-mail
+    // inexistente (hash descartável, segurança A2) — o laço inteiro
+    // passa do timeout padrão em máquina lenta.
+  }, 30_000);
 
   it("o limite é por rota: login esgotado não bloqueia a recuperação de senha", async () => {
     const response = await post(
@@ -144,7 +159,8 @@ describe("rate limit nas rotas de auth", () => {
     );
     expect(limited.statusCode).toBe(429);
     expect(limited.json().codigo).toBe(RATE_LIMIT_ERROR_CODE);
-  });
+    // Timeout maior: cada cadastro calcula o hash argon2 da senha.
+  }, 30_000);
 
   it("limita a recuperação de senha após o máximo configurado", async () => {
     for (let i = 0; i < AUTH_RATE_LIMITS.forgotPassword.max; i++) {
@@ -231,22 +247,98 @@ describe("rate limit nas rotas de auth", () => {
   });
 
   it("limita o refresh após o máximo configurado", async () => {
+    // Refresh autentica por cookie: exige o token anti-CSRF.
+    const csrf = createCsrfToken();
+    const headers = {
+      cookie: `nutri_refresh=token-qualquer; nutri_csrf=${csrf}`,
+      "x-csrf-token": csrf,
+    };
     for (let i = 0; i < AUTH_RATE_LIMITS.refresh.max; i++) {
-      const response = await post(app, "/auth/refresh", REFRESH_IP, {}, {
-        cookie: "nutri_refresh=token-qualquer",
-      });
+      const response = await post(app, "/auth/refresh", REFRESH_IP, {}, headers);
       expect(response.statusCode).toBe(401);
     }
 
-    const limited = await post(app, "/auth/refresh", REFRESH_IP, {}, {
-      cookie: "nutri_refresh=token-qualquer",
-    });
+    const limited = await post(app, "/auth/refresh", REFRESH_IP, {}, headers);
     expect(limited.statusCode).toBe(429);
     expect(limited.json().codigo).toBe(RATE_LIMIT_ERROR_CODE);
   });
 
+  it("limita o login por conta: falhas de IPs diferentes contra o mesmo e-mail bloqueiam", async () => {
+    const alvo = { email: "alvo@example.com", senha: "Senha123" };
+    // 5 falhas, cada uma de um IP diferente (força bruta distribuída):
+    // o limite por IP nunca dispara, o por conta sim.
+    for (let i = 0; i < 5; i++) {
+      const response = await post(app, "/auth/login", `198.51.100.${10 + i}`, alvo);
+      expect(response.statusCode).toBe(401);
+    }
+
+    const limited = await post(app, "/auth/login", "198.51.100.99", alvo);
+    expect(limited.statusCode).toBe(429);
+    expect(limited.json()).toEqual({
+      codigo: RATE_LIMIT_ERROR_CODE,
+      mensagem: expect.stringContaining("Tente novamente em"),
+    });
+    expect(limited.headers["retry-after"]).toBeDefined();
+
+    // Outra conta, do mesmo IP novo, não está bloqueada.
+    const outra = await post(app, "/auth/login", "198.51.100.99", {
+      email: "outra-conta@example.com",
+      senha: "Senha123",
+    });
+    expect(outra.statusCode).toBe(401);
+  });
+
+  it("recuperação de senha acima do limite por conta responde o mesmo 200 genérico", async () => {
+    // IPs rotativos (sem disparar o limite por IP) pedindo reset para
+    // o mesmo e-mail: acima do limite por conta o envio para em
+    // silêncio, mas a resposta é idêntica — sem revelar se o e-mail
+    // existe nem que houve limite.
+    for (let i = 0; i < 6; i++) {
+      const response = await post(
+        app,
+        "/auth/forgot-password",
+        `198.51.101.${10 + i}`,
+        { email: "alvo-reset@example.com" }
+      );
+      expect(response.statusCode).toBe(200);
+      expect(response.json()).toEqual({
+        status: "ok",
+        mensagem:
+          "Se o e-mail estiver cadastrado, enviaremos instruções para redefinir a senha.",
+      });
+    }
+  });
+
+  it("limita o webhook do Asaas só acima do teto generoso por IP", async () => {
+    // Sem o token do webhook, o serviço responde 400; o limite só
+    // aparece depois do teto configurado (300/min), muito acima de
+    // qualquer rajada legítima de retries do gateway.
+    for (let i = 0; i < ASAAS_WEBHOOK_RATE_LIMIT.max; i++) {
+      const response = await post(app, "/webhooks/asaas", "198.51.102.10", {
+        event: "PAYMENT_RECEIVED",
+      });
+      expect(response.statusCode).toBe(400);
+    }
+
+    const limited = await post(app, "/webhooks/asaas", "198.51.102.10", {
+      event: "PAYMENT_RECEIVED",
+    });
+    expect(limited.statusCode).toBe(429);
+    expect(limited.json().codigo).toBe(RATE_LIMIT_ERROR_CODE);
+
+    // Outro IP (ex.: o gateway de verdade) continua sendo atendido.
+    const outroIp = await post(app, "/webhooks/asaas", "198.51.102.11", {
+      event: "PAYMENT_RECEIVED",
+    });
+    expect(outroIp.statusCode).toBe(400);
+  });
+
   it("não limita o logout nem o health", async () => {
-    const logout = await post(app, "/auth/logout", LOGIN_IP, {});
+    const csrf = createCsrfToken();
+    const logout = await post(app, "/auth/logout", LOGIN_IP, {}, {
+      cookie: `nutri_csrf=${csrf}`,
+      "x-csrf-token": csrf,
+    });
     expect(logout.statusCode).toBe(200);
 
     const health = await app.inject({
