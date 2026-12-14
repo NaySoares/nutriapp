@@ -26,7 +26,7 @@ export const api = axios.create({
 // o admin ver e operar os dados do alvo em todas as telas (ver
 // docs/decisoes.md). A API revalida o header a cada requisição (admin
 // + alvo existente); um alvo inválido vira 422.
-const ROTAS_SEM_PERSONA = ["/auth", "/admin", "/webhooks"];
+const ROTAS_SEM_PERSONA = ["/auth", "/admin", "/webhooks", "/public"];
 
 // Ações bloqueadas em persona na API (ver docs/decisoes.md): o header
 // não vai nelas — a API responde 403 se ele chegar por outro caminho.

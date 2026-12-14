@@ -43,7 +43,7 @@ Willi Noeding  - 04225625
   bloquear.
 - **Financeiro** — lançamentos manuais e automáticos (concluir uma
   consulta particular gera a receita com o valor base das
-  Configurações), despesas recorrentes, recibo em PDF e exportação
+  Configurações), despesas recorrentes, recibo verificável em PDF (código + QR code e página pública de conferência, com referência opcional de NFS-e emitida por fora) e exportação
   CSV/PDF.
 - **Relatórios** — consultório por período, financeiro por período,
   pacientes em risco, evolução clínica média e relatório por paciente

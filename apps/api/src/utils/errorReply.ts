@@ -172,6 +172,12 @@ export function sendErrorReply(
     case "PERSONA_INVALIDA":
       return personaInvalida(reply);
 
+    case "RECIBO_INDISPONIVEL":
+      return reply.status(422).send({
+        codigo: "RECIBO_INDISPONIVEL",
+        mensagem: "Só receita paga tem recibo.",
+      });
+
     case "FORBIDDEN":
       return forbidden(result, reply);
 

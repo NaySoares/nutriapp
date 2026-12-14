@@ -12,6 +12,7 @@ import type {
   lancamentoRecordSchema,
   lancamentoUpdateSchema,
   resumoFinanceiroQuerySchema,
+  reciboVerificadoSchema,
   resumoFinanceiroSchema,
   statusLancamentoArmazenadoSchema,
   statusLancamentoSchema,
@@ -40,6 +41,7 @@ export type ResumoFinanceiroQuery = z.infer<
   typeof resumoFinanceiroQuerySchema
 >;
 export type ResumoFinanceiro = z.infer<typeof resumoFinanceiroSchema>;
+export type ReciboVerificado = z.infer<typeof reciboVerificadoSchema>;
 export type ConclusaoFinanceira = z.infer<typeof conclusaoFinanceiraSchema>;
 
 export type ListLancamentosResult =
@@ -65,6 +67,22 @@ export type DeleteLancamentoResult =
   | { success: false; reason: "UNAUTHORIZED" }
   | { success: false; reason: "NOT_FOUND" }
   | { success: false; reason: "PERSONA_INVALIDA" };
+
+/** Emissão do recibo: garante (idempotente) o código verificador. */
+export type EmitirReciboResult =
+  | { success: true; data: LancamentoFinanceiroRecord }
+  | { success: false; reason: "UNAUTHORIZED" }
+  | { success: false; reason: "NOT_FOUND" }
+  | { success: false; reason: "RECIBO_INDISPONIVEL" }
+  | { success: false; reason: "PERSONA_INVALIDA" };
+
+/**
+ * Conferência pública: código inválido/inexistente e lançamento
+ * excluído são o mesmo resultado, para não vazar existência.
+ */
+export type VerificarReciboResult =
+  | { success: true; data: ReciboVerificado }
+  | { success: false; reason: "RECIBO_NAO_ENCONTRADO" };
 
 export type ResumoFinanceiroResult =
   | { success: true; data: ResumoFinanceiro }

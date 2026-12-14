@@ -64,6 +64,7 @@ import {
   type PerfilConsultorio,
 } from './recibo-pdf';
 import { carregarLogoConsultorio } from '../../../lib/pdf-cabecalho';
+import { montarVerificacaoRecibo } from '../../../lib/recibo-verificavel';
 import { ShortcutLabel } from '../../../components/ui/label/shortcut-label';
 import { Tooltip } from '../../../components/ui/tooltip';
 
@@ -86,6 +87,8 @@ type EntryForm = {
   categoria: string;
   formaPagamento: FormaPagamento | '';
   status: 'pago' | 'pendente';
+  nfseNumero: string;
+  nfseUrl: string;
 };
 
 const novoFormulario = (): EntryForm => ({
@@ -98,6 +101,8 @@ const novoFormulario = (): EntryForm => ({
   categoria: 'Consulta',
   formaPagamento: 'pix',
   status: 'pendente',
+  nfseNumero: '',
+  nfseUrl: '',
 });
 
 type RecurringForm = {
@@ -352,6 +357,8 @@ export default function FinancePage() {
       categoria: entry.categoria,
       formaPagamento: entry.formaPagamento ?? '',
       status: entry.status === 'pago' ? 'pago' : 'pendente',
+      nfseNumero: entry.nfseNumero ?? '',
+      nfseUrl: entry.nfseUrl ?? '',
     });
     setShowAddModal(true);
   }
@@ -375,6 +382,16 @@ export default function FinancePage() {
       formaPagamento: form.formaPagamento === '' ? null : form.formaPagamento,
       status: form.status,
       pacienteId: form.pacienteId === '' ? null : form.pacienteId,
+      // NFS-e emitida por fora (opcional, só faz sentido em receita):
+      // vazio limpa a referência; o SalgaApp não emite NFS-e.
+      nfseNumero:
+        form.tipo === 'receita' && form.nfseNumero.trim()
+          ? form.nfseNumero.trim()
+          : null,
+      nfseUrl:
+        form.tipo === 'receita' && form.nfseUrl.trim()
+          ? form.nfseUrl.trim()
+          : null,
     };
     setSaving(true);
     try {
@@ -462,9 +479,22 @@ export default function FinancePage() {
 
   async function downloadReceipt(entry: LancamentoFinanceiroRecord) {
     try {
+      // Emissão do recibo verificável: a API garante o código
+      // persistido (idempotente — regerar devolve o mesmo código;
+      // lançamento antigo ganha o código agora) e devolve o
+      // lançamento atualizado, com NFS-e registrada.
+      const { lancamento } = await apiRequest<{
+        lancamento: LancamentoFinanceiroRecord;
+      }>(`/finance/entries/${entry.id}/recibo`, { method: 'POST' });
       const perfil = await loadProfile();
-      const blob = await gerarReciboPdf(entry, perfil);
-      baixarBlob(blob, `recibo-${entry.id.slice(0, 8)}.pdf`);
+      const verificacao = lancamento.codigoVerificadorRecibo
+        ? await montarVerificacaoRecibo(lancamento.codigoVerificadorRecibo)
+        : undefined;
+      const blob = await gerarReciboPdf(lancamento, perfil, verificacao);
+      baixarBlob(blob, `recibo-${lancamento.id.slice(0, 8)}.pdf`);
+      setEntries((current) =>
+        current.map((item) => (item.id === lancamento.id ? lancamento : item)),
+      );
     } catch {
       toast.error('Não foi possível gerar o recibo.');
     }
@@ -1574,6 +1604,50 @@ export default function FinancePage() {
                   </select>
                 </label>
               </div>
+              {form.tipo === 'receita' && (
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <label className="block">
+                    <span className="mb-1.5 block text-[11px] font-semibold text-[var(--ink-soft)]">
+                      NFS-e nº (opcional)
+                    </span>
+                    <input
+                      value={form.nfseNumero}
+                      onChange={(event) =>
+                        setForm((current) => ({
+                          ...current,
+                          nfseNumero: event.target.value,
+                        }))
+                      }
+                      placeholder="Emitida na prefeitura"
+                      maxLength={40}
+                      className="w-full rounded-lg border border-[var(--line)] px-3 py-2.5 text-[12px] outline-none focus:border-[var(--line-strong)]"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="mb-1.5 block text-[11px] font-semibold text-[var(--ink-soft)]">
+                      Link da NFS-e (opcional)
+                    </span>
+                    <input
+                      type="url"
+                      value={form.nfseUrl}
+                      onChange={(event) =>
+                        setForm((current) => ({
+                          ...current,
+                          nfseUrl: event.target.value,
+                        }))
+                      }
+                      placeholder="https://…"
+                      maxLength={500}
+                      className="w-full rounded-lg border border-[var(--line)] px-3 py-2.5 text-[12px] outline-none focus:border-[var(--line-strong)]"
+                    />
+                  </label>
+                  <p className="text-[11px] leading-5 text-[var(--muted)] sm:col-span-2">
+                    Se você já emitiu a nota fiscal de serviço por fora,
+                    registre aqui: o recibo cita a NFS-e e o link de
+                    consulta. O SalgaApp não emite NFS-e.
+                  </p>
+                </div>
+              )}
               <div className="flex justify-end gap-2 border-t border-[var(--line)] pt-4">
                 <button
                   type="button"

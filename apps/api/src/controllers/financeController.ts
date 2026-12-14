@@ -9,6 +9,7 @@ import {
   lancamentoListQuerySchema,
   lancamentoUpdateSchema,
   resumoFinanceiroQuerySchema,
+  verificarReciboSchema,
 } from "@salgaapp/shared";
 import type { FinanceService } from "../services/financeService.js";
 import { requireSession } from "../middleware/authenticate.js";
@@ -81,6 +82,47 @@ export function createFinanceController(service: FinanceService) {
       if (!removed.success) return sendErrorReply(removed, reply);
 
       return reply.send({ status: "ok" });
+    },
+
+    /**
+     * Emissão do recibo (autenticada): garante o código verificador
+     * persistido e devolve o lançamento para gerar o PDF com QR.
+     */
+    emitirRecibo: async (request: FastifyRequest, reply: FastifyReply) => {
+      const sessionId = requireSession(request);
+      const id = lancamentoIdSchema.safeParse(
+        (request.params as { id?: string }).id,
+      );
+      if (!id.success) return sendErrorReply({ success: false, reason: "NOT_FOUND" }, reply);
+
+      const result = await service.emitirRecibo(sessionId, id.data, personaAlvoId(request));
+      if (!result.success) return sendErrorReply(result, reply);
+
+      return reply.send({ lancamento: result.data });
+    },
+
+    /**
+     * Conferência pública do recibo (sem login, layout R1). O código
+     * vai no corpo (não na URL da API, para não cair em log de acesso
+     * junto do caminho) e a resposta é sempre `no-store` + `noindex`:
+     * nada de cache compartilhado guardando dado de recibo. Código
+     * inválido/inexistente/excluído: mesmo 404 genérico.
+     */
+    verificarReciboPublico: async (request: FastifyRequest, reply: FastifyReply) => {
+      reply.header("Cache-Control", "no-store");
+      reply.header("X-Robots-Tag", "noindex, nofollow");
+      const input = verificarReciboSchema.safeParse(request.body);
+      const result = input.success
+        ? await service.verificarReciboPublico(input.data.codigo)
+        : { success: false as const, reason: "RECIBO_NAO_ENCONTRADO" as const };
+      if (!result.success) {
+        return reply.status(404).send({
+          codigo: "RECIBO_NAO_ENCONTRADO",
+          mensagem:
+            "Não foi possível conferir este recibo. Confira o código impresso e tente novamente.",
+        });
+      }
+      return reply.send({ recibo: result.data });
     },
 
     summary: async (request: FastifyRequest, reply: FastifyReply) => {

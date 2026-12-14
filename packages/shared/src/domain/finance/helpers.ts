@@ -90,3 +90,37 @@ export function listarMeses(ateMes: string, quantidade: number): string[] {
   }
   return meses;
 }
+
+/**
+ * Normaliza um código verificador de recibo digitado/colado na página
+ * pública: caixa alta, sem espaços, hífens opcionais e prefixo "SALG"
+ * opcional. Devolve a forma canônica gravada no banco
+ * ("SALG-XXXX-XXXX-XXXX-XXXX-XXXX") ou null se não tiver o formato —
+ * a API responde o mesmo erro genérico para formato inválido e para
+ * código inexistente, sem vazar existência.
+ */
+export function normalizarCodigoVerificadorRecibo(
+  entrada: string,
+): string | null {
+  const limpo = entrada.toUpperCase().replace(/[\s-]/g, "");
+  const corpo = limpo.startsWith("SALG") ? limpo.slice(4) : limpo;
+  if (!/^[A-Z2-7]{20}$/.test(corpo)) return null;
+  const grupos = corpo.match(/.{4}/g) ?? [];
+  return `SALG-${grupos.join("-")}`;
+}
+
+/**
+ * Iniciais do paciente para a conferência pública do recibo (LGPD: a
+ * página sem login nunca mostra o nome completo). Primeira letra do
+ * primeiro e do último nome; nome único vira uma inicial só.
+ */
+export function iniciaisPacienteRecibo(
+  nome: string | null | undefined,
+): string | null {
+  const partes = (nome ?? "").trim().split(/\s+/).filter(Boolean);
+  if (partes.length === 0) return null;
+  const primeira = partes[0]!.charAt(0).toUpperCase();
+  if (partes.length === 1) return `${primeira}.`;
+  const ultima = partes[partes.length - 1]!.charAt(0).toUpperCase();
+  return `${primeira}. ${ultima}.`;
+}

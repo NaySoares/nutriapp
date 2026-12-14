@@ -80,6 +80,9 @@ function lancamentoRecord(
     pacienteId: "patient-1",
     pacienteNome: "Maria Silva",
     agendamentoId: "appointment-1",
+    codigoVerificadorRecibo: null,
+    nfseNumero: null,
+    nfseUrl: null,
     criadoEm: new Date("2026-12-05T10:00:00.000Z"),
     atualizadoEm: new Date("2026-12-05T10:00:00.000Z"),
     ...overrides,
@@ -148,6 +151,8 @@ function lancamentosMock(
     updateRecorrencia: async () => recorrenciaRecord(),
     deleteRecorrencia: async () => true,
     garantirLancamentoRecorrente: async () => lancamentoRecord(),
+    garantirCodigoVerificadorRecibo: async () => lancamentoRecord(),
+    findReciboPorCodigoVerificador: async () => null,
   };
 }
 

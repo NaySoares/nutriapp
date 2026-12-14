@@ -863,6 +863,17 @@ model LancamentoFinanceiro {
   // receitas). Junto com `data`, garante no máximo um lançamento por
   // recorrência e mês.
   recorrenciaId   String?          @map("recorrencia_id") @db.Uuid
+  // Código verificador do recibo (layout R1): aleatório longo
+  // (SALG- + 20 caracteres base32), único e persistido — gerado de
+  // forma idempotente na primeira emissão do recibo e nunca trocado,
+  // para o QR/código impresso continuar conferindo. Null até emitir
+  // (lançamentos antigos ganham o código ao emitir o recibo).
+  codigoVerificadorRecibo String? @unique @map("codigo_verificador_recibo") @db.VarChar(30)
+  // NFS-e emitida por fora (prefeitura), registrada à mão no
+  // financeiro: o SalgaApp não emite NFS-e, só cita a referência no
+  // recibo quando preenchida.
+  nfseNumero      String?          @map("nfse_numero") @db.VarChar(40)
+  nfseUrl         String?          @map("nfse_url") @db.VarChar(500)
   criadoEm        DateTime         @default(now()) @map("criado_em")
   atualizadoEm    DateTime         @updatedAt @map("atualizado_em")
 

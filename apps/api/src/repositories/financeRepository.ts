@@ -62,6 +62,9 @@ const financeSelect = {
   pacienteNome: true,
   pacienteId: true,
   agendamentoId: true,
+  codigoVerificadorRecibo: true,
+  nfseNumero: true,
+  nfseUrl: true,
   criadoEm: true,
   atualizadoEm: true,
   paciente: { select: { nome: true } },
@@ -104,6 +107,9 @@ const toRecord = (
     pacienteId: row.pacienteId,
     pacienteNome: row.paciente?.nome ?? row.pacienteNome,
     agendamentoId: row.agendamentoId,
+    codigoVerificadorRecibo: row.codigoVerificadorRecibo,
+    nfseNumero: row.nfseNumero,
+    nfseUrl: row.nfseUrl,
     criadoEm: row.criadoEm,
     atualizadoEm: row.atualizadoEm,
   };
@@ -140,6 +146,24 @@ const toRecorrenciaRecord = (
   criadoEm: row.criadoEm,
   atualizadoEm: row.atualizadoEm,
 });
+
+/**
+ * Linha mínima para a conferência pública do recibo: só o que a
+ * página sem login pode mostrar (o serviço monta as iniciais e o
+ * status válido/cancelado; descrição/categoria não saem daqui).
+ */
+export type ReciboPublicoRow = {
+  id: string;
+  tipo: TipoLancamento;
+  valor: number;
+  data: string;
+  status: StatusLancamentoArmazenado;
+  pacienteNome: string | null;
+  nfseNumero: string | null;
+  profissionalNome: string;
+  profissionalPrefixoNome: "dr" | "dra" | null;
+  profissionalCrn: string | null;
+};
 
 export function createFinanceRepository(db: Db) {
   const findLancamento = async (
@@ -235,6 +259,8 @@ export function createFinanceRepository(db: Db) {
           formaPagamento: data.formaPagamento ?? null,
           status: data.status,
           pacienteNome: data.pacienteNome,
+          nfseNumero: data.nfseNumero ?? null,
+          nfseUrl: data.nfseUrl ?? null,
           ...(data.pacienteId
             ? { paciente: { connect: { id: data.pacienteId } } }
             : {}),
@@ -379,6 +405,91 @@ export function createFinanceRepository(db: Db) {
           where: { id: recorrenciaId, nutricionistaId: nutritionistId },
         })
       ).count === 1,
+
+    /**
+     * Garante o código verificador do recibo de forma idempotente:
+     * se já existe, devolve o mesmo (regerar o PDF nunca troca o
+     * código); se não existe — inclusive lançamento antigo, anterior
+     * a esta coluna — gera e grava uma única vez. O `updateMany` com
+     * `codigoVerificadorRecibo: null` no filtro faz a corrida entre
+     * duas emissões simultâneas convergir para um código só: quem
+     * perde relê e devolve o código do vencedor. Colisão do código
+     * aleatório com outro lançamento (índice único) tenta um novo.
+     */
+    garantirCodigoVerificadorRecibo: async (
+      nutritionistId: string,
+      lancamentoId: string,
+      gerarCodigo: () => string,
+      hoje: string,
+    ): Promise<LancamentoFinanceiroRecord | null> => {
+      const existente = await findLancamento(nutritionistId, lancamentoId, hoje);
+      if (!existente) return null;
+      if (existente.codigoVerificadorRecibo) return existente;
+
+      for (let tentativa = 0; tentativa < 5; tentativa++) {
+        try {
+          const result = await db.lancamentoFinanceiro.updateMany({
+            where: {
+              id: lancamentoId,
+              nutricionistaId: nutritionistId,
+              codigoVerificadorRecibo: null,
+            },
+            data: { codigoVerificadorRecibo: gerarCodigo() },
+          });
+          if (result.count === 1) {
+            return findLancamento(nutritionistId, lancamentoId, hoje);
+          }
+          // Outra emissão simultânea gravou primeiro: vale o dela.
+          const atual = await findLancamento(nutritionistId, lancamentoId, hoje);
+          if (atual?.codigoVerificadorRecibo) return atual;
+          if (!atual) return null;
+        } catch (error) {
+          const code = (error as { code?: string }).code;
+          if (code !== "P2002") throw error;
+          // Código sorteado colidiu com outro lançamento: sorteia outro.
+        }
+      }
+      return findLancamento(nutritionistId, lancamentoId, hoje);
+    },
+
+    /**
+     * Busca pelo código verificador para a conferência pública, sem
+     * filtro de nutricionista (o código aleatório longo é a
+     * credencial). Devolve só os campos mínimos da página pública.
+     */
+    findReciboPorCodigoVerificador: async (
+      codigo: string,
+    ): Promise<ReciboPublicoRow | null> => {
+      const row = await db.lancamentoFinanceiro.findUnique({
+        where: { codigoVerificadorRecibo: codigo },
+        select: {
+          id: true,
+          tipo: true,
+          valor: true,
+          data: true,
+          status: true,
+          pacienteNome: true,
+          nfseNumero: true,
+          paciente: { select: { nome: true } },
+          nutricionista: {
+            select: { nome: true, prefixoNome: true, crn: true },
+          },
+        },
+      });
+      if (!row) return null;
+      return {
+        id: row.id,
+        tipo: row.tipo,
+        valor: row.valor.toNumber(),
+        data: row.data.toISOString().slice(0, 10),
+        status: row.status === "pago" ? "pago" : "pendente",
+        pacienteNome: row.paciente?.nome ?? row.pacienteNome,
+        nfseNumero: row.nfseNumero,
+        profissionalNome: row.nutricionista.nome,
+        profissionalPrefixoNome: row.nutricionista.prefixoNome,
+        profissionalCrn: row.nutricionista.crn,
+      };
+    },
 
     /**
      * Garante o lançamento da recorrência na data informada (um por

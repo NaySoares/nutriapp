@@ -1,5 +1,8 @@
+import { randomBytes } from "node:crypto";
 import type {
   CreateLancamentoResult,
+  EmitirReciboResult,
+  VerificarReciboResult,
   CreateRecorrenciaResult,
   DeleteLancamentoResult,
   DeleteRecorrenciaResult,
@@ -19,8 +22,11 @@ import type {
 import {
   dataVencimentoRecorrencia,
   hojeNoFuso,
+  iniciaisPacienteRecibo,
   listarMeses,
   mesAtual,
+  nomeComPrefixo,
+  normalizarCodigoVerificadorRecibo,
 } from "@salgaapp/shared";
 import type { SessionRepository } from "../repositories/sessionRepository.js";
 import type {
@@ -47,6 +53,23 @@ type FinanceServiceDependencies = {
 };
 
 const arredondar = (valor: number) => Math.round(valor * 100) / 100;
+
+const ALFABETO_BASE32 = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+
+/**
+ * Código verificador do recibo: 20 caracteres base32 sorteados de
+ * `crypto.randomBytes` (100 bits — não sequencial, não enumerável),
+ * agrupados de 4 em 4 com o prefixo SALG. Cada byte vira um caractere
+ * pelos 5 bits baixos; como 256 é múltiplo de 32, não há viés.
+ */
+export function gerarCodigoVerificadorRecibo(): string {
+  const bytes = randomBytes(20);
+  const corpo = [...bytes]
+    .map((byte) => ALFABETO_BASE32[byte % 32])
+    .join("");
+  const grupos = corpo.match(/.{4}/g) ?? [];
+  return `SALG-${grupos.join("-")}`;
+}
 
 const somarValores = (
   linhas: { valor: number }[],
@@ -227,6 +250,80 @@ export function createFinanceService({
         detalhes: comDetalhesPersona(dono, detalheLancamento(existing)),
       });
       return { success: true };
+    },
+
+    /**
+     * Emissão do recibo de uma receita paga: garante o código
+     * verificador persistido (idempotente — regerar o PDF devolve o
+     * mesmo código; lançamento antigo ganha o código nesta primeira
+     * emissão) e devolve o lançamento atualizado para o PDF sair com
+     * código + QR + NFS-e. Despesa ou receita não paga não tem recibo.
+     */
+    async emitirRecibo(
+      sessionId: string,
+      lancamentoId: string,
+      personaAlvoId?: string | null): Promise<EmitirReciboResult> {
+      const dono = await resolvePersonaOwner({ sessions, nutritionists }, sessionId, personaAlvoId);
+      if (!dono.success) return dono;
+      const ownerId = dono.ownerId;
+
+      const hoje = hojeNoFuso(await resolveFuso(ownerId));
+      const existing = await lancamentos.findLancamento(
+        ownerId,
+        lancamentoId,
+        hoje,
+      );
+      if (!existing) return { success: false, reason: "NOT_FOUND" };
+      if (existing.tipo !== "receita" || existing.status !== "pago") {
+        return { success: false, reason: "RECIBO_INDISPONIVEL" };
+      }
+
+      const data = await lancamentos.garantirCodigoVerificadorRecibo(
+        ownerId,
+        lancamentoId,
+        gerarCodigoVerificadorRecibo,
+        hoje,
+      );
+      if (!data) return { success: false, reason: "NOT_FOUND" };
+      return { success: true, data };
+    },
+
+    /**
+     * Conferência pública do recibo (sem login): o código aleatório
+     * longo é a credencial. Código malformado, inexistente ou de
+     * lançamento excluído devolvem o mesmo resultado genérico — a
+     * resposta não confirma existência de nada. Código de lançamento
+     * que deixou de ser receita paga responde "cancelado" com os
+     * dados mínimos, para quem tem o papel na mão saber que ele não
+     * vale mais. Nunca sai nome completo do paciente (só iniciais),
+     * descrição/categoria nem dado de saúde.
+     */
+    async verificarReciboPublico(
+      codigoEntrada: string,
+    ): Promise<VerificarReciboResult> {
+      const codigo = normalizarCodigoVerificadorRecibo(codigoEntrada);
+      if (!codigo) return { success: false, reason: "RECIBO_NAO_ENCONTRADO" };
+      const row = await lancamentos.findReciboPorCodigoVerificador(codigo);
+      if (!row) return { success: false, reason: "RECIBO_NAO_ENCONTRADO" };
+      return {
+        success: true,
+        data: {
+          status:
+            row.tipo === "receita" && row.status === "pago"
+              ? "valido"
+              : "cancelado",
+          numero: row.id.slice(0, 8),
+          profissionalNome: nomeComPrefixo(
+            row.profissionalNome,
+            row.profissionalPrefixoNome,
+          ),
+          crn: row.profissionalCrn,
+          valor: row.valor,
+          data: row.data,
+          pacienteIniciais: iniciaisPacienteRecibo(row.pacienteNome),
+          nfseNumero: row.nfseNumero,
+        },
+      };
     },
 
     async summary(

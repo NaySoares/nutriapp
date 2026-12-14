@@ -37,6 +37,16 @@ vi.mock("./recibo-pdf", async (importOriginal) => ({
   gerarExtratoPdf: vi.fn(async () => new Blob(["pdf"], { type: "application/pdf" })),
 }));
 
+// O QR code real é testado em lib/recibo-verificavel.test.ts; aqui a
+// montagem da verificação é um dublê determinístico.
+vi.mock("../../../lib/recibo-verificavel", () => ({
+  montarVerificacaoRecibo: vi.fn(async (codigo: string) => ({
+    codigo,
+    url: `https://app.exemplo.com.br/verificar-recibo/?codigo=${codigo}`,
+    qrDataUrl: "data:image/png;base64,AAAA",
+  })),
+}));
+
 vi.mock("./financeiro-utils", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./financeiro-utils")>()),
   baixarArquivo: vi.fn(),
@@ -60,6 +70,9 @@ function lancamento(
     pacienteId: "patient-1",
     pacienteNome: "Maria Silva",
     agendamentoId: "appointment-1",
+    codigoVerificadorRecibo: null,
+    nfseNumero: null,
+    nfseUrl: null,
     criadoEm: new Date("2026-12-05T10:00:00.000Z"),
     atualizadoEm: new Date("2026-12-05T10:00:00.000Z"),
     ...overrides,
@@ -91,6 +104,9 @@ const entries = [
     pacienteId: "patient-2",
     pacienteNome: "João Santos",
     agendamentoId: "appointment-2",
+    codigoVerificadorRecibo: null,
+    nfseNumero: null,
+    nfseUrl: null,
   }),
   lancamento({
     id: "lancamento-3",
@@ -104,6 +120,9 @@ const entries = [
     pacienteId: "patient-3",
     pacienteNome: "Ana Souza",
     agendamentoId: "appointment-3",
+    codigoVerificadorRecibo: null,
+    nfseNumero: null,
+    nfseUrl: null,
   }),
   lancamento({
     id: "lancamento-4",
@@ -118,6 +137,9 @@ const entries = [
     pacienteId: null,
     pacienteNome: null,
     agendamentoId: null,
+    codigoVerificadorRecibo: null,
+    nfseNumero: null,
+    nfseUrl: null,
   }),
 ];
 
@@ -155,6 +177,14 @@ const recorrencias: DespesaRecorrenteRecord[] = [
 
 function setupApi() {
   apiMock.apiRequest.mockImplementation(async (url: string) => {
+    if (url.endsWith("/recibo")) {
+      return {
+        lancamento: {
+          ...entries[0],
+          codigoVerificadorRecibo: "SALG-7K2P-QX4A-BCDE-FGHJ-KMNP",
+        },
+      };
+    }
     if (url.startsWith("/finance/entries")) return { lancamentos: entries };
     if (url.startsWith("/finance/summary")) return { resumo };
     if (url.startsWith("/finance/evolution")) return { evolucao };
@@ -315,6 +345,33 @@ describe("FinancePage", () => {
     });
   });
 
+  it("registra a NFS-e opcional na edição da receita", async () => {
+    await renderPage();
+
+    fireEvent.click(
+      screen.getByLabelText("Editar lançamento de Maria Silva"),
+    );
+    fireEvent.change(screen.getByLabelText(/NFS-e nº/), {
+      target: { value: "000123" },
+    });
+    fireEvent.change(screen.getByLabelText(/Link da NFS-e/), {
+      target: { value: "https://nfse.exemplo.gov.br/consulta/000123" },
+    });
+    fireEvent.click(screen.getByText("Salvar alterações"));
+
+    await waitFor(() => {
+      const patch = apiMock.apiRequest.mock.calls.find(
+        (call) =>
+          call[0] === "/finance/entries/lancamento-1" &&
+          call[1]?.method === "PATCH",
+      );
+      expect(patch?.[1].data).toMatchObject({
+        nfseNumero: "000123",
+        nfseUrl: "https://nfse.exemplo.gov.br/consulta/000123",
+      });
+    });
+  });
+
   it("exclui um lançamento após confirmar", async () => {
     await renderPage();
 
@@ -364,10 +421,21 @@ describe("FinancePage", () => {
 
     await waitFor(() => {
       expect(gerarReciboPdf).toHaveBeenCalledWith(
-        expect.objectContaining({ id: "lancamento-1" }),
+        expect.objectContaining({
+          id: "lancamento-1",
+          codigoVerificadorRecibo: "SALG-7K2P-QX4A-BCDE-FGHJ-KMNP",
+        }),
         { nome: "Ana Nutri", prefixoNome: "dra", crn: "123456" },
+        expect.objectContaining({
+          codigo: "SALG-7K2P-QX4A-BCDE-FGHJ-KMNP",
+        }),
       );
     });
+    // A emissão garante o código na API antes de gerar o PDF.
+    expect(apiMock.apiRequest).toHaveBeenCalledWith(
+      "/finance/entries/lancamento-1/recibo",
+      expect.objectContaining({ method: "POST" }),
+    );
     expect(baixarBlob).toHaveBeenCalledWith(
       expect.any(Blob),
       "recibo-lancamen.pdf",
