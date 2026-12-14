@@ -3,14 +3,20 @@ import { createHash, randomBytes } from "node:crypto";
 import { DURACAO_TESTE_DIAS } from "@salgaapp/shared";
 import type { ExistingAccountNoticeEmail, PasswordResetEmail, VerificationEmail } from "../email.js";
 import { NutritionistRepository } from "../repositories/nutritionistRepository.js";
-import { SessionRepository } from "../repositories/sessionRepository.js";
+import type {
+  AuthSessionRepository,
+  SessionRepository,
+} from "../repositories/sessionRepository.js";
+import {
+  REFRESH_TTL_MS,
+  sessionAbsoluteExpiry,
+} from "../sessionPolicy.js";
 import { PasswordResetRepository } from "../repositories/passwordResetRepository.js";
 import type { EmailVerificationRepository } from "../repositories/emailVerificationRepository.js";
 import type { SubscriptionRepository } from "../repositories/subscriptionRepository.js";
 import type { AuditRecorder } from "./auditService.js";
 
-export const ACCESS_TTL_SECONDS = 15 * 60;
-export const REFRESH_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+export { ACCESS_TTL_SECONDS, REFRESH_TTL_MS } from "../sessionPolicy.js";
 const PASSWORD_RESET_TTL_MS = 60 * 60 * 1000;
 /** Mesmo prazo do reset de senha: 1h, uso único (ver docs/decisoes.md). */
 const EMAIL_VERIFICATION_TTL_MS = 60 * 60 * 1000;
@@ -38,7 +44,7 @@ export const tokenHash = (token: string): string => createHash("sha256").update(
 
 type AuthServiceDependencies = {
   nutritionists: NutritionistRepository;
-  sessions: SessionRepository;
+  sessions: AuthSessionRepository;
   passwordResets: PasswordResetRepository;
   emailVerifications: EmailVerificationRepository;
   audit?: AuditRecorder;
@@ -249,7 +255,9 @@ export function createAuthService({ nutritionists, sessions, passwordResets, ema
     // faz nada; e-mail existente com falha do SES (ou do banco de
     // tokens) também responde 200 — a falha fica só no log do
     // servidor, nunca vira 500 (antes o 500/200 distinguia os dois
-    // casos).
+    // casos). Pedir um novo reset invalida os pendentes anteriores:
+    // o repositório revoga os antigos na mesma transação da criação
+    // (segurança item 5 — M6), então só o link mais recente vale.
     async requestPasswordReset(email: string) {
       const nutricionista = await nutritionists.findNutritionistByEmail(email.toLowerCase());
       if (!nutricionista) return;
@@ -301,17 +309,63 @@ export function createAuthService({ nutritionists, sessions, passwordResets, ema
       return true;
     },
 
+    // Refresh com rotação, validade absoluta e detecção de reuso
+    // (segurança item 5 — M1):
+    // - a nova validade nunca passa do teto absoluto (30 dias desde o
+    //   login, ver sessionPolicy): renovar não estende a sessão para
+    //   sempre;
+    // - apresentar um refresh token já rotacionado é sinal de roubo:
+    //   TODAS as sessões do usuário são revogadas e o evento é
+    //   auditado. Token de sessão revogada deliberadamente (logout,
+    //   "encerrar outras sessões", troca de senha) apenas falha, sem
+    //   revogar as demais — senão o outro aparelho, ao tentar renovar,
+    //   derrubaria a sessão atual que acabou de encerrar as outras.
     async refresh(refreshToken: string) {
-      const session = await sessions.findValidSession(tokenHash(refreshToken));
-      if (!session) return null;
+      const hash = tokenHash(refreshToken);
+      const session = await sessions.findValidSession(hash);
+      if (!session) {
+        await revokeAllOnRefreshReuse(sessions, audit, hash);
+        return null;
+      }
+      const now = new Date();
+      const absoluteExpiry = sessionAbsoluteExpiry(session.criadoEm);
+      if (absoluteExpiry.getTime() <= now.getTime()) return null;
       const newRefreshToken = randomBytes(32).toString("base64url");
       const rotated = await sessions.rotateSession(
         session.id,
-        tokenHash(refreshToken),
+        hash,
         tokenHash(newRefreshToken),
-        new Date(Date.now() + REFRESH_TTL_MS)
+        new Date(
+          Math.min(now.getTime() + REFRESH_TTL_MS, absoluteExpiry.getTime()),
+        ),
       );
-      return rotated === 1 ? { sessionId: session.id, refreshToken: newRefreshToken } : null;
+      if (rotated !== 1) {
+        // Corrida: outra renovação com o mesmo token venceu e este
+        // token virou "anterior" — reuso, mesmo tratamento.
+        await revokeAllOnRefreshReuse(sessions, audit, hash);
+        return null;
+      }
+      return { sessionId: session.id, refreshToken: newRefreshToken };
+    },
+
+    // "Encerrar outras sessões" (M1): revoga todas as sessões do
+    // usuário menos a atual. Devolve quantas foram encerradas, ou
+    // null se a sessão atual não é válida.
+    async revokeOtherSessions(sessionId: string) {
+      const nutricionistaId = await sessions.findSessionOwner(sessionId);
+      if (!nutricionistaId) return null;
+      const encerradas = await sessions.revokeSessions(
+        nutricionistaId,
+        sessionId,
+      );
+      await audit?.record({
+        nutricionistaId,
+        acao: "SESSOES_ENCERRADAS",
+        entidade: "sessao",
+        entidadeId: sessionId,
+        detalhes: `${encerradas} outra(s) sessão(ões) encerrada(s)`,
+      });
+      return encerradas;
     },
 
     async revokeSession(sessionId: string | undefined, refreshToken: string | undefined) {
@@ -360,6 +414,29 @@ async function verifyAgainstDummyHash(senha: string): Promise<false> {
     // O custo já foi pago; qualquer falha aqui não muda a resposta.
   }
   return false;
+}
+
+/**
+ * Reuso de refresh token já rotacionado (M1): revoga todas as sessões
+ * do usuário e audita. Sem registro de rotação para o hash, não faz
+ * nada (token desconhecido ou de sessão revogada deliberadamente).
+ */
+async function revokeAllOnRefreshReuse(
+  sessions: AuthSessionRepository,
+  audit: AuditRecorder | undefined,
+  refreshTokenHash: string,
+): Promise<void> {
+  const rotated = await sessions.findRotatedRefreshToken(refreshTokenHash);
+  if (!rotated) return;
+  await sessions.revokeSessions(rotated.nutricionistaId);
+  await audit?.record({
+    nutricionistaId: rotated.nutricionistaId,
+    acao: "REFRESH_TOKEN_REUTILIZADO",
+    entidade: "sessao",
+    entidadeId: rotated.sessaoId,
+    sucesso: false,
+    detalhes: "Refresh token já rotacionado apresentado de novo; todas as sessões foram revogadas",
+  });
 }
 
 async function createSession(repository: SessionRepository, nutricionistaId: string) {

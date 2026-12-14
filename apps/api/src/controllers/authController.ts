@@ -1,7 +1,14 @@
 import type { FastifyReply, FastifyRequest } from "fastify";
 import { forgotPasswordSchema, loginSchema, registerSchema, resendVerificationSchema, resetPasswordSchema, verifyEmailSchema } from "@salgaapp/shared";
-import { z } from "zod";
 import type { AuthService } from "../services/authService.js";
+import { bloquearEmPersona } from "../utils/personaHeader.js";
+import { ACCESS_TTL_SECONDS, REFRESH_TTL_MS } from "../sessionPolicy.js";
+import {
+  createAccessToken,
+  readAccessToken,
+} from "../sessionSecret.js";
+
+export { createAccessToken, readAccessToken };
 
 export const ACCESS_COOKIE = "nutri_access";
 export const REFRESH_COOKIE = "nutri_refresh";
@@ -103,6 +110,24 @@ export function createAuthController(service: AuthService) {
       return reply.send({ status: "ok" });
     },
 
+    // "Encerrar outras sessões" (segurança item 5 — M1): mantém a
+    // sessão atual e revoga as demais. Bloqueado em modo persona,
+    // como troca de senha/e-mail: é identidade do alvo.
+    revokeOtherSessions: async (request: FastifyRequest, reply: FastifyReply) => {
+      if (bloquearEmPersona(request, reply)) return reply;
+      // Sem importar o middleware aqui (ele importa este controller
+      // para ler o cookie): a rota é privada e o `authenticate` já
+      // preencheu `authSession`; sem ele, a sessão é inválida.
+      if (!request.authSession) {
+        return invalidSession(reply, "A sessão é inválida ou expirou.");
+      }
+      const encerradas = await service.revokeOtherSessions(request.authSession);
+      if (encerradas === null) {
+        return invalidSession(reply, "A sessão é inválida ou expirou.");
+      }
+      return reply.send({ status: "ok", sessoesEncerradas: encerradas });
+    },
+
     logout: async (request: FastifyRequest, reply: FastifyReply) => {
       await service.revokeSession(readAccessToken(request.cookies[ACCESS_COOKIE]), request.cookies[REFRESH_COOKIE]);
       clearAuthCookies(request, reply);
@@ -140,37 +165,6 @@ function invalidSession(reply: FastifyReply, mensagem: string) {
   return reply.status(401).send({ codigo: "SESSAO_INVALIDA", mensagem });
 }
 
-function sessionSecret(): string {
-  const secret = process.env.SESSION_SECRET;
-  if (!secret || secret.length < 32) throw new Error("SESSION_SECRET deve ter pelo menos 32 caracteres.");
-  return secret;
-}
-
-function createAccessToken(sessionId: string): string {
-  const payload = Buffer.from(JSON.stringify({ sessionId, exp: Math.floor(Date.now() / 1000) + 15 * 60 })).toString("base64url");
-  const signature = createHmac("sha256", sessionSecret()).update(payload).digest("base64url");
-  return `${payload}.${signature}`;
-}
-
-export function readAccessToken(token: string | undefined): string | undefined {
-  if (!token) return undefined;
-  const [payload, signature] = token.split(".");
-
-  if (!payload || !signature) return undefined;
-
-  const expected = createHmac("sha256", sessionSecret()).update(payload).digest();
-  const received = Buffer.from(signature, "base64url");
-
-  if (received.length !== expected.length || !timingSafeEqual(received, expected)) return undefined;
-  try {
-    const data = z.object({ sessionId: z.string().uuid(), exp: z.number() }).parse(
-      JSON.parse(Buffer.from(payload, "base64url").toString("utf8"))
-    );
-    return data.exp > Date.now() / 1000 ? data.sessionId : undefined;
-  } catch {
-    return undefined;
-  }
-}
 
 /**
  * `Secure` nos cookies de sessão (achado A4): sempre em produção e
@@ -188,8 +182,8 @@ export function authCookieSecure(protocol: string): boolean {
 
 function setAuthCookies(request: FastifyRequest, reply: FastifyReply, sessionId: string, refreshToken: string): void {
   const secure = authCookieSecure(request.protocol);
-  reply.setCookie(ACCESS_COOKIE, createAccessToken(sessionId), { httpOnly: true, secure, sameSite: "lax", path: "/", maxAge: 15 * 60 });
-  reply.setCookie(REFRESH_COOKIE, refreshToken, { httpOnly: true, secure, sameSite: "lax", path: "/api/auth", maxAge: 30 * 24 * 60 * 60 });
+  reply.setCookie(ACCESS_COOKIE, createAccessToken(sessionId), { httpOnly: true, secure, sameSite: "lax", path: "/", maxAge: ACCESS_TTL_SECONDS });
+  reply.setCookie(REFRESH_COOKIE, refreshToken, { httpOnly: true, secure, sameSite: "lax", path: "/api/auth", maxAge: REFRESH_TTL_MS / 1000 });
 }
 
 function clearAuthCookies(request: FastifyRequest, reply: FastifyReply): void {
@@ -198,4 +192,3 @@ function clearAuthCookies(request: FastifyRequest, reply: FastifyReply): void {
   reply.clearCookie(REFRESH_COOKIE, { httpOnly: true, secure, sameSite: "lax", path: "/api/auth" });
 }
 
-import { createHmac, timingSafeEqual } from "node:crypto";
