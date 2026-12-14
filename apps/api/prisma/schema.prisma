@@ -189,9 +189,28 @@ model Sessao {
   criadoEm         DateTime      @default(now()) @map("criado_em")
   atualizadoEm     DateTime      @updatedAt @map("atualizado_em")
   nutricionista    Nutricionista @relation(fields: [nutricionistaId], references: [id], onDelete: Cascade)
+  refreshTokensAnteriores SessaoRefreshTokenAnterior[]
 
   @@index([nutricionistaId])
   @@map("sessoes")
+}
+
+/**
+ * Hashes de refresh tokens já rotacionados (segurança item 5 — M1):
+ * a rotação guarda o hash antigo aqui para detectar REUSO. Se um token
+ * desta tabela voltar a ser apresentado, é sinal de roubo: todas as
+ * sessões do usuário são revogadas e o evento é auditado. Só o hash
+ * SHA-256 é guardado, como em `sessoes.refresh_token_hash`.
+ */
+model SessaoRefreshTokenAnterior {
+  id           String   @id @default(uuid()) @db.Uuid
+  sessaoId     String   @map("sessao_id") @db.Uuid
+  tokenHash    String   @unique @map("token_hash")
+  rotacionadoEm DateTime @default(now()) @map("rotacionado_em")
+  sessao       Sessao   @relation(fields: [sessaoId], references: [id], onDelete: Cascade)
+
+  @@index([sessaoId])
+  @@map("sessoes_refresh_tokens_anteriores")
 }
 
 model ResetSenha {
