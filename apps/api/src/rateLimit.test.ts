@@ -3,6 +3,7 @@ import type { FastifyInstance } from "fastify";
 import type { PrismaClient } from "@prisma/client";
 import { buildApp } from "./app.js";
 import { ASAAS_WEBHOOK_RATE_LIMIT, AUTH_RATE_LIMITS, RATE_LIMIT_ERROR_CODE } from "./rateLimit.js";
+import { createCsrfToken } from "./middleware/csrf.js";
 
 // O app importa o Prisma Client de verdade (valor); sem o client gerado
 // (o `prisma generate` não roda neste ambiente) o módulo é mockado —
@@ -246,16 +247,18 @@ describe("rate limit nas rotas de auth", () => {
   });
 
   it("limita o refresh após o máximo configurado", async () => {
+    // Refresh autentica por cookie: exige o token anti-CSRF.
+    const csrf = createCsrfToken();
+    const headers = {
+      cookie: `nutri_refresh=token-qualquer; nutri_csrf=${csrf}`,
+      "x-csrf-token": csrf,
+    };
     for (let i = 0; i < AUTH_RATE_LIMITS.refresh.max; i++) {
-      const response = await post(app, "/auth/refresh", REFRESH_IP, {}, {
-        cookie: "nutri_refresh=token-qualquer",
-      });
+      const response = await post(app, "/auth/refresh", REFRESH_IP, {}, headers);
       expect(response.statusCode).toBe(401);
     }
 
-    const limited = await post(app, "/auth/refresh", REFRESH_IP, {}, {
-      cookie: "nutri_refresh=token-qualquer",
-    });
+    const limited = await post(app, "/auth/refresh", REFRESH_IP, {}, headers);
     expect(limited.statusCode).toBe(429);
     expect(limited.json().codigo).toBe(RATE_LIMIT_ERROR_CODE);
   });
@@ -331,7 +334,11 @@ describe("rate limit nas rotas de auth", () => {
   });
 
   it("não limita o logout nem o health", async () => {
-    const logout = await post(app, "/auth/logout", LOGIN_IP, {});
+    const csrf = createCsrfToken();
+    const logout = await post(app, "/auth/logout", LOGIN_IP, {}, {
+      cookie: `nutri_csrf=${csrf}`,
+      "x-csrf-token": csrf,
+    });
     expect(logout.statusCode).toBe(200);
 
     const health = await app.inject({
