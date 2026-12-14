@@ -148,11 +148,29 @@ export default function AdminPage() {
   const [emailConfigurado, setEmailConfigurado] = useState<boolean | null>(null);
   const [assuntoEmail, setAssuntoEmail] = useState('');
   const [textoEmail, setTextoEmail] = useState('');
+  // Destino do e-mail, igual ao aviso: '' = todos os nutricionistas
+  // ativos; um id = e-mail individual para aquele nutricionista.
+  const [destinoEmail, setDestinoEmail] = useState('');
+  // Confirmação antes de enviar (o e-mail não pode ser desfeito).
+  const [confirmandoEmail, setConfirmandoEmail] = useState(false);
   const [broadcastsEmail, setBroadcastsEmail] = useState<EmailBroadcast[]>([]);
   const [carregandoBroadcastsEmail, setCarregandoBroadcastsEmail] =
     useState(false);
   const [enviandoEmail, setEnviandoEmail] = useState(false);
   const [tab, setTab] = useState<AdminTab>('Usuários');
+
+  // Todo modal fecha com ESC (regra do usuário): o de confirmação do
+  // e-mail fecha sem enviar, exceto durante o envio.
+  useEffect(() => {
+    if (!confirmandoEmail) return;
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === 'Escape' && !enviandoEmail) {
+        setConfirmandoEmail(false);
+      }
+    }
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [confirmandoEmail, enviandoEmail]);
 
   // Excluir aviso: apaga o lote inteiro (todas as cópias nos sinos).
   // Só avisos produzidos pelo admin entram aqui — as notificações
@@ -269,6 +287,16 @@ export default function AdminPage() {
   const storeUser = useAuthStore((state) => state.user);
   const setStoreUser = useAuthStore((state) => state.setUser);
 
+  // Quem pode receber o e-mail individual: nutricionista não
+  // bloqueado, diferente do próprio admin (mesmas regras da API). A
+  // lista vem da página de usuários carregada, igual ao select do aviso.
+  const destinatariosEmail = items.filter(
+    (item) =>
+      item.papel === 'NUTRICIONISTA' && !item.bloqueado && item.id !== user?.id,
+  );
+  const destinatarioEmailSelecionado =
+    destinatariosEmail.find((item) => item.id === destinoEmail) ?? null;
+
   const isAdmin = user?.role === 'ADMINISTRADOR';
   const accessDenied = !loadingUser && (!user || !isAdmin || forbidden);
 
@@ -363,30 +391,50 @@ export default function AdminPage() {
     }
   }
 
-  async function enviarBroadcastEmail(event: React.FormEvent<HTMLFormElement>) {
+  // O formulário só abre a confirmação; quem envia é o botão do modal.
+  function enviarBroadcastEmail(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (enviandoEmail) return;
+    setConfirmandoEmail(true);
+  }
+
+  async function confirmarEnvioEmail() {
     if (enviandoEmail) return;
     setEnviandoEmail(true);
     try {
       const response = await apiRequest('/admin/email/broadcasts', {
         method: 'POST',
-        data: { assunto: assuntoEmail, texto: textoEmail },
+        data: {
+          assunto: assuntoEmail,
+          texto: textoEmail,
+          destino:
+            destinoEmail === ''
+              ? { tipo: 'todos' }
+              : { tipo: 'nutricionista', nutricionistaId: destinoEmail },
+        },
         schema: emailBroadcastCreateResponseSchema,
       });
       const broadcast = response.broadcast;
-      toast.success(
-        broadcast.falhas === 0
-          ? `E-mail enviado para ${broadcast.totalDestinatarios} ${
-              broadcast.totalDestinatarios === 1
-                ? 'nutricionista'
-                : 'nutricionistas'
-            }.`
-          : `E-mail enviado para ${broadcast.enviados} de ${broadcast.totalDestinatarios} nutricionistas (${broadcast.falhas} ${
-              broadcast.falhas === 1 ? 'falha' : 'falhas'
-            }).`,
-      );
+      const unico = broadcast.destinatarios[0];
+      if (broadcast.totalDestinatarios === 1 && unico) {
+        toast.success(
+          broadcast.falhas === 0
+            ? `E-mail enviado para ${unico.nome}.`
+            : `Não foi possível enviar o e-mail para ${unico.nome}.`,
+        );
+      } else {
+        toast.success(
+          broadcast.falhas === 0
+            ? `E-mail enviado para ${broadcast.totalDestinatarios} nutricionistas.`
+            : `E-mail enviado para ${broadcast.enviados} de ${broadcast.totalDestinatarios} nutricionistas (${broadcast.falhas} ${
+                broadcast.falhas === 1 ? 'falha' : 'falhas'
+              }).`,
+        );
+      }
       setAssuntoEmail('');
       setTextoEmail('');
+      setDestinoEmail('');
+      setConfirmandoEmail(false);
       void loadBroadcastsEmail();
     } catch (reason) {
       toast.error(
@@ -1628,12 +1676,14 @@ export default function AdminPage() {
             </div>
           )}
 
-          {/* E-mail do admin: broadcast para os nutricionistas ativos. */}
+          {/* E-mail do admin: para todos os nutricionistas ativos ou
+              para um só, igual ao aviso da central de notificações. */}
           {tab === 'E-mail' && (
           <section className="panel mb-5 p-4 sm:p-5">
             <h2 className="section-title">E-mail</h2>
             <p className="section-subtitle">
-              Envie um e-mail para todos os nutricionistas ativos.
+              Envie um e-mail para todos os nutricionistas ativos ou para
+              um só.
             </p>
 
             <div className="mt-4 space-y-3">
@@ -1691,6 +1741,28 @@ export default function AdminPage() {
                     className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2 text-[12px] text-[var(--ink)] outline-none focus:border-[var(--line-strong)] disabled:opacity-50"
                   />
                 </div>
+                <div>
+                  <label
+                    htmlFor="email-destino"
+                    className="mb-1 block text-[11px] font-semibold text-[var(--ink)]"
+                  >
+                    Destinatários
+                  </label>
+                  <select
+                    id="email-destino"
+                    value={destinoEmail}
+                    onChange={(event) => setDestinoEmail(event.target.value)}
+                    disabled={emailConfigurado !== true || enviandoEmail}
+                    className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2 text-[12px] text-[var(--ink)] outline-none focus:border-[var(--line-strong)] disabled:opacity-50"
+                  >
+                    <option value="">Todos os nutricionistas ativos</option>
+                    {destinatariosEmail.map((item) => (
+                      <option key={item.id} value={item.id}>
+                        {item.nome} ({item.email})
+                      </option>
+                    ))}
+                  </select>
+                </div>
                 <button
                   type="submit"
                   disabled={emailConfigurado !== true || enviandoEmail}
@@ -1733,7 +1805,11 @@ export default function AdminPage() {
                         {broadcast.enviados} de {broadcast.totalDestinatarios}{' '}
                         {broadcast.totalDestinatarios === 1
                           ? 'nutricionista'
-                          : 'nutricionistas'}{' '}
+                          : 'nutricionistas'}
+                        {broadcast.totalDestinatarios === 1 &&
+                        broadcast.destinatarios[0]
+                          ? ` · Para ${broadcast.destinatarios[0].nome}`
+                          : null}{' '}
                         · por {broadcast.remetenteNome}
                       </p>
                       {broadcast.status === 'enviado' && (
@@ -1758,6 +1834,52 @@ export default function AdminPage() {
               </ul>
             </div>
           </section>
+          )}
+
+          {/* Modal de confirmação do e-mail: mostra para quem vai antes
+              de enviar — depois de enviado, não dá para desfazer.
+              Fecha com ESC ou em Voltar, sem enviar. */}
+          {tab === 'E-mail' && confirmandoEmail && (
+            <div className="fixed inset-0 z-40 flex items-center justify-center bg-[#17251d]/35 p-4">
+              <div
+                role="dialog"
+                aria-modal="true"
+                aria-label="Confirmar envio de e-mail"
+                className="panel max-h-full w-full max-w-[420px] overflow-y-auto p-5"
+              >
+                <div className="mb-3 grid h-10 w-10 place-items-center rounded-xl bg-[var(--green-soft)] text-[var(--green-text)]">
+                  <Mail size={19} />
+                </div>
+                <h2 className="text-[16px] font-bold text-[var(--ink)]">
+                  Enviar e-mail?
+                </h2>
+                <p className="mt-2 text-[12px] leading-5 text-[var(--muted)]">
+                  {destinatarioEmailSelecionado
+                    ? `Para ${destinatarioEmailSelecionado.nome} (${destinatarioEmailSelecionado.email}).`
+                    : 'Para todos os nutricionistas ativos.'}{' '}
+                  Assunto: “{assuntoEmail}”. Confira o destinatário —
+                  depois de enviado, não dá para desfazer.
+                </p>
+                <div className="mt-4 flex flex-wrap justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setConfirmandoEmail(false)}
+                    disabled={enviandoEmail}
+                    className="btn-secondary disabled:opacity-50"
+                  >
+                    Voltar
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void confirmarEnvioEmail()}
+                    disabled={enviandoEmail}
+                    className="btn-primary disabled:opacity-50"
+                  >
+                    {enviandoEmail ? 'Enviando…' : 'Enviar e-mail'}
+                  </button>
+                </div>
+              </div>
+            </div>
           )}
         </div>
       </main>

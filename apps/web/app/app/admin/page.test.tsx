@@ -175,6 +175,7 @@ const avisosResponse = {
 // Estado mutável do mock de e-mail: cada teste escolhe se o SES está
 // configurado e quais broadcasts já foram enviados.
 let emailConfiguradoMock = false;
+let emailErroMock = false;
 let broadcastsEmailResponse = {
   broadcasts: {
     items: [] as Array<{
@@ -187,6 +188,11 @@ let broadcastsEmailResponse = {
       enviados: number;
       falhas: number;
       status: string;
+      destinatarios: Array<{
+        nutricionistaId: string;
+        nome: string;
+        email: string;
+      }>;
       criadoEm: string;
     }>,
     page: 1,
@@ -204,6 +210,7 @@ describe("AdminPage — admin", () => {
     vi.clearAllMocks();
     window.localStorage.clear();
     emailConfiguradoMock = false;
+    emailErroMock = false;
     broadcastsEmailResponse = {
       broadcasts: { items: [], page: 1, pageSize: 20, total: 0 },
     };
@@ -306,16 +313,47 @@ describe("AdminPage — admin", () => {
           return { configurado: emailConfiguradoMock };
         if (path === "/admin/email/broadcasts") {
           if (config?.method === "POST") {
+            if (emailErroMock) {
+              throw new Error(
+                "Este nutricionista está bloqueado e não recebe e-mails do administrador."
+              );
+            }
+            const destino = (
+              config.data as
+                | { destino?: { tipo: string; nutricionistaId?: string } }
+                | undefined
+            )?.destino;
+            const individual = destino?.tipo === "nutricionista";
             const broadcast = {
               id: "broadcast-1",
               assunto: config.data?.assunto ?? "",
               texto: config.data?.texto ?? "",
               remetenteId: "admin-1",
               remetenteNome: "Admin",
-              totalDestinatarios: 2,
-              enviados: 2,
+              totalDestinatarios: individual ? 1 : 2,
+              enviados: individual ? 1 : 2,
               falhas: 0,
               status: "enviado",
+              destinatarios: individual
+                ? [
+                    {
+                      nutricionistaId: destino?.nutricionistaId ?? "nutri-1",
+                      nome: "Ana Souza",
+                      email: "ana@example.com",
+                    },
+                  ]
+                : [
+                    {
+                      nutricionistaId: "nutri-1",
+                      nome: "Ana Souza",
+                      email: "ana@example.com",
+                    },
+                    {
+                      nutricionistaId: "nutri-2",
+                      nome: "Bruno",
+                      email: "bruno@example.com",
+                    },
+                  ],
               criadoEm: "2026-12-13T10:00:00.000Z",
             };
             broadcastsEmailResponse = {
@@ -727,6 +765,7 @@ describe("AdminPage — admin", () => {
     ).toBeInTheDocument();
     expect(screen.getByLabelText("Assunto")).toBeDisabled();
     expect(screen.getByLabelText("Texto")).toBeDisabled();
+    expect(screen.getByLabelText("Destinatários")).toBeDisabled();
     expect(
       screen.getByRole("button", { name: "Enviar e-mail" })
     ).toBeDisabled();
@@ -750,6 +789,21 @@ describe("AdminPage — admin", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Enviar e-mail" }));
 
+    // O formulário abre a confirmação; o envio só sai pelo modal.
+    const dialog = await screen.findByRole("dialog", {
+      name: "Confirmar envio de e-mail",
+    });
+    expect(
+      within(dialog).getByText(/Para todos os nutricionistas ativos/)
+    ).toBeInTheDocument();
+    expect(apiMock.apiRequest).not.toHaveBeenCalledWith(
+      "/admin/email/broadcasts",
+      expect.objectContaining({ method: "POST" })
+    );
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Enviar e-mail" })
+    );
+
     await waitFor(() =>
       expect(apiMock.apiRequest).toHaveBeenCalledWith(
         "/admin/email/broadcasts",
@@ -758,6 +812,7 @@ describe("AdminPage — admin", () => {
           data: {
             assunto: "Manutenção no sábado",
             texto: "O sistema ficará fora do ar.",
+            destino: { tipo: "todos" },
           },
         })
       )
@@ -770,6 +825,137 @@ describe("AdminPage — admin", () => {
       await screen.findByText("Manutenção no sábado")
     ).toBeInTheDocument();
     expect(screen.getByText("Enviado")).toBeInTheDocument();
+  });
+
+  it("envia e-mail individual para o nutricionista escolhido, após confirmar", async () => {
+    emailConfiguradoMock = true;
+    const { toast } = await import("sonner");
+    renderPage();
+
+    fireEvent.click(screen.getByRole("button", { name: "E-mail" }));
+    expect(await screen.findByText("Nenhum e-mail enviado ainda."))
+      .toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("Assunto"), {
+      target: { value: "Sobre a sua conta" },
+    });
+    fireEvent.change(screen.getByLabelText("Texto"), {
+      target: { value: "Precisamos conversar." },
+    });
+    fireEvent.change(screen.getByLabelText("Destinatários"), {
+      target: { value: "nutri-1" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Enviar e-mail" }));
+
+    const dialog = await screen.findByRole("dialog", {
+      name: "Confirmar envio de e-mail",
+    });
+    expect(
+      within(dialog).getByText(/Para Ana Souza \(ana@example\.com\)/)
+    ).toBeInTheDocument();
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Enviar e-mail" })
+    );
+
+    await waitFor(() =>
+      expect(apiMock.apiRequest).toHaveBeenCalledWith(
+        "/admin/email/broadcasts",
+        expect.objectContaining({
+          method: "POST",
+          data: {
+            assunto: "Sobre a sua conta",
+            texto: "Precisamos conversar.",
+            destino: { tipo: "nutricionista", nutricionistaId: "nutri-1" },
+          },
+        })
+      )
+    );
+    expect(toast.success).toHaveBeenCalledWith(
+      "E-mail enviado para Ana Souza."
+    );
+    // A lista mostra para quem foi, igual ao aviso de um destinatário.
+    expect(
+      await screen.findByText(/Para Ana Souza/)
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText("Assunto")).toHaveValue("");
+    expect(screen.getByLabelText("Destinatários")).toHaveValue("");
+  });
+
+  it("voltar e Escape na confirmação não enviam o e-mail", async () => {
+    emailConfiguradoMock = true;
+    renderPage();
+
+    fireEvent.click(screen.getByRole("button", { name: "E-mail" }));
+    await screen.findByText("Nenhum e-mail enviado ainda.");
+    fireEvent.change(screen.getByLabelText("Assunto"), {
+      target: { value: "Sobre a sua conta" },
+    });
+    fireEvent.change(screen.getByLabelText("Texto"), {
+      target: { value: "Precisamos conversar." },
+    });
+    fireEvent.change(screen.getByLabelText("Destinatários"), {
+      target: { value: "nutri-1" },
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Enviar e-mail" }));
+    const dialog = await screen.findByRole("dialog", {
+      name: "Confirmar envio de e-mail",
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Voltar" }));
+    expect(
+      screen.queryByRole("dialog", { name: "Confirmar envio de e-mail" })
+    ).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Enviar e-mail" }));
+    await screen.findByRole("dialog", {
+      name: "Confirmar envio de e-mail",
+    });
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(
+      screen.queryByRole("dialog", { name: "Confirmar envio de e-mail" })
+    ).not.toBeInTheDocument();
+
+    expect(apiMock.apiRequest).not.toHaveBeenCalledWith(
+      "/admin/email/broadcasts",
+      expect.objectContaining({ method: "POST" })
+    );
+    // O que foi digitado continua no formulário.
+    expect(screen.getByLabelText("Assunto")).toHaveValue(
+      "Sobre a sua conta"
+    );
+  });
+
+  it("mostra o erro quando o envio individual é recusado", async () => {
+    emailConfiguradoMock = true;
+    emailErroMock = true;
+    const { toast } = await import("sonner");
+    renderPage();
+
+    fireEvent.click(screen.getByRole("button", { name: "E-mail" }));
+    await screen.findByText("Nenhum e-mail enviado ainda.");
+    fireEvent.change(screen.getByLabelText("Assunto"), {
+      target: { value: "Sobre a sua conta" },
+    });
+    fireEvent.change(screen.getByLabelText("Texto"), {
+      target: { value: "Precisamos conversar." },
+    });
+    fireEvent.change(screen.getByLabelText("Destinatários"), {
+      target: { value: "nutri-1" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Enviar e-mail" }));
+    const dialog = await screen.findByRole("dialog", {
+      name: "Confirmar envio de e-mail",
+    });
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Enviar e-mail" })
+    );
+
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith(
+        "Este nutricionista está bloqueado e não recebe e-mails do administrador."
+      )
+    );
+    expect(toast.success).not.toHaveBeenCalled();
   });
 
   it("lista os broadcasts enviados com o status de cada um", async () => {
@@ -787,6 +973,18 @@ describe("AdminPage — admin", () => {
             enviados: 1,
             falhas: 1,
             status: "parcial",
+            destinatarios: [
+              {
+                nutricionistaId: "nutri-1",
+                nome: "Ana Souza",
+                email: "ana@example.com",
+              },
+              {
+                nutricionistaId: "nutri-2",
+                nome: "Bruno",
+                email: "bruno@example.com",
+              },
+            ],
             criadoEm: "2026-12-13T10:00:00.000Z",
           },
         ],

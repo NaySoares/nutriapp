@@ -181,6 +181,11 @@ function broadcastsEmailMock(
       enviados: input.enviados,
       falhas: input.falhas,
       status: input.status,
+      destinatarios: input.destinatarios.map((destinatario) => ({
+        nutricionistaId: destinatario.nutricionistaId,
+        nome: "Nutricionista",
+        email: destinatario.email,
+      })),
       criadoEm: new Date("2026-12-13T10:00:00.000Z").toISOString(),
     }),
     listar: async () => ({ items: [], total: 0 }),
@@ -2182,7 +2187,16 @@ describe("adminService broadcast de e-mail", () => {
   const ADMIN_ID = OWNER_ID;
   const NUTRI_A = "00000000-0000-4000-8000-000000000301";
   const NUTRI_B = "00000000-0000-4000-8000-000000000302";
-  const INPUT = { assunto: "Manutenção no sábado", texto: "O sistema ficará fora do ar." };
+  const INPUT = {
+    assunto: "Manutenção no sábado",
+    texto: "O sistema ficará fora do ar.",
+    destino: { tipo: "todos" } as const,
+  };
+  const INPUT_INDIVIDUAL = {
+    assunto: "Sobre a sua conta",
+    texto: "Precisamos conversar.",
+    destino: { tipo: "nutricionista", nutricionistaId: NUTRI_A } as const,
+  };
 
   let prevSesFrom: string | undefined;
   let prevSesRegion: string | undefined;
@@ -2208,6 +2222,7 @@ describe("adminService broadcast de e-mail", () => {
   function setup(overrides: {
     ownerId?: string | null;
     ativos?: { id: string; nome: string; email: string }[];
+    alvo?: AdminUserRow | null;
     enviarEmail?: (email: { to: string; subject: string; text: string }) => Promise<void>;
     broadcasts?: Partial<EmailBroadcastRepository>;
     sesConfigurado?: boolean;
@@ -2228,6 +2243,7 @@ describe("adminService broadcast de e-mail", () => {
       enviados: number;
       falhas: number;
       status: "enviado" | "parcial" | "falha";
+      destinatarios: { nutricionistaId: string; email: string }[];
     }) => ({
       id: "00000000-0000-4000-8000-000000000201",
       remetenteId: input.remetenteId,
@@ -2238,6 +2254,14 @@ describe("adminService broadcast de e-mail", () => {
       enviados: input.enviados,
       falhas: input.falhas,
       status: input.status,
+      destinatarios: input.destinatarios.map((destinatario) => ({
+        nutricionistaId: destinatario.nutricionistaId,
+        nome:
+          destinatario.email === "ana@example.com"
+            ? "Ana Souza"
+            : "Bruno Lima",
+        email: destinatario.email,
+      })),
       criadoEm: new Date("2026-12-13T10:00:00.000Z").toISOString(),
     }));
     const listar = vi.fn(async () => ({ items: [], total: 0 }));
@@ -2251,6 +2275,10 @@ describe("adminService broadcast de e-mail", () => {
             { id: NUTRI_A, nome: "Ana Souza", email: "ana@example.com" },
             { id: NUTRI_B, nome: "Bruno Lima", email: "bruno@example.com" },
           ],
+        findWithSubscription: async () =>
+          overrides.alvo === undefined
+            ? adminRow({ id: NUTRI_A })
+            : overrides.alvo,
       }),
       subscriptions: subscriptionsMock(),
       cobrancas: cobrancasMock(),
@@ -2380,6 +2408,135 @@ describe("adminService broadcast de e-mail", () => {
     expect(result.data.broadcast.falhas).toBe(2);
   });
 
+  it("individual envia uma vez só para o escolhido, registra e audita", async () => {
+    const { service, enviarEmail, record, criar } = setup();
+    const result = await service.criarBroadcastEmail(
+      SESSION_ID,
+      INPUT_INDIVIDUAL
+    );
+    expect(result.success).toBe(true);
+    if (!result.success) return;
+    expect(enviarEmail).toHaveBeenCalledTimes(1);
+    expect(enviarEmail).toHaveBeenCalledWith({
+      to: "ana@example.com",
+      subject: INPUT_INDIVIDUAL.assunto,
+      text: INPUT_INDIVIDUAL.texto,
+    });
+    expect(criar).toHaveBeenCalledWith(
+      expect.objectContaining({
+        totalDestinatarios: 1,
+        enviados: 1,
+        falhas: 0,
+        status: "enviado",
+        destinatarios: [
+          expect.objectContaining({
+            nutricionistaId: NUTRI_A,
+            email: "ana@example.com",
+            enviado: true,
+          }),
+        ],
+      })
+    );
+    expect(result.data.broadcast.destinatarios).toEqual([
+      {
+        nutricionistaId: NUTRI_A,
+        nome: "Ana Souza",
+        email: "ana@example.com",
+      },
+    ]);
+    expect(record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        acao: "EMAIL_INDIVIDUAL_ENVIADO",
+        entidade: "broadcast_email",
+        detalhes: expect.stringContaining("Ana Souza (ana@example.com)"),
+      })
+    );
+  });
+
+  it("individual responde NOT_FOUND para alvo inexistente, sem enviar", async () => {
+    const { service, enviarEmail, criar } = setup({ alvo: null });
+    const result = await service.criarBroadcastEmail(
+      SESSION_ID,
+      INPUT_INDIVIDUAL
+    );
+    expect(result).toEqual({ success: false, reason: "NOT_FOUND" });
+    expect(enviarEmail).not.toHaveBeenCalled();
+    expect(criar).not.toHaveBeenCalled();
+  });
+
+  it("individual recusa nutricionista bloqueado, como no broadcast", async () => {
+    const { service, enviarEmail, criar } = setup({
+      alvo: adminRow({
+        id: NUTRI_A,
+        bloqueadoEm: new Date("2026-12-10T10:00:00.000Z"),
+        bloqueioMotivo: "Uso indevido da conta.",
+      }),
+    });
+    const result = await service.criarBroadcastEmail(
+      SESSION_ID,
+      INPUT_INDIVIDUAL
+    );
+    expect(result).toEqual({
+      success: false,
+      reason: "INVALID_INPUT",
+      mensagem:
+        "Este nutricionista está bloqueado e não recebe e-mails do administrador.",
+    });
+    expect(enviarEmail).not.toHaveBeenCalled();
+    expect(criar).not.toHaveBeenCalled();
+  });
+
+  it("individual recusa outro administrador e o próprio admin", async () => {
+    const outroAdmin = setup({
+      alvo: adminRow({ id: NUTRI_B, papel: "ADMINISTRADOR" }),
+    });
+    expect(
+      await outroAdmin.service.criarBroadcastEmail(SESSION_ID, {
+        ...INPUT_INDIVIDUAL,
+        destino: { tipo: "nutricionista", nutricionistaId: NUTRI_B },
+      })
+    ).toEqual({
+      success: false,
+      reason: "INVALID_INPUT",
+      mensagem:
+        "O e-mail individual só pode ser enviado para um nutricionista.",
+    });
+    expect(outroAdmin.enviarEmail).not.toHaveBeenCalled();
+
+    const siMesmo = setup({ alvo: adminRow({ id: ADMIN_ID }) });
+    expect(
+      await siMesmo.service.criarBroadcastEmail(SESSION_ID, {
+        ...INPUT_INDIVIDUAL,
+        destino: { tipo: "nutricionista", nutricionistaId: ADMIN_ID },
+      })
+    ).toEqual({
+      success: false,
+      reason: "INVALID_INPUT",
+      mensagem: "Você não pode enviar e-mail para você mesmo.",
+    });
+    expect(siMesmo.enviarEmail).not.toHaveBeenCalled();
+  });
+
+  it("individual com falha do SES registra status falha e audita", async () => {
+    const { service, record } = setup({
+      enviarEmail: async () => {
+        throw new Error("SES indisponível.");
+      },
+    });
+    const result = await service.criarBroadcastEmail(
+      SESSION_ID,
+      INPUT_INDIVIDUAL
+    );
+    expect(result.success).toBe(true);
+    if (!result.success) return;
+    expect(result.data.broadcast.status).toBe("falha");
+    expect(result.data.broadcast.enviados).toBe(0);
+    expect(result.data.broadcast.falhas).toBe(1);
+    expect(record).toHaveBeenCalledWith(
+      expect.objectContaining({ acao: "EMAIL_INDIVIDUAL_ENVIADO" })
+    );
+  });
+
   it("listarBroadcastsEmail devolve a página pedida", async () => {
     const listarOverride = vi.fn(async () => ({
       items: [
@@ -2393,6 +2550,18 @@ describe("adminService broadcast de e-mail", () => {
           enviados: 2,
           falhas: 0,
           status: "enviado" as const,
+          destinatarios: [
+            {
+              nutricionistaId: NUTRI_A,
+              nome: "Ana Souza",
+              email: "ana@example.com",
+            },
+            {
+              nutricionistaId: NUTRI_B,
+              nome: "Bruno Lima",
+              email: "bruno@example.com",
+            },
+          ],
           criadoEm: new Date("2026-12-13T10:00:00.000Z").toISOString(),
         },
       ],
@@ -2467,6 +2636,13 @@ describe("adminService — revalidação de papel no serviço (M9)", () => {
     expect(await service.metrics(SESSION_ID)).toEqual(recusado);
     expect(await service.getSenhaPadrao(SESSION_ID)).toEqual(recusado);
     expect(await service.emailStatus(SESSION_ID)).toEqual(recusado);
+    expect(
+      await service.criarBroadcastEmail(SESSION_ID, {
+        assunto: "Assunto",
+        texto: "Texto.",
+        destino: { tipo: "nutricionista", nutricionistaId: alvoId },
+      })
+    ).toEqual(recusado);
     expect(await service.listarBroadcastsEmail(SESSION_ID, 1, 20)).toEqual(recusado);
     expect(
       await service.iniciarPersona(SESSION_ID, alvoId)

@@ -65,6 +65,8 @@ export const AUDIT_ACTIONS = {
   PLANO_PACIENTE_DUPLICADO: "Plano do paciente duplicado",
   PLANO_PACIENTE_REFEICOES_ATUALIZADAS: "Refeições do plano atualizadas",
   AVISO_EXCLUIDO: "Aviso excluído",
+  EMAIL_BROADCAST_ENVIADO: "E-mail enviado para todos os nutricionistas",
+  EMAIL_INDIVIDUAL_ENVIADO: "E-mail individual enviado",
   SENHA_ALTERADA: "Senha alterada",
   SENHA_RESETADA_PELO_ADMIN: "Senha redefinida pelo administrador",
   SENHA_PADRAO_ALTERADA: "Senha padrão alterada",
@@ -102,4 +104,5 @@ export const AUDIT_ENTIDADES = {
   configuracoes: "Configurações",
   logo: "Logo",
   notificacao: "Notificação",
+  broadcast_email: "E-mail do administrador",
 } as const;
