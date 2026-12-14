@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import { SessionRepository } from "../repositories/sessionRepository.js";
 import { NutritionistRepository } from "../repositories/nutritionistRepository.js";
 import { SettingsRepository } from "../repositories/settingsRepository.js";
-import { ChangePasswordInput, DEFAULT_SETTINGS, NutritionistUpdate, SettingsUpdate, type User } from "@salgaapp/shared";
+import { ChangePasswordInput, DEFAULT_SETTINGS, NutritionistUpdate, SettingsUpdate, nomeComPrefixo, type PrefixoNome, type User } from "@salgaapp/shared";
 import type { AuditRecorder } from "./auditService.js";
 import { descreverAlteracoesConfiguracoes } from "./auditDetails.js";
 import { resolvePersonaOwner, comDetalhesPersona } from "./personaService.js";
@@ -153,7 +153,7 @@ export function createProfileService({
         acao: "PERFIL_ATUALIZADO",
         entidade: "perfil",
         entidadeId: nutritionistId,
-        detalhes: comDetalhesPersona(dono, result.nome),
+        detalhes: comDetalhesPersona(dono, nomeComPrefixo(result.nome, result.prefixoNome)),
       });
       return toUser(result);
     },
@@ -286,6 +286,7 @@ function toUser(profile: {
   id: string;
   email: string;
   nome: string;
+  prefixoNome: PrefixoNome | null;
   crn: string | null;
   logoPath: string | null;
   papel: "NUTRICIONISTA" | "ADMINISTRADOR";
@@ -293,6 +294,7 @@ function toUser(profile: {
   return {
     id: profile.id,
     nome: profile.nome,
+    prefixoNome: profile.prefixoNome,
     email: profile.email,
     role: profile.papel,
     crn: profile.crn,

@@ -141,7 +141,7 @@ export function createAuthService({ nutritionists, sessions, passwordResets, ema
         entidadeId: nutricionista.id,
       });
       return {
-        nutricionista: { id: nutricionista.id, email: nutricionista.email, nome: nutricionista.nome, role: nutricionista.papel },
+        nutricionista: { id: nutricionista.id, email: nutricionista.email, nome: nutricionista.nome, prefixoNome: nutricionista.prefixoNome, role: nutricionista.papel },
         session: await createSession(sessions, nutricionista.id),
         acesso: {
           bloqueado: false,

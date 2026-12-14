@@ -152,7 +152,7 @@ beforeEach(() => {
       return { pacientes: pacientesExemplo() };
     }
     if (url === "/me") {
-      return { nutricionista: { nome: "Dra. Ana Nutri", crn: "123456" } };
+      return { nutricionista: { nome: "Ana Nutri", prefixoNome: "dra", crn: "123456" } };
     }
     throw new Error(`URL não mockada: ${url}`);
   });
@@ -424,7 +424,7 @@ describe("ReportsPage", () => {
         expect.objectContaining({
           paciente: expect.objectContaining({ nome: "Maria Silva" }),
         }),
-        { nome: "Dra. Ana Nutri", crn: "123456" },
+        { nome: "Ana Nutri", prefixoNome: "dra", crn: "123456" },
       );
     });
     await waitFor(() => {

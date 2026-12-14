@@ -953,3 +953,11 @@
   `X-Forwarded-Proto: https`, regra do cookie `Secure` nos três
   cenários). Sem checagem visual (navegador) nesta PR — nenhuma tela
   mudou.
+
+## Prefixo Dr./Dra. no nome (2026-12-14)
+
+- **Pedido**: em Configurações, um controle junto ao campo de nome para adicionar o prefixo "Dr." ou "Dra." sem precisar escrever no nome; a pessoa escolhe, porque não há cadastro de sexo do nutricionista. Desenho aprovado: três opções — Nenhum / Dr. / Dra.
+- **Modelo**: prefixo guardado separado do nome (coluna `prefixo_nome`, enum `PrefixoNome` com `dr`/`dra`, null = nenhum; migração `20261214100000_prefixo_nome_dr_dra`). Contas existentes nascem sem prefixo e nenhum nome gravado muda. No deploy, a migração roda com `prisma migrate deploy` (o Docker já faz isso antes de subir a API).
+- **Exibição**: helper compartilhado `nomeComPrefixo(nome, prefixo)` no shared compõe "Dr. Nome"/"Dra. Nome" e **não duplica** quando o nome já começa com o prefixo escrito (com ou sem ponto, qualquer caixa — inclusive se for o outro prefixo, quem manda é o nome gravado). Aplicado na sidebar, na saudação do dashboard, no cabeçalho/assinatura/autor dos PDFs (recibos, extrato, relatórios) e na prévia do campo em Configurações > Conta. O campo de nome continua mostrando o nome puro.
+- **API**: `GET /me`, `PATCH /me` e a resposta do login levam `prefixoNome` explícito (`dr`/`dra`/null); o PATCH aceita só o prefixo e voltar para Nenhum é `null` (ausência do campo não muda nada). Nas respostas só de exibição do admin (lista/detalhe de usuários, métricas, financeiro e relatório da plataforma, persona), da auditoria e dos destinatários de aviso, o nome já sai composto da API — busca e ordenação continuam pelo nome puro no repositório.
+- **Fora da composição** (nome puro, de propósito): iniciais do avatar, nome de cobrança no Asaas, textos de auditoria já gravados (histórico) e e-mails (nenhum template saúda pelo nome; broadcast/aviso levam o texto do admin). Cadastro não pede prefixo — a escolha é feita depois, em Configurações.

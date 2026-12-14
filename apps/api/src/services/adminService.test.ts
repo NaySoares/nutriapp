@@ -24,6 +24,7 @@ function adminRow(
   return {
     id: "00000000-0000-4000-8000-000000000101",
     nome: "Ana Souza",
+    prefixoNome: null,
     email: "ana@example.com",
     crn: "CRN-3 12345",
     papel: "NUTRICIONISTA",
@@ -676,6 +677,38 @@ describe("calcularMetricasAdmin", () => {
         atualizadoEm: "2026-12-03T10:00:00.000Z",
       },
     ]);
+  });
+
+  it("compõe o prefixo Dr./Dra. no nome exibido, sem duplicar o já escrito", () => {
+    const assinatura = (status: "inadimplente" | "cancelada") => ({
+      planoId: "unico",
+      status,
+      currentPeriodEnd: null,
+      cancelamentoMotivo: null,
+      trialInicioEm: null,
+      trialFimEm: null,
+    });
+    const metricas = calcularMetricasAdmin(
+      [
+        adminRow({
+          nome: "Bruno",
+          prefixoNome: "dr",
+          email: "bruno@example.com",
+          assinatura: assinatura("inadimplente"),
+        }),
+        adminRow({
+          id: "00000000-0000-4000-8000-000000000103",
+          nome: "Dra. Carla",
+          prefixoNome: "dra",
+          email: "carla@example.com",
+          assinatura: assinatura("cancelada"),
+        }),
+      ],
+      new Date("2026-12-09T12:00:00.000Z")
+    );
+
+    expect(metricas.inadimplentes.usuarios[0]?.nome).toBe("Dr. Bruno");
+    expect(metricas.canceladosRecentes[0]?.nome).toBe("Dra. Carla");
   });
 
   it("conta o VIP como ativo e o teste expirado como sem plano", () => {
@@ -2434,6 +2467,7 @@ describe("adminService — revalidação de papel no serviço (M9)", () => {
           id: OWNER_ID,
           email: "nutri@exemplo.com",
           nome: "Nutri",
+          prefixoNome: null,
           crn: "12345",
           logoPath: null,
           papel: "NUTRICIONISTA" as const,

@@ -12,11 +12,17 @@ export * from "./domain/notification/index.js";
 export * from "./domain/prontuario/index.js";
 export * from "./domain/lembrete/index.js";
 
-export type { User, Papel } from "./domain/nutritionist/index.js";
+export type { User, Papel, PrefixoNome } from "./domain/nutritionist/index.js";
 export {
   PAPEL_NUTRICIONISTA,
   PAPEL_ADMINISTRADOR,
   PAPEIS,
+  PREFIXO_DR,
+  PREFIXO_DRA,
+  PREFIXOS_NOME,
+  PREFIXO_NOME_LABELS,
+  nomeComPrefixo,
+  prefixoNomeSchema,
 } from "./domain/nutritionist/index.js";
 export type {
   Atendimentos,

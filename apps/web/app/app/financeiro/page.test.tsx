@@ -160,7 +160,7 @@ function setupApi() {
     if (url.startsWith("/finance/evolution")) return { evolucao };
     if (url.startsWith("/finance/recurring")) return { recorrencias };
     if (url === "/me") {
-      return { nutricionista: { nome: "Ana Nutri", crn: "123456" } };
+      return { nutricionista: { nome: "Ana Nutri", prefixoNome: "dra", crn: "123456" } };
     }
     if (url.startsWith("/patients")) {
       return {
@@ -365,7 +365,7 @@ describe("FinancePage", () => {
     await waitFor(() => {
       expect(gerarReciboPdf).toHaveBeenCalledWith(
         expect.objectContaining({ id: "lancamento-1" }),
-        { nome: "Ana Nutri", crn: "123456" },
+        { nome: "Ana Nutri", prefixoNome: "dra", crn: "123456" },
       );
     });
     expect(baixarBlob).toHaveBeenCalledWith(
@@ -417,7 +417,7 @@ describe("FinancePage", () => {
         expect.arrayContaining([
           expect.objectContaining({ id: "lancamento-1" }),
         ]),
-        { nome: "Ana Nutri", crn: "123456" },
+        { nome: "Ana Nutri", prefixoNome: "dra", crn: "123456" },
       );
     });
     expect(baixarBlob).toHaveBeenCalledWith(

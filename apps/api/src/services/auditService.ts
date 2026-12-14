@@ -1,3 +1,4 @@
+import { nomeComPrefixo } from "@salgaapp/shared";
 import type {
   AuditListFilters,
   AuditRecordInput,
@@ -40,9 +41,31 @@ export function createAuditService({ audit }: { audit: AuditRepository }) {
           audit.listUsers(base),
         ]);
 
+      // Nome de exibição com prefixo (Dr./Dra.) composto na API: a
+      // auditoria só exibe o nome; a ordenação da lista de usuários
+      // continua pelo nome puro no repositório.
+      const itemsComPrefixo = items.map((item) => ({
+        ...item,
+        nutricionista: item.nutricionista
+          ? {
+              id: item.nutricionista.id,
+              nome: nomeComPrefixo(
+                item.nutricionista.nome,
+                item.nutricionista.prefixoNome
+              ),
+              email: item.nutricionista.email,
+            }
+          : item.nutricionista,
+      }));
+      const usuariosComPrefixo = usuarios.map((usuario) => ({
+        id: usuario.id,
+        nome: nomeComPrefixo(usuario.nome, usuario.prefixoNome),
+        email: usuario.email,
+      }));
+
       return {
         auditoria: {
-          items,
+          items: itemsComPrefixo,
           page: filters.page,
           pageSize: filters.pageSize,
           total,
@@ -52,7 +75,7 @@ export function createAuditService({ audit }: { audit: AuditRepository }) {
           loginsSucesso,
           loginsFalha,
           usuariosAtivos: usuarios.length,
-          usuarios,
+          usuarios: usuariosComPrefixo,
         },
       };
     },

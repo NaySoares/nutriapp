@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { prefixoNomeSchema } from "../nutritionist/schemas.js";
 
 export const registerSchema = z.object({
   email: z.string().trim().email().max(320),
@@ -80,6 +81,7 @@ export const loginResponseSchema = z.object({
     id: z.string().uuid(),
     email: z.string().email(),
     nome: z.string(),
+    prefixoNome: prefixoNomeSchema,
     role: z.enum(["NUTRICIONISTA", "ADMINISTRADOR"]),
   }),
   acesso: acessoUsuarioSchema,
@@ -102,6 +104,7 @@ export const meResponseSchema = z.object({
   nutricionista: z.object({
     id: z.string().uuid(),
     nome: z.string(),
+    prefixoNome: prefixoNomeSchema,
     email: z.string().email(),
     role: z.enum(["NUTRICIONISTA", "ADMINISTRADOR"]),
     crn: z.string().nullable(),

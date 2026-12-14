@@ -44,7 +44,7 @@ export function createAuditRepository(db: Db) {
         db.auditoriaAcesso.findMany({
           where,
           include: {
-            nutricionista: { select: { id: true, nome: true, email: true } },
+            nutricionista: { select: { id: true, nome: true, prefixoNome: true, email: true } },
           },
           orderBy: { ocorridoEm: "desc" },
           skip: (filters.page - 1) * filters.pageSize,
@@ -76,7 +76,7 @@ export function createAuditRepository(db: Db) {
       if (ids.length === 0) return [];
       return db.nutricionista.findMany({
         where: { id: { in: ids } },
-        select: { id: true, nome: true, email: true },
+        select: { id: true, nome: true, prefixoNome: true, email: true },
         orderBy: { nome: "asc" },
       });
     },

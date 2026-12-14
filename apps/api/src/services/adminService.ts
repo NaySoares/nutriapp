@@ -1,5 +1,6 @@
 import {
   PLANOS_ASSINATURA,
+  nomeComPrefixo,
   statusAssinaturaEfetivo,
   type AdminFinanceiroQuery,
   type AdminFinanceiroResponse,
@@ -76,11 +77,22 @@ function planoPorId(planoId: string | null) {
   return PLANOS_ASSINATURA.find((plano) => plano.id === planoId);
 }
 
+/**
+ * Nome de exibição nas respostas do admin (listas, métricas, persona):
+ * prefixo Dr./Dra. composto na API, porque esses payloads são só de
+ * exibição. Busca e ordenação continuam pelo nome puro (repositório e
+ * sorts sobre `row.nome` antes do map). O perfil do próprio usuário
+ * (GET /me, login) leva `prefixoNome` explícito — ver docs/decisoes.md.
+ */
+function nomeExibicao(row: Pick<AdminUserRow, "nome" | "prefixoNome">): string {
+  return nomeComPrefixo(row.nome, row.prefixoNome);
+}
+
 function toAdminUsuario(row: AdminUserRow): AdminUsuario {
   const plano = planoPorId(row.assinatura?.planoId ?? null);
   return {
     id: row.id,
-    nome: row.nome,
+    nome: nomeExibicao(row),
     email: row.email,
     crn: row.crn,
     papel: row.papel,
@@ -152,7 +164,7 @@ export function calcularMetricasAdmin(
         .filter((row) => row.assinatura?.status === "inadimplente")
         .map((row) => ({
           id: row.id,
-          nome: row.nome,
+          nome: nomeExibicao(row),
           email: row.email,
           planoNome: planoPorId(row.assinatura?.planoId ?? null)?.nome ?? null,
           renovacaoEm: row.assinatura?.currentPeriodEnd
@@ -174,7 +186,7 @@ export function calcularMetricasAdmin(
       .slice(0, 5)
       .map((row) => ({
         id: row.id,
-        nome: row.nome,
+        nome: nomeExibicao(row),
         email: row.email,
         planoNome: planoPorId(row.assinatura?.planoId ?? null)?.nome ?? null,
         atualizadoEm: row.atualizadoEm.toISOString(),
@@ -331,7 +343,7 @@ export function calcularFinanceiroAdmin(
     )
     .map((item) => ({
       id: item.usuario.id,
-      nome: item.usuario.nome,
+      nome: nomeExibicao(item.usuario),
       email: item.usuario.email,
       trialFimEm: item.assinatura.trialFimEm as Date,
       diasRestantes: diasRestantes(
@@ -348,16 +360,16 @@ export function calcularFinanceiroAdmin(
 
   const vips = input.usuarios
     .filter((row) => statusEfetivoDaLinha(row, agora) === "vip")
+    .sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"))
     .map((row) => {
       const assinatura = assinaturaPorUsuario.get(row.id);
       return {
         id: row.id,
-        nome: row.nome,
+        nome: nomeExibicao(row),
         email: row.email,
         concedidoEm: (assinatura?.atualizadoEm ?? row.criadoEm).toISOString(),
       };
-    })
-    .sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
+    });
 
   const cobrancasPorUsuario = new Map<string, typeof cobrancas>();
   for (const row of cobrancas) {
@@ -376,7 +388,7 @@ export function calcularFinanceiroAdmin(
         .sort((a, b) => a.vencimento.getTime() - b.vencimento.getTime());
       return {
         id: row.id,
-        nome: row.nome,
+        nome: nomeExibicao(row),
         email: row.email,
         valorVencido: vencidasDoUsuario.reduce(
           (total, cobranca) => total + cobranca.valor,
@@ -419,7 +431,7 @@ export function calcularFinanceiroAdmin(
         .sort((a, b) => a.vencimento.getTime() - b.vencimento.getTime())[0];
       return {
         id: row.id,
-        nome: row.nome,
+        nome: nomeExibicao(row),
         email: row.email,
         statusPagamento: statusEfetivoDaLinha(row, agora),
         recebidoNoMes,
@@ -446,7 +458,7 @@ export function calcularFinanceiroAdmin(
       return {
         id: row.id,
         nutricionistaId,
-        nutricionistaNome: usuarioPorId.get(nutricionistaId)?.nome ?? "",
+        nutricionistaNome: (() => { const u = usuarioPorId.get(nutricionistaId); return u ? nomeExibicao(u) : ""; })(),
         valor: row.valor,
         vencimento: row.vencimento.toISOString().slice(0, 10),
         formaPagamento: row.formaPagamento,
@@ -665,7 +677,7 @@ export function calcularRelatorioPlataforma(
       .sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"))
       .map((row) => ({
         id: row.id,
-        nome: row.nome,
+        nome: nomeExibicao(row),
         email: row.email,
         statusPagamento: statusEfetivoDaLinha(row, agora),
         pacientesAtivos:
@@ -1404,7 +1416,7 @@ export function createAdminService({
         data: {
           persona: {
             nutricionistaId: alvo.id,
-            nome: alvo.nome,
+            nome: nomeExibicao(alvo),
             email: alvo.email,
           },
         },
@@ -1453,7 +1465,7 @@ export function createAdminService({
         data: {
           persona: {
             nutricionistaId: alvo.id,
-            nome: alvo.nome,
+            nome: nomeExibicao(alvo),
             email: alvo.email,
           },
         },

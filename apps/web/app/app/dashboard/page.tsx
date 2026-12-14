@@ -31,6 +31,7 @@ import {
   STATUS_AGENDAMENTO_LABELS,
   TIPOS_CONSULTA_LABELS,
   mesAnterior,
+  nomeComPrefixo,
   perfilClinicoResponseSchema,
   relatorioOverviewResponseSchema,
   type AppointmentRecord,
@@ -370,7 +371,7 @@ export default function DashboardPage() {
           <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
             <div>
               <h1 className="text-[25px] font-bold tracking-[-1px]">
-                Bom dia, {user?.nome}.
+                Bom dia, {user ? nomeComPrefixo(user.nome, user.prefixoNome) : ''}.
               </h1>
               <p className="mt-1.5 text-[12px] text-[var(--muted)]">
                 Aqui está o resumo da sua clínica para hoje.

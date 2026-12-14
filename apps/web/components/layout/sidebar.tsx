@@ -5,7 +5,7 @@ import type { LucideIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { usePathname, useRouter } from 'next/navigation';
 import { toast } from "sonner";
-import { subscriptionResponseSchema, type SubscriptionResponse } from "@salgaapp/shared";
+import { nomeComPrefixo, subscriptionResponseSchema, type SubscriptionResponse } from "@salgaapp/shared";
 import { useAuthStore } from "../../stores/auth-store";
 import { apiRequest } from "../../lib/api";
 import { getInitials } from "../../utils/name";
@@ -254,7 +254,7 @@ export function SideBar({ open, onClose }: { open: boolean; onClose: () => void 
               </div>
               <div className="min-w-0 flex-1">
                 <div className="truncate text-[12px] font-bold">
-                  {user.nome}
+                  {nomeComPrefixo(user.nome, user.prefixoNome)}
                 </div>
                 <div className="mt-0.5 text-[10px] text-[var(--muted)]">
                   {user.role === "ADMINISTRADOR" ? "Administrador" : "Nutricionista clínico"}

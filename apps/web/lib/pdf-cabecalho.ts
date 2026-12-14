@@ -1,8 +1,11 @@
+import type { PrefixoNome } from "@salgaapp/shared";
 import { api } from "./api";
 
 /** Dados do consultório usados no cabeçalho dos PDFs (nome e CRN). */
 export type PerfilConsultorio = {
   nome: string;
+  /** Prefixo de exibição ("dr"/"dra"); null/ausente = nenhum. */
+  prefixoNome?: PrefixoNome | null;
   crn: string | null;
   /** Logo do consultório (data URL PNG + proporção largura/altura). Null sem logo. */
   logo?: { dataUrl: string; proporcao: number } | null;

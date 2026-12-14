@@ -39,6 +39,7 @@ function nutritionistsMock(
       email: EMAIL,
       senhaHash: "hash",
       nome: "Maria",
+      prefixoNome: null,
       crn: null,
       logoPath: null,
       papel: "NUTRICIONISTA",
@@ -53,6 +54,7 @@ function nutritionistsMock(
       id: OWNER_ID,
       email,
       nome: "Maria",
+      prefixoNome: null,
       crn: null,
       logoPath: null,
       papel: "NUTRICIONISTA",
@@ -60,6 +62,7 @@ function nutritionistsMock(
     resetPasswordToDefault: async () => ({
       id: OWNER_ID,
       nome: "Maria",
+      prefixoNome: null,
       email: EMAIL,
       crn: null,
       papel: "NUTRICIONISTA" as const,
@@ -76,6 +79,7 @@ function nutritionistsMock(
       id: OWNER_ID,
       email: EMAIL,
       nome: "Maria",
+      prefixoNome: null,
       crn: "CRN-1",
       logoPath: null,
       papel: "NUTRICIONISTA",
@@ -84,6 +88,7 @@ function nutritionistsMock(
       id: OWNER_ID,
       email: EMAIL,
       nome: "Maria",
+      prefixoNome: null,
       crn: "CRN-1",
       logoPath: null,
       papel: "NUTRICIONISTA",
@@ -92,6 +97,7 @@ function nutritionistsMock(
       id: OWNER_ID,
       email: EMAIL,
       nome: "Maria",
+      prefixoNome: null,
       crn: "CRN-1",
       logoPath,
       papel: "NUTRICIONISTA",
@@ -108,6 +114,7 @@ function nutritionistsMock(
     ) => ({
       id,
       nome: "Maria",
+      prefixoNome: null,
       email: EMAIL,
       crn: "CRN-1",
       papel,
@@ -122,6 +129,7 @@ function nutritionistsMock(
     bloquear: async (id: string, motivo: string) => ({
       id,
       nome: "Maria",
+      prefixoNome: null,
       email: EMAIL,
       crn: "CRN-1",
       papel: "NUTRICIONISTA" as const,
@@ -136,6 +144,7 @@ function nutritionistsMock(
     desbloquear: async (id: string) => ({
       id,
       nome: "Maria",
+      prefixoNome: null,
       email: EMAIL,
       crn: "CRN-1",
       papel: "NUTRICIONISTA" as const,
@@ -203,6 +212,7 @@ describe("profileService.getProfile", () => {
       id: OWNER_ID,
       email: EMAIL,
       nome: "Maria",
+      prefixoNome: null,
       crn: "CRN-1",
       role: "NUTRICIONISTA",
       logoPath: null,
@@ -232,6 +242,7 @@ describe("profileService.updateProfile", () => {
           id: OWNER_ID,
           email: EMAIL,
           nome: "Maria Souza",
+          prefixoNome: null,
           crn: "CRN-1",
           logoPath: null,
           papel: "NUTRICIONISTA",
@@ -249,10 +260,49 @@ describe("profileService.updateProfile", () => {
       id: OWNER_ID,
       email: EMAIL,
       nome: "Maria Souza",
+      prefixoNome: null,
       crn: "CRN-1",
       role: "NUTRICIONISTA",
       logoPath: null,
     });
+  });
+
+  it("grava o prefixo Dr./Dra. separado do nome e devolve no perfil", async () => {
+    const recebidos: unknown[] = [];
+    const service = createProfileService({
+      sessions: sessionsMock(OWNER_ID),
+      nutritionists: nutritionistsMock({
+        updateProfile: async (_id, data) => {
+          recebidos.push(data);
+          return {
+            id: OWNER_ID,
+            email: EMAIL,
+            nome: "Maria Souza",
+            prefixoNome: data.prefixoNome ?? null,
+            crn: "CRN-1",
+            logoPath: null,
+            papel: "NUTRICIONISTA" as const,
+          };
+        },
+      }),
+      settings: settingsMock(),
+      storage: storageMock(),
+    });
+
+    const comPrefixo = await service.updateProfile(SESSION_ID, {
+      nome: "Maria Souza",
+      prefixoNome: "dra",
+    });
+    expect(recebidos[0]).toEqual({ nome: "Maria Souza", prefixoNome: "dra" });
+    expect(comPrefixo?.nome).toBe("Maria Souza");
+    expect(comPrefixo?.prefixoNome).toBe("dra");
+
+    // Voltar para "Nenhum" é prefixoNome null (não ausência do campo).
+    const semPrefixo = await service.updateProfile(SESSION_ID, {
+      prefixoNome: null,
+    });
+    expect(recebidos[1]).toEqual({ prefixoNome: null });
+    expect(semPrefixo?.prefixoNome).toBeNull();
   });
 });
 
@@ -290,6 +340,7 @@ describe("profileService.uploadLogo", () => {
             id: OWNER_ID,
             email: EMAIL,
             nome: "Maria",
+            prefixoNome: null,
             crn: "CRN-1",
             logoPath,
             papel: "NUTRICIONISTA",
@@ -352,6 +403,7 @@ describe("profileService.getLogo", () => {
           id: OWNER_ID,
           email: EMAIL,
           nome: "Maria",
+          prefixoNome: null,
           crn: "CRN-1",
           logoPath: "logos/owner-id/logo.jpg",
           papel: "NUTRICIONISTA",
@@ -390,6 +442,7 @@ describe("profileService.removeLogo", () => {
           id: OWNER_ID,
           email: EMAIL,
           nome: "Maria",
+          prefixoNome: null,
           crn: "CRN-1",
           logoPath: "logos/owner-id/logo-antiga.jpg",
           papel: "NUTRICIONISTA",
@@ -400,6 +453,7 @@ describe("profileService.removeLogo", () => {
             id: OWNER_ID,
             email: EMAIL,
             nome: "Maria",
+            prefixoNome: null,
             crn: "CRN-1",
             logoPath,
             papel: "NUTRICIONISTA",
@@ -700,6 +754,7 @@ describe("profileService — auditoria", () => {
           id: OWNER_ID,
           email: EMAIL,
           nome: "Maria Souza",
+          prefixoNome: null,
           crn: "CRN-1",
           logoPath: null,
           papel: "NUTRICIONISTA",
@@ -835,6 +890,7 @@ describe("profileService.getAcesso", () => {
     row: {
       id: string;
       nome: string;
+      prefixoNome: "dr" | "dra" | null;
       email: string;
       crn: string | null;
       papel: "NUTRICIONISTA" | "ADMINISTRADOR";
@@ -866,6 +922,7 @@ describe("profileService.getAcesso", () => {
   const baseRow = {
     id: OWNER_ID,
     nome: "Maria",
+    prefixoNome: null,
     email: EMAIL,
     crn: "CRN-1",
     papel: "NUTRICIONISTA" as const,
@@ -968,6 +1025,7 @@ describe("profileService em modo persona", () => {
             id: ADMIN_ID,
             email: "admin@salgaapp.local",
             nome: "Admin",
+            prefixoNome: null,
             crn: null,
             logoPath: null,
             papel: "ADMINISTRADOR" as const,
@@ -977,6 +1035,7 @@ describe("profileService em modo persona", () => {
             id: ALVO_ID,
             email: "ana@example.com",
             nome: "Ana Souza",
+            prefixoNome: "dra" as const,
             crn: "CRN-3 12345",
             logoPath: null,
             papel: "NUTRICIONISTA" as const,
@@ -1012,6 +1071,7 @@ describe("profileService em modo persona", () => {
       id: ALVO_ID,
       email: "ana@example.com",
       nome: "Ana Souza",
+      prefixoNome: "dra",
       crn: "CRN-3 12345",
       role: "NUTRICIONISTA",
       logoPath: null,

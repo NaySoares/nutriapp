@@ -40,6 +40,7 @@ vi.mock("sonner", () => ({
 const user: User = {
   id: "nutri-1",
   nome: "Ana Souza",
+  prefixoNome: null,
   email: "ana@example.com",
   role: "NUTRICIONISTA",
   crn: "CRN-123",

@@ -39,6 +39,7 @@ import {
   LEMBRETE_CANAL_LABELS,
   PLANOS_ASSINATURA,
   formatarExpediente,
+  nomeComPrefixo,
   metodoPagamentoResponseSchema,
   parseFoodCsv,
   settingsResponseSchema,
@@ -48,6 +49,7 @@ import {
   type FormaPagamentoAssinatura,
   type LembreteCanal,
   type PlanoAssinatura,
+  type PrefixoNome,
   type Settings,
   type User,
 } from '@salgaapp/shared';
@@ -365,6 +367,8 @@ function SettingsPageContent() {
   const [form, setForm] = useState<Settings>(DEFAULT_SETTINGS);
 
   const [nome, setNome] = useState('');
+  // Prefixo de exibição do nome (Nenhum/Dr./Dra.), guardado separado.
+  const [prefixoNome, setPrefixoNome] = useState<PrefixoNome | null>(null);
   const [crn, setCrn] = useState('');
   const [senhaAtual, setSenhaAtual] = useState('');
   const [senhaNova, setSenhaNova] = useState('');
@@ -392,6 +396,8 @@ function SettingsPageContent() {
   // Snapshot do último estado salvo, para o aviso de alterações não salvas.
   const [savedForm, setSavedForm] = useState<Settings | null>(null);
   const [savedNome, setSavedNome] = useState('');
+  const [savedPrefixoNome, setSavedPrefixoNome] =
+    useState<PrefixoNome | null>(null);
   const [savedCrn, setSavedCrn] = useState('');
   const [pendingTab, setPendingTab] = useState<TabName | null>(null);
 
@@ -464,6 +470,8 @@ function SettingsPageContent() {
         setUser(nutricionista);
         setNome(nutricionista.nome);
         setSavedNome(nutricionista.nome);
+        setPrefixoNome(nutricionista.prefixoNome ?? null);
+        setSavedPrefixoNome(nutricionista.prefixoNome ?? null);
         setCrn(somenteDigitos(nutricionista.crn ?? ''));
         setSavedCrn(somenteDigitos(nutricionista.crn ?? ''));
         setForm(configuracoes);
@@ -598,6 +606,7 @@ function SettingsPageContent() {
     savedForm !== null &&
     (JSON.stringify(form) !== JSON.stringify(savedForm) ||
       nome !== savedNome ||
+      prefixoNome !== savedPrefixoNome ||
       crn !== savedCrn ||
       senhaAtual !== '' ||
       senhaNova !== '' ||
@@ -676,6 +685,7 @@ function SettingsPageContent() {
   function discardChanges() {
     if (savedForm) setForm(savedForm);
     setNome(savedNome);
+    setPrefixoNome(savedPrefixoNome);
     setCrn(savedCrn);
     setSenhaAtual('');
     setSenhaNova('');
@@ -759,7 +769,7 @@ function SettingsPageContent() {
     try {
       const response = await apiRequest<{ nutricionista: User }>('/me', {
         method: 'PATCH',
-        data: { nome: nome.trim(), crn: crn.trim() || null },
+        data: { nome: nome.trim(), prefixoNome, crn: crn.trim() || null },
       });
       setUser(response.nutricionista);
       // Em persona, o perfil salvo é o do alvo: a identidade do admin
@@ -767,10 +777,13 @@ function SettingsPageContent() {
       if (!persona) {
         updateStoreUser({
           nome: response.nutricionista.nome,
+          prefixoNome: response.nutricionista.prefixoNome ?? null,
           crn: response.nutricionista.crn,
         });
       }
       setSavedNome(response.nutricionista.nome);
+      setPrefixoNome(response.nutricionista.prefixoNome ?? null);
+      setSavedPrefixoNome(response.nutricionista.prefixoNome ?? null);
       setSavedCrn(somenteDigitos(response.nutricionista.crn ?? ''));
       toast.success('Dados da conta atualizados.');
     } catch (reason) {
@@ -1502,15 +1515,38 @@ function SettingsPageContent() {
                             Nome
                           </div>
                           <div className="mt-1 text-[11px] text-[var(--muted)]">
-                            Nome exibido nos planos e recibos.
+                            Nome exibido nos planos e recibos. Escolha o
+                            prefixo para não precisar escrever no nome
+                            {nome.trim()
+                              ? `: ${nomeComPrefixo(nome, prefixoNome)}`
+                              : '.'}
                           </div>
                         </div>
-                        <input
-                          type="text"
-                          value={nome}
-                          onChange={(e) => setNome(e.target.value)}
-                          className="rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2.5 text-[11px] text-[var(--ink-soft)] sm:w-[220px]"
-                        />
+                        <div className="flex gap-2 sm:w-[320px]">
+                          <select
+                            aria-label="Prefixo do nome"
+                            value={prefixoNome ?? ''}
+                            onChange={(e) =>
+                              setPrefixoNome(
+                                e.target.value === ''
+                                  ? null
+                                  : (e.target.value as PrefixoNome),
+                              )
+                            }
+                            className="w-[92px] shrink-0 rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2.5 text-[11px] text-[var(--ink-soft)]"
+                          >
+                            <option value="">Nenhum</option>
+                            <option value="dr">Dr.</option>
+                            <option value="dra">Dra.</option>
+                          </select>
+                          <input
+                            type="text"
+                            aria-label="Nome"
+                            value={nome}
+                            onChange={(e) => setNome(e.target.value)}
+                            className="min-w-0 flex-1 rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2.5 text-[11px] text-[var(--ink-soft)]"
+                          />
+                        </div>
                       </div>
                       <div className="flex flex-col gap-3 py-5 sm:flex-row sm:items-center sm:justify-between">
                         <div>

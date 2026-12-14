@@ -105,6 +105,7 @@ describe("auditService.list", () => {
         nutricionista: {
           id: OWNER_ID,
           nome: "Maria",
+          prefixoNome: null,
           email: "maria@example.com",
         },
       },
@@ -119,15 +120,31 @@ describe("auditService.list", () => {
               ? 2
               : 9,
         listUsers: async () => [
-          { id: OWNER_ID, nome: "Maria", email: "maria@example.com" },
-          { id: OTHER_ID, nome: "João", email: "joao@example.com" },
+          { id: OWNER_ID, nome: "Maria", prefixoNome: null, email: "maria@example.com" },
+          { id: OTHER_ID, nome: "João", prefixoNome: "dr" as const, email: "joao@example.com" },
         ],
       }),
     });
 
     const result = await service.list({ page: 1, pageSize: 20 });
 
-    expect(result.auditoria).toEqual({ items, page: 1, pageSize: 20, total: 1 });
+    // O nome sai composto com o prefixo e sem o campo cru: Maria não
+    // tem prefixo; João tem "dr" e aparece como "Dr. João" no resumo.
+    expect(result.auditoria).toEqual({
+      items: [
+        {
+          ...items[0],
+          nutricionista: {
+            id: OWNER_ID,
+            nome: "Maria",
+            email: "maria@example.com",
+          },
+        },
+      ],
+      page: 1,
+      pageSize: 20,
+      total: 1,
+    });
     expect(result.resumo).toEqual({
       totalEventos: 9,
       loginsSucesso: 7,
@@ -135,7 +152,7 @@ describe("auditService.list", () => {
       usuariosAtivos: 2,
       usuarios: [
         { id: OWNER_ID, nome: "Maria", email: "maria@example.com" },
-        { id: OTHER_ID, nome: "João", email: "joao@example.com" },
+        { id: OTHER_ID, nome: "Dr. João", email: "joao@example.com" },
       ],
     });
   });
