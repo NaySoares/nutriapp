@@ -30,17 +30,6 @@ vi.mock("./relatorio-paciente-pdf", () => ({
 
 import { gerarRelatorioPacientePdf } from "./relatorio-paciente-pdf";
 
-function evolucaoExemplo() {
-  return {
-    inicio: "2026-12-01",
-    fim: "2026-12-31",
-    pacientesComMedicoes: 3,
-    pacientesComEvolucao: 2,
-    variacaoMediaPesoKg: -1.2,
-    variacaoMediaImc: -0.4,
-  };
-}
-
 function relatorioPacienteExemplo() {
   return {
     inicio: "2026-12-01",
@@ -141,9 +130,6 @@ beforeEach(() => {
   apiMock.apiRequest.mockImplementation(async (url: string) => {
     if (url.startsWith("/reports/overview")) {
       return { relatorio: relatorioExemplo() };
-    }
-    if (url.startsWith("/reports/clinical-evolution")) {
-      return { evolucao: evolucaoExemplo() };
     }
     if (url.startsWith("/reports/patients/")) {
       return { relatorio: relatorioPacienteExemplo() };
@@ -254,9 +240,6 @@ describe("ReportsPage", () => {
       if (url.startsWith("/reports/overview")) {
         throw new Error("falha");
       }
-      if (url.startsWith("/reports/clinical-evolution")) {
-        return { evolucao: evolucaoExemplo() };
-      }
       if (url.startsWith("/patients")) {
         return { pacientes: pacientesExemplo() };
       }
@@ -280,9 +263,6 @@ describe("ReportsPage", () => {
             data: { message: "Route GET:/reports/overview not found" },
           },
         };
-      }
-      if (url.startsWith("/reports/clinical-evolution")) {
-        return { evolucao: evolucaoExemplo() };
       }
       if (url.startsWith("/patients")) {
         return { pacientes: pacientesExemplo() };
@@ -326,51 +306,24 @@ describe("ReportsPage", () => {
     );
   });
 
-  it("mostra a evolução clínica média na aba Pacientes", async () => {
+  it("não mostra a evolução clínica agregada na aba Pacientes", async () => {
     render(<ReportsPage />);
     fireEvent.click(screen.getByRole("button", { name: "Pacientes" }));
 
     await waitFor(() => {
-      expect(screen.getByText("Evolução clínica média")).toBeInTheDocument();
+      expect(screen.getByText("Relatório por paciente")).toBeInTheDocument();
     });
-    expect(screen.getByText("Pacientes com medições")).toBeInTheDocument();
-    expect(screen.getByText("Pacientes com evolução")).toBeInTheDocument();
-    expect(screen.getByText("Variação média de peso")).toBeInTheDocument();
-    expect(screen.getByText("Variação média de IMC")).toBeInTheDocument();
-    expect(screen.getByText(/1,2 kg/)).toBeInTheDocument();
-    expect(screen.getByText(/0,40/)).toBeInTheDocument();
-  });
-
-  it("mostra o estado vazio da evolução clínica sem medições", async () => {
-    apiMock.apiRequest.mockImplementation(async (url: string) => {
-      if (url.startsWith("/reports/overview")) {
-        return { relatorio: relatorioExemplo() };
-      }
-      if (url.startsWith("/reports/clinical-evolution")) {
-        return {
-          evolucao: {
-            inicio: "2026-12-01",
-            fim: "2026-12-31",
-            pacientesComMedicoes: 0,
-            pacientesComEvolucao: 0,
-            variacaoMediaPesoKg: null,
-            variacaoMediaImc: null,
-          },
-        };
-      }
-      if (url.startsWith("/patients")) {
-        return { pacientes: pacientesExemplo() };
-      }
-      throw new Error(`URL não mockada: ${url}`);
-    });
-    render(<ReportsPage />);
-    fireEvent.click(screen.getByRole("button", { name: "Pacientes" }));
-
-    await waitFor(() => {
-      expect(
-        screen.getByText(/Nenhuma medição registrada no período\./),
-      ).toBeInTheDocument();
-    });
+    expect(
+      screen.queryByText("Evolução clínica média"),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByText("Variação média de peso"),
+    ).not.toBeInTheDocument();
+    expect(
+      apiMock.apiRequest.mock.calls.some(([url]) =>
+        String(url).startsWith("/reports/clinical-evolution"),
+      ),
+    ).toBe(false);
   });
 
   it("leva para a Agenda com o filtro de falta ao revisar faltas e cancelamentos", async () => {

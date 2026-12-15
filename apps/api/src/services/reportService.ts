@@ -1,5 +1,4 @@
 import {
-  calcularEvolucaoClinica,
   calcularPacientesEmRisco,
   calcularTaxa,
   calcularTaxaOcupacao,
@@ -10,7 +9,6 @@ import {
   minutosExpedientePorDia,
 } from "@salgaapp/shared";
 import type {
-  EvolucaoClinicaResult,
   FormaPagamento,
   PerfilClinicoResult,
   RelatorioOverviewResult,
@@ -222,38 +220,6 @@ export function createReportService({
       };
 
       return { success: true, data };
-    },
-
-    /**
-     * Evolução clínica média do período, lida direto da tabela `medicoes`.
-     * O CRUD de medições está desativado (será substituído), então na
-     * prática o bloco fica sem dados até o novo fluxo existir — o agregado
-     * volta zerado e a tela mostra isso, sem inventar medições.
-     */
-    async clinicalEvolution(
-      sessionId: string,
-      inicio: string,
-      fim: string,
-      personaAlvoId?: string | null
-    ): Promise<EvolucaoClinicaResult> {
-      const dono = await resolvePersonaOwner({ sessions, nutritionists }, sessionId, personaAlvoId);
-      if (!dono.success) return dono;
-      const ownerId = dono.ownerId;
-
-      const medicoes = await reports.findMeasurementsInPeriod(ownerId, {
-        inicio,
-        fim,
-      });
-      const agregado = calcularEvolucaoClinica(
-        medicoes.map((row) => ({
-          pacienteId: row.pacienteId,
-          data: paraData(row.data),
-          pesoKg: row.pesoKg.toNumber(),
-          imc: row.imc.toNumber(),
-        })),
-      );
-
-      return { success: true, data: { inicio, fim, ...agregado } };
     },
 
     /**

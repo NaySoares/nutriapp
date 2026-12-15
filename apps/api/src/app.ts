@@ -483,7 +483,6 @@ export async function buildApp(
     privateApp.delete("/finance/recurring/:id", finance.removeRecurring);
 
     privateApp.get("/reports/overview", reports.overview);
-    privateApp.get("/reports/clinical-evolution", reports.clinicalEvolution);
     privateApp.get("/reports/clinical-profile", reports.clinicalProfile);
     privateApp.get("/reports/patients/:id", reports.patientReport);
 
