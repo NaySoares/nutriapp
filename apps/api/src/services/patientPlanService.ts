@@ -1,4 +1,5 @@
 import {
+  nomeComPrefixo,
   type CreatePlanoPacienteResult,
   type DeletePlanoPacienteResult,
   type DuplicatePlanoPacienteResult,
@@ -23,6 +24,10 @@ import { resolverRefeicoesParaSnapshot } from "./mealSnapshotResolver.js";
 import type { AuditRecorder } from "./auditService.js";
 import type { NutritionistRepository } from "../repositories/nutritionistRepository.js";
 import { resolvePersonaOwner, comDetalhesPersona } from "./personaService.js";
+import {
+  sendPlanoAlimentarEmail,
+  type PlanoAlimentarEmail,
+} from "../email.js";
 
 type PatientPlanServiceDependencies = {
   sessions: SessionRepository;
@@ -34,7 +39,34 @@ type PatientPlanServiceDependencies = {
   nutritionists?: NutritionistRepository;
   // Opcional: sem ele o serviço funciona, só não registra auditoria.
   audit?: AuditRecorder;
+  // Injetável para teste (SES fake); padrão é o envio real.
+  enviarEmailPlano?: (input: PlanoAlimentarEmail) => Promise<void>;
 };
+
+export type EnviarPlanoEmailResult =
+  | { success: true; data: { destinatario: string } }
+  | {
+      success: false;
+      reason:
+        | "UNAUTHORIZED"
+        | "PERSONA_INVALIDA"
+        | "NOT_FOUND"
+        | "PACIENTE_SEM_EMAIL"
+        | "EMAIL_PACIENTE_INVALIDO"
+        | "FALHA_ENVIO_EMAIL";
+      mensagem?: string;
+      /** Detalhe interno da falha de envio (só para o log do servidor). */
+      erro?: unknown;
+    };
+
+const EMAIL_VALIDO = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/** Mascara o destinatário para a auditoria (LGPD): m***@dominio. */
+export function mascararEmail(email: string): string {
+  const [local, dominio] = email.split("@");
+  if (!local || !dominio) return "***";
+  return `${local.slice(0, 1)}***@${dominio}`;
+}
 
 export function createPatientPlanService({
   sessions,
@@ -43,6 +75,7 @@ export function createPatientPlanService({
   patients,
   measurements,
   audit,
+  enviarEmailPlano = sendPlanoAlimentarEmail,
 }: PatientPlanServiceDependencies) {
   return {
     async list(
@@ -213,6 +246,83 @@ export function createPatientPlanService({
         detalhes: comDetalhesPersona(dono, await detalhePlanoPaciente(patients, ownerId, result)),
       });
       return { success: true, data: result };
+    },
+
+    /**
+     * Envia o PDF do plano ao e-mail cadastrado do paciente. O PDF é
+     * gerado no front (mesmo documento do "Imprimir / PDF") e chega
+     * em multipart; aqui a API revalida dono/persona, plano, paciente
+     * e o e-mail cadastrado ANTES de enviar — sem e-mail, recusa sem
+     * enviar nada. Reply-To é o nutricionista dono do paciente (quem
+     * atende), não o suporte: a dúvida do paciente é clínica.
+     */
+    async enviarEmail(
+      sessionId: string,
+      id: string,
+      pdf: Buffer,
+      filename: string,
+      personaAlvoId?: string | null
+    ): Promise<EnviarPlanoEmailResult> {
+      const dono = await resolvePersonaOwner({ sessions, nutritionists }, sessionId, personaAlvoId);
+      if (!dono.success) return dono;
+      const ownerId = dono.ownerId;
+
+      const plano = await patientPlans.findPatientPlan(id, ownerId);
+      if (!plano) return { success: false, reason: "NOT_FOUND" };
+
+      const paciente = await patients.findPatient(ownerId, plano.pacienteId);
+      if (!paciente) return { success: false, reason: "NOT_FOUND" };
+
+      const emailPaciente = paciente.email?.trim() ?? "";
+      if (!emailPaciente) {
+        return {
+          success: false,
+          reason: "PACIENTE_SEM_EMAIL",
+          mensagem:
+            "Este paciente não tem e-mail cadastrado. Cadastre um e-mail na ficha do paciente para enviar o plano.",
+        };
+      }
+      if (!EMAIL_VALIDO.test(emailPaciente)) {
+        return {
+          success: false,
+          reason: "EMAIL_PACIENTE_INVALIDO",
+          mensagem:
+            "O e-mail cadastrado deste paciente parece inválido. Confira o endereço na ficha do paciente.",
+        };
+      }
+
+      const perfil = nutritionists
+        ? await nutritionists.findProfile(ownerId)
+        : null;
+      const nutricionistaNome = perfil
+        ? nomeComPrefixo(perfil.nome, perfil.prefixoNome)
+        : "Seu nutricionista";
+
+      try {
+        await enviarEmailPlano({
+          to: emailPaciente,
+          pacienteNome: paciente.nome,
+          nutricionistaNome,
+          planoNome: plano.nome,
+          pdf,
+          filename,
+          replyTo: perfil?.email ?? emailPaciente,
+        });
+      } catch (erro) {
+        return { success: false, reason: "FALHA_ENVIO_EMAIL", erro };
+      }
+
+      await audit?.record({
+        nutricionistaId: dono.auditId,
+        acao: "PLANO_PACIENTE_EMAIL_ENVIADO",
+        entidade: "plano_paciente",
+        entidadeId: plano.id,
+        detalhes: comDetalhesPersona(
+          dono,
+          `"${plano.nome}" — ${paciente.nome} (${mascararEmail(emailPaciente)})`,
+        ),
+      });
+      return { success: true, data: { destinatario: emailPaciente } };
     },
 
     /**

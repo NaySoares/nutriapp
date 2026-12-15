@@ -196,6 +196,30 @@ export function sendErrorReply(
     case "INVALID_WEBHOOK_SIGNATURE":
       return invalidWebhookSignature(reply);
 
+    case "PACIENTE_SEM_EMAIL":
+      return reply.status(422).send({
+        codigo: "PACIENTE_SEM_EMAIL",
+        mensagem:
+          result.mensagem ??
+          "Este paciente não tem e-mail cadastrado. Cadastre um e-mail na ficha do paciente para enviar o plano.",
+      });
+
+    case "EMAIL_PACIENTE_INVALIDO":
+      return reply.status(422).send({
+        codigo: "EMAIL_PACIENTE_INVALIDO",
+        mensagem:
+          result.mensagem ??
+          "O e-mail cadastrado deste paciente parece inválido. Confira o endereço na ficha do paciente.",
+      });
+
+    case "FALHA_ENVIO_EMAIL":
+      // Detalhe só no log do servidor (controller); cliente genérico.
+      return reply.status(502).send({
+        codigo: "FALHA_ENVIO_EMAIL",
+        mensagem:
+          "Não foi possível enviar o plano por e-mail agora. Tente novamente em alguns minutos.",
+      });
+
     default:
       return unknownError(reply);
   }

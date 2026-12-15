@@ -158,6 +158,8 @@ function service(
     patients?: PatientRepository;
     measurements?: MeasurementRepository;
     audit?: { record: ReturnType<typeof vi.fn> };
+    nutritionists?: never;
+    enviarEmailPlano?: ReturnType<typeof vi.fn>;
   } = {}
 ) {
   return createPatientPlanService({
@@ -166,6 +168,8 @@ function service(
     patients: overrides.patients ?? patientsMock(true),
     measurements: overrides.measurements ?? measurementsMock(),
     audit: overrides.audit,
+    nutritionists: overrides.nutritionists,
+    enviarEmailPlano: overrides.enviarEmailPlano as never,
   });
 }
 
@@ -816,6 +820,131 @@ describe("patientPlanService — auditoria", () => {
       entidade: "plano_paciente",
       entidadeId: PLAN_ID,
       detalhes: "“Emagrecimento” — Paciente",
+    });
+  });
+});
+
+describe("enviarEmail (plano por e-mail ao paciente)", () => {
+  const pdf = Buffer.from("%PDF-1.4 conteudo");
+
+  function pacienteComEmail(email: string | null) {
+    return {
+      findPatient: async () =>
+        ({ id: PATIENT_ID, nome: "Mariana Costa", email }) as never,
+    } as unknown as PatientRepository;
+  }
+
+  it("sem e-mail cadastrado recusa e não envia nada", async () => {
+    const enviarEmailPlano = vi.fn(async () => undefined);
+    const svc = service({
+      patients: pacienteComEmail(null),
+      enviarEmailPlano,
+    });
+
+    const result = await svc.enviarEmail(SESSION_ID, PLAN_ID, pdf, "plano.pdf");
+
+    expect(result).toEqual(
+      expect.objectContaining({ success: false, reason: "PACIENTE_SEM_EMAIL" }),
+    );
+    expect(enviarEmailPlano).not.toHaveBeenCalled();
+  });
+
+  it("e-mail inválido recusa e não envia nada", async () => {
+    const enviarEmailPlano = vi.fn(async () => undefined);
+    const svc = service({
+      patients: pacienteComEmail("mariana-sem-arroba"),
+      enviarEmailPlano,
+    });
+
+    const result = await svc.enviarEmail(SESSION_ID, PLAN_ID, pdf, "plano.pdf");
+
+    expect(result).toEqual(
+      expect.objectContaining({
+        success: false,
+        reason: "EMAIL_PACIENTE_INVALIDO",
+      }),
+    );
+    expect(enviarEmailPlano).not.toHaveBeenCalled();
+  });
+
+  it("com e-mail envia o PDF em anexo e audita com destinatário mascarado", async () => {
+    const enviarEmailPlano = vi.fn(async () => undefined);
+    const { audit, record } = auditMock();
+    const svc = service({
+      patients: pacienteComEmail("mariana@example.com"),
+      enviarEmailPlano,
+      audit,
+      nutritionists: {
+        findProfile: async () => ({
+          id: OWNER_ID,
+          nome: "Ana Souza",
+          prefixoNome: "dra",
+          email: "ana@consultorio.example",
+          crn: "CRN-3 12345",
+          logoPath: null,
+          papel: "NUTRICIONISTA",
+        }),
+      } as never,
+    });
+
+    const result = await svc.enviarEmail(SESSION_ID, PLAN_ID, pdf, "plano.pdf");
+
+    expect(result).toEqual({
+      success: true,
+      data: { destinatario: "mariana@example.com" },
+    });
+    expect(enviarEmailPlano).toHaveBeenCalledWith(
+      expect.objectContaining({
+        to: "mariana@example.com",
+        pacienteNome: "Mariana Costa",
+        nutricionistaNome: "Dra. Ana Souza",
+        planoNome: "Emagrecimento",
+        pdf,
+        filename: "plano.pdf",
+        replyTo: "ana@consultorio.example",
+      }),
+    );
+    expect(record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        acao: "PLANO_PACIENTE_EMAIL_ENVIADO",
+        detalhes: expect.stringContaining("m***@example.com"),
+      }),
+    );
+    expect(JSON.stringify(record.mock.calls)).not.toContain(
+      "mariana@example.com",
+    );
+  });
+
+  it("plano de outro nutricionista não é encontrado e nada é enviado", async () => {
+    const enviarEmailPlano = vi.fn(async () => undefined);
+    const svc = service({
+      patientPlans: patientPlansMock({ findPatientPlan: async () => null }),
+      patients: pacienteComEmail("mariana@example.com"),
+      enviarEmailPlano,
+    });
+
+    const result = await svc.enviarEmail(SESSION_ID, PLAN_ID, pdf, "plano.pdf");
+
+    expect(result).toEqual({ success: false, reason: "NOT_FOUND" });
+    expect(enviarEmailPlano).not.toHaveBeenCalled();
+  });
+
+  it("falha do SES vira FALHA_ENVIO_EMAIL com o erro para o log", async () => {
+    const erro = new Error("SES fora do ar");
+    const enviarEmailPlano = vi.fn(async () => {
+      throw erro;
+    });
+    const svc = service({
+      patients: pacienteComEmail("mariana@example.com"),
+      enviarEmailPlano,
+    });
+
+    const result = await svc.enviarEmail(SESSION_ID, PLAN_ID, pdf, "plano.pdf");
+
+    expect(result).toEqual({
+      success: false,
+      reason: "FALHA_ENVIO_EMAIL",
+      erro,
     });
   });
 });

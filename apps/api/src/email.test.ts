@@ -44,6 +44,8 @@ vi.mock("@aws-sdk/client-sesv2", () => ({
 
 import {
   montarEmailAdmin,
+  montarEmailPlanoAlimentar,
+  montarEmailRaw,
   montarEmailAvisoContaExistente,
   montarEmailAvisoTroca,
   montarEmailConfirmacaoTroca,
@@ -333,5 +335,52 @@ describe("e-mail do admin na moldura (E2)", () => {
       if (previousSuporte === undefined) delete process.env.EMAIL_SUPORTE;
       else process.env.EMAIL_SUPORTE = previousSuporte;
     }
+  });
+});
+
+describe("e-mail do plano alimentar com anexo", () => {
+  it("monta no template padrão identificando nutricionista e paciente", () => {
+    const email = montarEmailPlanoAlimentar(
+      {
+        pacienteNome: "Mariana Costa",
+        nutricionistaNome: "Dra. Ana Souza",
+        planoNome: "Emagrecimento — semana 1",
+      },
+      SUPORTE,
+    );
+
+    expect(email.subject).toContain("Dra. Ana Souza");
+    expect(email.text).toContain("Olá, Mariana!");
+    expect(email.text).toContain("Emagrecimento — semana 1");
+    expect(email.text).toContain("em anexo");
+    expect(email.html).toContain("SalgaApp");
+    expect(email.html).toContain(SUPORTE);
+  });
+
+  it("monta MIME Raw com texto, HTML e PDF em base64", () => {
+    const pdf = Buffer.from("%PDF-1.4 conteudo-do-plano");
+    const raw = montarEmailRaw({
+      from: "SalgaApp <noreply@axioslab.com.br>",
+      replyTo: "ana@consultorio.example",
+      to: "mariana@example.com",
+      subject: "Seu plano alimentar — Dra. Ana Souza",
+      text: "Olá, Mariana!",
+      html: "<p>Olá, Mariana!</p>",
+      attachments: [
+        {
+          filename: "plano alimentar (1).pdf",
+          contentType: "application/pdf",
+          content: pdf,
+        },
+      ],
+    }).toString("utf8");
+
+    expect(raw).toContain("Reply-To: ana@consultorio.example");
+    expect(raw).toContain("multipart/mixed");
+    expect(raw).toContain("multipart/alternative");
+    expect(raw).toContain('Content-Type: application/pdf; name="plano-alimentar-1-.pdf"');
+    expect(raw).toContain(pdf.toString("base64"));
+    // Assunto com acento vai em encoded-word, não cru no cabeçalho.
+    expect(raw).toContain("Subject: =?UTF-8?B?");
   });
 });
