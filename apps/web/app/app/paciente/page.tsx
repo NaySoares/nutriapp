@@ -493,7 +493,7 @@ function PatientDetailPageContent() {
   // vigente (o mais recente), pois não há editor aberto no Resumo.
   const {
     emailPaciente: emailPacienteResumo,
-    podeEnviar: podeEnviarEmailResumo,
+    podeClicar: podeClicarEmailResumo,
     enviando: enviandoEmailResumo,
     abrirConfirmacao: abrirConfirmacaoEmailResumo,
     modal: modalEnviarEmailResumo,
@@ -856,7 +856,7 @@ function PatientDetailPageContent() {
                   <button
                     className="btn-secondary"
                     onClick={() => void abrirConfirmacaoEmailResumo()}
-                    disabled={!podeEnviarEmailResumo || enviandoEmailResumo}
+                    disabled={!podeClicarEmailResumo || enviandoEmailResumo}
                     title={
                       !ultimoPlano
                         ? 'Crie um plano na aba Plano alimentar para enviar por e-mail'

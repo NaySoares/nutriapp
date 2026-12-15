@@ -2048,7 +2048,7 @@ describe("PlanosPacienteTab — PDF do plano alimentar (layout P2)", () => {
     expect(envio?.config?.data).toBeInstanceOf(FormData);
   });
 
-  it("sem e-mail cadastrado o botão fica desabilitado com aviso", async () => {
+  it("sem e-mail cadastrado o clique avisa com toast e não envia", async () => {
     apiMock.apiRequest.mockImplementation(async (url: string) => {
       if (url === `/patients/${PACIENTE_ID}`) {
         return { paciente: { ...pacienteExemplo(), email: null } };
@@ -2069,12 +2069,22 @@ describe("PlanosPacienteTab — PDF do plano alimentar (layout P2)", () => {
     render(<PlanosPacienteTab pacienteId={PACIENTE_ID} />);
     await screen.findByText("Arroz branco");
 
-    expect(
-      screen.getByRole("button", { name: "Enviar por e-mail" }),
-    ).toBeDisabled();
+    const botao = screen.getByRole("button", { name: "Enviar por e-mail" });
+    // Clicável mesmo sem e-mail: o clique precisa avisar (antes o
+    // botão desabilitado parecia não fazer nada).
+    expect(botao).toBeEnabled();
     expect(
       screen.getByText(/não tem e-mail cadastrado/),
     ).toBeInTheDocument();
+
+    fireEvent.click(botao);
+
+    expect(toast.warning).toHaveBeenCalledWith(
+      "Este paciente não tem e-mail cadastrado. Cadastre um e-mail na ficha do paciente para enviar o plano.",
+    );
+    expect(
+      screen.queryByRole("dialog", { name: "Enviar plano por e-mail" }),
+    ).not.toBeInTheDocument();
     expect(pdfMock.gerarPlanoAlimentarPdfBlob).not.toHaveBeenCalled();
   });
 

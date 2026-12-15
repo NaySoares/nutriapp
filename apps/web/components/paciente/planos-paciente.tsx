@@ -1614,7 +1614,7 @@ export function PlanosPacienteTab({
   // incluir edições ainda não salvas pelo autosave.
   const {
     emailPaciente,
-    podeEnviar: podeEnviarEmail,
+    podeClicar: podeClicarEmail,
     enviando: enviandoEmail,
     abrirConfirmacao: abrirConfirmacaoEmail,
     modal: modalEnviarEmail,
@@ -1808,7 +1808,7 @@ export function PlanosPacienteTab({
             <button
               className="btn-secondary"
               onClick={() => void abrirConfirmacaoEmail()}
-              disabled={!podeEnviarEmail || enviandoEmail}
+              disabled={!podeClicarEmail || enviandoEmail}
               title={
                 !plano
                   ? "Salve o plano para enviar por e-mail"

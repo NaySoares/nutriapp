@@ -492,9 +492,9 @@ export type PlanoAlimentarEmail = {
 
 /**
  * E-mail do plano alimentar no template padrão (marca SalgaApp em
- * texto, decisão de 2026-12-14): identifica nutricionista e paciente,
- * avisa que o PDF vai em anexo e que contém dados de saúde. Sem
- * botão — não há link de ação para o paciente.
+ * texto, decisão de 2026-12-14): identifica nutricionista e paciente
+ * e avisa que o PDF vai em anexo. Sem botão — não há link de ação
+ * para o paciente.
  */
 export function montarEmailPlanoAlimentar(
   input: Omit<PlanoAlimentarEmail, "to" | "pdf" | "filename" | "replyTo">,
@@ -510,7 +510,7 @@ export function montarEmailPlanoAlimentar(
       "Guarde o arquivo e siga as orientações combinadas na consulta. Se tiver alguma dúvida sobre o plano, responda este e-mail para falar com seu nutricionista.",
     ],
     paragrafosFinais: [
-      "Este e-mail contém informações sobre a sua saúde. Se você não é o paciente indicado ou recebeu esta mensagem por engano, apague-a e avise o remetente.",
+      "Se você não é o paciente indicado e isso foi um engano, por favor ignore.",
     ],
     motivo: `Você recebeu este e-mail porque ${input.nutricionistaNome} enviou seu plano alimentar pelo SalgaApp.`,
     suporte,
