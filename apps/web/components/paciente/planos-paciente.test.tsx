@@ -1188,6 +1188,88 @@ describe("PlanosPacienteTab — rodada 2 (ficha/plano alimentar)", () => {
     );
   }, 10000);
 
+  it("comparar porções: clique abre macros lado a lado com diferença percentual", async () => {
+    mockPadraoComPlano(mockPlanoComSubstituto());
+
+    render(<PlanosPacienteTab pacienteId={PACIENTE_ID} />);
+    await screen.findByText("↳ Substituto: Batata doce");
+
+    // Substituto tem seletor de medida caseira, como o item normal.
+    expect(
+      screen.getByLabelText("Medida caseira de Batata doce"),
+    ).toBeInTheDocument();
+    // Fora da tolerância: nenhuma tag de compatível antes ou depois.
+    expect(screen.queryByText("✓ Alimento compatível")).not.toBeInTheDocument();
+
+    fireEvent.click(
+      screen.getByLabelText(
+        "Comparar porções de Batata doce com Arroz branco",
+      ),
+    );
+
+    // Nas porções prescritas (200 g × 100 g), diferença relativa ao
+    // principal: 77 vs 260 kcal = -70,4%; 18,4 vs 56 g de carboidrato.
+    expect(screen.getByText("Batata doce (100 g) × Arroz branco (200 g)")).toBeInTheDocument();
+    expect(screen.getByText("-70,4%")).toBeInTheDocument();
+    expect(screen.getByText("-67,1%")).toBeInTheDocument();
+    expect(screen.queryByText("✓ Alimento compatível")).not.toBeInTheDocument();
+
+    // Clicar de novo fecha a comparação.
+    fireEvent.click(
+      screen.getByLabelText(
+        "Comparar porções de Batata doce com Arroz branco",
+      ),
+    );
+    expect(
+      screen.queryByText("Batata doce (100 g) × Arroz branco (200 g)"),
+    ).not.toBeInTheDocument();
+  }, 10000);
+
+  it("comparar porções: dentro de 20% em todos os macros ganha a tag de compatível", async () => {
+    const plano = mockPlanoComSubstituto();
+    plano.refeicoes[0]!.itens[0]!.substitutos = [
+      {
+        alimentoId: "food-3",
+        alimentoNome: "Batata doce",
+        gramas: 300,
+        medidaDescricao: "unidade média",
+        quantidadeMedida: 2,
+        // Principal (200 g): 260 kcal, P 5,4 g, C 56 g, L 0,6 g.
+        energiaKcal: 234,
+        proteinaG: 5.4,
+        lipidiosG: 0.6,
+        carboidratoG: 50,
+        fibraG: 6,
+        sodioMg: 20,
+      },
+    ];
+    mockPadraoComPlano(plano);
+
+    render(<PlanosPacienteTab pacienteId={PACIENTE_ID} />);
+    await screen.findByText("↳ Substituto: Batata doce");
+
+    expect(screen.getByText("✓ Alimento compatível")).toBeInTheDocument();
+    fireEvent.click(
+      screen.getByLabelText(
+        "Comparar porções de Batata doce com Arroz branco",
+      ),
+    );
+    expect(screen.getByText("-10,0%")).toBeInTheDocument();
+    expect(screen.getAllByText("✓ Alimento compatível")).toHaveLength(2);
+  }, 10000);
+
+  it("alimento especial: cada alimento de dentro tem seletor de medida caseira", async () => {
+    mockPadraoComPlano(planoComEspecial());
+
+    render(<PlanosPacienteTab pacienteId={PACIENTE_ID} />);
+    await screen.findByText("Omelete com queijo");
+
+    expect(screen.getByLabelText("Medida caseira de Ovo")).toBeInTheDocument();
+    expect(
+      screen.getByLabelText("Medida caseira de Queijo minas"),
+    ).toBeInTheDocument();
+  }, 10000);
+
   it("item 7: aplicar modelo permite selecionar as refeições", async () => {
     const aplicado = planoExemplo({
       id: "plan-3",

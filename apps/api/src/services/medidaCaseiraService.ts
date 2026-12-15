@@ -429,9 +429,27 @@ export async function validarUsoMedidas(
   return null;
 }
 
-/** Itens de todas as refeições de um plano (modelo ou do paciente). */
+/** Item de plano que pode carregar substitutos e "alimento especial". */
+export type ItemPlanoComMedida = ItemComMedida & {
+  substitutos?: ItemComMedida[] | null;
+  refeicaoEspecial?: { itens?: ItemComMedida[] | null } | null;
+};
+
+/**
+ * Itens de todas as refeições de um plano (modelo ou do paciente),
+ * incluindo os substitutos de cada item e os alimentos de dentro de
+ * um "alimento especial": eles também carregam medida caseira, então
+ * passam pela mesma validação de uso (medida de outro alimento ou
+ * pessoal de outra nutricionista é recusada em qualquer nível).
+ */
 export function itensDasRefeicoes(
-  refeicoes: { itens?: ItemComMedida[] | null }[],
+  refeicoes: { itens?: ItemPlanoComMedida[] | null }[],
 ): ItemComMedida[] {
-  return refeicoes.flatMap((refeicao) => refeicao.itens ?? []);
+  return refeicoes.flatMap((refeicao) =>
+    (refeicao.itens ?? []).flatMap((item) => [
+      item,
+      ...(item.substitutos ?? []),
+      ...(item.refeicaoEspecial?.itens ?? []),
+    ]),
+  );
 }

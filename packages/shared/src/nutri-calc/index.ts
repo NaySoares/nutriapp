@@ -15,14 +15,19 @@ export {
 export {
   ajustarDistribuicaoMacros,
   calculateMacronutrients,
+  compararSubstituto,
   DISTRIBUICAO_MACROS_PADRAO,
   listarDadosAusentes,
   metasMacros,
   nutrientesParaGramas,
   somarNutrientes,
+  TOLERANCIA_COMPATIBILIDADE_SUBSTITUTO_PCT,
 } from "./macronutrients.js";
 export type {
+  CampoComparacaoSubstituto,
   CampoDistribuicaoMacros,
+  ComparacaoMacroSubstituto,
+  ComparacaoSubstituto,
   DadoAusente,
   NutrientesPorcao,
 } from "./macronutrients.js";

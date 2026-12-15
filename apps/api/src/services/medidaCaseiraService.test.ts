@@ -6,6 +6,7 @@ import type { MedidaCaseiraRepository } from "../repositories/medidaCaseiraRepos
 import type { NutritionistRepository } from "../repositories/nutritionistRepository.js";
 import {
   createMedidaCaseiraService,
+  itensDasRefeicoes,
   validarUsoMedidas,
 } from "./medidaCaseiraService.js";
 
@@ -396,6 +397,48 @@ describe("validarUsoMedidas — uso no plano/receita", () => {
         { alimentoId: ALIMENTO, medidaId: "de-outro", medidaDescricao: null },
       ]),
     ).toMatch(/não pertence ao alimento/);
+  });
+
+  it("substitutos e alimentos do especial entram na mesma validação", async () => {
+    const { repo } = repositorioEmMemoria([
+      medida({ id: "da-ana" }),
+      medida({ id: "da-bia", criadoPor: BIA }),
+    ]);
+    const refeicoes = [
+      {
+        itens: [
+          {
+            alimentoId: ALIMENTO,
+            medidaId: null,
+            medidaDescricao: null,
+            substitutos: [
+              {
+                alimentoId: ALIMENTO,
+                medidaId: "da-ana",
+                medidaDescricao: null,
+              },
+            ],
+            refeicaoEspecial: {
+              itens: [
+                {
+                  alimentoId: ALIMENTO,
+                  medidaId: "da-bia",
+                  medidaDescricao: null,
+                },
+              ],
+            },
+          },
+        ],
+      },
+    ];
+    // A medida pessoal da Bia dentro do especial é recusada...
+    expect(
+      await validarUsoMedidas(repo, ANA, itensDasRefeicoes(refeicoes)),
+    ).toMatch(/não está disponível/);
+    // ...e a da Ana no substituto ganha o snapshot da descrição.
+    expect(refeicoes[0]?.itens[0]?.substitutos[0]?.medidaDescricao).toBe(
+      "colher de sopa cheia",
+    );
   });
 
   it("medida arquivada já prescrita continua aceita (não trava a edição)", async () => {

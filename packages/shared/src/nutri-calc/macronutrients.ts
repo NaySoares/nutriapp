@@ -235,3 +235,87 @@ export function calculateMacronutrients(
     sodioMg: Number(total.sodioMg.toFixed(2)),
   };
 }
+/** Macros comparados entre o alimento principal e o substituto. */
+export type CampoComparacaoSubstituto =
+  | "energiaKcal"
+  | "proteinaG"
+  | "carboidratoG"
+  | "lipidiosG";
+
+export type ComparacaoMacroSubstituto = {
+  campo: CampoComparacaoSubstituto;
+  /** Valor na porção prescrita do alimento principal (null = sem dado). */
+  principal: number | null;
+  /** Valor na porção prescrita do substituto (null = sem dado). */
+  substituto: number | null;
+  /**
+   * Diferença percentual com sinal, relativa ao principal:
+   * `(substituto − principal) / principal × 100`. Null quando não dá
+   * para calcular: macro ausente em qualquer um dos lados, ou
+   * principal zero com substituto maior que zero (diferença relativa
+   * indefinida). Principal e substituto ambos zero = 0%.
+   */
+  diferencaPct: number | null;
+};
+
+export type ComparacaoSubstituto = {
+  macros: ComparacaoMacroSubstituto[];
+  /**
+   * True só quando os quatro macros (kcal, proteína, carboidrato e
+   * lipídios) têm diferença calculável e nenhuma passa de 20% em
+   * módulo. Macro ausente ou principal zero com substituto positivo
+   * bloqueia a tag "Alimento compatível": sem o dado não dá para
+   * afirmar compatibilidade — a tela mostra "—" nesse macro.
+   */
+  compativel: boolean;
+};
+
+/** Tolerância da tag "Alimento compatível": ±20% por macro. */
+export const TOLERANCIA_COMPATIBILIDADE_SUBSTITUTO_PCT = 20;
+
+/**
+ * Compara o substituto com o alimento principal NAS PORÇÕES
+ * PRESCRITAS de cada um (os valores já vêm calculados para as gramas
+ * de cada porção — não é comparação por 100 g). Critério orientado
+ * pelo usuário (2026-12-15): diferença relativa por macro, compatível
+ * se todos ficarem em até 20%.
+ */
+export function compararSubstituto(
+  principal: NutrientesPorcao,
+  substituto: NutrientesPorcao,
+): ComparacaoSubstituto {
+  const campos: CampoComparacaoSubstituto[] = [
+    "energiaKcal",
+    "proteinaG",
+    "carboidratoG",
+    "lipidiosG",
+  ];
+  const macros = campos.map((campo) => {
+    const valorPrincipal = principal[campo];
+    const valorSubstituto = substituto[campo];
+    let diferencaPct: number | null = null;
+    if (valorPrincipal !== null && valorSubstituto !== null) {
+      if (valorPrincipal === 0) {
+        diferencaPct = valorSubstituto === 0 ? 0 : null;
+      } else {
+        diferencaPct =
+          ((valorSubstituto - valorPrincipal) / valorPrincipal) * 100;
+      }
+    }
+    return {
+      campo,
+      principal: valorPrincipal,
+      substituto: valorSubstituto,
+      diferencaPct,
+    };
+  });
+  return {
+    macros,
+    compativel: macros.every(
+      (macro) =>
+        macro.diferencaPct !== null &&
+        Math.abs(macro.diferencaPct) <=
+          TOLERANCIA_COMPATIBILIDADE_SUBSTITUTO_PCT + 1e-9,
+    ),
+  };
+}
