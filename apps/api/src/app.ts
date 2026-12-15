@@ -3,7 +3,7 @@ import cookie from "@fastify/cookie";
 import sensible from "@fastify/sensible";
 import multipart from "@fastify/multipart";
 import rateLimit from "@fastify/rate-limit";
-import { ASAAS_WEBHOOK_RATE_LIMIT, AUTH_RATE_LIMITS, RECIBO_VERIFICACAO_RATE_LIMIT, rateLimitOptions } from "./rateLimit.js";
+import { ASAAS_WEBHOOK_RATE_LIMIT, AUTH_RATE_LIMITS, PLANO_EMAIL_RATE_LIMIT, RECIBO_VERIFICACAO_RATE_LIMIT, rateLimitOptions } from "./rateLimit.js";
 import { PrismaClient } from "@prisma/client";
 import { apiErrorSchema, healthResponseSchema } from "@salgaapp/shared";
 import { sendPasswordResetEmail, sendVerificationEmail, sendExistingAccountNoticeEmail, sendEmailChangeConfirmationEmail, sendEmailChangedNotificationEmail, type EmailChangeConfirmationEmail, type EmailChangedNotificationEmail } from "./email.js";
@@ -496,6 +496,7 @@ export async function buildApp(
     privateApp.post("/plans/:id/duplicate", patientPlans.duplicate);
     privateApp.put("/plans/:id/meals", patientPlans.replaceMeals);
     privateApp.get("/plans/:id/summary", patientPlans.summary);
+    privateApp.post("/plans/:id/enviar-email", { config: { rateLimit: PLANO_EMAIL_RATE_LIMIT } }, patientPlans.enviarEmail);
   });
 
   // Rotas de administração: autenticadas E com papel ADMINISTRADOR.

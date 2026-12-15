@@ -13,8 +13,9 @@ import type { DadosPlanoAlimentarPdf } from "./pdf/plano-alimentar";
  * por import dinâmico, como nos outros PDFs, para não pesar o bundle
  * inicial da ficha do paciente.
  *
- * Enviar o plano por e-mail ao paciente continua fora: o botão de
- * e-mail segue sendo o aviso de prévia (stub), sem envio.
+ * O mesmo documento gerado aqui é o anexo do envio por e-mail ao
+ * paciente (aba Planos): `gerarPlanoAlimentarPdfBlob` devolve o blob
+ * para o front mandar à API em multipart.
  */
 
 /** Perfil do consultório (nome com prefixo, CRN, logo) para o cabeçalho. */
@@ -45,15 +46,23 @@ function baixarBlob(blob: Blob, nome: string): void {
   URL.revokeObjectURL(url);
 }
 
-/** Gera e baixa o PDF a partir dos dados já normalizados do plano. */
-export async function baixarPlanoAlimentarPdf(
+/** Gera o PDF do plano (blob + nome do arquivo), sem baixar. */
+export async function gerarPlanoAlimentarPdfBlob(
   dados: DadosPlanoAlimentarPdf,
-): Promise<void> {
+): Promise<{ blob: Blob; filename: string }> {
   const perfil = await carregarPerfilConsultorio();
   const { gerarPlanoAlimentarPdf, nomeArquivoPlanoAlimentarPdf } =
     await import("./pdf/plano-alimentar");
   const blob = await gerarPlanoAlimentarPdf(dados, perfil);
-  baixarBlob(blob, nomeArquivoPlanoAlimentarPdf(dados.pacienteNome));
+  return { blob, filename: nomeArquivoPlanoAlimentarPdf(dados.pacienteNome) };
+}
+
+/** Gera e baixa o PDF a partir dos dados já normalizados do plano. */
+export async function baixarPlanoAlimentarPdf(
+  dados: DadosPlanoAlimentarPdf,
+): Promise<void> {
+  const { blob, filename } = await gerarPlanoAlimentarPdfBlob(dados);
+  baixarBlob(blob, filename);
 }
 
 /** Gera e baixa o PDF do plano salvo (registro devolvido pela API). */

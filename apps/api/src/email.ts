@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { SESv2Client, SendEmailCommand } from "@aws-sdk/client-sesv2";
 import { montarEmailTemplate } from "./emailTemplate.js";
 
@@ -45,11 +46,21 @@ export type EmailChangedNotificationEmail = {
   cancelToken: string;
 };
 
+export type EmailAttachment = {
+  filename: string;
+  contentType: string;
+  content: Buffer;
+};
+
 export type SendEmailInput = {
   to: string;
   subject: string;
   text: string;
   html: string;
+  /** Reply-To explícito; sem ele, responde para o suporte. */
+  replyTo?: string;
+  /** Anexos: com anexo o envio sai em formato Raw (MIME). */
+  attachments?: EmailAttachment[];
 };
 
 /**
@@ -107,17 +118,92 @@ export function remetenteComNome(): string {
  * envios que passam por aqui — transacionais de conta (PR E1),
  * lembretes e broadcast/individual do admin (layout na PR E2).
  */
-export async function sendEmail({
-  to,
-  subject,
-  text,
-  html,
-}: SendEmailInput): Promise<void> {
+function codificarCabecalho(valor: string): string {
+  // Cabeçalho MIME com acento (assunto/remetente) vai em encoded-word
+  // UTF-8; ASCII puro segue como está.
+  return /^[ -~]*$/.test(valor)
+    ? valor
+    : `=?UTF-8?B?${Buffer.from(valor, "utf8").toString("base64")}?=`;
+}
+
+function base64Quebrado(buffer: Buffer): string {
+  return buffer.toString("base64").replace(/(.{76})/g, "$1\r\n");
+}
+
+function nomeAnexoSeguro(filename: string): string {
+  const limpo = filename.replace(/[^a-zA-Z0-9._-]+/g, "-").replace(/^-+|-+$/g, "");
+  return limpo || "anexo.pdf";
+}
+
+/**
+ * Monta a mensagem MIME completa (multipart/mixed com alternativa
+ * texto+HTML e anexos em base64) para o envio Raw do SES — o formato
+ * Simple não aceita anexo. Exportado para teste sem SES.
+ */
+export function montarEmailRaw(input: SendEmailInput & { from: string; replyTo: string }): Buffer {
+  const fronteiraMista = `salgaapp-mixed-${randomUUID()}`;
+  const fronteiraAlt = `salgaapp-alt-${randomUUID()}`;
+  const linhas: string[] = [
+    `From: ${codificarCabecalho(input.from)}`,
+    `To: ${input.to}`,
+    `Reply-To: ${input.replyTo}`,
+    `Subject: ${codificarCabecalho(input.subject)}`,
+    "MIME-Version: 1.0",
+    `Content-Type: multipart/mixed; boundary="${fronteiraMista}"`,
+    "",
+    `--${fronteiraMista}`,
+    `Content-Type: multipart/alternative; boundary="${fronteiraAlt}"`,
+    "",
+    `--${fronteiraAlt}`,
+    'Content-Type: text/plain; charset="UTF-8"',
+    "Content-Transfer-Encoding: base64",
+    "",
+    base64Quebrado(Buffer.from(input.text, "utf8")),
+    `--${fronteiraAlt}`,
+    'Content-Type: text/html; charset="UTF-8"',
+    "Content-Transfer-Encoding: base64",
+    "",
+    base64Quebrado(Buffer.from(input.html, "utf8")),
+    `--${fronteiraAlt}--`,
+  ];
+  for (const anexo of input.attachments ?? []) {
+    const nome = nomeAnexoSeguro(anexo.filename);
+    linhas.push(
+      `--${fronteiraMista}`,
+      `Content-Type: ${anexo.contentType}; name="${nome}"`,
+      "Content-Transfer-Encoding: base64",
+      `Content-Disposition: attachment; filename="${nome}"`,
+      "",
+      base64Quebrado(anexo.content),
+    );
+  }
+  linhas.push(`--${fronteiraMista}--`, "");
+  return Buffer.from(linhas.join("\r\n"), "utf8");
+}
+
+export async function sendEmail(input: SendEmailInput): Promise<void> {
+  const { to, subject, text, html } = input;
+  const replyTo = input.replyTo?.trim() || emailSuporte();
   const client = new SESv2Client({ region: sesRegion() });
+  if (input.attachments && input.attachments.length > 0) {
+    await client.send(
+      new SendEmailCommand({
+        FromEmailAddress: remetenteComNome(),
+        ReplyToAddresses: [replyTo],
+        Destination: { ToAddresses: [to] },
+        Content: {
+          Raw: {
+            Data: montarEmailRaw({ ...input, from: remetenteComNome(), replyTo }),
+          },
+        },
+      })
+    );
+    return;
+  }
   await client.send(
     new SendEmailCommand({
       FromEmailAddress: remetenteComNome(),
-      ReplyToAddresses: [emailSuporte()],
+      ReplyToAddresses: [replyTo],
       Destination: { ToAddresses: [to] },
       Content: {
         Simple: {
@@ -388,5 +474,67 @@ export async function sendEmailChangedNotificationEmail({
   await sendEmail({
     to,
     ...montarEmailAvisoTroca(novoEmail, link, emailSuporte()),
+  });
+}
+
+/** Plano alimentar enviado ao paciente, com o PDF em anexo. */
+export type PlanoAlimentarEmail = {
+  to: string;
+  pacienteNome: string;
+  /** Nome de exibição do nutricionista, já com prefixo Dr./Dra. */
+  nutricionistaNome: string;
+  planoNome: string;
+  pdf: Buffer;
+  filename: string;
+  /** Reply-To: o e-mail do nutricionista (quem atende o paciente). */
+  replyTo: string;
+};
+
+/**
+ * E-mail do plano alimentar no template padrão (marca SalgaApp em
+ * texto, decisão de 2026-12-14): identifica nutricionista e paciente,
+ * avisa que o PDF vai em anexo e que contém dados de saúde. Sem
+ * botão — não há link de ação para o paciente.
+ */
+export function montarEmailPlanoAlimentar(
+  input: Omit<PlanoAlimentarEmail, "to" | "pdf" | "filename" | "replyTo">,
+  suporte: string
+): EmailTransacionalMontado {
+  const primeiroNome = input.pacienteNome.trim().split(/\s+/)[0] ?? "";
+  const { html, texto } = montarEmailTemplate({
+    titulo: "Seu plano alimentar",
+    preheader: `${input.nutricionistaNome} enviou seu plano alimentar em PDF.`,
+    paragrafos: [
+      `Olá, ${primeiroNome}!`,
+      `${input.nutricionistaNome} preparou o plano alimentar "${input.planoNome}" para você. O documento completo está em anexo neste e-mail, em PDF.`,
+      "Guarde o arquivo e siga as orientações combinadas na consulta. Se tiver alguma dúvida sobre o plano, responda este e-mail para falar com seu nutricionista.",
+    ],
+    paragrafosFinais: [
+      "Este e-mail contém informações sobre a sua saúde. Se você não é o paciente indicado ou recebeu esta mensagem por engano, apague-a e avise o remetente.",
+    ],
+    motivo: `Você recebeu este e-mail porque ${input.nutricionistaNome} enviou seu plano alimentar pelo SalgaApp.`,
+    suporte,
+  });
+  return {
+    subject: `Seu plano alimentar — ${input.nutricionistaNome}`,
+    text: texto,
+    html,
+  };
+}
+
+export async function sendPlanoAlimentarEmail(
+  input: PlanoAlimentarEmail
+): Promise<void> {
+  await sendEmail({
+    to: input.to,
+    ...montarEmailPlanoAlimentar(input, emailSuporte()),
+    replyTo: input.replyTo,
+    attachments: [
+      {
+        filename: input.filename,
+        contentType: "application/pdf",
+        content: input.pdf,
+      },
+    ],
   });
 }

@@ -66,6 +66,7 @@ export const AUDIT_ACTIONS = {
   PLANO_PACIENTE_EXCLUIDO: "Plano do paciente excluído",
   PLANO_PACIENTE_DUPLICADO: "Plano do paciente duplicado",
   PLANO_PACIENTE_REFEICOES_ATUALIZADAS: "Refeições do plano atualizadas",
+  PLANO_PACIENTE_EMAIL_ENVIADO: "Plano do paciente enviado por e-mail",
   AVISO_EXCLUIDO: "Aviso excluído",
   EMAIL_BROADCAST_ENVIADO: "E-mail enviado para todos os nutricionistas",
   EMAIL_INDIVIDUAL_ENVIADO: "E-mail individual enviado",

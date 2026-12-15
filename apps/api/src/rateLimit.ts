@@ -99,3 +99,6 @@ export const rateLimitOptions: RateLimitPluginOptions = {
     context: errorResponseBuilderContext
   ) => buildRateLimitError(context),
 };
+
+/** Envio do plano por e-mail ao paciente: teto por IP contra spam. */
+export const PLANO_EMAIL_RATE_LIMIT = { max: 20, timeWindow: "1 hour" } as const;

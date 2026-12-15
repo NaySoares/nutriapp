@@ -108,6 +108,72 @@ export function createPatientPlanController(service: PatientPlanService) {
       return reply.send({ plano: result.data });
     },
 
+    /**
+     * Envia o PDF do plano ao e-mail cadastrado do paciente. Recebe
+     * multipart/form-data com `arquivo` (o PDF gerado no front, até
+     * 5 MB). O arquivo é consumido DENTRO do loop de parts — guardar
+     * o stream para depois trava o parser (lição do upload de logo).
+     */
+    enviarEmail: async (request: FastifyRequest, reply: FastifyReply) => {
+      const sessionId = requireSession(request);
+      const id = planoPacienteIdSchema.safeParse((request.params as { id?: string }).id);
+      if (!id.success) return sendErrorReply({ success: false, reason: "NOT_FOUND" }, reply);
+
+      let file: { filename: string; body: Buffer } | null = null;
+      try {
+        for await (const part of request.parts()) {
+          if (part.type !== "file") continue;
+          const body = await part.toBuffer();
+          file = { filename: part.filename, body };
+        }
+      } catch (error) {
+        const code = (error as { code?: unknown } | null)?.code;
+        if (code === "FST_REQ_FILE_TOO_LARGE" || code === "FST_FILES_LIMIT") {
+          return reply.status(400).send({
+            codigo: "VALIDACAO_INVALIDA",
+            mensagem: "O PDF do plano deve ter no máximo 5 MB.",
+          });
+        }
+        request.log.error({ err: error }, "Falha ao ler o PDF do plano para envio");
+        return reply.status(400).send({
+          codigo: "VALIDACAO_INVALIDA",
+          mensagem: "Não foi possível ler o arquivo enviado. Tente novamente.",
+        });
+      }
+      if (!file || file.body.length === 0) {
+        return reply.status(400).send({
+          codigo: "VALIDACAO_INVALIDA",
+          mensagem: "Envie o PDF do plano alimentar.",
+        });
+      }
+      // Magic bytes: o anexo precisa ser PDF de verdade, não um
+      // arquivo renomeado.
+      if (!file.body.subarray(0, 5).equals(Buffer.from("%PDF-"))) {
+        return reply.status(400).send({
+          codigo: "VALIDACAO_INVALIDA",
+          mensagem: "O arquivo do plano deve ser um PDF válido.",
+        });
+      }
+
+      const result = await service.enviarEmail(
+        sessionId,
+        id.data,
+        file.body,
+        file.filename || "plano-alimentar.pdf",
+        personaAlvoId(request),
+      );
+      if (!result.success) {
+        if (result.reason === "FALHA_ENVIO_EMAIL") {
+          request.log.error(
+            { err: result.erro },
+            "Falha ao enviar o plano alimentar por e-mail",
+          );
+        }
+        return sendErrorReply(result, reply);
+      }
+      return reply.send({ status: "ok", destinatario: result.data.destinatario });
+    },
+
     summary: async (request: FastifyRequest, reply: FastifyReply) => {
       const sessionId = requireSession(request);
       const id = planoPacienteIdSchema.safeParse((request.params as { id?: string }).id);

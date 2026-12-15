@@ -27,6 +27,10 @@ const { apiMock, pdfMock } = vi.hoisted(() => ({
   apiMock: { apiRequest: vi.fn() },
   pdfMock: {
     baixarPlanoAlimentarPdf: vi.fn(async (_dados: unknown) => undefined),
+    gerarPlanoAlimentarPdfBlob: vi.fn(async (_dados: unknown) => ({
+      blob: new Blob(["%PDF-1.4"], { type: "application/pdf" }),
+      filename: "plano-alimentar-mariana.pdf",
+    })),
   },
 }));
 
@@ -1966,15 +1970,105 @@ describe("PlanosPacienteTab — PDF do plano alimentar (layout P2)", () => {
     imprimir.mockRestore();
   });
 
-  it("Enviar por e-mail continua sendo o aviso de prévia (stub, sem envio)", async () => {
+  it("Enviar por e-mail confirma destinatário e envia o PDF em anexo", async () => {
+    const chamadas: { url: string; config?: { method?: string; data?: unknown } }[] = [];
+    apiMock.apiRequest.mockImplementation(
+      async (url: string, config?: { method?: string; data?: unknown }) => {
+        chamadas.push({ url, config });
+        if (url === "/plans/plan-1/enviar-email") {
+          return { status: "ok", destinatario: "mariana@example.com" };
+        }
+        if (url === `/patients/${PACIENTE_ID}`) {
+          return { paciente: pacienteExemplo() };
+        }
+        if (url === `/patients/${PACIENTE_ID}/measurements`) {
+          return { medicoes: [medicaoExemplo()] };
+        }
+        if (url.startsWith("/patients/") && url.endsWith("/plans")) {
+          return {
+            planos: {
+              items: [planoExemplo()],
+              total: 1,
+              page: 1,
+              pageSize: 50,
+            },
+          };
+        }
+        if (url === "/plans/plan-1/summary") {
+          return { resumo: resumoExemplo };
+        }
+        throw new Error(`URL não mockada: ${url}`);
+      },
+    );
     render(<PlanosPacienteTab pacienteId={PACIENTE_ID} />);
     await screen.findByText("Arroz branco");
 
     fireEvent.click(screen.getByRole("button", { name: "Enviar por e-mail" }));
 
+    // Modal de confirmação com destinatário, plano e aviso de saúde.
     expect(
-      await screen.findByText(/Prévia de envio: conecte o serviço de e-mail/),
+      await screen.findByRole("dialog", { name: "Enviar plano por e-mail" }),
     ).toBeInTheDocument();
-    expect(pdfMock.baixarPlanoAlimentarPdf).not.toHaveBeenCalled();
+    expect(screen.getByText(/Mariana Costa \(mariana@example.com\)/)).toBeInTheDocument();
+    expect(screen.getByText(/informações de saúde/)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Enviar agora" }));
+
+    expect(
+      await screen.findByText("Plano enviado para mariana@example.com."),
+    ).toBeInTheDocument();
+    expect(pdfMock.gerarPlanoAlimentarPdfBlob).toHaveBeenCalledTimes(1);
+    const envio = chamadas.find((c) => c.url === "/plans/plan-1/enviar-email");
+    expect(envio?.config?.method).toBe("POST");
+    expect(envio?.config?.data).toBeInstanceOf(FormData);
+  });
+
+  it("sem e-mail cadastrado o botão fica desabilitado com aviso", async () => {
+    apiMock.apiRequest.mockImplementation(async (url: string) => {
+      if (url === `/patients/${PACIENTE_ID}`) {
+        return { paciente: { ...pacienteExemplo(), email: null } };
+      }
+      if (url === `/patients/${PACIENTE_ID}/measurements`) {
+        return { medicoes: [medicaoExemplo()] };
+      }
+      if (url.startsWith("/patients/") && url.endsWith("/plans")) {
+        return {
+          planos: { items: [planoExemplo()], total: 1, page: 1, pageSize: 50 },
+        };
+      }
+      if (url === "/plans/plan-1/summary") {
+        return { resumo: resumoExemplo };
+      }
+      throw new Error(`URL não mockada: ${url}`);
+    });
+    render(<PlanosPacienteTab pacienteId={PACIENTE_ID} />);
+    await screen.findByText("Arroz branco");
+
+    expect(
+      screen.getByRole("button", { name: "Enviar por e-mail" }),
+    ).toBeDisabled();
+    expect(
+      screen.getByText(/não tem e-mail cadastrado/),
+    ).toBeInTheDocument();
+    expect(pdfMock.gerarPlanoAlimentarPdfBlob).not.toHaveBeenCalled();
+  });
+
+  it("ESC fecha o modal de confirmação sem enviar", async () => {
+    render(<PlanosPacienteTab pacienteId={PACIENTE_ID} />);
+    await screen.findByText("Arroz branco");
+
+    fireEvent.click(screen.getByRole("button", { name: "Enviar por e-mail" }));
+    expect(
+      await screen.findByRole("dialog", { name: "Enviar plano por e-mail" }),
+    ).toBeInTheDocument();
+
+    fireEvent.keyDown(window, { key: "Escape" });
+
+    await waitFor(() => {
+      expect(
+        screen.queryByRole("dialog", { name: "Enviar plano por e-mail" }),
+      ).not.toBeInTheDocument();
+    });
+    expect(pdfMock.gerarPlanoAlimentarPdfBlob).not.toHaveBeenCalled();
   });
 });
