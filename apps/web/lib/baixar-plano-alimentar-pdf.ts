@@ -65,11 +65,29 @@ export async function baixarPlanoAlimentarPdf(
   baixarBlob(blob, filename);
 }
 
+/**
+ * Gera o PDF do plano salvo (registro devolvido pela API) como blob,
+ * sem baixar — é o anexo do envio por e-mail a partir do resumo da
+ * ficha, onde não há editor aberto.
+ */
+export async function gerarPlanoAlimentarDoRegistroPdfBlob(
+  plano: PlanoPacienteRecord,
+  pacienteNome: string,
+): Promise<{ blob: Blob; filename: string }> {
+  const { dadosPlanoAlimentarPdf } = await import("./pdf/plano-alimentar");
+  return gerarPlanoAlimentarPdfBlob(
+    dadosPlanoAlimentarPdf(plano, pacienteNome),
+  );
+}
+
 /** Gera e baixa o PDF do plano salvo (registro devolvido pela API). */
 export async function baixarPlanoAlimentarDoRegistroPdf(
   plano: PlanoPacienteRecord,
   pacienteNome: string,
 ): Promise<void> {
-  const { dadosPlanoAlimentarPdf } = await import("./pdf/plano-alimentar");
-  await baixarPlanoAlimentarPdf(dadosPlanoAlimentarPdf(plano, pacienteNome));
+  const { blob, filename } = await gerarPlanoAlimentarDoRegistroPdfBlob(
+    plano,
+    pacienteNome,
+  );
+  baixarBlob(blob, filename);
 }

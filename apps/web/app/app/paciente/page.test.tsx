@@ -22,6 +22,10 @@ const { apiMock, pdfMock, searchParamsState, routerPush } = vi.hoisted(() => ({
   pdfMock: {
     baixarPlanoAlimentarPdf: vi.fn(async () => undefined),
     baixarPlanoAlimentarDoRegistroPdf: vi.fn(async () => undefined),
+    gerarPlanoAlimentarDoRegistroPdfBlob: vi.fn(async () => ({
+      blob: new Blob(["%PDF"], { type: "application/pdf" }),
+      filename: "plano-alimentar-maria-silva.pdf",
+    })),
   },
   // URL sem `id=` simula a navegação sem paciente (caso da Agenda antes
   // da correção): a ficha não pode pedir GET /patients/null.
@@ -227,6 +231,9 @@ beforeEach(() => {
     }
     if (url === "/appointments") {
       return { agendamentos: [agendamentoExemplo()] };
+    }
+    if (url === "/plans/plan-1/enviar-email") {
+      return { status: "ok", destinatario: "maria@example.com" };
     }
     if (url === `/patients/${PACIENTE_ID}/archive`) {
       return { status: "ok", consultasCanceladas: 1 };
@@ -1262,5 +1269,94 @@ describe("PatientDetailPage — PDF do plano alimentar (layout P2)", () => {
     });
     expect(imprimir).not.toHaveBeenCalled();
     imprimir.mockRestore();
+  });
+});
+
+describe("PatientDetailPage — Enviar por e-mail do resumo/cabeçalho", () => {
+  it("confirma destinatário e plano e envia o PDF do plano vigente em anexo", async () => {
+    render(<PatientDetailPage />);
+    await screen.findAllByText("Maria Silva");
+    // Espera a lista de planos chegar (plano vigente do Resumo).
+    await screen.findByText("Emagrecimento — semana 1");
+
+    fireEvent.click(screen.getByRole("button", { name: "Enviar por e-mail" }));
+
+    expect(
+      await screen.findByRole("dialog", { name: "Enviar plano por e-mail" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/Maria Silva \(maria@example.com\)/),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/informações de saúde/)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Enviar agora" }));
+
+    expect(
+      await screen.findByText("Plano enviado para maria@example.com."),
+    ).toBeInTheDocument();
+    expect(pdfMock.gerarPlanoAlimentarDoRegistroPdfBlob).toHaveBeenCalledWith(
+      expect.objectContaining({ id: "plan-1" }),
+      "Maria Silva",
+    );
+    const envio = apiMock.apiRequest.mock.calls.find(
+      ([url]) => url === "/plans/plan-1/enviar-email",
+    );
+    expect(envio?.[1]?.method).toBe("POST");
+    expect(envio?.[1]?.data).toBeInstanceOf(FormData);
+  });
+
+  it("sem e-mail cadastrado o botão fica desabilitado com aviso", async () => {
+    apiMock.apiRequest.mockImplementation(async (url: string) => {
+      if (url === `/patients/${PACIENTE_ID}`) {
+        return { paciente: { ...pacienteExemplo(), email: null } };
+      }
+      if (url === `/patients/${PACIENTE_ID}/measurements`) {
+        return { medicoes: [] };
+      }
+      if (url === `/patients/${PACIENTE_ID}/plans`) {
+        return {
+          planos: { items: [planoExemplo()], total: 1, page: 1, pageSize: 50 },
+        };
+      }
+      if (url === `/patients/${PACIENTE_ID}/prontuario`) {
+        return { prontuario: null };
+      }
+      if (url === `/patients/${PACIENTE_ID}/lembretes`) {
+        return { lembretes: [] };
+      }
+      if (url === "/appointments") {
+        return { agendamentos: [] };
+      }
+      throw new Error(`URL não mockada: ${url}`);
+    });
+    render(<PatientDetailPage />);
+    await screen.findAllByText("Maria Silva");
+    await screen.findByText("Emagrecimento — semana 1");
+
+    expect(
+      screen.getByRole("button", { name: "Enviar por e-mail" }),
+    ).toBeDisabled();
+    expect(screen.getByText(/não tem e-mail cadastrado/)).toBeInTheDocument();
+    expect(pdfMock.gerarPlanoAlimentarDoRegistroPdfBlob).not.toHaveBeenCalled();
+  });
+
+  it("ESC fecha o modal de confirmação sem enviar", async () => {
+    render(<PatientDetailPage />);
+    await screen.findAllByText("Maria Silva");
+    await screen.findByText("Emagrecimento — semana 1");
+
+    fireEvent.click(screen.getByRole("button", { name: "Enviar por e-mail" }));
+    expect(
+      await screen.findByRole("dialog", { name: "Enviar plano por e-mail" }),
+    ).toBeInTheDocument();
+
+    fireEvent.keyDown(window, { key: "Escape" });
+
+    await waitFor(() => {
+      expect(
+        screen.queryByRole("dialog", { name: "Enviar plano por e-mail" }),
+      ).not.toBeInTheDocument();
+    });
+    expect(pdfMock.gerarPlanoAlimentarDoRegistroPdfBlob).not.toHaveBeenCalled();
   });
 });

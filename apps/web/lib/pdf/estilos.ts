@@ -118,10 +118,6 @@ export const estilosPdf = StyleSheet.create({
     flex: 1,
     fontSize: 10,
   },
-  /** Valor numérico/monetário do cartão, alinhado à direita. */
-  valorNumerico: {
-    textAlign: "right",
-  },
   /** Linha de destaque do cartão (total/saldo): fundo verde suave. */
   linhaDadoDestaque: {
     backgroundColor: CORES_PDF.verdeSuave,
@@ -201,6 +197,23 @@ export const estilosPdf = StyleSheet.create({
     fontSize: 11,
     lineHeight: 1.6,
     marginBottom: 8,
+  },
+  /**
+   * Declaração do recibo: parágrafo único de largura cheia e
+   * justificado, para nenhuma frase terminar no meio da página.
+   */
+  paragrafoJustificado: {
+    fontSize: 11,
+    lineHeight: 1.6,
+    marginBottom: 8,
+    textAlign: "justify",
+  },
+  /**
+   * Valor do cartão alinhado à direita: numérico/monetário ou, no
+   * recibo, todos os valores (chave numa ponta, valor na outra).
+   */
+  valorADireita: {
+    textAlign: "right",
   },
   rodape: {
     position: "absolute",

@@ -67,6 +67,7 @@ export function DocumentoRecibo({
       rotuloDocumento="Recibo"
     >
       <CartaoDados
+        valoresADireita
         itens={[
           { rotulo: "Recibo nº", valor: entry.id.slice(0, 8) },
           { rotulo: "Data", valor: formatarData(entry.data) },
@@ -90,11 +91,12 @@ export function DocumentoRecibo({
       />
 
       <View style={{ marginTop: 18 }}>
-        {linhasCorpoRecibo(entry).map((linha, indice) => (
-          <Text key={indice} style={estilosPdf.paragrafo}>
-            {linha}
-          </Text>
-        ))}
+        {/* Declaração em parágrafo único, largura cheia e justificado:
+            as frases fluem juntas em vez de cada uma terminar no meio
+            da página. */}
+        <Text style={estilosPdf.paragrafoJustificado}>
+          {linhasCorpoRecibo(entry).join(" ")}
+        </Text>
         {entry.nfseUrl ? (
           <Text style={estilosPdf.nota}>
             Consulte a NFS-e em:{" "}
