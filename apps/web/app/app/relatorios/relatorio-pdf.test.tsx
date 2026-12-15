@@ -92,6 +92,9 @@ describe("gerarRelatorioPdf", () => {
     expect(texto).toContain("Nutricionista — CRN 123456");
     expect(texto).toContain("Relatório do consultório");
     expect(texto).toContain("Período: 01/12/2026 a 31/12/2026");
+    // Data de geração só no rodapé, sem duplicar no topo.
+    expect(texto).not.toContain("Gerado em");
+    expect(texto).toContain("Relatório gerado pelo SalgaApp em");
     expect(texto).toContain("Consultas realizadas");
     expect(texto).toContain("Novos pacientes");
     expect(texto).toContain("Taxa de retorno");
@@ -113,6 +116,9 @@ describe("gerarRelatorioPdf", () => {
     expect(texto).toContain("220");
     expect(texto).toContain("Não informada");
     expect(texto).toContain("150");
+    // Linha de total em destaque nas duas tabelas de receita
+    // (370 = 220 + 150 na forma de pagamento; mês único de 370).
+    expect(texto.match(/Total/g)?.length).toBeGreaterThanOrEqual(2);
   });
 
   it("inclui o financeiro com ticket médio, a receber e vencido", async () => {

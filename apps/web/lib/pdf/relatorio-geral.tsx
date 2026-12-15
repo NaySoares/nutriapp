@@ -52,7 +52,7 @@ export function DocumentoRelatorioGeral({
       <Text style={estilosPdf.meta}>
         {`Período: ${rotuloPeriodo(relatorio.inicio, relatorio.fim)}`}
       </Text>
-      <Text style={estilosPdf.meta}>{`Gerado em ${hoje}`}</Text>
+      {/* Data de geração só no rodapé (sem duplicar no topo). */}
 
       <Secao titulo="Consultório">
         <CartaoDados
@@ -60,28 +60,42 @@ export function DocumentoRelatorioGeral({
             {
               rotulo: "Consultas realizadas",
               valor: String(consultorio.consultasRealizadas),
+              numerico: true,
             },
             {
               rotulo: "Novos pacientes",
               valor: String(consultorio.novosPacientes),
+              numerico: true,
             },
-            { rotulo: "Retornos", valor: String(consultorio.retornos) },
+            {
+              rotulo: "Retornos",
+              valor: String(consultorio.retornos),
+              numerico: true,
+            },
             {
               rotulo: "Taxa de retorno",
               valor: formatarTaxa(consultorio.taxaRetorno),
+              numerico: true,
             },
             {
               rotulo: "Taxa de ocupação",
               valor: formatarTaxa(consultorio.taxaOcupacao),
+              numerico: true,
             },
             {
               rotulo: "Taxa de comparecimento",
               valor: formatarTaxa(consultorio.taxaComparecimento),
+              numerico: true,
             },
-            { rotulo: "Faltas", valor: String(consultorio.faltas) },
+            {
+              rotulo: "Faltas",
+              valor: String(consultorio.faltas),
+              numerico: true,
+            },
             {
               rotulo: "Cancelamentos",
               valor: String(consultorio.cancelamentos),
+              numerico: true,
             },
           ]}
         />
@@ -94,11 +108,22 @@ export function DocumentoRelatorioGeral({
           <Tabela
             colunas={[
               { titulo: "Mês", flex: 1.5 },
-              { titulo: "Receita", flex: 1 },
+              { titulo: "Receita", flex: 1, alinhamento: "direita" },
             ]}
-            linhas={receitaPorMes.map((item) => ({
-              celulas: [item.mes, formatarMoeda(item.receita)],
-            }))}
+            linhas={[
+              ...receitaPorMes.map((item) => ({
+                celulas: [item.mes, formatarMoeda(item.receita)],
+              })),
+              {
+                celulas: [
+                  "Total",
+                  formatarMoeda(
+                    receitaPorMes.reduce((soma, item) => soma + item.receita, 0),
+                  ),
+                ],
+                destaque: true,
+              },
+            ]}
           />
         )}
       </Secao>
@@ -109,6 +134,8 @@ export function DocumentoRelatorioGeral({
             {
               rotulo: "Receita paga",
               valor: formatarMoeda(financeiro.receitaPaga),
+              numerico: true,
+              destaque: true,
             },
             {
               rotulo: "Ticket médio por consulta",
@@ -116,14 +143,17 @@ export function DocumentoRelatorioGeral({
                 financeiro.ticketMedioConsulta === null
                   ? "—"
                   : formatarMoeda(financeiro.ticketMedioConsulta),
+              numerico: true,
             },
             {
               rotulo: "A receber",
               valor: `${formatarMoeda(financeiro.aReceber)} (${financeiro.aReceberQuantidade} ${financeiro.aReceberQuantidade === 1 ? "lançamento" : "lançamentos"})`,
+              numerico: true,
             },
             {
               rotulo: "Vencido",
               valor: `${formatarMoeda(financeiro.vencido)} (${financeiro.vencidoQuantidade} ${financeiro.vencidoQuantidade === 1 ? "lançamento" : "lançamentos"})`,
+              numerico: true,
             },
           ]}
         />
@@ -136,14 +166,28 @@ export function DocumentoRelatorioGeral({
           <Tabela
             colunas={[
               { titulo: "Forma de pagamento", flex: 1.5 },
-              { titulo: "Total", flex: 1 },
+              { titulo: "Total", flex: 1, alinhamento: "direita" },
             ]}
-            linhas={financeiro.receitaPorFormaPagamento.map((item) => ({
-              celulas: [
-                rotuloFormaPagamento(item.formaPagamento),
-                formatarMoeda(item.total),
-              ],
-            }))}
+            linhas={[
+              ...financeiro.receitaPorFormaPagamento.map((item) => ({
+                celulas: [
+                  rotuloFormaPagamento(item.formaPagamento),
+                  formatarMoeda(item.total),
+                ],
+              })),
+              {
+                celulas: [
+                  "Total",
+                  formatarMoeda(
+                    financeiro.receitaPorFormaPagamento.reduce(
+                      (soma, item) => soma + item.total,
+                      0,
+                    ),
+                  ),
+                ],
+                destaque: true,
+              },
+            ]}
           />
         )}
       </Secao>

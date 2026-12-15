@@ -64,7 +64,12 @@ export function DocumentoRecibo({
           { rotulo: "Descrição", valor: entry.descricao },
           { rotulo: "Categoria", valor: entry.categoria },
           { rotulo: "Forma de pagamento", valor: forma },
-          { rotulo: "Valor", valor: money(entry.valor) },
+          {
+            rotulo: "Valor",
+            valor: money(entry.valor),
+            numerico: true,
+            destaque: true,
+          },
         ]}
       />
 
@@ -76,6 +81,9 @@ export function DocumentoRecibo({
         ))}
       </View>
 
+      {/* Bloco de assinatura atual, sem refino nesta PR: a PR R1
+          (recibo verificável) substitui a assinatura por código
+          verificador + QR, então investir aqui seria retrabalho. */}
       <View style={estilosPdf.assinaturaBloco}>
         <Text style={estilosPdf.assinaturaLinha}>
           ________________________________________
