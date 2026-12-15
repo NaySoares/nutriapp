@@ -324,6 +324,62 @@ describe("resolverRefeicoesParaSnapshot", () => {
     expect(snapshot.energiaKcal).toBe(130);
   });
 
+  it("observação digitada prevalece sobre a descrição da receita", async () => {
+    const result = await resolverRefeicoesParaSnapshot(
+      [refeicaoDeReceita({ descricao: "Montar o prato com metade de salada." })],
+      fonteMock({
+        findRecipeForSnapshot: async () => receitaComposta() as never,
+      }),
+      "plano",
+    );
+
+    if (!("snapshots" in result)) throw new Error("esperava snapshots");
+    expect(result.snapshots[0]?.descricao).toBe(
+      "Montar o prato com metade de salada.",
+    );
+  });
+
+  it("observação limpa (null) não volta para a descrição da receita", async () => {
+    const result = await resolverRefeicoesParaSnapshot(
+      [refeicaoDeReceita({ descricao: null })],
+      fonteMock({
+        findRecipeForSnapshot: async () => receitaComposta() as never,
+      }),
+      "plano",
+    );
+
+    if (!("snapshots" in result)) throw new Error("esperava snapshots");
+    expect(result.snapshots[0]?.descricao).toBeNull();
+  });
+
+  it("sem o campo na entrada, a descrição da receita vira a anotação", async () => {
+    const result = await resolverRefeicoesParaSnapshot(
+      [refeicaoDeReceita({ descricao: undefined })],
+      fonteMock({
+        findRecipeForSnapshot: async () => receitaComposta() as never,
+      }),
+      "modelo",
+    );
+
+    if (!("snapshots" in result)) throw new Error("esperava snapshots");
+    expect(result.snapshots[0]?.descricao).toBe(
+      "Arroz branco com feijão carioca",
+    );
+  });
+
+  it("observação da refeição livre é gravada como veio", async () => {
+    const result = await resolverRefeicoesParaSnapshot(
+      [refeicaoLivre({ descricao: "Comer devagar, sem celular." })],
+      fonteMock({
+        findFoodsForSnapshot: async () => [alimentoSnapshot() as never],
+      }),
+      "plano",
+    );
+
+    if (!("snapshots" in result)) throw new Error("esperava snapshots");
+    expect(result.snapshots[0]?.descricao).toBe("Comer devagar, sem celular.");
+  });
+
   it("itens de receita nascem sem substitutos", async () => {
     const result = await resolverRefeicoesParaSnapshot(
       [refeicaoDeReceita()],
