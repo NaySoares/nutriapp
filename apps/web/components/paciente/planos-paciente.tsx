@@ -50,6 +50,8 @@ import {
   type SubstitutoPlano,
 } from "@salgaapp/shared";
 import { apiRequest } from "../../lib/api";
+import { baixarPlanoAlimentarPdf } from "../../lib/baixar-plano-alimentar-pdf";
+import type { DadosPlanoAlimentarPdf } from "../../lib/pdf/plano-alimentar";
 import { confirmarAcaoEmPersona } from "../../lib/persona";
 import { usePersonaStore } from "../../stores/persona-store";
 import { parseDataPaciente } from "../../utils/date";
@@ -469,6 +471,7 @@ export function PlanosPacienteTab({
   const [mostrarSalvo, setMostrarSalvo] = useState(false);
   const [excluirArmado, setExcluirArmado] = useState<string | null>(null);
   const [aplicandoModelo, setAplicandoModelo] = useState(false);
+  const [gerandoPdf, setGerandoPdf] = useState(false);
 
   // Estado editável (fonte da verdade da aba; o servidor só confirma).
   const [nome, setNome] = useState("Novo plano");
@@ -1449,8 +1452,81 @@ export function PlanosPacienteTab({
     notify(`${receita.nome} adicionada como alimento especial na refeição.`);
   }
 
-  function printPlan() {
-    window.print();
+  /**
+   * Dados do PDF do plano a partir do estado editável: o documento
+   * reflete o que está na tela (inclusive edição ainda não confirmada
+   * pelo autosave e plano novo não salvo), não uma cópia velha do
+   * servidor. Descrição/objetivo/data vêm do registro salvo, porque a
+   * tela não os edita; refeição sem itens (receita preparada) busca os
+   * valores gravados no registro, que o estado editável não guarda.
+   */
+  function dadosPdfDoEditor(): DadosPlanoAlimentarPdf {
+    return {
+      nome,
+      pacienteNome: paciente?.nome ?? "",
+      criadoEm: plano ? formatarData(plano.criadoEm) : null,
+      metaKcal,
+      objetivo: plano?.objetivo ?? null,
+      descricao: plano?.descricao ?? null,
+      refeicoes: meals.map((meal) => {
+        const registrada =
+          meal.itens.length === 0 && meal.id
+            ? plano?.refeicoes.find((refeicao) => refeicao.id === meal.id)
+            : undefined;
+        return {
+          nome: meal.nome,
+          horario: meal.horario,
+          categoria: CATEGORIA_LABELS[meal.categoria],
+          descricao: meal.descricao,
+          porcaoGramas: meal.porcaoGramas,
+          nutrientesSemItens: registrada
+            ? {
+                energiaKcal: registrada.energiaKcal,
+                proteinaG: registrada.proteinaG,
+                lipidiosG: registrada.lipidiosG,
+                carboidratoG: registrada.carboidratoG,
+                fibraG: registrada.fibraG,
+                sodioMg: registrada.sodioMg,
+              }
+            : null,
+          itens: meal.itens.map((item) => ({
+            nome: item.refeicaoEspecial?.nome ?? item.alimentoNome,
+            gramas: item.gramas,
+            medidaDescricao: item.medidaDescricao,
+            quantidadeMedida: item.quantidadeMedida,
+            nutrientes: valoresDaPorcao(item.por100, item.gramas),
+            substitutos: item.substitutos.map((sub) => ({
+              nome: sub.alimentoNome,
+              gramas: sub.gramas,
+              nutrientes: valoresDaPorcao(sub.por100, sub.gramas),
+            })),
+            composicao: item.refeicaoEspecial
+              ? item.refeicaoEspecial.itens.map((sub) => ({
+                  nome: sub.alimentoNome,
+                  gramas: sub.gramas,
+                }))
+              : null,
+            descricaoEspecial: item.refeicaoEspecial?.descricao ?? null,
+          })),
+        };
+      }),
+    };
+  }
+
+  /**
+   * "Imprimir / PDF" gera e baixa o documento próprio do plano
+   * (layout P2), em vez de imprimir a tela de edição.
+   */
+  async function baixarPdfPlano() {
+    if (gerandoPdf) return;
+    setGerandoPdf(true);
+    try {
+      await baixarPlanoAlimentarPdf(dadosPdfDoEditor());
+    } catch {
+      toast.error("Não foi possível gerar o PDF do plano. Tente novamente.");
+    } finally {
+      setGerandoPdf(false);
+    }
   }
 
   function emailPlan() {
@@ -1538,7 +1614,7 @@ export function PlanosPacienteTab({
   return (
     <div className="space-y-5">
       {planos.length > 0 && (
-        <div className="flex flex-wrap items-center gap-2 print:hidden">
+        <div className="flex flex-wrap items-center gap-2">
           <select
             aria-label="Plano alimentar"
             value={plano?.id ?? ""}
@@ -1625,7 +1701,7 @@ export function PlanosPacienteTab({
                 : " · adicione a primeira refeição para criar o plano"}
             </p>
           </div>
-          <div className="flex flex-wrap gap-2 print:hidden">
+          <div className="flex flex-wrap gap-2">
             <button
               className="btn-secondary"
               onClick={() => setAplicandoModelo(true)}
@@ -1637,9 +1713,13 @@ export function PlanosPacienteTab({
               <Mail size={14} />
               Enviar por e-mail
             </button>
-            <button className="btn-primary" onClick={printPlan}>
+            <button
+              className="btn-primary"
+              onClick={() => void baixarPdfPlano()}
+              disabled={gerandoPdf}
+            >
               <Printer size={14} />
-              Imprimir / PDF
+              {gerandoPdf ? "Gerando PDF…" : "Imprimir / PDF"}
             </button>
           </div>
         </div>
@@ -1909,7 +1989,7 @@ export function PlanosPacienteTab({
             </div>
             <div className="flex flex-wrap gap-2">
               <button
-                className="btn-primary print:hidden"
+                className="btn-primary"
                 onClick={() => setShowNewMeal(true)}
               >
                 <Plus size={14} />
@@ -1962,7 +2042,7 @@ export function PlanosPacienteTab({
                   <button
                     aria-label="Remover refeição"
                     onClick={() => removeMeal(meal.key)}
-                    className="rounded-lg p-2 text-[var(--muted)] hover:bg-[var(--red-soft)] hover:text-[var(--red-text)] print:hidden"
+                    className="rounded-lg p-2 text-[var(--muted)] hover:bg-[var(--red-soft)] hover:text-[var(--red-text)]"
                   >
                     <Trash2 size={14} />
                   </button>
@@ -2035,15 +2115,12 @@ export function PlanosPacienteTab({
                                   Number(e.target.value),
                                 )
                               }
-                              className="w-16 rounded-md border border-[var(--line)] bg-[var(--panel)] px-2 py-1 text-[11px] text-[var(--ink)] print:hidden"
+                              className="w-16 rounded-md border border-[var(--line)] bg-[var(--panel)] px-2 py-1 text-[11px] text-[var(--ink)]"
                             />
-                            <span className="hidden print:inline">
-                              {food.gramas} g
-                            </span>
                             <span>g</span>
                           </label>
                           <button
-                            className="rounded-md p-1.5 text-[var(--muted)] hover:bg-[var(--green-soft)] hover:text-[var(--green-text)] print:hidden"
+                            className="rounded-md p-1.5 text-[var(--muted)] hover:bg-[var(--green-soft)] hover:text-[var(--green-text)]"
                             onClick={() => {
                               if (showSubstitutes?.itemKey === food.key) {
                                 setShowSubstitutes(null);
@@ -2063,7 +2140,7 @@ export function PlanosPacienteTab({
                             <ArrowLeftRight size={13} />
                           </button>
                           <button
-                            className="rounded-md p-1.5 text-[var(--muted)] hover:bg-[var(--red-soft)] hover:text-[var(--red-text)] print:hidden"
+                            className="rounded-md p-1.5 text-[var(--muted)] hover:bg-[var(--red-soft)] hover:text-[var(--red-text)]"
                             onClick={() => removeFood(meal.key, food.key)}
                             title="Remover alimento"
                           >
@@ -2144,11 +2221,8 @@ export function PlanosPacienteTab({
                                             Number(e.target.value),
                                           )
                                         }
-                                        className="w-16 rounded-md border border-[var(--line)] bg-[var(--panel)] px-2 py-1 text-[11px] text-[var(--ink)] print:hidden"
+                                        className="w-16 rounded-md border border-[var(--line)] bg-[var(--panel)] px-2 py-1 text-[11px] text-[var(--ink)]"
                                       />
-                                      <span className="hidden print:inline">
-                                        {sub.gramas} g
-                                      </span>
                                       <span>g</span>
                                     </label>
                                     <span
@@ -2159,7 +2233,7 @@ export function PlanosPacienteTab({
                                         : "Comparar porções"}
                                     </span>
                                     <button
-                                      className="rounded-md p-1.5 text-[var(--muted)] hover:bg-[var(--red-soft)] hover:text-[var(--red-text)] print:hidden"
+                                      className="rounded-md p-1.5 text-[var(--muted)] hover:bg-[var(--red-soft)] hover:text-[var(--red-text)]"
                                       onClick={() =>
                                         removeSubstitute(
                                           meal.key,
@@ -2180,7 +2254,7 @@ export function PlanosPacienteTab({
                         )}
                         {showSubstitutes?.mealKey === meal.key &&
                           showSubstitutes.itemKey === food.key && (
-                            <div className="mt-3 rounded-lg bg-[var(--panel-soft)] p-3 print:hidden">
+                            <div className="mt-3 rounded-lg bg-[var(--panel-soft)] p-3">
                               <div className="mb-2 text-[10px] font-bold">
                                 Adicionar alimento substituto
                               </div>
@@ -2254,7 +2328,7 @@ export function PlanosPacienteTab({
                     );
                   })}
                 </div>
-                <div className="mt-3 flex flex-col gap-2 sm:flex-row print:hidden">
+                <div className="mt-3 flex flex-col gap-2 sm:flex-row">
                   <button
                     onClick={() => {
                       setShowAddFood(meal.key);
@@ -2613,7 +2687,7 @@ export function PlanosPacienteTab({
       {mostrarSalvo && ultimoSalvoEm && (
         <div
           role="status"
-          className="fixed bottom-5 right-5 z-40 flex items-center gap-1.5 rounded-full border border-[var(--line)] bg-[var(--panel)] px-3 py-1.5 text-[11px] text-[var(--muted)] shadow-lg print:hidden"
+          className="fixed bottom-5 right-5 z-40 flex items-center gap-1.5 rounded-full border border-[var(--line)] bg-[var(--panel)] px-3 py-1.5 text-[11px] text-[var(--muted)] shadow-lg"
         >
           <Check size={13} className="shrink-0 text-[var(--green-text)]" />
           Salvo às{" "}
@@ -2899,13 +2973,13 @@ function EspecialItemRow({
           type="button"
           onClick={onToggle}
           aria-label={`${especial.expandida ? "Ocultar" : "Mostrar"} alimentos de ${especial.nome}`}
-          className="rounded-md p-1.5 text-[var(--muted)] hover:bg-[var(--panel)] print:hidden"
+          className="rounded-md p-1.5 text-[var(--muted)] hover:bg-[var(--panel)]"
         >
           {especial.expandida ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
         </button>
         <button
           type="button"
-          className="rounded-md p-1.5 text-[var(--muted)] hover:bg-[var(--red-soft)] hover:text-[var(--red-text)] print:hidden"
+          className="rounded-md p-1.5 text-[var(--muted)] hover:bg-[var(--red-soft)] hover:text-[var(--red-text)]"
           onClick={onRemove}
           title="Remover refeição do plano"
           aria-label={`Remover ${especial.nome} do plano`}
@@ -2954,14 +3028,13 @@ function EspecialItemRow({
                     onChange={(e) =>
                       onUpdateAmount(sub.key, Number(e.target.value))
                     }
-                    className="w-16 rounded-md border border-[var(--line)] bg-[var(--panel)] px-2 py-1 text-[11px] text-[var(--ink)] print:hidden"
+                    className="w-16 rounded-md border border-[var(--line)] bg-[var(--panel)] px-2 py-1 text-[11px] text-[var(--ink)]"
                   />
-                  <span className="hidden print:inline">{sub.gramas} g</span>
                   <span>g</span>
                 </label>
                 <button
                   type="button"
-                  className="rounded-md p-1.5 text-[var(--muted)] hover:bg-[var(--red-soft)] hover:text-[var(--red-text)] print:hidden"
+                  className="rounded-md p-1.5 text-[var(--muted)] hover:bg-[var(--red-soft)] hover:text-[var(--red-text)]"
                   onClick={() => onRemoveFood(sub.key)}
                   title="Remover alimento da refeição"
                   aria-label={`Remover ${sub.alimentoNome} da refeição`}

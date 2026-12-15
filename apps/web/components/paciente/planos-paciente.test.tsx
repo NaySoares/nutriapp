@@ -23,9 +23,14 @@ import {
 import { toast } from "sonner";
 import { PlanosPacienteTab } from "./planos-paciente";
 
-const { apiMock } = vi.hoisted(() => ({
+const { apiMock, pdfMock } = vi.hoisted(() => ({
   apiMock: { apiRequest: vi.fn() },
+  pdfMock: {
+    baixarPlanoAlimentarPdf: vi.fn(async (_dados: unknown) => undefined),
+  },
 }));
+
+vi.mock("../../lib/baixar-plano-alimentar-pdf", () => pdfMock);
 
 vi.mock("../../lib/api", () => ({
   apiRequest: apiMock.apiRequest,
@@ -1919,5 +1924,57 @@ describe("PlanosPacienteTab — rodada 5 (ficha/Resumo)", () => {
       },
       { timeout: 4000 },
     );
+  });
+});
+
+describe("PlanosPacienteTab — PDF do plano alimentar (layout P2)", () => {
+  it("Imprimir / PDF gera o documento do plano em vez de imprimir a tela", async () => {
+    const imprimir = vi
+      .spyOn(window, "print")
+      .mockImplementation(() => undefined);
+    render(<PlanosPacienteTab pacienteId={PACIENTE_ID} />);
+    await screen.findByText("Arroz branco");
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Imprimir / PDF" }),
+    );
+
+    await waitFor(() => {
+      expect(pdfMock.baixarPlanoAlimentarPdf).toHaveBeenCalledTimes(1);
+    });
+    expect(imprimir).not.toHaveBeenCalled();
+    const dados = pdfMock.baixarPlanoAlimentarPdf.mock.calls[0]?.[0] as unknown as {
+      nome: string;
+      pacienteNome: string;
+      metaKcal: number | null;
+      refeicoes: {
+        nome: string;
+        horario: string | null;
+        itens: { nome: string; gramas: number }[];
+      }[];
+    };
+    expect(dados.nome).toBe("Emagrecimento — semana 1");
+    expect(dados.pacienteNome).toBe("Mariana Costa");
+    expect(dados.metaKcal).toBe(1800);
+    expect(dados.refeicoes.map((refeicao) => refeicao.nome)).toEqual([
+      "Café da manhã",
+      "Almoço",
+    ]);
+    expect(dados.refeicoes[0]?.itens[0]).toEqual(
+      expect.objectContaining({ nome: "Arroz branco", gramas: 200 }),
+    );
+    imprimir.mockRestore();
+  });
+
+  it("Enviar por e-mail continua sendo o aviso de prévia (stub, sem envio)", async () => {
+    render(<PlanosPacienteTab pacienteId={PACIENTE_ID} />);
+    await screen.findByText("Arroz branco");
+
+    fireEvent.click(screen.getByRole("button", { name: "Enviar por e-mail" }));
+
+    expect(
+      await screen.findByText(/Prévia de envio: conecte o serviço de e-mail/),
+    ).toBeInTheDocument();
+    expect(pdfMock.baixarPlanoAlimentarPdf).not.toHaveBeenCalled();
   });
 });
