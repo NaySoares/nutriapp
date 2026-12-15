@@ -14,7 +14,9 @@ import { confirmarAcaoEmPersona } from "../../lib/persona";
  * confirmação em persona, abre o modal de confirmação com
  * destinatário (nome + e-mail) e plano, gera o PDF (quem chama
  * fornece o `gerarPdf` — do editor na aba Planos, do registro salvo
- * no Resumo) e envia em anexo via POST /plans/:id/enviar-email, com
+ * no Resumo; a pergunta de incluir medidas caseiras no PDF, com o
+ * aviso de leve alteração de valores, fica neste modal) e envia em
+ * anexo via POST /plans/:id/enviar-email, com
  * progresso segurado em 99% até a API confirmar o envio. ESC fecha o
  * modal (menos durante o envio). A API revalida tudo antes de enviar.
  */
@@ -31,10 +33,13 @@ export function useEnviarPlanoEmail({
   /** Plano salvo que será enviado; `null` = ainda não há plano enviável. */
   planoId: string | null;
   planoNome: string;
-  gerarPdf: () => Promise<{ blob: Blob; filename: string }>;
+  gerarPdf: (
+    incluirMedidasCaseiras: boolean,
+  ) => Promise<{ blob: Blob; filename: string }>;
   onEnviado: (destinatario: string) => void;
 }) {
   const [confirmando, setConfirmando] = useState(false);
+  const [incluirMedidas, setIncluirMedidas] = useState(true);
   const [enviando, setEnviando] = useState(false);
   const [progresso, setProgresso] = useState(0);
 
@@ -66,7 +71,7 @@ export function useEnviarPlanoEmail({
     setEnviando(true);
     setProgresso(0);
     try {
-      const { blob, filename } = await gerarPdf();
+      const { blob, filename } = await gerarPdf(incluirMedidas);
       const formData = new FormData();
       formData.append(
         "arquivo",
@@ -144,6 +149,24 @@ export function useEnviarPlanoEmail({
               <span className="font-semibold text-[var(--ink)]">Plano:</span>{" "}
               {planoNome}
             </p>
+            <label className="flex items-start gap-2 text-[12px] text-[var(--ink)]">
+              <input
+                type="checkbox"
+                checked={incluirMedidas}
+                onChange={(e) => setIncluirMedidas(e.target.checked)}
+                disabled={enviando}
+                className="mt-0.5"
+              />
+              <span>
+                Incluir medidas caseiras no PDF
+                <span className="block text-[11px] leading-5 text-[var(--muted)]">
+                  Item sem medida na tela usa a medida padrão do sistema
+                  mais próxima da quantidade, arredondando para cima;
+                  sem padrão, só gramas. Isso pode alterar levemente os
+                  valores de alguns itens — confira antes de enviar.
+                </span>
+              </span>
+            </label>
             <p className="text-[11px] text-[var(--muted)]">
               O plano alimentar contém informações de saúde do paciente e
               será enviado ao e-mail cadastrado acima. Confira o endereço

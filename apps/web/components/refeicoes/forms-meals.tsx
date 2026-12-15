@@ -327,6 +327,7 @@ export function FormsNewMeal({data, onClose, onCreated }: FormsNewMealProps) {
               medidaId={item.medidaId}
               medidaDescricao={item.medidaDescricao}
               quantidadeMedida={item.quantidadeMedida}
+              gramasAtuais={item.gramas}
               onChange={(selecao) =>
                 updateItems(item.id, {
                   medidaId: selecao.medidaId,

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Archive, ArchiveRestore, Check, Pencil, Plus, X } from "lucide-react";
 import { toast } from "sonner";
 import {
+  ajustarGramasParaMedida,
   converterMedidaParaGramas,
   decomporDescricaoMedida,
   montarDescricaoMedida,
@@ -478,6 +479,12 @@ export type SelecaoMedida = {
  * "Sem medida" volta ao uso direto em gramas, sem apagar o valor.
  * Medida já prescrita mas arquivada/indisponível continua aparecendo
  * pelo snapshot, sem conversão nova.
+ *
+ * Item que já tem gramas na tela (`gramasAtuais` > 0, decisão do
+ * usuário 2026-12-15): selecionar a medida preenche o multiplicador
+ * arredondando para CIMA (80 g com medida de 40 g → 2 × = 80 g;
+ * 70 g → 2 × = 80 g), sempre corrigindo para cima; se o resultado
+ * passar da quantidade original em mais de 20%, um toast avisa.
  */
 export function SeletorMedidaCaseira({
   alimentoId,
@@ -485,6 +492,7 @@ export function SeletorMedidaCaseira({
   medidaId,
   medidaDescricao,
   quantidadeMedida,
+  gramasAtuais,
   onChange,
 }: {
   alimentoId: string | null;
@@ -492,6 +500,8 @@ export function SeletorMedidaCaseira({
   medidaId: string | null;
   medidaDescricao: string | null;
   quantidadeMedida: number | null;
+  /** Gramas já na tela do item; com valor > 0, selecionar ajusta para cima. */
+  gramasAtuais?: number | null;
   onChange: (selecao: SelecaoMedida) => void;
 }) {
   const [medidas, setMedidas] = useState<MedidaCaseiraRecord[]>([]);
@@ -521,6 +531,39 @@ export function SeletorMedidaCaseira({
   const selecionada = medidas.find((medida) => medida.id === medidaId);
   const indisponivel = Boolean(medidaId && !selecionada);
 
+  /**
+   * Seleção a partir dos gramas na tela: multiplicador para cima e
+   * toast quando o ajuste passa de +20% sobre a quantidade original.
+   * Sem gramas na tela, mantém a quantidade atual (ou 1).
+   */
+  function selecaoAjustada(medida: MedidaCaseiraRecord): SelecaoMedida {
+    if (gramasAtuais && gramasAtuais > 0) {
+      const ajuste = ajustarGramasParaMedida(gramasAtuais, medida.gramas);
+      if (ajuste.excessoPct > 20) {
+        toast.warning(
+          `A medida “${medida.descricao}” ajustou ${alimentoNome} de ` +
+            `${fmtGramas(gramasAtuais)} para ${fmtGramas(ajuste.gramas)} ` +
+            `(${ajuste.quantidadeMedida} × ${medida.descricao}), ` +
+            `${ajuste.excessoPct.toLocaleString("pt-BR", { maximumFractionDigits: 0 })}% ` +
+            `a mais que a quantidade original. Confira a porção.`,
+        );
+      }
+      return {
+        medidaId: medida.id,
+        medidaDescricao: medida.descricao,
+        quantidadeMedida: ajuste.quantidadeMedida,
+        gramas: ajuste.gramas,
+      };
+    }
+    const quantidade = quantidadeMedida ?? 1;
+    return {
+      medidaId: medida.id,
+      medidaDescricao: medida.descricao,
+      quantidadeMedida: quantidade,
+      gramas: converterMedidaParaGramas(quantidade, medida.gramas),
+    };
+  }
+
   function escolher(id: string) {
     if (!id) {
       onChange({
@@ -533,13 +576,7 @@ export function SeletorMedidaCaseira({
     }
     const medida = medidas.find((item) => item.id === id);
     if (!medida) return;
-    const quantidade = quantidadeMedida ?? 1;
-    onChange({
-      medidaId: medida.id,
-      medidaDescricao: medida.descricao,
-      quantidadeMedida: quantidade,
-      gramas: converterMedidaParaGramas(quantidade, medida.gramas),
-    });
+    onChange(selecaoAjustada(medida));
   }
 
   function mudarQuantidade(valor: string) {
@@ -575,12 +612,9 @@ export function SeletorMedidaCaseira({
       );
       setMedidas((atuais) => [...atuais, response.medida]);
       setCriando(false);
-      onChange({
-        medidaId: response.medida.id,
-        medidaDescricao: response.medida.descricao,
-        quantidadeMedida: 1,
-        gramas: response.medida.gramas,
-      });
+      // Criar e usar segue a mesma regra de selecionar: com gramas na
+      // tela, o multiplicador acompanha a quantidade, para cima.
+      onChange(selecaoAjustada(response.medida));
       toast.success(
         `Medida “${response.medida.descricao}” criada. Ela é só sua.`,
       );

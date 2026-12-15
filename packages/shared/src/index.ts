@@ -131,6 +131,7 @@ export {
 } from "./domain/alergico/index.js";
 
 export type {
+  AjusteGramasParaMedida,
   MedidaCaseiraRecord,
   MedidaCaseiraCreateInput,
   MedidaCaseiraUpdateInput,
@@ -151,6 +152,8 @@ export {
   montarDescricaoMedida,
   decomporDescricaoMedida,
   converterMedidaParaGramas,
+  ajustarGramasParaMedida,
+  escolherMedidaPadraoMaisProxima,
   medidaCaseiraCreateSchema,
   medidaCaseiraUpdateSchema,
   medidaCaseiraPromoverSchema,

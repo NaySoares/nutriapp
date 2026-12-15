@@ -27,12 +27,15 @@ const { apiMock, pdfMock } = vi.hoisted(() => ({
   apiMock: { apiRequest: vi.fn() },
   pdfMock: {
     baixarPlanoAlimentarPdf: vi.fn(
-      async (_dados: unknown, _tipo?: unknown) => undefined,
+      async (_dados: unknown, _tipo?: unknown, _opcoes?: unknown) =>
+        undefined,
     ),
-    gerarPlanoAlimentarPdfBlob: vi.fn(async (_dados: unknown, _tipo?: unknown) => ({
-      blob: new Blob(["%PDF-1.4"], { type: "application/pdf" }),
-      filename: "plano-alimentar-mariana.pdf",
-    })),
+    gerarPlanoAlimentarPdfBlob: vi.fn(
+      async (_dados: unknown, _tipo?: unknown, _opcoes?: unknown) => ({
+        blob: new Blob(["%PDF-1.4"], { type: "application/pdf" }),
+        filename: "plano-alimentar-mariana.pdf",
+      }),
+    ),
   },
 }));
 
@@ -1947,6 +1950,20 @@ describe("PlanosPacienteTab — PDF do plano alimentar (layout P2)", () => {
       screen.getByRole("button", { name: "PDF do nutricionista" }),
     );
 
+    // Gerar pergunta se inclui medidas caseiras, avisando a leve
+    // alteração de valores.
+    expect(
+      await screen.findByRole("dialog", {
+        name: "Incluir medidas caseiras no PDF?",
+      }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/alterar levemente os valores/),
+    ).toBeInTheDocument();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Incluir medidas caseiras" }),
+    );
+
     await waitFor(() => {
       expect(pdfMock.baixarPlanoAlimentarPdf).toHaveBeenCalledTimes(1);
     });
@@ -1974,6 +1991,9 @@ describe("PlanosPacienteTab — PDF do plano alimentar (layout P2)", () => {
     expect(pdfMock.baixarPlanoAlimentarPdf.mock.calls[0]?.[1]).toBe(
       "nutricionista",
     );
+    expect(pdfMock.baixarPlanoAlimentarPdf.mock.calls[0]?.[2]).toEqual({
+      incluirMedidasCaseiras: true,
+    });
     imprimir.mockRestore();
   });
 
@@ -1983,12 +2003,22 @@ describe("PlanosPacienteTab — PDF do plano alimentar (layout P2)", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "PDF do paciente" }));
 
+    expect(
+      await screen.findByRole("dialog", {
+        name: "Incluir medidas caseiras no PDF?",
+      }),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Só gramas" }));
+
     await waitFor(() => {
       expect(pdfMock.baixarPlanoAlimentarPdf).toHaveBeenCalledTimes(1);
     });
     expect(pdfMock.baixarPlanoAlimentarPdf.mock.calls[0]?.[1]).toBe(
       "paciente",
     );
+    expect(pdfMock.baixarPlanoAlimentarPdf.mock.calls[0]?.[2]).toEqual({
+      incluirMedidasCaseiras: false,
+    });
   });
 
   it("Enviar por e-mail confirma destinatário e envia o PDF em anexo", async () => {
@@ -2032,6 +2062,10 @@ describe("PlanosPacienteTab — PDF do plano alimentar (layout P2)", () => {
     ).toBeInTheDocument();
     expect(screen.getByText(/Mariana Costa \(mariana@example.com\)/)).toBeInTheDocument();
     expect(screen.getByText(/informações de saúde/)).toBeInTheDocument();
+    // A pergunta de medidas caseiras fica no modal do e-mail (marcada).
+    expect(
+      screen.getByLabelText(/Incluir medidas caseiras no PDF/),
+    ).toBeChecked();
 
     fireEvent.click(screen.getByRole("button", { name: "Enviar agora" }));
 
@@ -2043,6 +2077,9 @@ describe("PlanosPacienteTab — PDF do plano alimentar (layout P2)", () => {
     expect(pdfMock.gerarPlanoAlimentarPdfBlob.mock.calls[0]?.[1]).toBe(
       "paciente",
     );
+    expect(pdfMock.gerarPlanoAlimentarPdfBlob.mock.calls[0]?.[2]).toEqual({
+      incluirMedidasCaseiras: true,
+    });
     const envio = chamadas.find((c) => c.url === "/plans/plan-1/enviar-email");
     expect(envio?.config?.method).toBe("POST");
     expect(envio?.config?.data).toBeInstanceOf(FormData);

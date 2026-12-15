@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { MedidaCaseiraRecord } from "@salgaapp/shared";
+import { toast } from "sonner";
 import { MedidasDoAlimento, SeletorMedidaCaseira } from "./medidas-caseiras";
 
 const { apiMock } = vi.hoisted(() => ({
@@ -14,7 +15,7 @@ vi.mock("../../lib/persona", () => ({
   confirmarAcaoEmPersona: vi.fn(async () => true),
 }));
 vi.mock("sonner", () => ({
-  toast: { success: vi.fn(), error: vi.fn() },
+  toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn() },
 }));
 
 const padrao: MedidaCaseiraRecord = {
@@ -81,6 +82,82 @@ describe("SeletorMedidaCaseira", () => {
       quantidadeMedida: 1,
       gramas: 15,
     });
+  });
+
+  it("com gramas na tela, selecionar preenche o multiplicador para cima (80 g → 2 × 40 g; 70 g → 2 × = 80 g)", async () => {
+    const concha: MedidaCaseiraRecord = {
+      ...padrao,
+      id: "concha-1",
+      descricao: "concha",
+      gramas: 40,
+    };
+    apiMock.apiRequest.mockResolvedValue({ medidas: [concha] });
+
+    for (const [gramasAtuais, esperado] of [
+      [80, { quantidadeMedida: 2, gramas: 80 }],
+      [70, { quantidadeMedida: 2, gramas: 80 }],
+    ] as const) {
+      const onChange = vi.fn();
+      const { unmount } = render(
+        <SeletorMedidaCaseira
+          alimentoId="alimento-1"
+          alimentoNome="Aveia em flocos"
+          medidaId={null}
+          medidaDescricao={null}
+          quantidadeMedida={null}
+          gramasAtuais={gramasAtuais}
+          onChange={onChange}
+        />,
+      );
+      const seletor = await screen.findByLabelText(
+        "Medida caseira de Aveia em flocos",
+      );
+      fireEvent.change(seletor, { target: { value: "concha-1" } });
+      expect(onChange).toHaveBeenCalledWith({
+        medidaId: "concha-1",
+        medidaDescricao: "concha",
+        ...esperado,
+      });
+      unmount();
+    }
+    // 70 g → 80 g é +14%: sem aviso.
+    expect(toast.warning).not.toHaveBeenCalled();
+  });
+
+  it("ajuste acima de +20% avisa por toast", async () => {
+    const concha: MedidaCaseiraRecord = {
+      ...padrao,
+      id: "concha-1",
+      descricao: "concha",
+      gramas: 40,
+    };
+    apiMock.apiRequest.mockResolvedValue({ medidas: [concha] });
+    const onChange = vi.fn();
+    render(
+      <SeletorMedidaCaseira
+        alimentoId="alimento-1"
+        alimentoNome="Aveia em flocos"
+        medidaId={null}
+        medidaDescricao={null}
+        quantidadeMedida={null}
+        gramasAtuais={30}
+        onChange={onChange}
+      />,
+    );
+    const seletor = await screen.findByLabelText(
+      "Medida caseira de Aveia em flocos",
+    );
+    fireEvent.change(seletor, { target: { value: "concha-1" } });
+    // 30 g → 1 × 40 g = +33%: corrige para cima e avisa.
+    expect(onChange).toHaveBeenCalledWith({
+      medidaId: "concha-1",
+      medidaDescricao: "concha",
+      quantidadeMedida: 1,
+      gramas: 40,
+    });
+    expect(toast.warning).toHaveBeenCalledWith(
+      expect.stringContaining("33% a mais"),
+    );
   });
 
   it("mudar a quantidade recalcula os gramas (2 × 15 g = 30 g)", async () => {

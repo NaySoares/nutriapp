@@ -122,6 +122,148 @@ describe("baixarPlanoAlimentarPdf", () => {
     clique.mockRestore();
   });
 
+  const dadosComItens: DadosPlanoAlimentarPdf = {
+    ...dados,
+    refeicoes: [
+      {
+        nome: "Almoço",
+        horario: "12:00",
+        categoria: "Almoço",
+        descricao: null,
+        nutrientesSemItens: null,
+        porcaoGramas: null,
+        itens: [
+          {
+            nome: "Arroz branco",
+            alimentoId: "alimento-1",
+            gramas: 70,
+            medidaDescricao: null,
+            quantidadeMedida: null,
+            nutrientes: {
+              energiaKcal: 100,
+              proteinaG: 10,
+              lipidiosG: 5,
+              carboidratoG: 20,
+              fibraG: null,
+              sodioMg: 50,
+            },
+            substitutos: [],
+            composicao: null,
+            descricaoEspecial: null,
+          },
+          {
+            nome: "Feijão",
+            alimentoId: "alimento-2",
+            gramas: 80,
+            medidaDescricao: "concha",
+            quantidadeMedida: 2,
+            nutrientes: {
+              energiaKcal: 90,
+              proteinaG: 6,
+              lipidiosG: 1,
+              carboidratoG: 16,
+              fibraG: 4,
+              sodioMg: 10,
+            },
+            substitutos: [],
+            composicao: null,
+            descricaoEspecial: null,
+          },
+        ],
+      },
+    ],
+  };
+
+  it("incluindo medidas: busca a padrão do item sem medida e usa a da tela no outro", async () => {
+    const clique = vi
+      .spyOn(HTMLAnchorElement.prototype, "click")
+      .mockImplementation(() => undefined);
+    apiMock.apiRequest.mockImplementation(async (url: string) => {
+      if (url === "/foods/alimento-1/medidas") {
+        return {
+          medidas: [
+            {
+              id: "pessoal-1",
+              descricao: "colher da casa",
+              gramas: 35,
+              padrao: false,
+              arquivadoEm: null,
+            },
+            {
+              id: "padrao-1",
+              descricao: "colher de sopa",
+              gramas: 15,
+              padrao: true,
+              arquivadoEm: null,
+            },
+            {
+              id: "padrao-arquivada",
+              descricao: "concha",
+              gramas: 40,
+              padrao: true,
+              arquivadoEm: new Date(),
+            },
+          ],
+        };
+      }
+      return {
+        nutricionista: { nome: "Ana Nutri", prefixoNome: "dra", crn: "123456" },
+      };
+    });
+
+    await baixarPlanoAlimentarPdf(dadosComItens, "paciente", {
+      incluirMedidasCaseiras: true,
+    });
+
+    // Só o alimento sem medida busca; pessoal e padrão arquivada fora.
+    expect(apiMock.apiRequest).toHaveBeenCalledWith(
+      "/foods/alimento-1/medidas",
+    );
+    expect(apiMock.apiRequest).not.toHaveBeenCalledWith(
+      "/foods/alimento-2/medidas",
+    );
+    const gerados = documentoMock.gerarPlanoAlimentarPdf.mock
+      .calls[0]?.[0] as DadosPlanoAlimentarPdf;
+    // 70 g com padrão de 15 g → 5 × = 75 g.
+    expect(gerados.refeicoes[0]?.itens[0]).toEqual(
+      expect.objectContaining({
+        medidaDescricao: "colher de sopa",
+        quantidadeMedida: 5,
+        gramas: 75,
+      }),
+    );
+    // Item com medida na tela fica como está.
+    expect(gerados.refeicoes[0]?.itens[1]).toEqual(
+      expect.objectContaining({
+        medidaDescricao: "concha",
+        quantidadeMedida: 2,
+        gramas: 80,
+      }),
+    );
+    clique.mockRestore();
+  });
+
+  it("não incluindo medidas: tudo só em gramas, sem buscar padrão", async () => {
+    const clique = vi
+      .spyOn(HTMLAnchorElement.prototype, "click")
+      .mockImplementation(() => undefined);
+
+    await baixarPlanoAlimentarPdf(dadosComItens, "nutricionista", {
+      incluirMedidasCaseiras: false,
+    });
+
+    expect(apiMock.apiRequest).not.toHaveBeenCalledWith(
+      expect.stringContaining("/medidas"),
+    );
+    const gerados = documentoMock.gerarPlanoAlimentarPdf.mock
+      .calls[0]?.[0] as DadosPlanoAlimentarPdf;
+    for (const item of gerados.refeicoes[0]?.itens ?? []) {
+      expect(item.medidaDescricao).toBeNull();
+      expect(item.quantidadeMedida).toBeNull();
+    }
+    clique.mockRestore();
+  });
+
   it("PDF do paciente: gera o documento simplificado (tipo paciente)", async () => {
     const clique = vi
       .spyOn(HTMLAnchorElement.prototype, "click")
