@@ -11,7 +11,7 @@
     "seed:demo-completa": "tsx prisma/seed-demo-completa.ts",
     "start": "node dist/server.js",
     "predev": "pnpm --filter @salgaapp/shared build",
-    "pretest": "pnpm --filter @salgaapp/shared build",
+    "pretest": "prisma generate && pnpm --filter @salgaapp/shared build",
     "test": "vitest run --passWithNoTests",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
