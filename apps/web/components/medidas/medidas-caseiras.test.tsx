@@ -3,7 +3,11 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { MedidaCaseiraRecord } from "@salgaapp/shared";
-import { MedidasDoAlimento, SeletorMedidaCaseira } from "./medidas-caseiras";
+import {
+  CuradoriaMedidasAdmin,
+  MedidasDoAlimento,
+  SeletorMedidaCaseira,
+} from "./medidas-caseiras";
 
 const { apiMock } = vi.hoisted(() => ({
   apiMock: { apiRequest: vi.fn() },
@@ -211,5 +215,137 @@ describe("MedidasDoAlimento", () => {
       ),
     );
     expect(await screen.findByText("xícara cheia")).toBeInTheDocument();
+  });
+});
+
+describe("CuradoriaMedidasAdmin", () => {
+  // Aveia tem padrão; Arroz só tem pessoal da Bia; Feijão só tem pessoal
+  // da Ana e uma padrão arquivada (só vem com "Mostrar arquivadas").
+  const arrozPessoal: MedidaCaseiraRecord = {
+    ...pessoal,
+    id: "arroz-1",
+    alimentoId: "alimento-2",
+    alimentoNome: "Arroz branco",
+    descricao: "concha média",
+    gramas: 80,
+    criadoPor: "bia-id",
+    criadoPorNome: "Bia",
+  };
+  const feijaoPessoal: MedidaCaseiraRecord = {
+    ...pessoal,
+    id: "feijao-1",
+    alimentoId: "alimento-3",
+    alimentoNome: "Feijão carioca",
+    descricao: "xícara cheia",
+    gramas: 170,
+  };
+  const feijaoPadraoArquivada: MedidaCaseiraRecord = {
+    ...padrao,
+    id: "feijao-padrao-1",
+    alimentoId: "alimento-3",
+    alimentoNome: "Feijão carioca",
+    descricao: "concha",
+    gramas: 100,
+    arquivadoEm: new Date(),
+  };
+
+  beforeEach(() => {
+    apiMock.apiRequest.mockImplementation(async (url: string) => ({
+      medidas: url.includes("incluirArquivadas=true")
+        ? [padrao, pessoal, arrozPessoal, feijaoPessoal, feijaoPadraoArquivada]
+        : [padrao, pessoal, arrozPessoal, feijaoPessoal],
+    }));
+  });
+
+  it("tag pessoal do admin é 'Criada por nutricionista', nunca 'Criada por você'", async () => {
+    render(<CuradoriaMedidasAdmin />);
+
+    expect(await screen.findByText("Aveia em flocos")).toBeInTheDocument();
+    // Tags das 3 pessoais + a opção do filtro de tipo.
+    expect(screen.getAllByText("Criada por nutricionista")).toHaveLength(4);
+    expect(screen.queryByText("Criada por você")).not.toBeInTheDocument();
+    // Tag da padrão da Aveia + a opção do filtro de tipo.
+    expect(screen.getAllByText("Padrão do sistema")).toHaveLength(2);
+    // Arroz e Feijão ainda não têm padrão: selo no grupo e contagem no filtro.
+    expect(screen.getAllByText("Sem medida padrão")).toHaveLength(2);
+    expect(screen.getByText("(2)")).toBeInTheDocument();
+  });
+
+  it("busca por alimento, por descrição sem acento e por nutricionista", async () => {
+    render(<CuradoriaMedidasAdmin />);
+    const busca = await screen.findByLabelText(
+      "Buscar medida por alimento, descrição ou nutricionista",
+    );
+    await screen.findByText("Arroz branco");
+
+    fireEvent.change(busca, { target: { value: "arroz" } });
+    expect(screen.getByText("Arroz branco")).toBeInTheDocument();
+    expect(screen.queryByText("Aveia em flocos")).not.toBeInTheDocument();
+
+    fireEvent.change(busca, { target: { value: "xicara" } });
+    expect(screen.getByText("Feijão carioca")).toBeInTheDocument();
+    expect(screen.queryByText("Arroz branco")).not.toBeInTheDocument();
+
+    fireEvent.change(busca, { target: { value: "Bia" } });
+    expect(screen.getByText("concha média")).toBeInTheDocument();
+    expect(screen.queryByText("Feijão carioca")).not.toBeInTheDocument();
+  });
+
+  it("filtro 'só alimentos sem medida padrão' mostra só quem tem medida e nenhuma padrão", async () => {
+    render(<CuradoriaMedidasAdmin />);
+    await screen.findByText("Aveia em flocos");
+
+    fireEvent.click(
+      screen.getByLabelText(/Só alimentos sem medida padrão/),
+    );
+    expect(screen.queryByText("Aveia em flocos")).not.toBeInTheDocument();
+    expect(screen.getByText("Arroz branco")).toBeInTheDocument();
+    expect(screen.getByText("Feijão carioca")).toBeInTheDocument();
+  });
+
+  it("filtro por tipo separa padrão de criada por nutricionista", async () => {
+    render(<CuradoriaMedidasAdmin />);
+    await screen.findByText("Aveia em flocos");
+    const tipo = screen.getByLabelText("Filtrar por tipo de medida");
+
+    fireEvent.change(tipo, { target: { value: "padrao" } });
+    expect(screen.getByText("colher de sopa")).toBeInTheDocument();
+    expect(screen.queryByText("Arroz branco")).not.toBeInTheDocument();
+
+    fireEvent.change(tipo, { target: { value: "pessoal" } });
+    expect(screen.queryByText("colher de sopa")).not.toBeInTheDocument();
+    expect(screen.getByText("Arroz branco")).toBeInTheDocument();
+  });
+
+  it("busca sem resultado mostra vazio e 'Limpar filtros' restaura a lista", async () => {
+    render(<CuradoriaMedidasAdmin />);
+    const busca = await screen.findByLabelText(
+      "Buscar medida por alimento, descrição ou nutricionista",
+    );
+    await screen.findByText("Aveia em flocos");
+
+    fireEvent.change(busca, { target: { value: "zzz" } });
+    expect(
+      screen.getByText(/Nenhuma medida encontrada com esses filtros/),
+    ).toBeInTheDocument();
+
+    fireEvent.click(
+      screen.getAllByRole("button", { name: /Limpar filtros/ })[0]!,
+    );
+    expect(await screen.findByText("Aveia em flocos")).toBeInTheDocument();
+    expect(busca).toHaveValue("");
+  });
+
+  it("padrão arquivada não conta como medida padrão do alimento", async () => {
+    render(<CuradoriaMedidasAdmin />);
+    await screen.findByText("Feijão carioca");
+
+    fireEvent.click(screen.getByLabelText(/Mostrar arquivadas/));
+    expect(await screen.findByText("Arquivada")).toBeInTheDocument();
+    expect(apiMock.apiRequest).toHaveBeenCalledWith(
+      "/admin/medidas?incluirArquivadas=true",
+    );
+    // Feijão continua sem padrão ativa, mesmo com a arquivada na lista.
+    expect(screen.getAllByText("Sem medida padrão")).toHaveLength(2);
   });
 });
