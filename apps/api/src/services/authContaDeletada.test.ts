@@ -1,5 +1,8 @@
 import argon2 from "argon2";
 import { describe, expect, it, vi } from "vitest";
+
+// argon2 é lento de propósito; no CI os testes passam do timeout padrão.
+vi.setConfig({ testTimeout: 30_000 });
 import { createAuthService } from "./authService.js";
 
 const OWNER_ID = "00000000-0000-4000-8000-000000000001";
