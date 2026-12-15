@@ -531,7 +531,6 @@ export default function FoodsPage() {
                         <MedidasDoAlimento
                           alimentoId={f.id}
                           alimentoNome={f.nome}
-                          onClose={() => { closeModal(); }}
                         />
                       )}
                       className="rounded-lg p-2 text-[var(--muted)] hover:bg-[var(--panel)] hover:text-[var(--green-text)]"
