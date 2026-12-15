@@ -35,14 +35,19 @@ function ResetPasswordForm() {
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError("");
-    setLoading(true);
 
+    // Valida a regra ANTES de travar o botão: com o setLoading(true)
+    // antes, o return da senha fraca deixava o botão em "Salvando..."
+    // desabilitado para sempre (o finally só cobre a chamada à API),
+    // sem como corrigir a senha. Mesmo padrão das outras telas de
+    // definição de senha (cadastro, configurações, restaurar conta).
     const novaSenha = String(new FormData(event.currentTarget).get("novaSenha") ?? "");
     const motivoSenha = avaliarSenhaNova(novaSenha);
     if (motivoSenha) {
       setError(mensagemSenhaFraca(motivoSenha, "A nova senha"));
       return;
     }
+    setLoading(true);
     try {
       await apiRequest("/auth/reset-password", {
         method: "POST",
