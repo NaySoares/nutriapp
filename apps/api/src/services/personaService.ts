@@ -143,6 +143,9 @@ export async function resolvePersonaContext(
     chamador.papel !== "ADMINISTRADOR" ||
     !alvo ||
     alvo.papel !== "NUTRICIONISTA" ||
+    // Conta deletada não é alvo de persona: os dados ficam guardados
+    // para a restauração pelo dono, não para navegação do admin.
+    alvo.deletadoEm ||
     alvo.id === ownerId
   ) {
     return { success: false, reason: "PERSONA_INVALIDA" };

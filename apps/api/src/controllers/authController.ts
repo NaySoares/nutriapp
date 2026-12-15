@@ -288,7 +288,7 @@ function setAuthCookies(request: FastifyRequest, reply: FastifyReply, sessionId:
   setCsrfCookie(request, reply);
 }
 
-function clearAuthCookies(request: FastifyRequest, reply: FastifyReply): void {
+export function clearAuthCookies(request: FastifyRequest, reply: FastifyReply): void {
   const config = sessionCookieConfig(request.protocol);
   // O clear precisa dos mesmos atributos do set: um `__Host-` sem
   // `Secure`/`Path=/` é descartado pelo navegador e o cookie ficaria.

@@ -6,7 +6,7 @@ import rateLimit from "@fastify/rate-limit";
 import { ASAAS_WEBHOOK_RATE_LIMIT, AUTH_RATE_LIMITS, PLANO_EMAIL_RATE_LIMIT, RECIBO_VERIFICACAO_RATE_LIMIT, rateLimitOptions } from "./rateLimit.js";
 import { PrismaClient } from "@prisma/client";
 import { apiErrorSchema, healthResponseSchema } from "@salgaapp/shared";
-import { sendPasswordResetEmail, sendVerificationEmail, sendExistingAccountNoticeEmail, sendEmailChangeConfirmationEmail, sendEmailChangedNotificationEmail, type EmailChangeConfirmationEmail, type EmailChangedNotificationEmail } from "./email.js";
+import { sendPasswordResetEmail, sendVerificationEmail, sendExistingAccountNoticeEmail, sendAccountRestoreEmail, sendAccountDeletedEmail, sendEmailChangeConfirmationEmail, sendEmailChangedNotificationEmail, type EmailChangeConfirmationEmail, type EmailChangedNotificationEmail } from "./email.js";
 import { createAuthController } from "./controllers/authController.js";
 import { validateSessionSecrets } from "./sessionSecret.js";
 import { createAuthService, type AuthEmailSenders } from "./services/authService.js";
@@ -53,6 +53,9 @@ import { createProntuarioService } from "./services/prontuarioService.js";
 import { createProntuarioController } from "./controllers/prontuarioController.js";
 import { createLembreteService } from "./services/lembreteService.js";
 import { createLembreteController } from "./controllers/lembreteController.js";
+import { createAccountService } from "./services/accountService.js";
+import { createAccountController } from "./controllers/accountController.js";
+import { createContaSomenteLeituraGuard } from "./middleware/contaSomenteLeitura.js";
 
 export type BuildAppOptions = {
   /**
@@ -67,6 +70,7 @@ const defaultAuthEmailSenders: AuthEmailSenders = {
   sendResetEmail: sendPasswordResetEmail,
   sendVerificationEmail,
   sendExistingAccountEmail: sendExistingAccountNoticeEmail,
+  sendAccountRestoreEmail,
 };
 
 export async function buildApp(
@@ -140,6 +144,7 @@ export async function buildApp(
     emailVerifications: repositories.emailVerifications,
     audit: auditService,
     subscriptions: repositories.subscriptions,
+    conta: repositories.conta,
   }, emails));
 
   const audit = createAuditController(auditService);
@@ -294,6 +299,25 @@ export async function buildApp(
     cobrancas: repositories.cobrancas,
   }));
 
+  const account = createAccountController(createAccountService({
+    sessions: repositories.sessions,
+    nutritionists: repositories.nutritionists,
+    subscriptions: repositories.subscriptions,
+    conta: repositories.conta,
+    gateway: createAsaasHttpGateway(),
+    audit: auditService,
+    storage: createS3LogoStorage(),
+    sendAccountDeletedEmail,
+  }));
+
+  // Somente-leitura da conta restaurada sem assinatura vigente
+  // (decisão de 2026-12-15): recusa mutações nas rotas privadas,
+  // libera leituras e a allowlist (assinar, senha, deletar de novo).
+  const contaSomenteLeitura = createContaSomenteLeituraGuard({
+    sessions: repositories.sessions,
+    nutritionists: repositories.nutritionists,
+  });
+
   const admin = createAdminController({
     admin: createAdminService({
       sessions: repositories.sessions,
@@ -380,6 +404,11 @@ export async function buildApp(
   // padrão do confirm — o token do link enviado ao endereço antigo é a
   // credencial e vale por 24h a partir da confirmação.
   app.post("/me/email/cancel", { config: { rateLimit: AUTH_RATE_LIMITS.emailChangeCancel } }, emailChange.cancel);
+  // Restauração de conta deletada: pública, como o reset de senha — o
+  // token do link enviado ao e-mail da conta encerrada é a
+  // credencial e prova a posse do endereço (ver accountService).
+  app.post("/auth/restaurar-conta/consulta", { config: { rateLimit: AUTH_RATE_LIMITS.restaurarConta } }, account.consultarRestauracao);
+  app.post("/auth/restaurar-conta", { config: { rateLimit: AUTH_RATE_LIMITS.restaurarConta } }, account.confirmarRestauracao);
   // Conferência pública do recibo (layout R1): sem login — o código
   // verificador aleatório longo impresso no recibo é a credencial.
   // Rate limit por IP contra varredura; resposta mínima (LGPD) e
@@ -390,10 +419,12 @@ export async function buildApp(
   app.register(async (privateApp) => {
     privateApp.addHook("preHandler", authenticate);
     privateApp.addHook("preHandler", requireCsrf);
+    privateApp.addHook("preHandler", contaSomenteLeitura);
 
     privateApp.get("/me", profile.get);
     privateApp.patch("/me", profile.update);
     privateApp.post("/me/password", profile.changePassword);
+    privateApp.post("/me/deletar-conta", { config: { rateLimit: AUTH_RATE_LIMITS.deletarConta } }, account.deletarConta);
     privateApp.post("/me/sessions/revoke-others", auth.revokeOtherSessions);
     privateApp.post("/me/email/change-request", emailChange.request);
     privateApp.post("/me/logo", profile.uploadLogo);
@@ -509,6 +540,8 @@ export async function buildApp(
     adminApp.post("/admin/foods/import", foods.importFoods);
     adminApp.post("/admin/foods/:id/merge", foods.merge);
     adminApp.get("/admin/usuarios", admin.listUsers);
+    adminApp.get("/admin/contas/apagadas", admin.listarContasApagadas);
+    adminApp.get("/admin/contas/inativas", admin.listarContasInativas);
     adminApp.patch("/admin/usuarios/:id/papel", admin.updateRole);
     adminApp.post("/admin/usuarios/:id/assinatura/cancelar", admin.cancelarAssinatura);
     adminApp.post("/admin/usuarios/:id/assinatura/vip", admin.concederVip);

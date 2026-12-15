@@ -436,9 +436,13 @@ describe("PatientDetailPage — aba Resumo", () => {
     const metaFmt = metaSalva.toLocaleString("pt-BR");
 
     fireEvent.click(screen.getByRole("button", { name: "Resumo" }));
+    // Espera a meta nova E o sumiço da antiga: a meta nova pode aparecer
+    // no header antes de o card do Resumo atualizar (sob carga, a
+    // asserção imediata abaixo falhava de forma intermitente no CI).
     await waitFor(
       () => {
         expect(screen.getByText(`${metaFmt} kcal/dia`)).toBeInTheDocument();
+        expect(screen.queryByText("1.800 kcal/dia")).not.toBeInTheDocument();
       },
       { timeout: 5000 },
     );

@@ -118,7 +118,9 @@ export function createEmailChangeService(
         return null;
       }
       const profile = await nutritionists.findProfile(pedido.nutricionistaId);
-      if (!profile) return null;
+      // Conta deletada não troca de e-mail (os pedidos pendentes são
+      // apagados na exclusão; isto é defesa em profundidade).
+      if (!profile || profile.deletadoEm) return null;
       const emailAntigo = profile.email;
       const cancelToken = randomBytes(32).toString("base64url");
       if (
@@ -177,7 +179,7 @@ export function createEmailChangeService(
       // troca aconteceu depois, o cancelamento não tem o que reverter e
       // o token não é consumido.
       const profile = await nutritionists.findProfile(pedido.nutricionistaId);
-      if (!profile || profile.email.toLowerCase() !== pedido.novoEmail.toLowerCase()) return null;
+      if (!profile || profile.deletadoEm || profile.email.toLowerCase() !== pedido.novoEmail.toLowerCase()) return null;
       if ((await emailChanges.claimCancelEmailChange(pedido.id, hash, new Date())) !== 1) return null;
       await nutritionists.updateEmail(pedido.nutricionistaId, pedido.emailAntigo);
       await sessions.revokeSessions(pedido.nutricionistaId);

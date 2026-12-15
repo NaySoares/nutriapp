@@ -311,3 +311,33 @@ describe("asaasGateway — verificação do webhook", () => {
     expect(unconfigured.verifyWebhookToken(WEBHOOK_TOKEN)).toBe(false);
   });
 });
+
+describe("asaasGateway — cancelar assinatura (deletar conta)", () => {
+  it("faz DELETE na assinatura", async () => {
+    const { calls, fetchFn } = fetchStub({
+      "DELETE https://sandbox.asaas.com/api/v3/subscriptions/sub_123": {
+        deleted: true,
+      },
+    });
+    const gateway = createAsaasHttpGateway(config(), fetchFn);
+    await gateway.cancelSubscription({ subscriptionId: "sub_123" });
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.init.method).toBe("DELETE");
+  });
+
+  it("404 conta como já cancelada", async () => {
+    const { fetchFn } = fetchStub({}, 404);
+    const gateway = createAsaasHttpGateway(config(), fetchFn);
+    await expect(
+      gateway.cancelSubscription({ subscriptionId: "sub_123" }),
+    ).resolves.toBeUndefined();
+  });
+
+  it("erro do gateway vira exceção", async () => {
+    const { fetchFn } = fetchStub({}, 500);
+    const gateway = createAsaasHttpGateway(config(), fetchFn);
+    await expect(
+      gateway.cancelSubscription({ subscriptionId: "sub_123" }),
+    ).rejects.toThrow();
+  });
+});

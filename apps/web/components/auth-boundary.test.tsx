@@ -6,7 +6,8 @@ import type { User } from "@salgaapp/shared";
 import { AuthBoundary } from "./auth-boundary";
 import { useAuthStore } from "../stores/auth-store";
 
-const { apiMock, FakeApiError, routerPushMock } = vi.hoisted(() => {
+const { apiMock, FakeApiError, routerPushMock, routerReplaceMock, pathnameMock } =
+  vi.hoisted(() => {
   class FakeApiError extends Error {
     status?: number;
     payload?: unknown;
@@ -20,6 +21,8 @@ const { apiMock, FakeApiError, routerPushMock } = vi.hoisted(() => {
     apiMock: { apiRequest: vi.fn() },
     FakeApiError,
     routerPushMock: vi.fn(),
+    routerReplaceMock: vi.fn(),
+    pathnameMock: { atual: "/app/dashboard" },
   };
 });
 
@@ -30,7 +33,8 @@ vi.mock("../lib/api", () => ({
 }));
 
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ replace: vi.fn(), push: routerPushMock }),
+  useRouter: () => ({ replace: routerReplaceMock, push: routerPushMock }),
+  usePathname: () => pathnameMock.atual,
 }));
 
 vi.mock("sonner", () => ({
@@ -61,6 +65,7 @@ describe("AuthBoundary", () => {
         bloqueado: false,
         assinaturaCancelada: false,
         deveTrocarSenha: false,
+        somenteLeitura: false,
       },
     });
 
@@ -122,6 +127,7 @@ describe("AuthBoundary", () => {
         bloqueado: false,
         assinaturaCancelada: true,
         deveTrocarSenha: false,
+        somenteLeitura: false,
       },
     });
 
@@ -149,6 +155,7 @@ describe("AuthBoundary", () => {
         bloqueado: false,
         assinaturaCancelada: true,
         deveTrocarSenha: false,
+        somenteLeitura: false,
       },
     });
 
@@ -197,6 +204,7 @@ describe("AuthBoundary", () => {
             bloqueado: false,
             assinaturaCancelada: false,
             deveTrocarSenha: true,
+            somenteLeitura: false,
           },
         };
       }
@@ -254,6 +262,7 @@ describe("AuthBoundary", () => {
         bloqueado: false,
         assinaturaCancelada: false,
         deveTrocarSenha: true,
+        somenteLeitura: false,
       },
     });
 
@@ -289,4 +298,40 @@ describe("AuthBoundary", () => {
     );
   });
 
+
+  it("conta restaurada somente-leitura: modal e ida para Configurações > Plano", async () => {
+    pathnameMock.atual = "/app/dashboard";
+    apiMock.apiRequest.mockResolvedValue({
+      nutricionista: user,
+      acesso: {
+        bloqueado: false,
+        assinaturaCancelada: true,
+        deveTrocarSenha: false,
+        somenteLeitura: true,
+      },
+    });
+
+    render(
+      <AuthBoundary>
+        <div>conteúdo</div>
+      </AuthBoundary>,
+    );
+
+    await waitFor(() => {
+      expect(
+        screen.getByText("Conta somente para conferência"),
+      ).toBeInTheDocument();
+    });
+    expect(routerReplaceMock).toHaveBeenCalledWith(
+      "/app/configuracoes?aba=Plano",
+    );
+    // Fechar mantém a conferência dos dados.
+    fireEvent.click(screen.getByText("Só conferir os dados"));
+    await waitFor(() => {
+      expect(
+        screen.queryByText("Conta somente para conferência"),
+      ).not.toBeInTheDocument();
+    });
+    expect(screen.getByText("conteúdo")).toBeInTheDocument();
+  });
 });

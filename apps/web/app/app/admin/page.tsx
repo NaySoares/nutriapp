@@ -26,6 +26,8 @@ import { iniciarPersona, encerrarPersona } from '../../../lib/persona';
 import { toast } from 'sonner';
 import {
   adminBroadcastCreateResponseSchema,
+  adminContasApagadasResponseSchema,
+  adminContasInativasResponseSchema,
   avaliarSenhaNova,
   mensagemSenhaFraca,
   SENHA_REGRA_TEXTO,
@@ -45,6 +47,8 @@ import {
   revogarVipResponseSchema,
   senhaPadraoResponseSchema,
   type AdminAviso,
+  type AdminContaApagada,
+  type AdminContaInativa,
   type AdminMetricasResponse,
   type AdminUsuario,
   type EmailBroadcast,
@@ -66,10 +70,10 @@ const EMPTY_FILTERS: Filters = {
   papel: '',
 };
 
-type AdminTab = 'Usuários' | 'Notificações' | 'E-mail';
+type AdminTab = 'Usuários' | 'Contas' | 'Notificações' | 'E-mail';
 
 /** Abas da tela: cada seção nova do admin é uma aba nova (ver docs/decisoes.md). */
-const adminTabs: AdminTab[] = ['Usuários', 'Notificações', 'E-mail'];
+const adminTabs: AdminTab[] = ['Usuários', 'Contas', 'Notificações', 'E-mail'];
 
 /** Rótulo e cor do status de pagamento (mesmo mapa da aba Plano). */
 const STATUS_PAGAMENTO_LABELS: Record<
@@ -161,6 +165,47 @@ export default function AdminPage() {
     useState(false);
   const [enviandoEmail, setEnviandoEmail] = useState(false);
   const [tab, setTab] = useState<AdminTab>('Usuários');
+
+  // Aba Contas (2026-12-15): apagadas (soft-delete, sem exclusão
+  // permanente) e inativas há 10 dias ou mais. Carrega ao abrir a aba.
+  const [contasApagadas, setContasApagadas] = useState<AdminContaApagada[]>([]);
+  const [contasInativas, setContasInativas] = useState<AdminContaInativa[]>([]);
+  const [carregandoContas, setCarregandoContas] = useState(false);
+  const [erroContas, setErroContas] = useState('');
+
+  useEffect(() => {
+    if (tab !== 'Contas') return;
+    let ativo = true;
+    setCarregandoContas(true);
+    setErroContas('');
+    Promise.all([
+      apiRequest('/admin/contas/apagadas', {
+        schema: adminContasApagadasResponseSchema,
+      }),
+      apiRequest('/admin/contas/inativas', {
+        schema: adminContasInativasResponseSchema,
+      }),
+    ])
+      .then(([apagadas, inativas]) => {
+        if (!ativo) return;
+        setContasApagadas(apagadas.contas);
+        setContasInativas(inativas.contas);
+      })
+      .catch((reason) => {
+        if (!ativo) return;
+        setErroContas(
+          reason instanceof Error
+            ? reason.message
+            : 'Não foi possível carregar as contas.',
+        );
+      })
+      .finally(() => {
+        if (ativo) setCarregandoContas(false);
+      });
+    return () => {
+      ativo = false;
+    };
+  }, [tab]);
 
   // Todo modal fecha com ESC (regra do usuário): o de confirmação do
   // e-mail fecha sem enviar, exceto durante o envio.
@@ -1005,6 +1050,9 @@ export default function AdminPage() {
                 {item === 'Usuários' && (
                   <Users size={14} className="mr-1.5 inline" />
                 )}
+                {item === 'Contas' && (
+                  <Trash2 size={14} className="mr-1.5 inline" />
+                )}
                 {item === 'Notificações' && (
                   <BellRing size={14} className="mr-1.5 inline" />
                 )}
@@ -1498,6 +1546,119 @@ export default function AdminPage() {
             </div>
           )}
           </>
+          )}
+
+          {/* Contas apagadas e inativas (2026-12-15): só leitura —
+              não há exclusão permanente; a pessoa volta cadastrando
+              o mesmo e-mail. Inativas contam do último login (ou do
+              cadastro, para quem nunca logou). */}
+          {tab === 'Contas' && (
+            <>
+              <section className="panel mb-5 p-4 sm:p-5">
+                <h2 className="section-title">Contas apagadas</h2>
+                <p className="section-subtitle">
+                  Contas encerradas pelo próprio nutricionista. Os dados
+                  ficam guardados e a pessoa pode voltar cadastrando o
+                  mesmo e-mail — não há exclusão permanente.
+                </p>
+                {carregandoContas ? (
+                  <p className="mt-4 text-[12px] text-[var(--muted)]">
+                    Carregando contas...
+                  </p>
+                ) : erroContas ? (
+                  <p className="mt-4 text-[12px] text-[var(--red-text)]">
+                    {erroContas}
+                  </p>
+                ) : contasApagadas.length === 0 ? (
+                  <p className="mt-4 text-[12px] text-[var(--muted)]">
+                    Nenhuma conta apagada.
+                  </p>
+                ) : (
+                  <ul className="mt-4 divide-y divide-[var(--line)]">
+                    {contasApagadas.map((conta) => (
+                      <li
+                        key={conta.id}
+                        className="flex flex-wrap items-center gap-x-3 gap-y-1 py-3"
+                      >
+                        <div className="min-w-[200px] flex-1">
+                          <div className="text-[12px] font-semibold text-[var(--ink)]">
+                            {conta.nome}
+                          </div>
+                          <div className="text-[11px] text-[var(--muted)]">
+                            {conta.email}
+                          </div>
+                        </div>
+                        <span className="text-[11px] text-[var(--muted)]">
+                          Excluída em {formatDate(conta.deletadoEm)}
+                        </span>
+                        <span className="rounded-full bg-[var(--red-soft)] px-2 py-0.5 text-[11px] font-semibold text-[var(--red-text)]">
+                          há {conta.diasDesdeExclusao}{' '}
+                          {conta.diasDesdeExclusao === 1 ? 'dia' : 'dias'}
+                        </span>
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${STATUS_PAGAMENTO_LABELS[conta.statusPagamento].className}`}
+                        >
+                          {STATUS_PAGAMENTO_LABELS[conta.statusPagamento].label}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>
+
+              <section className="panel mb-5 p-4 sm:p-5">
+                <h2 className="section-title">Contas inativas</h2>
+                <p className="section-subtitle">
+                  Nutricionistas sem login há 10 dias ou mais. Para quem
+                  nunca logou, a contagem é desde o cadastro. Contas
+                  apagadas não aparecem aqui.
+                </p>
+                {carregandoContas ? (
+                  <p className="mt-4 text-[12px] text-[var(--muted)]">
+                    Carregando contas...
+                  </p>
+                ) : erroContas ? (
+                  <p className="mt-4 text-[12px] text-[var(--red-text)]">
+                    {erroContas}
+                  </p>
+                ) : contasInativas.length === 0 ? (
+                  <p className="mt-4 text-[12px] text-[var(--muted)]">
+                    Nenhuma conta inativa há 10 dias ou mais.
+                  </p>
+                ) : (
+                  <ul className="mt-4 divide-y divide-[var(--line)]">
+                    {contasInativas.map((conta) => (
+                      <li
+                        key={conta.id}
+                        className="flex flex-wrap items-center gap-x-3 gap-y-1 py-3"
+                      >
+                        <div className="min-w-[200px] flex-1">
+                          <div className="text-[12px] font-semibold text-[var(--ink)]">
+                            {conta.nome}
+                          </div>
+                          <div className="text-[11px] text-[var(--muted)]">
+                            {conta.email}
+                          </div>
+                        </div>
+                        <span className="text-[11px] text-[var(--muted)]">
+                          {conta.nuncaLogou
+                            ? `Nunca logou · cadastro em ${formatDate(conta.criadoEm)}`
+                            : `Último login em ${formatDate(conta.ultimoLoginEm ?? conta.criadoEm)}`}
+                        </span>
+                        <span className="rounded-full bg-[var(--panel-soft)] px-2 py-0.5 text-[11px] font-semibold text-[var(--muted)]">
+                          {conta.diasSemLogin} dias sem login
+                        </span>
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${STATUS_PAGAMENTO_LABELS[conta.statusPagamento].className}`}
+                        >
+                          {STATUS_PAGAMENTO_LABELS[conta.statusPagamento].label}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>
+            </>
           )}
 
           {/* Central de notificações: aviso rápido para os nutricionistas. */}

@@ -42,6 +42,7 @@ import {
   avaliarSenhaNova,
   mensagemSenhaFraca,
   nomeComPrefixo,
+  deletarContaResponseSchema,
   metodoPagamentoResponseSchema,
   SENHA_REGRA_TEXTO,
   parseFoodCsv,
@@ -378,6 +379,23 @@ function SettingsPageContent() {
   const [senhaConfirmacao, setSenhaConfirmacao] = useState('');
   const [changingPassword, setChangingPassword] = useState(false);
   const [revokingOtherSessions, setRevokingOtherSessions] = useState(false);
+  // Deletar conta (2026-12-15): modal com senha atual + digitar
+  // EXCLUIR. Administrador não deleta a própria conta por aqui (a API
+  // também recusa); em persona o bloco nem aparece.
+  const [deletarAberto, setDeletarAberto] = useState(false);
+  const [senhaDeletar, setSenhaDeletar] = useState('');
+  const [confirmacaoDeletar, setConfirmacaoDeletar] = useState('');
+  const [deletandoConta, setDeletandoConta] = useState(false);
+
+  // Modal fecha com ESC (regra do projeto), exceto durante o envio.
+  useEffect(() => {
+    if (!deletarAberto) return;
+    function onKey(event: KeyboardEvent) {
+      if (event.key === 'Escape' && !deletandoConta) setDeletarAberto(false);
+    }
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [deletarAberto, deletandoConta]);
 
   // Troca de e-mail (aba Conta): o pedido envia o link de confirmação
   // para o endereço novo; `emailChangeRequested` guarda para qual
@@ -975,6 +993,30 @@ function SettingsPageContent() {
       );
     } finally {
       setRevokingOtherSessions(false);
+    }
+  }
+
+  async function deletarConta() {
+    if (!senhaDeletar || confirmacaoDeletar !== 'EXCLUIR') return;
+    setDeletandoConta(true);
+    try {
+      await apiRequest('/me/deletar-conta', {
+        method: 'POST',
+        data: { senhaAtual: senhaDeletar, confirmacao: 'EXCLUIR' },
+        schema: deletarContaResponseSchema,
+      });
+      // Sessões revogadas e cookies limpos pela API: volta ao login
+      // com o aviso de conta encerrada.
+      window.location.href = '/login/?conta=deletada';
+    } catch (reason) {
+      // Inclui falha do gateway: a mensagem da API diz que a conta
+      // não foi excluída e pede para tentar de novo.
+      toast.error(
+        reason instanceof Error
+          ? reason.message
+          : 'Não foi possível excluir a conta. Tente novamente.',
+      );
+      setDeletandoConta(false);
     }
   }
 
@@ -1851,6 +1893,46 @@ function SettingsPageContent() {
                         </div>
                       </div>
                       )}
+                      {!persona && !isAdmin && (
+                      <div className="py-5">
+                        <div className="text-[12px] font-semibold text-[var(--red-text)]">
+                          Deletar conta
+                        </div>
+                        <p className="mt-1 text-[11px] text-[var(--muted)]">
+                          Encerra sua conta e desconecta todas as sessões.
+                          Seus dados não são apagados agora: para voltar,
+                          cadastre-se de novo com o mesmo e-mail e escolha
+                          restaurar como estava ou começar do zero.
+                          {assinatura &&
+                          (assinatura.status === 'ativa' ||
+                            assinatura.status === 'inadimplente')
+                            ? ` A renovação da assinatura será cancelada, sem reembolso${
+                                assinatura.renovacaoEm
+                                  ? `; o período já pago vale até ${formatarData(assinatura.renovacaoEm)}`
+                                  : ''
+                              }.`
+                            : assinatura?.status === 'vip'
+                              ? ' Seu acesso VIP será encerrado.'
+                              : assinatura?.status === 'teste'
+                                ? ' O período de teste não é prorrogado.'
+                                : ''}
+                        </p>
+                        <div className="mt-4 flex justify-end">
+                          <button
+                            type="button"
+                            className="btn-secondary disabled:cursor-not-allowed disabled:opacity-50"
+                            onClick={() => {
+                              setSenhaDeletar('');
+                              setConfirmacaoDeletar('');
+                              setDeletarAberto(true);
+                            }}
+                          >
+                            <ShieldAlert size={14} />
+                            Deletar conta
+                          </button>
+                        </div>
+                      </div>
+                      )}
                     </div>
                   </>
                 )}
@@ -2547,6 +2629,96 @@ function SettingsPageContent() {
           </section>
         </div>
       </div>
+      {deletarAberto && (
+        <div
+          className="fixed inset-0 z-[70] flex items-end justify-center bg-slate-950/55 p-4 sm:items-center"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Deletar conta"
+        >
+          <div className="w-full max-w-md rounded-2xl border border-[var(--line)] bg-[var(--panel)] p-5 shadow-2xl">
+            <div className="flex items-start gap-3">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--red-soft)] text-[var(--red-text)]">
+                <ShieldAlert size={18} />
+              </span>
+              <div>
+                <h2 className="text-[13px] font-semibold text-[var(--ink)]">
+                  Deletar sua conta?
+                </h2>
+                <p className="mt-1 text-[11px] leading-relaxed text-[var(--muted)]">
+                  Todas as sessões serão desconectadas e o login ficará
+                  bloqueado. Seus dados não são apagados agora: para
+                  voltar, cadastre-se de novo com o mesmo e-mail e
+                  escolha restaurar como estava ou começar do zero.
+                  {assinatura &&
+                  (assinatura.status === 'ativa' ||
+                    assinatura.status === 'inadimplente')
+                    ? ` A renovação da assinatura será cancelada, sem reembolso${
+                        assinatura.renovacaoEm
+                          ? `; o período já pago vale até ${formatarData(assinatura.renovacaoEm)}`
+                          : ''
+                      }.`
+                    : assinatura?.status === 'vip'
+                      ? ' Seu acesso VIP será encerrado.'
+                      : assinatura?.status === 'teste'
+                        ? ' O período de teste não é prorrogado.'
+                        : ''}
+                </p>
+              </div>
+            </div>
+            <div className="mt-4 space-y-3">
+              <label className="block">
+                <span className="text-[11px] font-semibold text-[var(--ink)]">
+                  Senha atual
+                </span>
+                <input
+                  type="password"
+                  className="input mt-1"
+                  value={senhaDeletar}
+                  onChange={(event) => setSenhaDeletar(event.target.value)}
+                  autoComplete="current-password"
+                />
+              </label>
+              <label className="block">
+                <span className="text-[11px] font-semibold text-[var(--ink)]">
+                  Digite EXCLUIR para confirmar
+                </span>
+                <input
+                  type="text"
+                  className="input mt-1"
+                  value={confirmacaoDeletar}
+                  onChange={(event) =>
+                    setConfirmacaoDeletar(event.target.value)
+                  }
+                  autoComplete="off"
+                />
+              </label>
+            </div>
+            <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+              <button
+                type="button"
+                className="btn-secondary justify-center text-[11px]"
+                onClick={() => setDeletarAberto(false)}
+                disabled={deletandoConta}
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                className="btn-primary justify-center text-[11px] disabled:cursor-not-allowed disabled:opacity-50"
+                onClick={deletarConta}
+                disabled={
+                  deletandoConta ||
+                  !senhaDeletar ||
+                  confirmacaoDeletar !== 'EXCLUIR'
+                }
+              >
+                {deletandoConta ? 'Excluindo...' : 'Deletar minha conta'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
       {pendingTab !== null && (
         <div
           role="dialog"

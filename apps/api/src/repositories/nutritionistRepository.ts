@@ -15,6 +15,9 @@ const adminUserSelect = {
   bloqueadoEm: true,
   bloqueioMotivo: true,
   deveTrocarSenhaEm: true,
+  deletadoEm: true,
+  ultimoLoginEm: true,
+  restauradaEm: true,
   criadoEm: true,
   atualizadoEm: true,
   assinatura: {
@@ -22,6 +25,7 @@ const adminUserSelect = {
       planoId: true,
       status: true,
       currentPeriodEnd: true,
+      cancelAtPeriodEnd: true,
       cancelamentoMotivo: true,
       trialInicioEm: true,
       trialFimEm: true,
@@ -46,12 +50,20 @@ export type AdminUserRow = {
   bloqueioMotivo: string | null;
   /** Reset de senha pelo admin pendente de troca (null quando não há). */
   deveTrocarSenhaEm: Date | null;
+  /** Conta deletada pelo usuário (soft-delete; null = conta ativa). */
+  deletadoEm: Date | null;
+  /** Último login com sucesso (null = nenhum registrado ainda). */
+  ultimoLoginEm: Date | null;
+  /** Conta restaurada/reiniciada após exclusão (null = nunca). */
+  restauradaEm: Date | null;
   criadoEm: Date;
   atualizadoEm: Date;
   assinatura: {
     planoId: string;
     status: "ativa" | "inadimplente" | "cancelada" | "teste" | "vip";
     currentPeriodEnd: Date | null;
+    /** Renovação cancelada (vale até o fim do período pago). */
+    cancelAtPeriodEnd: boolean;
     /** Motivo do cancelamento feito por um administrador. */
     cancelamentoMotivo: string | null;
     /** Início/fim do teste gratuito (só quando status = teste). */
@@ -73,7 +85,9 @@ export type AdminUserFilters = {
 };
 
 function adminWhere(filters: AdminUserFilters): Prisma.NutricionistaWhereInput {
-  const where: Prisma.NutricionistaWhereInput = {};
+  // Contas deletadas têm lista própria no admin (contas apagadas) e
+  // não entram na listagem de usuários.
+  const where: Prisma.NutricionistaWhereInput = { deletadoEm: null };
   if (filters.busca) {
     where.OR = [
       { nome: { contains: filters.busca, mode: "insensitive" } },
@@ -100,6 +114,9 @@ function toAdminUserRow(row: AdminUserRowDb): AdminUserRow {
     bloqueadoEm: row.bloqueadoEm,
     bloqueioMotivo: row.bloqueioMotivo,
     deveTrocarSenhaEm: row.deveTrocarSenhaEm,
+    deletadoEm: row.deletadoEm,
+    ultimoLoginEm: row.ultimoLoginEm,
+    restauradaEm: row.restauradaEm,
     criadoEm: row.criadoEm,
     atualizadoEm: row.atualizadoEm,
     assinatura: row.assinatura
@@ -107,6 +124,7 @@ function toAdminUserRow(row: AdminUserRowDb): AdminUserRow {
           planoId: row.assinatura.planoId,
           status: row.assinatura.status,
           currentPeriodEnd: row.assinatura.currentPeriodEnd,
+          cancelAtPeriodEnd: row.assinatura.cancelAtPeriodEnd,
           cancelamentoMotivo: row.assinatura.cancelamentoMotivo,
           trialInicioEm: row.assinatura.trialInicioEm,
           trialFimEm: row.assinatura.trialFimEm,
@@ -123,6 +141,10 @@ const profileSelect = {
   crn: true,
   logoPath: true,
   papel: true,
+  // Conta deletada/restaurada: a persona e a troca de e-mail recusam
+  // conta deletada; o `toUser` do perfil não expõe estes campos.
+  deletadoEm: true,
+  restauradaEm: true,
 } as const;
 
 const createSelect = {
@@ -172,7 +194,16 @@ export function createNutritionistRepository(db: Db) {
           bloqueioMotivo: true,
           deveTrocarSenhaEm: true,
           emailVerificadoEm: true,
-          assinatura: { select: { status: true } },
+          deletadoEm: true,
+          restauradaEm: true,
+          assinatura: {
+            select: {
+              status: true,
+              currentPeriodEnd: true,
+              trialFimEm: true,
+              cancelAtPeriodEnd: true,
+            },
+          },
         },
       }),
 
@@ -273,9 +304,14 @@ export function createNutritionistRepository(db: Db) {
     countAllWithSubscription: async (filters: AdminUserFilters) =>
       db.nutricionista.count({ where: adminWhere(filters) }),
 
-    /** Todos os usuários com assinatura (agregação das métricas de admin). */
+    /**
+     * Todos os usuários com assinatura (agregação das métricas de
+     * admin, notificações e broadcast). Contas deletadas ficam fora:
+     * não recebem aviso nem contam como usuários ativos.
+     */
     findAllWithSubscription: async (): Promise<AdminUserRow[]> => {
       const rows = await db.nutricionista.findMany({
+        where: { deletadoEm: null },
         select: adminUserSelect,
         orderBy: { criadoEm: "desc" },
       });
@@ -297,15 +333,58 @@ export function createNutritionistRepository(db: Db) {
       { id: string; nome: string; email: string }[]
     > => {
       return db.nutricionista.findMany({
-        where: { papel: "NUTRICIONISTA", bloqueadoEm: null },
+        where: { papel: "NUTRICIONISTA", bloqueadoEm: null, deletadoEm: null },
         select: { id: true, nome: true, email: true },
         orderBy: { nome: "asc" },
       });
     },
 
+    /** Registra o login com sucesso (lista de contas inativas). */
+    registrarUltimoLogin: async (id: string) =>
+      db.nutricionista.update({
+        where: { id },
+        data: { ultimoLoginEm: new Date() },
+        select: { id: true },
+      }),
+
+    /**
+     * Contas apagadas para o admin, da exclusão mais recente para a
+     * mais antiga. Sem exclusão permanente nesta versão: a lista é
+     * só de conferência (dias desde a exclusão).
+     */
+    listContasApagadas: async (): Promise<AdminUserRow[]> => {
+      const rows = await db.nutricionista.findMany({
+        where: { deletadoEm: { not: null } },
+        select: adminUserSelect,
+        orderBy: { deletadoEm: "desc" },
+      });
+      return rows.map(toAdminUserRow);
+    },
+
+    /**
+     * Contas inativas para o admin: nutricionistas (admin não entra)
+     * sem login desde `limite` — pelo último login registrado ou,
+     * sem ele (contas de antes da coluna), pela data de cadastro.
+     * Contas apagadas ficam fora (têm lista própria).
+     */
+    listContasInativas: async (limite: Date): Promise<AdminUserRow[]> => {
+      const rows = await db.nutricionista.findMany({
+        where: {
+          papel: "NUTRICIONISTA",
+          deletadoEm: null,
+          OR: [
+            { ultimoLoginEm: { lte: limite } },
+            { ultimoLoginEm: null, criadoEm: { lte: limite } },
+          ],
+        },
+        select: adminUserSelect,
+      });
+      return rows.map(toAdminUserRow);
+    },
+
     /** Quantos administradores existem (trava do último admin). */
     countAdmins: async () =>
-      db.nutricionista.count({ where: { papel: "ADMINISTRADOR" } }),
+      db.nutricionista.count({ where: { papel: "ADMINISTRADOR", deletadoEm: null } }),
 
     /** Altera o papel de um usuário (conceder/revogar administrador). */
     updatePapel: async (

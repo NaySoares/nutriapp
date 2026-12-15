@@ -635,7 +635,7 @@ export function createNotificationService({
         const alvo = await nutritionists.findWithSubscription(
           input.destino.nutricionistaId
         );
-        if (!alvo) return { success: false, reason: "NOT_FOUND" };
+        if (!alvo || alvo.deletadoEm) return { success: false, reason: "NOT_FOUND" };
         destinatarios = [{ id: alvo.id, nome: alvo.nome }];
       }
       const loteId = randomUUID();

@@ -30,6 +30,7 @@ export function createProfileController(service: ProfileService) {
           bloqueado: false,
           assinaturaCancelada: false,
           deveTrocarSenha: false,
+          somenteLeitura: false,
         },
       });
     },

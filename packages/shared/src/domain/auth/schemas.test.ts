@@ -15,6 +15,7 @@ describe("acesso do usuário — login e /me", () => {
         bloqueado: false,
         assinaturaCancelada: false,
         deveTrocarSenha: false,
+        somenteLeitura: false,
       }).success
     ).toBe(true);
   });
@@ -24,6 +25,7 @@ describe("acesso do usuário — login e /me", () => {
       bloqueado: true,
       assinaturaCancelada: false,
       deveTrocarSenha: false,
+      somenteLeitura: false,
     });
     expect(parsed.success).toBe(true);
     if (parsed.success) {
@@ -31,6 +33,7 @@ describe("acesso do usuário — login e /me", () => {
         bloqueado: true,
         assinaturaCancelada: false,
         deveTrocarSenha: false,
+        somenteLeitura: false,
       });
     }
   });
@@ -41,6 +44,7 @@ describe("acesso do usuário — login e /me", () => {
         bloqueado: false,
         assinaturaCancelada: true,
         deveTrocarSenha: false,
+        somenteLeitura: false,
       }).success
     ).toBe(true);
 
@@ -49,6 +53,7 @@ describe("acesso do usuário — login e /me", () => {
         bloqueado: false,
         assinaturaCancelada: false,
         deveTrocarSenha: true,
+        somenteLeitura: false,
       }).success
     ).toBe(true);
   });
@@ -67,6 +72,7 @@ describe("acesso do usuário — login e /me", () => {
           bloqueado: false,
           assinaturaCancelada: true,
           deveTrocarSenha: false,
+          somenteLeitura: false,
         },
       }).success
     ).toBe(true);
@@ -103,6 +109,7 @@ describe("acesso do usuário — login e /me", () => {
           bloqueado: false,
           assinaturaCancelada: false,
           deveTrocarSenha: false,
+          somenteLeitura: false,
         },
       }).success
     ).toBe(true);

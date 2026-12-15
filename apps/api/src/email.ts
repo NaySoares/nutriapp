@@ -538,3 +538,109 @@ export async function sendPlanoAlimentarEmail(
     ],
   });
 }
+
+/** Encerramento da conta deletada pelo usuário: vai para o e-mail da conta. */
+export type AccountDeletedEmail = {
+  to: string;
+  nome: string;
+  /** Fim do período já pago, quando havia assinatura paga vigente. */
+  periodoPagoAte: Date | null;
+};
+
+/**
+ * E-mail de encerramento no template padrão: confirma a exclusão, o
+ * cancelamento da renovação sem reembolso (quando havia assinatura
+ * paga) e como voltar — cadastrar de novo com o mesmo e-mail oferece
+ * restaurar como estava ou começar do zero, depois de provar a posse
+ * do endereço pelo link enviado naquele cadastro.
+ */
+export function montarEmailContaDeletada(
+  input: Omit<AccountDeletedEmail, "to">,
+  cadastroLink: string,
+  suporte: string
+): EmailTransacionalMontado {
+  const primeiroNome = input.nome.trim().split(/\s+/)[0] ?? "";
+  const periodo = input.periodoPagoAte
+    ? ` A renovação da sua assinatura foi cancelada e não haverá novas cobranças nem reembolso do período já pago, que vale até ${input.periodoPagoAte.toLocaleDateString("pt-BR")}.`
+    : "";
+  const { html, texto } = montarEmailTemplate({
+    titulo: "Sua conta foi encerrada",
+    preheader:
+      "Sua conta no SalgaApp foi encerrada e suas sessões foram desconectadas.",
+    paragrafos: [
+      `Olá, ${primeiroNome}! Sua conta no SalgaApp foi encerrada a seu pedido e todas as sessões foram desconectadas.${periodo}`,
+      "Seus dados não foram apagados neste momento. Se mudar de ideia, cadastre-se de novo com este mesmo e-mail: enviaremos um link para você escolher entre restaurar a conta como estava (com uma senha nova) ou começar do zero.",
+    ],
+    acao: { rotulo: "Cadastrar de novo", url: cadastroLink },
+    paragrafosFinais: [
+      "Se você não pediu o encerramento, fale com o suporte o quanto antes.",
+    ],
+    motivo:
+      "Você recebeu este e-mail porque a conta SalgaApp deste endereço foi encerrada.",
+    suporte,
+  });
+  return {
+    subject: "Sua conta no SalgaApp foi encerrada",
+    text: texto,
+    html,
+  };
+}
+
+export async function sendAccountDeletedEmail(
+  input: AccountDeletedEmail
+): Promise<void> {
+  const cadastroLink = `${appUrl()}/cadastro`;
+  await sendEmail({
+    to: input.to,
+    ...montarEmailContaDeletada(input, cadastroLink, emailSuporte()),
+  });
+}
+
+/**
+ * Link de restauração: enviado ao dono do e-mail quando alguém se
+ * cadastra com o endereço de uma conta deletada. A resposta do
+ * cadastro continua genérica (sem enumeração) — só quem tem o e-mail
+ * fica sabendo e escolhe restaurar ou começar do zero.
+ */
+export type AccountRestoreEmail = {
+  to: string;
+  token: string;
+};
+
+export function montarEmailRestauracaoConta(
+  link: string,
+  suporte: string
+): EmailTransacionalMontado {
+  const { html, texto } = montarEmailTemplate({
+    titulo: "Restaurar sua conta",
+    preheader:
+      "Escolha restaurar sua conta encerrada ou começar do zero. O link expira em 1 hora.",
+    paragrafos: [
+      "Alguém tentou se cadastrar no SalgaApp com este e-mail, que pertence a uma conta encerrada. Nenhuma conta nova foi criada ainda.",
+      "Se foi você, use o botão abaixo para escolher: restaurar a conta como estava (com uma senha nova) ou começar do zero, apagando os dados antigos.",
+    ],
+    acao: { rotulo: "Escolher como voltar", url: link },
+    paragrafosFinais: [
+      "O link expira em 1 hora. Se não foi você, ignore este e-mail — nada muda na sua conta encerrada.",
+    ],
+    motivo:
+      "Você recebeu este e-mail porque alguém tentou criar uma conta no SalgaApp com este endereço, que tem uma conta encerrada.",
+    suporte,
+  });
+  return {
+    subject: "Restaurar sua conta no SalgaApp",
+    text: texto,
+    html,
+  };
+}
+
+export async function sendAccountRestoreEmail({
+  to,
+  token,
+}: AccountRestoreEmail): Promise<void> {
+  const link = `${appUrl()}/restaurar-conta?token=${encodeURIComponent(token)}`;
+  await sendEmail({
+    to,
+    ...montarEmailRestauracaoConta(link, emailSuporte()),
+  });
+}

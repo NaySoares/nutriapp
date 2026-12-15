@@ -122,6 +122,9 @@ function adminUserRow(overrides: Partial<AdminUserRow> = {}): AdminUserRow {
     bloqueadoEm: null,
     bloqueioMotivo: null,
     deveTrocarSenhaEm: null,
+    deletadoEm: null,
+    ultimoLoginEm: null,
+    restauradaEm: null,
     criadoEm: new Date("2026-12-01T10:00:00.000Z"),
     atualizadoEm: new Date("2026-12-01T10:00:00.000Z"),
     assinatura: null,
@@ -442,6 +445,8 @@ function nutritionistsMock(rows: AdminUserRow[]): NutritionistRepository {
             crn: row.crn,
             logoPath: null,
             papel: row.papel,
+            deletadoEm: null,
+            restauradaEm: null,
           }
         : null;
     },

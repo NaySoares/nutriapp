@@ -65,6 +65,26 @@ function prismaStub(): PrismaClient {
           ? { id: SESSION_ID, nutricionistaId: NUTRI_ID }
           : null,
     },
+    // Guard somente-leitura da conta restaurada consulta o dono.
+    nutricionista: {
+      findUnique: async () => ({
+        id: NUTRI_ID,
+        nome: "Nutri Teste",
+        prefixoNome: null,
+        email: "nutri@example.com",
+        crn: null,
+        papel: "NUTRICIONISTA",
+        bloqueadoEm: null,
+        bloqueioMotivo: null,
+        deveTrocarSenhaEm: null,
+        deletadoEm: null,
+        ultimoLoginEm: null,
+        restauradaEm: null,
+        criadoEm: new Date(),
+        atualizadoEm: new Date(),
+        assinatura: null,
+      }),
+    },
     paciente: {
       findFirst: async (args: {
         where: { id: string; nutricionistaId: string };

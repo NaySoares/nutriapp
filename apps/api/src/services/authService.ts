@@ -1,7 +1,9 @@
 import argon2 from "argon2";
 import { createHash, createHmac, randomBytes } from "node:crypto";
 import { DURACAO_TESTE_DIAS } from "@salgaapp/shared";
-import type { ExistingAccountNoticeEmail, PasswordResetEmail, VerificationEmail } from "../email.js";
+import type { AccountRestoreEmail, ExistingAccountNoticeEmail, PasswordResetEmail, VerificationEmail } from "../email.js";
+import type { ContaRepository } from "../repositories/contaRepository.js";
+import { somenteLeituraRestaurada } from "./contaEstadoAssinatura.js";
 import { NutritionistRepository } from "../repositories/nutritionistRepository.js";
 import type {
   AuthSessionRepository,
@@ -50,6 +52,7 @@ export type LoginResult =
         bloqueado: boolean;
         assinaturaCancelada: boolean;
         deveTrocarSenha: boolean;
+        somenteLeitura: boolean;
       };
     };
 
@@ -63,6 +66,14 @@ export type AuthEmailSenders = {
    * real. Sem ele, o cadastro duplicado só responde genérico.
    */
   sendExistingAccountEmail?: (email: ExistingAccountNoticeEmail) => Promise<void>;
+  /**
+   * Link de restauração ao dono do e-mail de uma conta DELETADA
+   * quando alguém se cadastra com ele: a resposta do cadastro
+   * continua genérica e a escolha (restaurar ou começar do zero) só
+   * aparece depois da prova de posse do e-mail. Opcional como o
+   * aviso acima; sem ele, o cadastro duplicado só avisa o dono.
+   */
+  sendAccountRestoreEmail?: (email: AccountRestoreEmail) => Promise<void>;
 };
 
 /** Fim do teste gratuito de uma conta nova (hoje + 15 dias). */
@@ -104,6 +115,9 @@ type AuthServiceDependencies = {
   audit?: AuditRecorder;
   // Opcional: sem ele o cadastro não inicia o teste gratuito.
   subscriptions?: SubscriptionRepository;
+  // Opcional: sem ele, cadastro com e-mail de conta deletada cai no
+  // aviso genérico ao dono (produção sempre passa — ver app.ts).
+  conta?: Pick<ContaRepository, "createRestauracao">;
   /**
    * Limites por conta (e-mail alvo), complementares ao limite por IP
    * das rotas — ver accountRateLimit.ts. Injetáveis para os testes
@@ -116,7 +130,7 @@ type AuthServiceDependencies = {
   };
 };
 
-export function createAuthService({ nutritionists, sessions, passwordResets, emailVerifications, audit, subscriptions, accountLimits }: AuthServiceDependencies, { sendResetEmail, sendVerificationEmail, sendExistingAccountEmail }: AuthEmailSenders) {
+export function createAuthService({ nutritionists, sessions, passwordResets, emailVerifications, audit, subscriptions, conta, accountLimits }: AuthServiceDependencies, { sendResetEmail, sendVerificationEmail, sendExistingAccountEmail, sendAccountRestoreEmail }: AuthEmailSenders) {
   const loginLimit = accountLimits?.login ?? new AccountRateLimiter(LOGIN_ACCOUNT_LIMIT);
   const forgotLimit = accountLimits?.forgotPassword ?? new AccountRateLimiter(EMAIL_ACCOUNT_LIMIT);
   const resendLimit = accountLimits?.resendVerification ?? new AccountRateLimiter(EMAIL_ACCOUNT_LIMIT);
@@ -149,8 +163,32 @@ export function createAuthService({ nutritionists, sessions, passwordResets, ema
         });
       } catch (error) {
         if (!isUniqueConstraintError(error)) throw error;
+        // E-mail já tem conta — ativa ou DELETADA. A resposta é a
+        // mesma nos dois casos (sem enumeração): quem fica sabendo é
+        // o dono do e-mail. Conta ativa recebe o aviso de tentativa;
+        // conta deletada recebe o link de restauração, e só depois
+        // de provar a posse do e-mail a escolha de restaurar ou
+        // começar do zero aparece. A senha/nome digitados neste
+        // cadastro são descartados nos dois casos.
         try {
-          await sendExistingAccountEmail?.({ to: email });
+          const existente = await nutritionists.findNutritionistByEmail(email);
+          if (existente?.deletadoEm && conta && sendAccountRestoreEmail) {
+            const token = randomBytes(32).toString("base64url");
+            await conta.createRestauracao({
+              nutricionistaId: existente.id,
+              tokenHash: tokenHash(token),
+              expiraEm: new Date(Date.now() + EMAIL_VERIFICATION_TTL_MS),
+            });
+            await audit?.record({
+              nutricionistaId: existente.id,
+              acao: "CONTA_RESTAURACAO_SOLICITADA",
+              entidade: "nutricionista",
+              entidadeId: existente.id,
+            });
+            await sendAccountRestoreEmail({ to: email, token });
+          } else {
+            await sendExistingAccountEmail?.({ to: email });
+          }
         } catch (sendError) {
           console.error("Falha ao avisar o dono do e-mail sobre tentativa de cadastro duplicado:", sendError);
         }
@@ -247,6 +285,21 @@ export function createAuthService({ nutritionists, sessions, passwordResets, ema
       // A senha conferiu: zera o histórico de falhas da conta, mesmo
       // se o login parar nos avisos de bloqueado/não verificado.
       loginLimit.registrarSucesso(email);
+      // Conta deletada: login bloqueado com a MESMA resposta genérica
+      // de credenciais inválidas (sem enumeração) — nem a senha certa
+      // revela que a conta existiu e foi encerrada. A volta é pelo
+      // cadastro com o mesmo e-mail (link de restauração).
+      if (nutricionista.deletadoEm) {
+        await audit?.record({
+          nutricionistaId: nutricionista.id,
+          acao: "LOGIN_FALHA",
+          entidade: "autenticacao",
+          entidadeId: null,
+          sucesso: false,
+          detalhes: "Tentativa de login em conta deletada",
+        });
+        return null;
+      }
       if (nutricionista.bloqueadoEm !== null) {
         return {
           bloqueado: true as const,
@@ -268,6 +321,13 @@ export function createAuthService({ nutritionists, sessions, passwordResets, ema
         entidade: "nutricionista",
         entidadeId: nutricionista.id,
       });
+      // Último login para a lista de inativas do admin. Best-effort:
+      // falha aqui não pode impedir o login.
+      try {
+        await nutritionists.registrarUltimoLogin?.(nutricionista.id);
+      } catch (error) {
+        console.error("Falha ao registrar o último login:", error);
+      }
       return {
         nutricionista: { id: nutricionista.id, email: nutricionista.email, nome: nutricionista.nome, prefixoNome: nutricionista.prefixoNome, role: nutricionista.papel },
         session: await createSession(sessions, nutricionista.id),
@@ -278,6 +338,12 @@ export function createAuthService({ nutritionists, sessions, passwordResets, ema
           // e o usuário só usa o sistema depois de criar uma senha
           // própria (ver docs/decisoes.md).
           deveTrocarSenha: nutricionista.deveTrocarSenhaEm !== null,
+          // Conta restaurada sem assinatura vigente: somente-leitura
+          // até assinar (decisão de 2026-12-15, só este estado).
+          somenteLeitura: somenteLeituraRestaurada(
+            nutricionista.restauradaEm,
+            nutricionista.assinatura,
+          ),
         },
       };
     },
@@ -321,7 +387,9 @@ export function createAuthService({ nutritionists, sessions, passwordResets, ema
       if (resendLimit.verificar(alvo).bloqueado) return;
       resendLimit.registrarTentativa(alvo);
       const nutricionista = await nutritionists.findNutritionistByEmail(alvo);
-      if (!nutricionista || nutricionista.emailVerificadoEm !== null) return;
+      // Conta deletada não recebe link de verificação: a volta é pelo
+      // cadastro com o mesmo e-mail (link de restauração).
+      if (!nutricionista || nutricionista.deletadoEm || nutricionista.emailVerificadoEm !== null) return;
       try {
         const token = randomBytes(32).toString("base64url");
         await emailVerifications.createEmailVerification({
@@ -359,7 +427,10 @@ export function createAuthService({ nutritionists, sessions, passwordResets, ema
       if (forgotLimit.verificar(alvo).bloqueado) return;
       forgotLimit.registrarTentativa(alvo);
       const nutricionista = await nutritionists.findNutritionistByEmail(alvo);
-      if (!nutricionista) return;
+      // Conta deletada não recebe reset de senha (a senha antiga não
+      // volta; a restauração exige senha nova). Resposta genérica,
+      // como e-mail inexistente.
+      if (!nutricionista || nutricionista.deletadoEm) return;
       try {
         const token = randomBytes(32).toString("base64url");
         await passwordResets.createPasswordReset({
@@ -393,6 +464,8 @@ export function createAuthService({ nutritionists, sessions, passwordResets, ema
         return false;
       }
       if (await passwordResets.claimPasswordReset(reset.id, hash, new Date()) !== 1) return false;
+      const perfil = await nutritionists.findProfile(reset.nutricionistaId);
+      if (perfil?.deletadoEm) return false;
       const senhaHash = await argon2.hash(novaSenha, { type: argon2.argon2id });
       await nutritionists.updatePassword(reset.nutricionistaId, senhaHash);
       // Redefinição por token é uma senha escolhida pelo próprio usuário:

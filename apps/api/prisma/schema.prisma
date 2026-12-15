@@ -158,6 +158,25 @@ model Nutricionista {
    * nulo, o usuário precisa trocar a senha no próximo login — a flag
    * só é limpa na troca bem-sucedida (ou na redefinição por token). */
   deveTrocarSenhaEm DateTime?     @map("deve_trocar_senha_em")
+  /** Conta deletada pelo próprio usuário (soft-delete, ver
+   * docs/decisoes.md): não nulo = conta encerrada, login bloqueado e
+   * sessões revogadas, mas nenhum dado é apagado. O cadastro com o
+   * mesmo e-mail oferece restaurar como estava ou começar do zero,
+   * depois de provar a posse do e-mail pelo link de restauração. */
+  deletadoEm   DateTime?         @map("deletado_em")
+  /** Último login com sucesso (lista de contas inativas do admin).
+   * Null nas contas de antes desta coluna: a contagem de inatividade
+   * usa `criadoEm` como reserva até o primeiro login registrado. */
+  ultimoLoginEm DateTime?        @map("ultimo_login_em")
+  /** Conta restaurada (ou reiniciada do zero) depois de deletada.
+   * Marca o estado especial decidido em 2026-12-15: sem assinatura
+   * vigente (período pago/teste/VIP), a conta restaurada NÃO ganha
+   * novo teste gratuito e fica somente-leitura para conferência até
+   * assinar — antecipação do item 6 só para este estado, sem
+   * imposição geral para os demais usuários (ver docs/decisoes.md).
+   * A somente-leitura é derivada na leitura: restauradaEm não nulo +
+   * assinatura não vigente. */
+  restauradaEm DateTime?         @map("restaurada_em")
   criadoEm     DateTime           @default(now()) @map("criado_em")
   atualizadoEm DateTime           @updatedAt @map("atualizado_em")
 
@@ -165,6 +184,7 @@ model Nutricionista {
   resetsSenha    ResetSenha[]
   verificacoesEmail VerificacaoEmail[]
   trocasEmail    TrocaEmail[]
+  restauracoesConta RestauracaoConta[]
   pacientes      Paciente[]
   consentimentos Consentimento[]
   auditorias     AuditoriaAcesso[]
@@ -283,6 +303,29 @@ model TrocaEmail {
 
   @@index([nutricionistaId])
   @@map("troca_email")
+}
+
+/**
+ * Restauração de conta deletada: quando alguém se cadastra com o
+ * e-mail de uma conta encerrada, a resposta do cadastro continua
+ * genérica (sem enumeração) e quem recebe o link é o dono do e-mail.
+ * O token (uso único, 1h, só o hash gravado) prova a posse do e-mail
+ * e libera a escolha entre restaurar a conta como estava (com senha
+ * nova) ou começar do zero (limpando os dados). Tabela própria, como
+ * a da troca de e-mail, para o token não servir para outro fim.
+ */
+model RestauracaoConta {
+  id              String        @id @default(uuid()) @db.Uuid
+  nutricionistaId String        @map("nutricionista_id") @db.Uuid
+  tokenHash       String        @unique @map("token_hash")
+  expiraEm        DateTime      @map("expira_em")
+  usadoEm         DateTime?     @map("usado_em")
+  criadoEm        DateTime      @default(now()) @map("criado_em")
+  atualizadoEm    DateTime      @updatedAt @map("atualizado_em")
+  nutricionista   Nutricionista @relation(fields: [nutricionistaId], references: [id], onDelete: Cascade)
+
+  @@index([nutricionistaId])
+  @@map("restauracoes_conta")
 }
 
 model Paciente {
