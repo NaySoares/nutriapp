@@ -532,13 +532,13 @@ describe("subscriptionService.createCheckout", () => {
     expect(result.reason).toBe("INVALID_INPUT");
   });
 
-  it("converte o teste em assinatura paga e limpa as datas do teste", async () => {
+  it("converte o teste vigente em assinatura paga com confirmação e limpa as datas do teste", async () => {
     const subscriptions = subscriptionsMock(
       subscriptionRow({
         status: "teste",
         asaasSubscriptionId: null,
-        trialInicioEm: new Date("2026-01-01T00:00:00.000Z"),
-        trialFimEm: new Date("2026-01-16T00:00:00.000Z"),
+        trialInicioEm: new Date(Date.now() - 5 * 24 * 60 * 60 * 1000),
+        trialFimEm: new Date(Date.now() + 10 * 24 * 60 * 60 * 1000),
       }),
     );
     const service = createSubscriptionService({
@@ -548,15 +548,76 @@ describe("subscriptionService.createCheckout", () => {
       nutritionists: nutritionistsMock(),
     });
 
-    const result = await service.createCheckout(SESSION_ID, "unico");
+    const result = await service.createCheckout(SESSION_ID, "unico", true);
 
     expect(result.success).toBe(true);
+    // Assinar substitui o teste: as datas são limpas e os dias
+    // restantes não são somados ao período pago.
     expect(subscriptions.upserts[0]).toMatchObject({
       status: "ativa",
       trialInicioEm: null,
       trialFimEm: null,
       proximaFormaPagamento: "pix",
     });
+  });
+
+  it("recusa assinar durante o teste vigente sem confirmação, sem chamar o gateway", async () => {
+    const createCheckoutSession = vi.fn(async () => ({
+      url: "https://asaas.com/fatura/abc",
+      subscription: {
+        id: "sub_123",
+        status: "ACTIVE",
+        customerId: "cus_123",
+        nextDueDate: new Date("2026-02-09T00:00:00.000Z"),
+        value: 35,
+      },
+    }));
+    const subscriptions = subscriptionsMock(
+      subscriptionRow({
+        status: "teste",
+        asaasSubscriptionId: null,
+        trialInicioEm: new Date(Date.now() - 5 * 24 * 60 * 60 * 1000),
+        trialFimEm: new Date(Date.now() + 10 * 24 * 60 * 60 * 1000),
+      }),
+    );
+    const service = createSubscriptionService({
+      sessions: sessionsMock(OWNER_ID),
+      subscriptions,
+      gateway: gatewayMock({ createCheckoutSession }),
+      nutritionists: nutritionistsMock(),
+    });
+
+    const result = await service.createCheckout(SESSION_ID, "unico");
+
+    expect(result.success).toBe(false);
+    if (result.success) return;
+    expect(result.reason).toBe("INVALID_INPUT");
+    expect(result.mensagem).toContain("10 dias de teste gratuito");
+    expect(createCheckoutSession).not.toHaveBeenCalled();
+    expect(subscriptions.upserts).toHaveLength(0);
+  });
+
+  it("assina sem confirmação quando o teste já expirou ou a assinatura está cancelada", async () => {
+    for (const row of [
+      subscriptionRow({
+        status: "teste",
+        asaasSubscriptionId: null,
+        trialInicioEm: new Date(Date.now() - 20 * 24 * 60 * 60 * 1000),
+        trialFimEm: new Date(Date.now() - 5 * 24 * 60 * 60 * 1000),
+      }),
+      subscriptionRow({ status: "cancelada" }),
+    ]) {
+      const service = createSubscriptionService({
+        sessions: sessionsMock(OWNER_ID),
+        subscriptions: subscriptionsMock(row),
+        gateway: gatewayMock(),
+        nutritionists: nutritionistsMock(),
+      });
+
+      const result = await service.createCheckout(SESSION_ID, "unico");
+
+      expect(result.success).toBe(true);
+    }
   });
 });
 

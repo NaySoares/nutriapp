@@ -30,7 +30,11 @@ export function createSubscriptionController(service: SubscriptionService) {
           input.error.flatten(),
         );
       }
-      const result = await service.createCheckout(sessionId, input.data.planoId);
+      const result = await service.createCheckout(
+        sessionId,
+        input.data.planoId,
+        input.data.confirmarInicioImediato ?? false,
+      );
       if (!result.success) return sendErrorReply(result, reply);
       return reply.send(result.data);
     },

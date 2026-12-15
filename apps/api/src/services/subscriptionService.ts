@@ -294,12 +294,20 @@ export function createSubscriptionService({
      * perfil) e reutilizado depois. Sem Pix Automático: o Pix é o QR
      * comum de cada ciclo — decisão do usuário, ver docs/decisoes.md.
      * Um teste ativo vira assinatura paga (as datas do teste são
-     * limpas); um VIP não assina — o acesso já é gratuito e a saída
-     * do VIP é pela revogação no admin.
+     * limpas), mas só com `confirmarInicioImediato`: assinar
+     * substitui o teste — a assinatura paga começa já e os dias
+     * restantes de teste não são somados ao período pago —, então
+     * sem a confirmação explícita o checkout é recusado para
+     * ninguém perder os dias restantes sem querer. Um VIP não
+     * assina — o acesso já é gratuito e a saída do VIP é pela
+     * revogação no admin. Teste já expirado, conta sem plano e
+     * assinatura cancelada assinam sem confirmação (não há dias
+     * de teste a perder; restaurada expirada não ganha novo teste).
      */
     async createCheckout(
       sessionId: string,
       planoId: PlanoAssinaturaId,
+      confirmarInicioImediato = false,
     ): Promise<SubscriptionResult<{ url: string }>> {
       const nutritionistId = await sessions.findSessionOwner(sessionId);
       if (!nutritionistId) {
@@ -316,6 +324,23 @@ export function createSubscriptionService({
           reason: "INVALID_INPUT",
           mensagem:
             "Você já tem acesso VIP sem cobrança. Para assinar o plano pago, peça a um administrador para revogar o VIP.",
+        };
+      }
+      const testeVigente =
+        row?.status === "teste" &&
+        row.trialFimEm !== null &&
+        row.trialFimEm > new Date();
+      if (testeVigente && !confirmarInicioImediato) {
+        const diasRestantes = Math.max(
+          1,
+          Math.ceil(
+            (row!.trialFimEm!.getTime() - Date.now()) / (24 * 60 * 60 * 1000),
+          ),
+        );
+        return {
+          success: false,
+          reason: "INVALID_INPUT",
+          mensagem: `Você ainda tem ${diasRestantes} dia${diasRestantes === 1 ? "" : "s"} de teste gratuito. Assinar agora substitui o teste: a assinatura paga começa já e os dias restantes não são somados. Confirme para iniciar a assinatura agora.`,
         };
       }
       let customerName: string | null = null;

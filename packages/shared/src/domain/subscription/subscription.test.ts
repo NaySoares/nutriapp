@@ -222,5 +222,19 @@ describe("subscription — schemas", () => {
     expect(
       checkoutInputSchema.safeParse({ planoId: "unico" }).success,
     ).toBe(true);
+    // Confirmação de assinar durante o teste vigente (opcional no
+    // schema; a API exige quando o teste ainda está válido).
+    expect(
+      checkoutInputSchema.safeParse({
+        planoId: "unico",
+        confirmarInicioImediato: true,
+      }).success,
+    ).toBe(true);
+    expect(
+      checkoutInputSchema.safeParse({
+        planoId: "unico",
+        confirmarInicioImediato: "sim",
+      }).success,
+    ).toBe(false);
   });
 });
