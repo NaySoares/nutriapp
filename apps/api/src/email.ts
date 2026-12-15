@@ -1,5 +1,5 @@
 import { SESv2Client, SendEmailCommand } from "@aws-sdk/client-sesv2";
-import { escapeHtml, montarEmailTemplate } from "./emailTemplate.js";
+import { montarEmailTemplate } from "./emailTemplate.js";
 
 export type PasswordResetEmail = {
   to: string;
@@ -220,10 +220,47 @@ export async function sendExistingAccountNoticeEmail({
 }
 
 /**
- * Envio simples (broadcast/individual do admin): o corpo em texto
- * plano vira HTML só com quebras de linha, sem interpretar marcação
- * do remetente. A moldura do template padrão entra na PR E2; aqui só
- * o escape passou a vir do módulo do template (antes duplicado).
+ * E-mail do admin (broadcast/individual) na moldura do template
+ * padrão (PR E2; decisão do usuário em 2026-12-14: broadcast com
+ * moldura SalgaApp, não texto pelado). O assunto livre do admin vira
+ * o título e o texto livre vira parágrafos: linha em branco separa
+ * parágrafo, quebra de linha simples é preservada dentro do
+ * parágrafo, e nada é interpretado como HTML — o texto é escapado
+ * na montagem. Sem botão (não há ação única); o rodapé indica o
+ * envio pela equipe SalgaApp e traz o suporte. A versão em texto
+ * puro mantém assunto, texto e rodapé.
+ */
+export function montarEmailAdmin(
+  subject: string,
+  text: string,
+  suporte: string
+): EmailTransacionalMontado {
+  const paragrafos = text
+    .replace(/\r\n/g, "\n")
+    .split(/\n[ \t]*\n/)
+    .map((paragrafo) => paragrafo.trim())
+    .filter((paragrafo) => paragrafo.length > 0);
+  const primeiraLinha =
+    paragrafos[0]?.split("\n")[0]?.trim() ?? subject;
+  const { html, texto } = montarEmailTemplate({
+    titulo: subject,
+    preheader:
+      primeiraLinha.length > 140
+        ? `${primeiraLinha.slice(0, 137)}...`
+        : primeiraLinha,
+    paragrafos: paragrafos.length > 0 ? paragrafos : [""],
+    motivo:
+      "Você recebeu este e-mail porque a equipe SalgaApp enviou esta mensagem para a sua conta.",
+    suporte,
+  });
+  return { subject, text: texto, html };
+}
+
+/**
+ * Envio simples (broadcast/individual do admin): assunto e texto
+ * livres do admin, montados na moldura padrão por
+ * `montarEmailAdmin` e enviados pelo `sendEmail` genérico
+ * (remetente "SalgaApp" + ReplyTo no suporte, da PR E1).
  */
 export async function sendSimpleEmail({
   to,
@@ -232,9 +269,7 @@ export async function sendSimpleEmail({
 }: SimpleEmail): Promise<void> {
   await sendEmail({
     to,
-    subject,
-    text,
-    html: escapeHtml(text).replace(/\n/g, "<br>"),
+    ...montarEmailAdmin(subject, text, emailSuporte()),
   });
 }
 

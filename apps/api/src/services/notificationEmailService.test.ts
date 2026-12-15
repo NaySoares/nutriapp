@@ -163,6 +163,60 @@ describe("montarEmailNotificacao", () => {
     expect(email.html).toContain("&lt;script&gt;");
     expect(email.html).toContain("A &amp; B &lt; C");
   });
+
+  it("entra na moldura do template: marca, botão, URL alternativa, preheader e rodapé", () => {
+    const email = montarEmailNotificacao(
+      pendente(),
+      "https://app.salgaapp.exemplo",
+      "suporte@axioslab.com.br"
+    );
+    expect(email.html).toContain('lang="pt-BR"');
+    expect(email.html).toContain("max-width:560px");
+    expect(email.html).toContain(">SalgaApp</p>");
+    // Botão verde + URL alternativa em texto pequeno abaixo.
+    expect(email.html).toContain(">Abrir no SalgaApp</a>");
+    expect(email.html).toContain("Se o botão não funcionar");
+    expect(
+      email.html.split("https://app.salgaapp.exemplo/app/agenda").length - 1
+    ).toBeGreaterThanOrEqual(2);
+    // Preheader oculto com a mensagem.
+    expect(email.html).toContain("display:none");
+    // Rodapé com motivo + suporte.
+    expect(email.html).toContain(
+      "Você recebeu este e-mail porque ativou os lembretes por e-mail"
+    );
+    expect(email.html).toContain("mailto:suporte@axioslab.com.br");
+    // Texto puro mantido: título, mensagem, link cru e rodapé.
+    expect(email.texto).toContain(
+      "Consulta de retorno amanhã com Maria Silva"
+    );
+    expect(email.texto).toContain(
+      "Abrir no SalgaApp: https://app.salgaapp.exemplo/app/agenda"
+    );
+    expect(email.texto).toContain("suporte@axioslab.com.br");
+  });
+
+  it("sem link no aviso, o botão aponta para a raiz do app", () => {
+    const email = montarEmailNotificacao(
+      pendente({ link: null }),
+      "https://app.salgaapp.exemplo",
+      "suporte@axioslab.com.br"
+    );
+    expect(email.html).toContain('href="https://app.salgaapp.exemplo"');
+    expect(email.texto).toContain(
+      "Abrir no SalgaApp: https://app.salgaapp.exemplo"
+    );
+  });
+
+  it("preserva quebras de linha da mensagem no HTML", () => {
+    const email = montarEmailNotificacao(
+      pendente({ mensagem: "Linha um.\nLinha dois." }),
+      "https://app.salgaapp.exemplo",
+      "suporte@axioslab.com.br"
+    );
+    expect(email.html).toContain("Linha um.<br>Linha dois.");
+    expect(email.texto).toContain("Linha um.\nLinha dois.");
+  });
 });
 
 describe("createNotificationEmailService", () => {
