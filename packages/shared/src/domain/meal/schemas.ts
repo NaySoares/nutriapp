@@ -30,6 +30,7 @@ const ItemMealBaseSchema = z.object({
   gramas: porcaoGramasSchema,
   nome: z.string(),
   medidaId: uuidSchema.nullable().optional(),
+  medidaDescricao: z.string().trim().max(255).nullable().optional(),
   quantidadeMedida: decimalSchema.nullable().optional(),
   ordem: z.number().int().nonnegative(),
 });

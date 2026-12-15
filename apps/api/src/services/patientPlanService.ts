@@ -21,6 +21,8 @@ import type {
 import type { PatientRepository } from "../repositories/patientRepository.js";
 import type { MeasurementRepository } from "../repositories/measurementRepository.js";
 import { resolverRefeicoesParaSnapshot } from "./mealSnapshotResolver.js";
+import type { MedidaCaseiraRepository } from "../repositories/medidaCaseiraRepository.js";
+import { itensDasRefeicoes, validarUsoMedidas } from "./medidaCaseiraService.js";
 import type { AuditRecorder } from "./auditService.js";
 import type { NutritionistRepository } from "../repositories/nutritionistRepository.js";
 import { resolvePersonaOwner, comDetalhesPersona } from "./personaService.js";
@@ -39,6 +41,8 @@ type PatientPlanServiceDependencies = {
   nutritionists?: NutritionistRepository;
   // Opcional: sem ele o serviço funciona, só não registra auditoria.
   audit?: AuditRecorder;
+  // Opcional: valida o uso de medidas caseiras nos itens.
+  medidas?: MedidaCaseiraRepository;
   // Injetável para teste (SES fake); padrão é o envio real.
   enviarEmailPlano?: (input: PlanoAlimentarEmail) => Promise<void>;
 };
@@ -75,6 +79,7 @@ export function createPatientPlanService({
   patients,
   measurements,
   audit,
+  medidas,
   enviarEmailPlano = sendPlanoAlimentarEmail,
 }: PatientPlanServiceDependencies) {
   return {
@@ -118,6 +123,10 @@ export function createPatientPlanService({
       const paciente = await patients.findPatient(ownerId, pacienteId);
       if (!paciente) return { success: false, reason: "PATIENT_NOT_FOUND" };
 
+      if (medidas) {
+        const erroMedida = await validarUsoMedidas(medidas, ownerId, itensDasRefeicoes(input.refeicoes));
+        if (erroMedida) return { success: false, reason: "INVALID_INPUT", mensagem: erroMedida };
+      }
       const resolvido = await resolverRefeicoesParaSnapshot(input.refeicoes, patientPlans, "plano");
       if ("erro" in resolvido) return { success: false, reason: "INVALID_INPUT", mensagem: resolvido.erro };
 
@@ -159,7 +168,11 @@ export function createPatientPlanService({
 
       let refeicoes: RefeicaoPlanoSnapshot[] | undefined;
       if (input.refeicoes !== undefined) {
-        const resolvido = await resolverRefeicoesParaSnapshot(input.refeicoes, patientPlans, "plano");
+        if (medidas) {
+        const erroMedida = await validarUsoMedidas(medidas, ownerId, itensDasRefeicoes(input.refeicoes));
+        if (erroMedida) return { success: false, reason: "INVALID_INPUT", mensagem: erroMedida };
+      }
+      const resolvido = await resolverRefeicoesParaSnapshot(input.refeicoes, patientPlans, "plano");
         if ("erro" in resolvido) return { success: false, reason: "INVALID_INPUT", mensagem: resolvido.erro };
         refeicoes = resolvido.snapshots;
       }
@@ -233,6 +246,10 @@ export function createPatientPlanService({
       const existing = await patientPlans.findPatientPlan(id, ownerId);
       if (!existing) return { success: false, reason: "NOT_FOUND" };
 
+      if (medidas) {
+        const erroMedida = await validarUsoMedidas(medidas, ownerId, itensDasRefeicoes(input.refeicoes));
+        if (erroMedida) return { success: false, reason: "INVALID_INPUT", mensagem: erroMedida };
+      }
       const resolvido = await resolverRefeicoesParaSnapshot(input.refeicoes, patientPlans, "plano");
       if ("erro" in resolvido) return { success: false, reason: "INVALID_INPUT", mensagem: resolvido.erro };
 

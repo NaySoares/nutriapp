@@ -191,6 +191,7 @@ model Nutricionista {
   agendamentos   Agendamento[]
   alimentos      Alimento[]
   alergicos      Alergico[]
+  medidasCaseiras MedidaCaseira[]
   refeicoes      Refeicao[]
 
   configuracaoNutricionista ConfiguracaoNutricionista?
@@ -517,18 +518,34 @@ model Alergico {
   @@map("alergicos")
 }
 
+/**
+ * Medida caseira de um alimento ("colher de sopa cheia" = 15 g).
+ * Governança (decisão do usuário, 2026-12-15): `criadoPor` nulo = medida
+ * PADRÃO do sistema, visível para todas e gerenciada só pelo admin (as
+ * medidas de seed nascem assim); `criadoPor` preenchido = medida
+ * PESSOAL daquela nutricionista, visível só para ela (e para o admin na
+ * curadoria). "Tornar padrão" copia a pessoal — a original continua
+ * pessoal e editar/arquivar uma não altera a outra. Arquivar (soft
+ * delete) tira a medida das listas de uso sem quebrar planos/receitas,
+ * que guardam snapshot de descrição + gramas.
+ */
 model MedidaCaseira {
   id                 String              @id @default(uuid()) @db.Uuid
   alimentoId         String              @map("alimento_id") @db.Uuid
   descricao          String
   gramas             Decimal             @db.Decimal(8, 2)
+  criadoPor          String?             @map("criado_por") @db.Uuid
+  arquivadoEm        DateTime?           @map("arquivado_em")
   criadoEm           DateTime            @default(now()) @map("criado_em")
   atualizadoEm       DateTime            @updatedAt @map("atualizado_em")
   alimento           Alimento            @relation(fields: [alimentoId], references: [id], onDelete: Cascade)
+  nutricionista      Nutricionista?      @relation(fields: [criadoPor], references: [id], onDelete: SetNull)
   itensPlano         ItemRefeicao[]
   itemRefeicaoPlanos ItemRefeicaoPlano[]
 
   @@index([alimentoId])
+  @@index([criadoPor])
+  @@index([arquivadoEm])
   @@map("medidas_caseiras")
 }
 
@@ -683,6 +700,9 @@ model ItemRefeicao {
   porcaoReferencia Int      @default(100) @map("porcao_referencia")
   gramas           Decimal  @db.Decimal(8, 2)
   medidaId         String?  @map("medida_id") @db.Uuid
+  // Snapshot da descrição da medida, como no item de plano: editar ou
+  // arquivar a medida depois não muda a receita já montada.
+  medidaDescricao  String?  @map("medida_descricao")
   quantidadeMedida Decimal? @map("quantidade_medida") @db.Decimal(8, 2)
   ordem            Int
 

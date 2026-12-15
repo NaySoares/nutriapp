@@ -62,14 +62,20 @@ describe("baixarPlanoAlimentarPdf", () => {
     await baixarPlanoAlimentarPdf(dados);
 
     expect(apiMock.apiRequest).toHaveBeenCalledWith("/me");
-    expect(documentoMock.gerarPlanoAlimentarPdf).toHaveBeenCalledWith(dados, {
-      nome: "Ana Nutri",
-      prefixoNome: "dra",
-      crn: "123456",
-      logo: { dataUrl: "data:image/png;base64,logo", proporcao: 2 },
-    });
+    expect(documentoMock.gerarPlanoAlimentarPdf).toHaveBeenCalledWith(
+      dados,
+      {
+        nome: "Ana Nutri",
+        prefixoNome: "dra",
+        crn: "123456",
+        logo: { dataUrl: "data:image/png;base64,logo", proporcao: 2 },
+      },
+      "nutricionista",
+    );
     expect(documentoMock.nomeArquivoPlanoAlimentarPdf).toHaveBeenCalledWith(
       "Maria Silva",
+      expect.any(Date),
+      "nutricionista",
     );
     expect(clique).toHaveBeenCalledTimes(1);
     expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:plano");
@@ -84,11 +90,15 @@ describe("baixarPlanoAlimentarPdf", () => {
 
     await baixarPlanoAlimentarPdf(dados);
 
-    expect(documentoMock.gerarPlanoAlimentarPdf).toHaveBeenCalledWith(dados, {
-      nome: "Ana Nutri",
-      prefixoNome: "dra",
-      crn: "123456",
-    });
+    expect(documentoMock.gerarPlanoAlimentarPdf).toHaveBeenCalledWith(
+      dados,
+      {
+        nome: "Ana Nutri",
+        prefixoNome: "dra",
+        crn: "123456",
+      },
+      "nutricionista",
+    );
     clique.mockRestore();
   });
 
@@ -107,6 +117,27 @@ describe("baixarPlanoAlimentarPdf", () => {
     expect(documentoMock.gerarPlanoAlimentarPdf).toHaveBeenCalledWith(
       dados,
       expect.objectContaining({ nome: "Ana Nutri" }),
+      "nutricionista",
+    );
+    clique.mockRestore();
+  });
+
+  it("PDF do paciente: gera o documento simplificado (tipo paciente)", async () => {
+    const clique = vi
+      .spyOn(HTMLAnchorElement.prototype, "click")
+      .mockImplementation(() => undefined);
+
+    await baixarPlanoAlimentarPdf(dados, "paciente");
+
+    expect(documentoMock.gerarPlanoAlimentarPdf).toHaveBeenCalledWith(
+      dados,
+      expect.objectContaining({ nome: "Ana Nutri" }),
+      "paciente",
+    );
+    expect(documentoMock.nomeArquivoPlanoAlimentarPdf).toHaveBeenCalledWith(
+      "Maria Silva",
+      expect.any(Date),
+      "paciente",
     );
     clique.mockRestore();
   });

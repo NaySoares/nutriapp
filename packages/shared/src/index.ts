@@ -131,6 +131,33 @@ export {
 } from "./domain/alergico/index.js";
 
 export type {
+  MedidaCaseiraRecord,
+  MedidaCaseiraCreateInput,
+  MedidaCaseiraUpdateInput,
+  MedidaCaseiraPromoverInput,
+  UtensilioMedidaCaseira,
+  UtensilioMedidaInput,
+  ListMedidasCaseirasResult,
+  CreateMedidaCaseiraResult,
+  UpdateMedidaCaseiraResult,
+  ArchiveMedidaCaseiraResult,
+  PromoverMedidaCaseiraResult,
+} from "./domain/medida-caseira/index.js";
+export {
+  UTENSILIOS_MEDIDA_CASEIRA,
+  UTENSILIO_OUTRA,
+  TAG_MEDIDA_PADRAO,
+  TAG_MEDIDA_PESSOAL,
+  montarDescricaoMedida,
+  decomporDescricaoMedida,
+  converterMedidaParaGramas,
+  medidaCaseiraCreateSchema,
+  medidaCaseiraUpdateSchema,
+  medidaCaseiraPromoverSchema,
+  medidaCaseiraIdSchema,
+} from "./domain/medida-caseira/index.js";
+
+export type {
   MealCreate,
   MealUpdate,
   ItemMealCreate,

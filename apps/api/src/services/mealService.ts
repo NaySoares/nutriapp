@@ -4,6 +4,8 @@ import type { MealRepository } from "../repositories/mealRepository.js";
 import type { NutritionistRepository } from "../repositories/nutritionistRepository.js";
 import type { AuditRecorder } from "./auditService.js";
 import { resolvePersonaOwner, comDetalhesPersona } from "./personaService.js";
+import type { MedidaCaseiraRepository } from "../repositories/medidaCaseiraRepository.js";
+import { validarUsoMedidas } from "./medidaCaseiraService.js";
 
 type MealServiceDependencies = {
   sessions: SessionRepository;
@@ -11,6 +13,9 @@ type MealServiceDependencies = {
   nutritionists: NutritionistRepository;
   // Opcional: sem ele o serviço funciona, só não registra auditoria.
   audit?: AuditRecorder;
+  // Opcional: valida o uso de medidas caseiras nos itens (pessoal
+  // alheia recusada, snapshot da descrição completado).
+  medidas?: MedidaCaseiraRepository;
 };
 
 export type MealFilters = {
@@ -37,6 +42,7 @@ export function createMealService({
   meals,
   nutritionists,
   audit,
+  medidas,
 }: MealServiceDependencies) {
   const isAdmin = async (ownerId: string): Promise<boolean> => {
     const profile = await nutritionists.findProfile(ownerId);
@@ -88,6 +94,10 @@ export function createMealService({
       if (!dono.success) return dono;
       const ownerId = dono.ownerId;
 
+      if (medidas && input.itens) {
+        const erro = await validarUsoMedidas(medidas, ownerId, input.itens);
+        if (erro) return { success: false, reason: "INVALID_INPUT", mensagem: erro };
+      }
       const result = await meals.create(input, ownerId);
       await audit?.record({
         nutricionistaId: dono.auditId,
@@ -119,6 +129,10 @@ export function createMealService({
             "Apenas o nutricionista que criou ou um administrador pode editar essa refeição.",
         };
 
+      if (medidas && input.itens) {
+        const erro = await validarUsoMedidas(medidas, ownerId, input.itens);
+        if (erro) return { success: false, reason: "INVALID_INPUT", mensagem: erro };
+      }
       const result = await meals.update(mealId, input);
       await audit?.record({
         nutricionistaId: dono.auditId,

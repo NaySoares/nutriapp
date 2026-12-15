@@ -19,6 +19,8 @@ import type {
 import type { NutritionistRepository } from "../repositories/nutritionistRepository.js";
 import type { PatientRepository } from "../repositories/patientRepository.js";
 import { resolverRefeicoesParaSnapshot } from "./mealSnapshotResolver.js";
+import type { MedidaCaseiraRepository } from "../repositories/medidaCaseiraRepository.js";
+import { itensDasRefeicoes, validarUsoMedidas } from "./medidaCaseiraService.js";
 import type { AuditRecorder } from "./auditService.js";
 import { resolvePersonaOwner, comDetalhesPersona } from "./personaService.js";
 
@@ -29,6 +31,8 @@ type PlanServiceDependencies = {
   patients: PatientRepository;
   // Opcional: sem ele o serviço funciona, só não registra auditoria.
   audit?: AuditRecorder;
+  // Opcional: valida o uso de medidas caseiras nos itens.
+  medidas?: MedidaCaseiraRepository;
 };
 
 export function createPlanService({
@@ -37,6 +41,7 @@ export function createPlanService({
   nutritionists,
   patients,
   audit,
+  medidas,
 }: PlanServiceDependencies) {
   const isAdmin = async (ownerId: string): Promise<boolean> => {
     const profile = await nutritionists.findProfile(ownerId);
@@ -95,6 +100,10 @@ export function createPlanService({
       if (!dono.success) return dono;
       const ownerId = dono.ownerId;
 
+      if (medidas) {
+        const erroMedida = await validarUsoMedidas(medidas, ownerId, itensDasRefeicoes(input.refeicoes));
+        if (erroMedida) return { success: false, reason: "INVALID_INPUT", mensagem: erroMedida };
+      }
       const resolvido = await resolverRefeicoesParaSnapshot(input.refeicoes, plans, "modelo");
       if ("erro" in resolvido) return { success: false, reason: "INVALID_INPUT", mensagem: resolvido.erro };
 
@@ -139,7 +148,11 @@ export function createPlanService({
 
       let refeicoes: RefeicaoPlanoSnapshot[] | undefined;
       if (input.refeicoes !== undefined) {
-        const resolvido = await resolverRefeicoesParaSnapshot(input.refeicoes, plans, "modelo");
+        if (medidas) {
+        const erroMedida = await validarUsoMedidas(medidas, ownerId, itensDasRefeicoes(input.refeicoes));
+        if (erroMedida) return { success: false, reason: "INVALID_INPUT", mensagem: erroMedida };
+      }
+      const resolvido = await resolverRefeicoesParaSnapshot(input.refeicoes, plans, "modelo");
         if ("erro" in resolvido) return { success: false, reason: "INVALID_INPUT", mensagem: resolvido.erro };
         refeicoes = resolvido.snapshots;
       }

@@ -1,12 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Archive, ArchiveRestore, Database, Filter, GitMerge, Pencil, Plus, Search, Trash2, X } from "lucide-react";
+import { Archive, ArchiveRestore, Database, Filter, GitMerge, Pencil, Plus, Scale, Search, Trash2, X } from "lucide-react";
 import { useHeaderStore } from "../../../stores/header-store";
 import { useAuthStore } from "../../../stores/auth-store";
 import { useModalStore } from "../../../stores/modal-store";
 import { toast } from "sonner";
 import { FormsNewFood } from "../../../components/alimentos/forms-foods";
+import { MedidasDoAlimento } from "../../../components/medidas/medidas-caseiras";
 import { ApiError, apiRequest } from "../../../lib/api";
 import { usePersonaStore } from "../../../stores/persona-store";
 import { confirmarAcaoEmPersona } from "../../../lib/persona";
@@ -520,6 +521,23 @@ export default function FoodsPage() {
                 </td>
                 <td className="px-4 py-3.5">
                   <div className="flex gap-1">
+                    {/* Medidas caseiras: qualquer nutricionista cadastra
+                        as suas para qualquer alimento (inclusive TACO),
+                        sem editar o alimento. */}
+                    <button
+                      aria-label={`Medidas caseiras de ${f.nome}`}
+                      title="Medidas caseiras"
+                      onClick={() => openModal(
+                        <MedidasDoAlimento
+                          alimentoId={f.id}
+                          alimentoNome={f.nome}
+                          onClose={() => { closeModal(); }}
+                        />
+                      )}
+                      className="rounded-lg p-2 text-[var(--muted)] hover:bg-[var(--panel)] hover:text-[var(--green-text)]"
+                    >
+                      <Scale size={14}/>
+                    </button>
                     {podeGerenciar(f) && (
                       <>
                         <button

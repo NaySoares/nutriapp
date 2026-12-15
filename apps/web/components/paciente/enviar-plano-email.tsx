@@ -122,7 +122,7 @@ export function useEnviarPlanoEmail({
             <div>
               <h3 className="section-title">Enviar plano por e-mail</h3>
               <p className="section-subtitle">
-                O PDF do plano vai em anexo para o paciente.
+                O PDF do paciente (simplificado, sem macros) vai em anexo.
               </p>
             </div>
             <button
