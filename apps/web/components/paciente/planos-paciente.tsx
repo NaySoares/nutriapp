@@ -56,6 +56,10 @@ import {
 } from "../../lib/baixar-plano-alimentar-pdf";
 import type { DadosPlanoAlimentarPdf } from "../../lib/pdf/plano-alimentar";
 import { confirmarAcaoEmPersona } from "../../lib/persona";
+import {
+  AvisoPacienteSemEmail,
+  useEnviarPlanoEmail,
+} from "./enviar-plano-email";
 import { usePersonaStore } from "../../stores/persona-store";
 import { parseDataPaciente } from "../../utils/date";
 
@@ -475,9 +479,6 @@ export function PlanosPacienteTab({
   const [excluirArmado, setExcluirArmado] = useState<string | null>(null);
   const [aplicandoModelo, setAplicandoModelo] = useState(false);
   const [gerandoPdf, setGerandoPdf] = useState(false);
-  const [confirmandoEmail, setConfirmandoEmail] = useState(false);
-  const [enviandoEmail, setEnviandoEmail] = useState(false);
-  const [progressoEmail, setProgressoEmail] = useState(0);
 
   // Estado editável (fonte da verdade da aba; o servidor só confirma).
   const [nome, setNome] = useState("Novo plano");
@@ -911,26 +912,20 @@ export function PlanosPacienteTab({
   }, [salvar]);
 
   // ESC fecha os modais da aba (adicionar alimento, adicionar refeição e
-  // nova refeição).
+  // nova refeição). O modal de envio por e-mail tem o próprio ESC no
+  // fluxo compartilhado (`useEnviarPlanoEmail`).
   useEffect(() => {
-    if (
-      showAddFood === null &&
-      !showNewMeal &&
-      showAddMeal === null &&
-      !confirmandoEmail
-    )
-      return;
+    if (showAddFood === null && !showNewMeal && showAddMeal === null) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         setShowAddFood(null);
         setShowNewMeal(false);
         setShowAddMeal(null);
-        if (!enviandoEmail) setConfirmandoEmail(false);
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [showAddFood, showNewMeal, showAddMeal, confirmandoEmail, enviandoEmail]);
+  }, [showAddFood, showNewMeal, showAddMeal]);
 
   function marcarMealsSujas() {
     mealsDirty.current = true;
@@ -1542,67 +1537,25 @@ export function PlanosPacienteTab({
     }
   }
 
-  const emailPaciente = paciente?.email?.trim() ?? "";
-  const podeEnviarEmail = Boolean(plano && emailPaciente);
-
-  /**
-   * "Enviar por e-mail": verifica ANTES se o paciente tem e-mail
-   * cadastrado (sem e-mail o botão fica desabilitado com o aviso ao
-   * lado) e abre a confirmação com destinatário e plano. A API
-   * revalida tudo antes de enviar.
-   */
-  async function abrirConfirmacaoEmail() {
-    if (!podeEnviarEmail || enviandoEmail) return;
-    const confirmado = await confirmarAcaoEmPersona(
-      "enviar o plano alimentar por e-mail ao paciente",
-    );
-    if (!confirmado) return;
-    setProgressoEmail(0);
-    setConfirmandoEmail(true);
-  }
-
-  async function enviarPlanoPorEmail() {
-    if (!plano || !emailPaciente || enviandoEmail) return;
-    setEnviandoEmail(true);
-    setProgressoEmail(0);
-    try {
-      const { blob, filename } = await gerarPlanoAlimentarPdfBlob(
-        dadosPdfDoEditor(),
-      );
-      const formData = new FormData();
-      formData.append(
-        "arquivo",
-        new File([blob], filename, { type: "application/pdf" }),
-      );
-      const response = await apiRequest<{ destinatario: string }>(
-        `/plans/${plano.id}/enviar-email`,
-        {
-          method: "POST",
-          data: formData,
-          timeout: 60_000,
-          onUploadProgress: (event) => {
-            if (!event.total) return;
-            // Segura em 99%: 100% só quando a API confirma o envio.
-            setProgressoEmail(
-              Math.min(99, Math.round((event.loaded / event.total) * 100)),
-            );
-          },
-        },
-      );
-      setProgressoEmail(100);
-      setConfirmandoEmail(false);
-      notify(`Plano enviado para ${response.destinatario}.`);
-    } catch (error) {
-      toast.error(
-        error instanceof Error
-          ? error.message
-          : "Não foi possível enviar o plano por e-mail. Tente novamente.",
-      );
-    } finally {
-      setEnviandoEmail(false);
-      setProgressoEmail(0);
-    }
-  }
+  // "Enviar por e-mail": fluxo compartilhado com o resumo da ficha
+  // (confirmação com destinatário e plano, progresso até a API
+  // confirmar, ESC fecha). Aqui o PDF sai dos dados do editor, para
+  // incluir edições ainda não salvas pelo autosave.
+  const {
+    emailPaciente,
+    podeEnviar: podeEnviarEmail,
+    enviando: enviandoEmail,
+    abrirConfirmacao: abrirConfirmacaoEmail,
+    modal: modalEnviarEmail,
+  } = useEnviarPlanoEmail({
+    pacienteNome: paciente?.nome ?? null,
+    pacienteEmail: paciente?.email,
+    planoId: plano?.id ?? null,
+    planoNome: nome,
+    gerarPdf: () => gerarPlanoAlimentarPdfBlob(dadosPdfDoEditor()),
+    onEnviado: (destinatario) =>
+      notify(`Plano enviado para ${destinatario}.`),
+  });
 
   const mealTotals = useMemo(
     () =>
@@ -1803,12 +1756,7 @@ export function PlanosPacienteTab({
             </button>
           </div>
         </div>
-        {plano && !emailPaciente && (
-          <p className="mt-2 text-[11px] leading-5 text-[var(--amber-text)]">
-            Este paciente não tem e-mail cadastrado. Cadastre um e-mail na
-            ficha do paciente para enviar o plano por e-mail.
-          </p>
-        )}
+        {plano && !emailPaciente && <AvisoPacienteSemEmail />}
         <div className="mt-5 grid grid-cols-2 gap-3 md:grid-cols-4">
           <div className="rounded-xl bg-[var(--panel-soft)] p-3">
             <div className="text-[10px] text-[var(--muted)]">
@@ -2758,77 +2706,7 @@ export function PlanosPacienteTab({
           </form>
         </div>
       )}
-      {confirmandoEmail && plano && paciente && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#17251c]/35 p-4"
-          onMouseDown={(e) => {
-            if (e.target === e.currentTarget && !enviandoEmail) {
-              setConfirmandoEmail(false);
-            }
-          }}
-        >
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-label="Enviar plano por e-mail"
-            className="panel w-full max-w-md p-5 shadow-xl"
-          >
-            <div className="mb-5 flex items-start justify-between">
-              <div>
-                <h3 className="section-title">Enviar plano por e-mail</h3>
-                <p className="section-subtitle">
-                  O PDF do plano vai em anexo para o paciente.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setConfirmandoEmail(false)}
-                disabled={enviandoEmail}
-                className="rounded-lg p-1.5 text-[var(--muted)]"
-                aria-label="Fechar"
-              >
-                <X size={17} />
-              </button>
-            </div>
-            <div className="mb-5 space-y-2 text-[12px] leading-5 text-[var(--ink-soft)]">
-              <p>
-                <span className="font-semibold text-[var(--ink)]">Para:</span>{" "}
-                {paciente.nome} ({emailPaciente})
-              </p>
-              <p>
-                <span className="font-semibold text-[var(--ink)]">Plano:</span>{" "}
-                {nome}
-              </p>
-              <p className="text-[11px] text-[var(--muted)]">
-                O plano alimentar contém informações de saúde do paciente e
-                será enviado ao e-mail cadastrado acima. Confira o endereço
-                antes de enviar.
-              </p>
-            </div>
-            <div className="flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setConfirmandoEmail(false)}
-                disabled={enviandoEmail}
-                className="btn-secondary"
-              >
-                Cancelar
-              </button>
-              <button
-                type="button"
-                onClick={() => void enviarPlanoPorEmail()}
-                disabled={enviandoEmail}
-                className="btn-primary"
-              >
-                <Mail size={14} />
-                {enviandoEmail
-                  ? `Enviando… ${progressoEmail}%`
-                  : "Enviar agora"}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      {modalEnviarEmail}
       {notice && (
         <div
           role="status"

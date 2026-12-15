@@ -41,7 +41,10 @@ import { useHeaderStore } from '../../../stores/header-store';
 import { toast } from 'sonner';
 import { useModalStore } from '../../../stores/modal-store';
 import { apiRequest } from '../../../lib/api';
-import { baixarPlanoAlimentarDoRegistroPdf } from '../../../lib/baixar-plano-alimentar-pdf';
+import {
+  baixarPlanoAlimentarDoRegistroPdf,
+  gerarPlanoAlimentarDoRegistroPdfBlob,
+} from '../../../lib/baixar-plano-alimentar-pdf';
 import { useAuthStore } from '../../../stores/auth-store';
 import { usePersonaStore } from '../../../stores/persona-store';
 import { confirmarAcaoEmPersona } from '../../../lib/persona';
@@ -80,6 +83,10 @@ import {
 import { InputSex } from '../../../components/ui/input';
 import MedicoesTab from '../../../components/paciente/medicoes';
 import { PlanosPacienteTab } from '../../../components/paciente/planos-paciente';
+import {
+  AvisoPacienteSemEmail,
+  useEnviarPlanoEmail,
+} from '../../../components/paciente/enviar-plano-email';
 import { ArchivePatientDialog } from '../../../components/pacientes/archive-patient-dialog';
 import {
   archivePatient,
@@ -463,11 +470,35 @@ function PatientDetailPageContent() {
       setGerandoPdfPlano(false);
     }
   }
-  function emailPlan() {
-    notify(
-      'Prévia de envio: conecte o serviço de e-mail para enviar o plano ao paciente.',
-    );
-  }
+  // "Enviar por e-mail" do cabeçalho/resumo: mesmo fluxo real da aba
+  // Plano alimentar (confirmação com destinatário e plano, PDF do
+  // plano vigente em anexo via POST /plans/:id/enviar-email, progresso
+  // até a API confirmar, ESC fecha), reaproveitado via
+  // `useEnviarPlanoEmail`. Aqui o PDF sai do registro salvo do plano
+  // vigente (o mais recente), pois não há editor aberto no Resumo.
+  const {
+    emailPaciente: emailPacienteResumo,
+    podeEnviar: podeEnviarEmailResumo,
+    enviando: enviandoEmailResumo,
+    abrirConfirmacao: abrirConfirmacaoEmailResumo,
+    modal: modalEnviarEmailResumo,
+  } = useEnviarPlanoEmail({
+    pacienteNome: patient?.nome ?? null,
+    pacienteEmail: patient?.email,
+    planoId: ultimoPlano?.id ?? null,
+    planoNome: ultimoPlano?.nome ?? '',
+    gerarPdf: () => {
+      if (!ultimoPlano) {
+        return Promise.reject(new Error('Nenhum plano alimentar ainda.'));
+      }
+      return gerarPlanoAlimentarDoRegistroPdfBlob(
+        ultimoPlano,
+        patient?.nome ?? '',
+      );
+    },
+    onEnviado: (destinatario) =>
+      notify(`Plano enviado para ${destinatario}.`),
+  });
 
   /** Aplica um prontuário carregado (ou o vazio) ao formulário. */
   function aplicarProntuario(record: ProntuarioRecord | null) {
@@ -803,11 +834,27 @@ function PatientDetailPageContent() {
                     </div>
                   </div>
                 </div>
-                <div className="flex flex-wrap gap-2">
-                  <button className="btn-secondary" onClick={emailPlan}>
+                <div className="flex flex-col items-start gap-2 md:items-end">
+                  <button
+                    className="btn-secondary"
+                    onClick={() => void abrirConfirmacaoEmailResumo()}
+                    disabled={!podeEnviarEmailResumo || enviandoEmailResumo}
+                    title={
+                      !ultimoPlano
+                        ? 'Crie um plano na aba Plano alimentar para enviar por e-mail'
+                        : !emailPacienteResumo
+                          ? 'Cadastre um e-mail do paciente para enviar o plano'
+                          : undefined
+                    }
+                  >
                     <Mail size={14} />
                     Enviar por e-mail
                   </button>
+                  {ultimoPlano && !emailPacienteResumo && (
+                    <div className="max-w-xs md:text-right">
+                      <AvisoPacienteSemEmail />
+                    </div>
+                  )}
                 </div>
               </div>
               <div className="grid grid-cols-2 border-t border-[var(--line)] md:grid-cols-4">
@@ -1560,6 +1607,7 @@ function PatientDetailPageContent() {
           </button>
         </div>
       )}
+      {modalEnviarEmailResumo}
       {archiveOpen && patient && (
         <ArchivePatientDialog
           patientNome={patient.nome}

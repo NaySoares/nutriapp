@@ -297,8 +297,18 @@ export type ItemCartaoDados = {
   destaque?: boolean;
 };
 
-/** Cartão com pares rótulo/valor (ex.: dados do paciente). */
-export function CartaoDados({ itens }: { itens: ItemCartaoDados[] }) {
+/**
+ * Cartão com pares rótulo/valor (ex.: dados do paciente). Com
+ * `valoresADireita`, todos os valores ficam alinhados à direita —
+ * chave numa ponta e valor na outra (recibo).
+ */
+export function CartaoDados({
+  itens,
+  valoresADireita = false,
+}: {
+  itens: ItemCartaoDados[];
+  valoresADireita?: boolean;
+}) {
   return (
     <View style={estilosPdf.cartao}>
       {itens.map((item) => (
@@ -321,7 +331,9 @@ export function CartaoDados({ itens }: { itens: ItemCartaoDados[] }) {
           <Text
             style={[
               estilosPdf.valor,
-              item.numerico ? estilosPdf.valorNumerico : {},
+              item.numerico || valoresADireita
+                ? estilosPdf.valorADireita
+                : {},
               item.destaque ? estilosPdf.valorDestaque : {},
             ]}
           >
