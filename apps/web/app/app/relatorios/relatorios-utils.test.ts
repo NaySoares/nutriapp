@@ -3,7 +3,6 @@ import {
   construirCsv,
   detalheErroRelatorio,
   formatarDataBr,
-  formatarVariacao,
   intervaloDoMes,
   intervaloDoPeriodo,
   intervaloDoTrimestre,
@@ -68,14 +67,6 @@ describe("formatação", () => {
     expect(rotuloMes("2026-01")).toBe("jan/26");
     expect(rotuloFormaPagamento(null)).toBe("Não informada");
     expect(rotuloFormaPagamento("pix")).toBe("Pix");
-  });
-
-  it("formata variações com sinal ou traço sem valor", () => {
-    expect(formatarVariacao(1.2, "kg")).toBe("+1,2 kg");
-    expect(formatarVariacao(-0.8, "kg")).toBe("-0,8 kg");
-    expect(formatarVariacao(0, "kg")).toBe("+0,0 kg");
-    expect(formatarVariacao(-0.25, "", 2)).toBe("-0,25");
-    expect(formatarVariacao(null, "kg")).toBe("—");
   });
 
   it("monta o nome do arquivo do relatório por paciente", () => {

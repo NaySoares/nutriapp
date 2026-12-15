@@ -23,10 +23,8 @@ import { useHeaderStore } from '../../../stores/header-store';
 import { apiRequest } from '../../../lib/api';
 import { usePersonaStore } from '../../../stores/persona-store';
 import {
-  evolucaoClinicaResponseSchema,
   relatorioOverviewResponseSchema,
   relatorioPacienteResponseSchema,
-  type EvolucaoClinica,
   type PatientListRecord,
   type PatientPage,
   type VisaoGeralRelatorio,
@@ -41,7 +39,6 @@ import {
   formatarDataBr,
   formatarMoeda,
   formatarTaxa,
-  formatarVariacao,
   hojeLocal,
   intervaloDoPeriodo,
   nomeArquivoCsv,
@@ -90,8 +87,6 @@ export default function ReportsPage() {
   // Contador de tentativas: o botão "Tentar novamente" dispara um novo
   // carregamento sem precisar trocar o período.
   const [recarregar, setRecarregar] = useState(0);
-  const [evolucao, setEvolucao] = useState<EvolucaoClinica | null>(null);
-  const [erroEvolucao, setErroEvolucao] = useState('');
   const [pacientes, setPacientes] = useState<PatientListRecord[]>([]);
   const [pacienteSelecionado, setPacienteSelecionado] = useState('');
   const [gerandoPdfPaciente, setGerandoPdfPaciente] = useState(false);
@@ -151,15 +146,6 @@ export default function ReportsPage() {
         setRelatorio(null);
       })
       .finally(() => setLoading(false));
-    setErroEvolucao('');
-    apiRequest(`/reports/clinical-evolution?inicio=${inicio}&fim=${fim}`, {
-      schema: evolucaoClinicaResponseSchema,
-    })
-      .then((response) => setEvolucao(response.evolucao))
-      .catch(() => {
-        setErroEvolucao('Não foi possível carregar a evolução clínica.');
-        setEvolucao(null);
-      });
   }, [inicio, fim, recarregar, persona?.nutricionistaId]);
 
   // Lista de pacientes para o seletor do relatório por paciente.
@@ -887,78 +873,6 @@ export default function ReportsPage() {
 
                 {tab === 'Pacientes' && (
                   <>
-                    <section className="panel mb-5 p-4 sm:p-5">
-                      <div className="mb-4">
-                        <h2 className="section-title">
-                          Evolução clínica média
-                        </h2>
-                        <p className="section-subtitle">
-                          Variação média entre a primeira e a última medição
-                          de cada paciente no período
-                        </p>
-                      </div>
-                      {erroEvolucao ? (
-                        <p className="text-[11px] text-[var(--red-text)]">
-                          {erroEvolucao}
-                        </p>
-                      ) : !evolucao ? (
-                        <p className="text-[11px] text-[var(--muted)]">
-                          Carregando evolução clínica...
-                        </p>
-                      ) : evolucao.pacientesComMedicoes === 0 ? (
-                        <p className="text-[11px] leading-5 text-[var(--muted)]">
-                          Nenhuma medição registrada no período. Quando houver
-                          medições registradas, a variação média de peso e IMC
-                          aparece aqui.
-                        </p>
-                      ) : (
-                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-                          <div className="rounded-xl bg-[var(--panel-soft)] p-4">
-                            <div className="text-[11px] text-[var(--muted)]">
-                              Pacientes com medições
-                            </div>
-                            <div className="mt-2 text-[20px] font-bold text-[var(--ink)]">
-                              {evolucao.pacientesComMedicoes}
-                            </div>
-                          </div>
-                          <div className="rounded-xl bg-[var(--panel-soft)] p-4">
-                            <div className="text-[11px] text-[var(--muted)]">
-                              Pacientes com evolução
-                            </div>
-                            <div className="mt-2 text-[20px] font-bold text-[var(--ink)]">
-                              {evolucao.pacientesComEvolucao}
-                            </div>
-                            <div className="mt-1 text-[10px] text-[var(--muted)]">
-                              Com ao menos duas medições no período
-                            </div>
-                          </div>
-                          <div className="rounded-xl bg-[var(--panel-soft)] p-4">
-                            <div className="text-[11px] text-[var(--muted)]">
-                              Variação média de peso
-                            </div>
-                            <div className="mt-2 text-[20px] font-bold text-[var(--ink)]">
-                              {formatarVariacao(
-                                evolucao.variacaoMediaPesoKg,
-                                'kg',
-                              )}
-                            </div>
-                          </div>
-                          <div className="rounded-xl bg-[var(--panel-soft)] p-4">
-                            <div className="text-[11px] text-[var(--muted)]">
-                              Variação média de IMC
-                            </div>
-                            <div className="mt-2 text-[20px] font-bold text-[var(--ink)]">
-                              {formatarVariacao(
-                                evolucao.variacaoMediaImc,
-                                '',
-                                2,
-                              )}
-                            </div>
-                          </div>
-                        </div>
-                      )}
-                    </section>
-
                     <section className="panel mb-5 p-4 sm:p-5">
                       <div className="mb-4">
                         <h2 className="section-title">

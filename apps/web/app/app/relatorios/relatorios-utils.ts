@@ -128,24 +128,6 @@ export function formatarMoeda(valor: number): string {
   });
 }
 
-/**
- * Variação com sinal ("+1,2 kg", "−0,8 kg") ou "—" sem valor. A unidade
- * vai colada ao número, como nas demais formatações da tela.
- */
-export function formatarVariacao(
-  valor: number | null,
-  unidade: string,
-  casasDecimais = 1,
-): string {
-  if (valor === null) return "—";
-  const numero = valor.toLocaleString("pt-BR", {
-    signDisplay: "always",
-    minimumFractionDigits: casasDecimais,
-    maximumFractionDigits: casasDecimais,
-  });
-  return unidade ? `${numero} ${unidade}` : numero;
-}
-
 function linhaCsv(celulas: (string | number)[]): string {
   return celulas
     .map((celula) => `"${String(celula).replaceAll('"', '""')}"`)

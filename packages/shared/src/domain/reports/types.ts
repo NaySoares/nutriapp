@@ -1,8 +1,6 @@
 import type { z } from "zod";
 import type {
   consultaRelatorioPacienteSchema,
-  evolucaoClinicaResponseSchema,
-  evolucaoClinicaSchema,
   medicaoRelatorioSchema,
   pacienteEmRiscoSchema,
   pacienteRelatorioSchema,
@@ -26,10 +24,6 @@ export type PerfilClinicoResponse = z.infer<
   typeof perfilClinicoResponseSchema
 >;
 export type MedicaoRelatorio = z.infer<typeof medicaoRelatorioSchema>;
-export type EvolucaoClinica = z.infer<typeof evolucaoClinicaSchema>;
-export type EvolucaoClinicaResponse = z.infer<
-  typeof evolucaoClinicaResponseSchema
->;
 export type ConsultaRelatorioPaciente = z.infer<
   typeof consultaRelatorioPacienteSchema
 >;
@@ -41,11 +35,6 @@ export type RelatorioPacienteResponse = z.infer<
 
 export type RelatorioOverviewResult =
   | { success: true; data: VisaoGeralRelatorio }
-  | { success: false; reason: "UNAUTHORIZED" }
-  | { success: false; reason: "PERSONA_INVALIDA" };
-
-export type EvolucaoClinicaResult =
-  | { success: true; data: EvolucaoClinica }
   | { success: false; reason: "UNAUTHORIZED" }
   | { success: false; reason: "PERSONA_INVALIDA" };
 

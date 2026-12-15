@@ -142,28 +142,6 @@ export const medicaoRelatorioSchema = z.object({
   massaMuscularKg: z.number().nullable(),
 });
 
-/**
- * Evolução clínica média do período: variação média (última − primeira
- * medição do período) de peso e IMC, calculada só sobre os pacientes com
- * ao menos duas medições no período.
- */
-export const evolucaoClinicaSchema = z.object({
-  inicio: dataLancamentoSchema,
-  fim: dataLancamentoSchema,
-  /** Pacientes com ao menos uma medição no período. */
-  pacientesComMedicoes: z.number().int(),
-  /** Pacientes com ao menos duas medições no período (evolução calculável). */
-  pacientesComEvolucao: z.number().int(),
-  /** Média das variações de peso em kg (null sem paciente com evolução). */
-  variacaoMediaPesoKg: z.number().nullable(),
-  /** Média das variações de IMC (null sem paciente com evolução). */
-  variacaoMediaImc: z.number().nullable(),
-});
-
-export const evolucaoClinicaResponseSchema = z.object({
-  evolucao: evolucaoClinicaSchema,
-});
-
 export const consultaRelatorioPacienteSchema = z.object({
   data: dataLancamentoSchema,
   horario: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),

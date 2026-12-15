@@ -31,30 +31,6 @@ export function createReportController(service: ReportService) {
       return reply.send({ relatorio: result.data });
     },
 
-    clinicalEvolution: async (
-      request: FastifyRequest,
-      reply: FastifyReply,
-    ) => {
-      const sessionId = requireSession(request);
-      const query = relatorioPeriodoQuerySchema.safeParse(request.query);
-      if (!query.success)
-        return sendErrorReply(
-          { success: false, reason: "INVALID_INPUT" },
-          reply,
-          query.error.flatten(),
-        );
-
-      const result = await service.clinicalEvolution(
-        sessionId,
-        query.data.inicio,
-        query.data.fim,
-        personaAlvoId(request)
-      );
-      if (!result.success) return sendErrorReply(result, reply);
-
-      return reply.send({ evolucao: result.data });
-    },
-
     patientReport: async (request: FastifyRequest, reply: FastifyReply) => {
       const sessionId = requireSession(request);
 
