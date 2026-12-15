@@ -16,6 +16,8 @@ export type ItemsMealRecord = {
   nome: string;
   gramas: number;
   medidaId: string | null;
+  /** Snapshot da descrição da medida ("colher de sopa cheia"); null sem medida. */
+  medidaDescricao: string | null;
   quantidadeMedida: number | null;
   ordem: number;
 };
@@ -47,6 +49,8 @@ export type ItemsMealListData = {
   nome: string;
   gramas: number;
   medidaId: string | null;
+  /** Snapshot da descrição da medida ("colher de sopa cheia"); null sem medida. */
+  medidaDescricao: string | null;
   quantidadeMedida: number | null;
   ordem: number;
   alimento: {
@@ -109,6 +113,7 @@ export type ListMealResult =
 export type CreateMealResult =
   | { success: true; data: MealRecord }
   | { success: false; reason: "UNAUTHORIZED" }
+  | { success: false; reason: "INVALID_INPUT"; mensagem: string }
   | { success: false; reason: "PERSONA_INVALIDA" };
 
 export type UpdateMealResult =
@@ -116,6 +121,7 @@ export type UpdateMealResult =
   | { success: false; reason: "UNAUTHORIZED" }
   | { success: false; reason: "NOT_FOUND" }
   | { success: false; reason: "FORBIDDEN"; mensagem: string }
+  | { success: false; reason: "INVALID_INPUT"; mensagem: string }
   | { success: false; reason: "PERSONA_INVALIDA" };
 
 /** Onde uma receita está em uso (para bloquear a exclusão e mostrar onde). */

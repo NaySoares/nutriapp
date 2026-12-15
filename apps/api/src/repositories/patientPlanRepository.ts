@@ -496,8 +496,12 @@ export function createPatientPlanRepository(db: Db) {
               nome: true,
               gramas: true,
               medidaId: true,
+              medidaDescricao: true,
               quantidadeMedida: true,
               ordem: true,
+              // Descrição atual da medida: fallback do snapshot para
+              // itens de receita antigos, sem medidaDescricao gravada.
+              medida: { select: { descricao: true } },
               alimento: {
                 select: {
                   nome: true,

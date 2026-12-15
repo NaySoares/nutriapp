@@ -1252,7 +1252,7 @@ describe("PatientDetailPage — alérgicos (busca + criação)", () => {
 });
 
 describe("PatientDetailPage — PDF do plano alimentar (layout P2)", () => {
-  it("Imprimir plano no header gera o PDF do plano vigente, sem imprimir a tela", async () => {
+  it("PDF do nutricionista no header gera o documento completo do plano vigente, sem imprimir a tela", async () => {
     const imprimir = vi
       .spyOn(window, "print")
       .mockImplementation(() => undefined);
@@ -1263,12 +1263,13 @@ describe("PatientDetailPage — PDF do plano alimentar (layout P2)", () => {
 
     const actions = useHeaderStore.getState().config.actions as ReactElement;
     const header = render(actions);
-    fireEvent.click(header.getByRole("button", { name: "Imprimir plano" }));
+    fireEvent.click(header.getByRole("button", { name: "PDF do nutricionista" }));
 
     await waitFor(() => {
       expect(pdfMock.baixarPlanoAlimentarDoRegistroPdf).toHaveBeenCalledWith(
         expect.objectContaining({ id: "plan-1" }),
         "Maria Silva",
+        "nutricionista",
       );
     });
     expect(imprimir).not.toHaveBeenCalled();
@@ -1298,9 +1299,11 @@ describe("PatientDetailPage — Enviar por e-mail do resumo/cabeçalho", () => {
     expect(
       await screen.findByText("Plano enviado para maria@example.com."),
     ).toBeInTheDocument();
+    // O anexo do e-mail é o PDF do paciente (simplificado, sem macros).
     expect(pdfMock.gerarPlanoAlimentarDoRegistroPdfBlob).toHaveBeenCalledWith(
       expect.objectContaining({ id: "plan-1" }),
       "Maria Silva",
+      "paciente",
     );
     const envio = apiMock.apiRequest.mock.calls.find(
       ([url]) => url === "/plans/plan-1/enviar-email",

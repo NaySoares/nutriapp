@@ -44,6 +44,7 @@ import { apiRequest } from '../../../lib/api';
 import {
   baixarPlanoAlimentarDoRegistroPdf,
   gerarPlanoAlimentarDoRegistroPdfBlob,
+  type TipoPdfPlanoAlimentar,
 } from '../../../lib/baixar-plano-alimentar-pdf';
 import { useAuthStore } from '../../../stores/auth-store';
 import { usePersonaStore } from '../../../stores/persona-store';
@@ -332,13 +333,25 @@ function PatientDetailPageContent() {
             <Pencil size={14} />
             {editing ? 'Concluir edição' : 'Editar cadastro'}
           </button>
+          {/* Dois documentos do plano: paciente (simplificado, sem
+              macros) e nutricionista (completo, com macros). */}
           <button
-            onClick={() => void baixarPdfPlano()}
-            className="btn-primary"
+            onClick={() => void baixarPdfPlano('paciente')}
+            className="btn-secondary"
             disabled={gerandoPdfPlano}
+            title="Documento simplificado para o paciente: alimentos, medidas e observações, sem macros"
           >
             <Printer size={15} />
-            {gerandoPdfPlano ? 'Gerando PDF…' : 'Imprimir plano'}
+            PDF do paciente
+          </button>
+          <button
+            onClick={() => void baixarPdfPlano('nutricionista')}
+            className="btn-primary"
+            disabled={gerandoPdfPlano}
+            title="Documento completo, com macros e medida caseira + gramas em todo item"
+          >
+            <Printer size={15} />
+            {gerandoPdfPlano ? 'Gerando PDF…' : 'PDF do nutricionista'}
           </button>
           <button
             onClick={() => {
@@ -447,11 +460,12 @@ function PatientDetailPageContent() {
     window.setTimeout(() => setNotice(''), 3200);
   }
   /**
-   * "Imprimir plano" gera e baixa o PDF do plano vigente (documento
-   * próprio, layout P2), em vez de imprimir a ficha na tela. Sem plano
-   * vigente, avisa em vez de gerar documento vazio.
+   * Gera e baixa o PDF do plano vigente (documento próprio, layout
+   * P2), em vez de imprimir a ficha na tela — do paciente
+   * (simplificado) ou do nutricionista (completo). Sem plano vigente,
+   * avisa em vez de gerar documento vazio.
    */
-  async function baixarPdfPlano() {
+  async function baixarPdfPlano(tipo: TipoPdfPlanoAlimentar) {
     if (gerandoPdfPlano) return;
     const planoVigente = planos[0] ?? null;
     if (!planoVigente) {
@@ -463,6 +477,7 @@ function PatientDetailPageContent() {
       await baixarPlanoAlimentarDoRegistroPdf(
         planoVigente,
         patient?.nome ?? '',
+        tipo,
       );
     } catch {
       toast.error('Não foi possível gerar o PDF do plano. Tente novamente.');
@@ -491,9 +506,12 @@ function PatientDetailPageContent() {
       if (!ultimoPlano) {
         return Promise.reject(new Error('Nenhum plano alimentar ainda.'));
       }
+      // E-mail ao paciente leva o PDF do paciente (simplificado,
+      // sem macros), não o documento completo do nutricionista.
       return gerarPlanoAlimentarDoRegistroPdfBlob(
         ultimoPlano,
         patient?.nome ?? '',
+        'paciente',
       );
     },
     onEnviado: (destinatario) =>

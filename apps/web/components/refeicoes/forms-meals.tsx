@@ -8,6 +8,7 @@ import { InputNumber, InputText, LabelInput } from "../ui/input";
 import { useModalStore } from "../../stores/modal-store";
 import { Autocomplete } from "../ui/autocomplete";
 import { Button } from "../ui/button";
+import { SeletorMedidaCaseira } from "../medidas/medidas-caseiras";
 
 const NUTRIENTS_VALUES = [
   { key: 'energiaKcal', label: 'Energia (kcal)' },
@@ -106,6 +107,7 @@ export function FormsNewMeal({data, onClose, onCreated }: FormsNewMealProps) {
       nome: food.nome,
       gramas: 100,
       medidaId: null,
+      medidaDescricao: null,
       quantidadeMedida: null,
       ordem: items.length + 1,
       alimento: {
@@ -172,11 +174,14 @@ export function FormsNewMeal({data, onClose, onCreated }: FormsNewMealProps) {
 
   function createItemPayload (alimentos: ItemsMealListData[]) {
     return alimentos.map((alimento, index) => ({
-      alimentoId: alimento.id,
+      // alimentoId (não o id do item): ao editar, item.id é o id do
+      // ItemRefeicao gravado, não o do alimento.
+      alimentoId: alimento.alimentoId,
       gramas: alimento.gramas ?? 0,
       nome: alimento.nome,
       medidaId: alimento.medidaId ?? null,
-      quantidadeMedida: null,
+      medidaDescricao: alimento.medidaDescricao ?? null,
+      quantidadeMedida: alimento.quantidadeMedida ?? null,
       ordem: index + 1,
     }))
   };
@@ -243,7 +248,7 @@ export function FormsNewMeal({data, onClose, onCreated }: FormsNewMealProps) {
               Alimentos e quantidades
             </h3>
             <p className="mt-1 text-[10px] text-[var(--muted)]">
-              Informe a quantidade em gramas para cada ingrediente.
+              Informe a quantidade em gramas ou por medida caseira para cada ingrediente.
             </p>
           </div>
           <button
@@ -274,10 +279,8 @@ export function FormsNewMeal({data, onClose, onCreated }: FormsNewMealProps) {
         </div>
         <div className="space-y-2 border-t border-[var(--line)] pt-2">
           {items.map((item, index) => (
-            <div
-              key={index}
-              className="grid grid-cols-[minmax(0,1fr)_100px_32px] items-center gap-2"
-            >
+            <div key={index} className="rounded-lg border border-[var(--line)] p-2">
+            <div className="grid grid-cols-[minmax(0,1fr)_100px_32px] items-center gap-2">
               <div className="flex flex-col">
                 <div className="text-[11px] font-bold text-[var(--ink)]">
                   {item.nome}
@@ -291,7 +294,14 @@ export function FormsNewMeal({data, onClose, onCreated }: FormsNewMealProps) {
                   step="1"
                   value={item.gramas ?? 0}
                   onChange={(e) =>
-                    updateItems(item.id, { gramas: parseInt(e.target.value) || 0 })
+                    // Gramas digitados direto: sai do modo medida
+                    // caseira para o snapshot não ficar inconsistente.
+                    updateItems(item.id, {
+                      gramas: parseInt(e.target.value) || 0,
+                      medidaId: null,
+                      medidaDescricao: null,
+                      quantidadeMedida: null,
+                    })
                   }
                   className="w-full py-2.5 text-[11px] outline-none"
                 />
@@ -310,6 +320,24 @@ export function FormsNewMeal({data, onClose, onCreated }: FormsNewMealProps) {
               >
                 <X size={14} />
               </button>
+            </div>
+            <SeletorMedidaCaseira
+              alimentoId={item.alimentoId}
+              alimentoNome={item.nome}
+              medidaId={item.medidaId}
+              medidaDescricao={item.medidaDescricao}
+              quantidadeMedida={item.quantidadeMedida}
+              onChange={(selecao) =>
+                updateItems(item.id, {
+                  medidaId: selecao.medidaId,
+                  medidaDescricao: selecao.medidaDescricao,
+                  quantidadeMedida: selecao.quantidadeMedida,
+                  ...(selecao.gramas !== null
+                    ? { gramas: selecao.gramas }
+                    : {}),
+                })
+              }
+            />
             </div>
           ))}
         </div>

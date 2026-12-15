@@ -57,6 +57,7 @@ import {
 import { TablePagination } from '../../../components/ui/table/table-pagination';
 import { Autocomplete } from '../../../components/ui/autocomplete';
 import { UserDetailModal } from '../../../components/admin/user-detail-modal';
+import { CuradoriaMedidasAdmin } from '../../../components/medidas/medidas-caseiras';
 
 type Filters = {
   busca: string;
@@ -70,10 +71,21 @@ const EMPTY_FILTERS: Filters = {
   papel: '',
 };
 
-type AdminTab = 'Usuários' | 'Contas' | 'Notificações' | 'E-mail';
+type AdminTab =
+  | 'Usuários'
+  | 'Contas'
+  | 'Medidas caseiras'
+  | 'Notificações'
+  | 'E-mail';
 
 /** Abas da tela: cada seção nova do admin é uma aba nova (ver docs/decisoes.md). */
-const adminTabs: AdminTab[] = ['Usuários', 'Contas', 'Notificações', 'E-mail'];
+const adminTabs: AdminTab[] = [
+  'Usuários',
+  'Contas',
+  'Medidas caseiras',
+  'Notificações',
+  'E-mail',
+];
 
 /** Rótulo e cor do status de pagamento (mesmo mapa da aba Plano). */
 const STATUS_PAGAMENTO_LABELS: Record<
@@ -1660,6 +1672,10 @@ export default function AdminPage() {
               </section>
             </>
           )}
+
+          {/* Curadoria de medidas caseiras: todos os cadastros por
+              alimento, "Tornar padrão" por cópia. */}
+          {tab === 'Medidas caseiras' && <CuradoriaMedidasAdmin />}
 
           {/* Central de notificações: aviso rápido para os nutricionistas. */}
           {tab === 'Notificações' && (

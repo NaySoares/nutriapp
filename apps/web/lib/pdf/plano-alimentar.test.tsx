@@ -6,6 +6,7 @@ import type { PerfilConsultorio } from "../pdf-cabecalho";
 import {
   dadosPlanoAlimentarPdf,
   DocumentoPlanoAlimentar,
+  DocumentoPlanoAlimentarPaciente,
   nomeArquivoPlanoAlimentarPdf,
   type DadosPlanoAlimentarPdf,
 } from "./plano-alimentar";
@@ -294,6 +295,14 @@ describe("nomeArquivoPlanoAlimentarPdf", () => {
     expect(nomeArquivoPlanoAlimentarPdf("", new Date(2026, 11, 14))).toBe(
       "plano-alimentar-2026-12-14.pdf",
     );
+    // PDF do paciente se distingue no nome do arquivo.
+    expect(
+      nomeArquivoPlanoAlimentarPdf(
+        "Maria Silva",
+        new Date(2026, 11, 14),
+        "paciente",
+      ),
+    ).toBe("plano-alimentar-maria-silva-paciente-2026-12-14.pdf");
   });
 });
 
@@ -435,5 +444,42 @@ describe("DocumentoPlanoAlimentar", () => {
     expect(segunda).toContain("Plano alimentar");
     expect(segunda).not.toContain("CRN 123456");
     expect(segunda).toContain("Página 2 de");
+  }, 15000);
+});
+
+describe("DocumentoPlanoAlimentarPaciente", () => {
+  it("simplificado: alimento, medida + gramas, refeições e observações, SEM macros", async () => {
+    const paginas = await textoPorPagina(
+      <DocumentoPlanoAlimentarPaciente dados={dadosExemplo()} perfil={perfil} />,
+    );
+    const texto = paginas.join("\n");
+
+    // Identidade SalgaApp, profissional, paciente e plano.
+    expect(texto).toContain("Dra. Ana Nutri");
+    expect(texto).toContain("Maria Silva");
+    expect(texto).toContain("Emagrecimento — semana 1");
+    expect(texto).toContain("Plano alimentar gerado pelo SalgaApp em");
+    // Refeições com horário, item com medida e item só em gramas.
+    expect(texto).toContain("Café da manhã · 07:00");
+    expect(texto).toContain("Aveia em flocos");
+    expect(texto).toContain("4 × colher de sopa (40 g)");
+    expect(texto).toContain("Leite desnatado");
+    expect(texto).toContain("200 g");
+    expect(texto).toContain("Arroz branco cozido");
+    expect(texto).toContain("150 g");
+    // Substituto e observações sem valores nutricionais.
+    expect(texto).toContain("Substituto: Granola — 40 g");
+    expect(texto).toContain("Montar o prato com metade de salada.");
+    expect(texto).toContain("Observações");
+    expect(texto).toContain("Beber 2 litros de água por dia.");
+    // Nada técnico: sem kcal, macros, meta, totais ou nota de ausentes.
+    expect(texto).not.toContain("kcal");
+    expect(texto).not.toContain("Carboidratos");
+    expect(texto).not.toContain("Proteínas");
+    expect(texto).not.toContain("Lipídios");
+    expect(texto).not.toContain("Meta energética");
+    expect(texto).not.toContain("Total do dia");
+    expect(texto).not.toContain("Total da refeição");
+    expect(texto).not.toContain("Dados nutricionais ausentes");
   }, 15000);
 });

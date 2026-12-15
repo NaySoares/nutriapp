@@ -53,7 +53,12 @@ import { apiRequest } from "../../lib/api";
 import {
   baixarPlanoAlimentarPdf,
   gerarPlanoAlimentarPdfBlob,
+  type TipoPdfPlanoAlimentar,
 } from "../../lib/baixar-plano-alimentar-pdf";
+import {
+  SeletorMedidaCaseira,
+  type SelecaoMedida,
+} from "../medidas/medidas-caseiras";
 import type { DadosPlanoAlimentarPdf } from "../../lib/pdf/plano-alimentar";
 import { confirmarAcaoEmPersona } from "../../lib/persona";
 import {
@@ -497,6 +502,11 @@ export function PlanosPacienteTab({
   const [foodLoading, setFoodLoading] = useState(false);
   const [selectedFoodId, setSelectedFoodId] = useState("");
   const [selectedAmount, setSelectedAmount] = useState("100");
+  // Medida caseira escolhida no modal de adicionar alimento (null =
+  // porção direta em gramas).
+  const [selectedMedida, setSelectedMedida] = useState<SelecaoMedida | null>(
+    null,
+  );
   const [showNewMeal, setShowNewMeal] = useState(false);
   const [newMealName, setNewMealName] = useState("Nova refeição");
   const [newMealTime, setNewMealTime] = useState("20:30");
@@ -960,7 +970,48 @@ export function PlanosPacienteTab({
           : desvincularSePreciso({
               ...meal,
               itens: meal.itens.map((item) =>
-                item.key === itemKey ? { ...item, gramas } : item,
+                // Gramas digitados direto: sai do modo medida caseira
+                // para o snapshot ("2 × colher (30 g)") não ficar
+                // inconsistente com a porção.
+                item.key === itemKey
+                  ? {
+                      ...item,
+                      gramas,
+                      medidaId: null,
+                      medidaDescricao: null,
+                      quantidadeMedida: null,
+                    }
+                  : item,
+              ),
+            }),
+      ),
+    );
+  }
+
+  /** Escolher medida + quantidade converte para gramas (macros pelas gramas). */
+  function updateFoodMedida(
+    mealKey: string,
+    itemKey: string,
+    selecao: SelecaoMedida,
+  ) {
+    atualizarMeals((current) =>
+      current.map((meal) =>
+        meal.key !== mealKey
+          ? meal
+          : desvincularSePreciso({
+              ...meal,
+              itens: meal.itens.map((item) =>
+                item.key === itemKey
+                  ? {
+                      ...item,
+                      medidaId: selecao.medidaId,
+                      medidaDescricao: selecao.medidaDescricao,
+                      quantidadeMedida: selecao.quantidadeMedida,
+                      ...(selecao.gramas !== null
+                        ? { gramas: selecao.gramas }
+                        : {}),
+                    }
+                  : item,
               ),
             }),
       ),
@@ -1113,9 +1164,9 @@ export function PlanosPacienteTab({
                   alimentoId: food.id,
                   alimentoNome: food.nome,
                   gramas,
-                  medidaId: null,
-                  medidaDescricao: null,
-                  quantidadeMedida: null,
+                  medidaId: selectedMedida?.medidaId ?? null,
+                  medidaDescricao: selectedMedida?.medidaDescricao ?? null,
+                  quantidadeMedida: selectedMedida?.quantidadeMedida ?? null,
                   ordem: meal.itens.length,
                   por100: por100DoAlimento(food),
                   substitutos: [],
@@ -1128,6 +1179,7 @@ export function PlanosPacienteTab({
     setShowAddFood(null);
     setFoodQuery("");
     setSelectedAmount("100");
+    setSelectedMedida(null);
     notify(`${food.nome} adicionado à refeição.`);
   }
 
@@ -1539,14 +1591,16 @@ export function PlanosPacienteTab({
   }
 
   /**
-   * "Imprimir / PDF" gera e baixa o documento próprio do plano
-   * (layout P2), em vez de imprimir a tela de edição.
+   * Exportação do plano em dois documentos (decisão do usuário,
+   * 2026-12-15): PDF do nutricionista (completo, com macros e medida
+   * + gramas em todo item) e PDF do paciente (simplificado, sem
+   * macros) — em vez de imprimir a tela de edição.
    */
-  async function baixarPdfPlano() {
+  async function baixarPdfPlano(tipo: TipoPdfPlanoAlimentar) {
     if (gerandoPdf) return;
     setGerandoPdf(true);
     try {
-      await baixarPlanoAlimentarPdf(dadosPdfDoEditor());
+      await baixarPlanoAlimentarPdf(dadosPdfDoEditor(), tipo);
     } catch {
       toast.error("Não foi possível gerar o PDF do plano. Tente novamente.");
     } finally {
@@ -1569,7 +1623,10 @@ export function PlanosPacienteTab({
     pacienteEmail: paciente?.email,
     planoId: plano?.id ?? null,
     planoNome: nome,
-    gerarPdf: () => gerarPlanoAlimentarPdfBlob(dadosPdfDoEditor()),
+    // E-mail ao paciente leva o PDF do paciente (simplificado, sem
+    // macros), não o documento completo do nutricionista.
+    gerarPdf: () =>
+      gerarPlanoAlimentarPdfBlob(dadosPdfDoEditor(), "paciente"),
     onEnviado: (destinatario) =>
       notify(`Plano enviado para ${destinatario}.`),
   });
@@ -1764,12 +1821,22 @@ export function PlanosPacienteTab({
               Enviar por e-mail
             </button>
             <button
-              className="btn-primary"
-              onClick={() => void baixarPdfPlano()}
+              className="btn-secondary"
+              onClick={() => void baixarPdfPlano("paciente")}
               disabled={gerandoPdf}
+              title="Documento simplificado para o paciente: alimentos, medidas e observações, sem macros"
             >
               <Printer size={14} />
-              {gerandoPdf ? "Gerando PDF…" : "Imprimir / PDF"}
+              PDF do paciente
+            </button>
+            <button
+              className="btn-primary"
+              onClick={() => void baixarPdfPlano("nutricionista")}
+              disabled={gerandoPdf}
+              title="Documento completo, com macros e medida caseira + gramas em todo item"
+            >
+              <Printer size={14} />
+              {gerandoPdf ? "Gerando PDF…" : "PDF do nutricionista"}
             </button>
           </div>
         </div>
@@ -2218,6 +2285,16 @@ export function PlanosPacienteTab({
                             <Trash2 size={13} />
                           </button>
                         </div>
+                        <SeletorMedidaCaseira
+                          alimentoId={food.alimentoId}
+                          alimentoNome={food.alimentoNome}
+                          medidaId={food.medidaId}
+                          medidaDescricao={food.medidaDescricao}
+                          quantidadeMedida={food.quantidadeMedida}
+                          onChange={(selecao) =>
+                            updateFoodMedida(meal.key, food.key, selecao)
+                          }
+                        />
                         {food.substitutos.length > 0 && (
                           <div className="mt-2 space-y-2 border-t border-dashed border-[var(--line)] pt-2">
                             {food.substitutos.map((sub) => {
@@ -2406,6 +2483,7 @@ export function PlanosPacienteTab({
                       setFoodQuery("");
                       setFoodResults([]);
                       setSelectedFoodId("");
+                      setSelectedMedida(null);
                     }}
                     className="flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-dashed border-[var(--line-strong)] py-2.5 text-[11px] font-semibold text-[var(--green-text)] hover:bg-[var(--panel-soft)]"
                   >
@@ -2486,7 +2564,7 @@ export function PlanosPacienteTab({
               <div>
                 <h3 className="text-[16px] font-bold">Adicionar alimento</h3>
                 <p className="mt-1 text-[11px] text-[var(--muted)]">
-                  Busque no catálogo e informe a porção em gramas.
+                  Busque no catálogo e informe a porção em gramas ou por medida caseira.
                 </p>
               </div>
               <button
@@ -2522,7 +2600,10 @@ export function PlanosPacienteTab({
               {foodResults.map((food) => (
                 <button
                   key={food.id}
-                  onClick={() => setSelectedFoodId(food.id)}
+                  onClick={() => {
+                    setSelectedFoodId(food.id);
+                    setSelectedMedida(null);
+                  }}
                   className={`flex w-full items-center justify-between rounded-lg border p-3 text-left ${selectedFoodId === food.id ? "border-[var(--line-strong)] bg-[var(--green-soft)]" : "border-[var(--line)] hover:bg-[var(--panel-soft)]"}`}
                 >
                   <div>
@@ -2538,6 +2619,26 @@ export function PlanosPacienteTab({
                 </button>
               ))}
             </div>
+            {selectedFoodId && (
+              <SeletorMedidaCaseira
+                alimentoId={selectedFoodId}
+                alimentoNome={
+                  foodResults.find((food) => food.id === selectedFoodId)
+                    ?.nome ?? "alimento"
+                }
+                medidaId={selectedMedida?.medidaId ?? null}
+                medidaDescricao={selectedMedida?.medidaDescricao ?? null}
+                quantidadeMedida={selectedMedida?.quantidadeMedida ?? null}
+                onChange={(selecao) => {
+                  setSelectedMedida(
+                    selecao.medidaId ? selecao : null,
+                  );
+                  if (selecao.gramas !== null) {
+                    setSelectedAmount(String(selecao.gramas));
+                  }
+                }}
+              />
+            )}
             <div className="mt-4 flex items-end gap-3">
               <div className="flex-1">
                 <label className="mb-1.5 block text-[11px] font-semibold text-[var(--muted)]">
@@ -2547,7 +2648,11 @@ export function PlanosPacienteTab({
                   type="number"
                   min="1"
                   value={selectedAmount}
-                  onChange={(e) => setSelectedAmount(e.target.value)}
+                  onChange={(e) => {
+                    setSelectedAmount(e.target.value);
+                    // Gramas direto: sai do modo medida caseira.
+                    setSelectedMedida(null);
+                  }}
                   className="form-control"
                 />
               </div>

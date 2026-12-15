@@ -387,6 +387,7 @@ export function dadosPlanoAlimentarPdf(
 export function nomeArquivoPlanoAlimentarPdf(
   pacienteNome: string,
   geradoEm: Date = new Date(),
+  tipo: TipoPdfPlanoAlimentar = "nutricionista",
 ): string {
   const nome = pacienteNome
     .normalize("NFD")
@@ -399,9 +400,10 @@ export function nomeArquivoPlanoAlimentarPdf(
     String(geradoEm.getMonth() + 1).padStart(2, "0"),
     String(geradoEm.getDate()).padStart(2, "0"),
   ].join("-");
+  const sufixo = tipo === "paciente" ? "-paciente" : "";
   return nome
-    ? `plano-alimentar-${nome}-${data}.pdf`
-    : `plano-alimentar-${data}.pdf`;
+    ? `plano-alimentar-${nome}${sufixo}-${data}.pdf`
+    : `plano-alimentar${sufixo}-${data}.pdf`;
 }
 
 /**
@@ -591,9 +593,147 @@ export function DocumentoPlanoAlimentar({
 export async function gerarPlanoAlimentarPdf(
   dados: DadosPlanoAlimentarPdf,
   perfil: PerfilConsultorio,
+  tipo: TipoPdfPlanoAlimentar = "nutricionista",
 ): Promise<Blob> {
   const { pdf } = await import("@react-pdf/renderer");
   return pdf(
-    <DocumentoPlanoAlimentar dados={dados} perfil={perfil} />,
+    tipo === "paciente" ? (
+      <DocumentoPlanoAlimentarPaciente dados={dados} perfil={perfil} />
+    ) : (
+      <DocumentoPlanoAlimentar dados={dados} perfil={perfil} />
+    ),
   ).toBlob();
+}
+
+/** Qual dos dois documentos do plano gerar (decisão do usuário, 2026-12-15). */
+export type TipoPdfPlanoAlimentar = "nutricionista" | "paciente";
+
+/** Detalhe do item no PDF do paciente: composição e substitutos, sem macros. */
+function detalheDoItemPaciente(item: ItemPlanoPdf): string | null {
+  const partes: string[] = [];
+  if (item.composicao && item.composicao.length > 0) {
+    partes.push(
+      `Composição: ${item.composicao
+        .map((sub) => `${sub.nome} (${fmtGramas(sub.gramas)})`)
+        .join("; ")}`,
+    );
+  }
+  if (item.descricaoEspecial) partes.push(item.descricaoEspecial);
+  for (const substituto of item.substitutos) {
+    partes.push(
+      `Substituto: ${substituto.nome} — ${fmtGramas(substituto.gramas)}`,
+    );
+  }
+  return partes.length > 0 ? partes.join(" | ") : null;
+}
+
+/**
+ * PDF do paciente (decisão do usuário, 2026-12-15): o papel que ele
+ * leva para casa e o anexo do envio por e-mail. Simplificado de
+ * propósito — alimento, quantidade em medida caseira + gramas juntos,
+ * refeições com horário e observações; SEM macros, kcal, meta ou
+ * qualquer dado técnico (isso fica no PDF do nutricionista, o
+ * documento completo). Mesma identidade SalgaApp: cabeçalho do
+ * consultório (profissional), paciente/plano no cartão e rodapé
+ * discreto "gerado pelo SalgaApp" do layout.
+ */
+export function DocumentoPlanoAlimentarPaciente({
+  dados,
+  perfil,
+}: {
+  dados: DadosPlanoAlimentarPdf;
+  perfil: PerfilConsultorio;
+}) {
+  const hoje = new Date().toLocaleDateString("pt-BR");
+  const cartao: ItemCartaoDados[] = [
+    {
+      rotulo: "Paciente",
+      valor: dados.pacienteNome.trim() || "—",
+      destaque: true,
+    },
+    { rotulo: "Plano", valor: dados.nome.trim() || "Plano alimentar" },
+  ];
+  if (dados.objetivo) {
+    cartao.push({ rotulo: "Objetivo", valor: dados.objetivo });
+  }
+  if (dados.criadoEm) {
+    cartao.push({ rotulo: "Data do plano", valor: dados.criadoEm });
+  }
+
+  return (
+    <PdfLayout
+      titulo="Plano alimentar"
+      tituloCurto="Plano alimentar"
+      perfil={perfil}
+      geradoEm={hoje}
+      rotuloDocumento="Plano alimentar"
+    >
+      <CartaoDados itens={cartao} />
+
+      {dados.refeicoes.length === 0 ? (
+        <Secao titulo="Refeições">
+          <TextoVazio>Nenhuma refeição neste plano ainda.</TextoVazio>
+        </Secao>
+      ) : (
+        dados.refeicoes.map((refeicao, indice) => {
+          const meta = [
+            refeicao.categoria &&
+            refeicao.categoria !== refeicao.nome &&
+            !refeicao.nome.startsWith(refeicao.categoria)
+              ? refeicao.categoria
+              : null,
+            refeicao.descricao,
+          ]
+            .filter(Boolean)
+            .join(" — ");
+          const linhas: LinhaTabela[] =
+            refeicao.itens.length > 0
+              ? refeicao.itens.map((item) => ({
+                  celulas: [item.nome, fmtQuantidade(item)],
+                  detalhe: detalheDoItemPaciente(item),
+                }))
+              : refeicao.porcaoGramas !== null
+                ? [
+                    {
+                      celulas: [
+                        refeicao.nome,
+                        fmtGramas(refeicao.porcaoGramas),
+                      ],
+                      detalhe: null,
+                    },
+                  ]
+                : [];
+          return (
+            <Secao
+              key={`${refeicao.nome}-${indice}`}
+              titulo={
+                refeicao.horario
+                  ? `${refeicao.nome} · ${refeicao.horario}`
+                  : refeicao.nome
+              }
+            >
+              {meta ? <Text style={estilosPdf.meta}>{meta}</Text> : null}
+              {linhas.length === 0 ? (
+                <TextoVazio>Nenhum alimento nesta refeição.</TextoVazio>
+              ) : (
+                <Tabela
+                  colunas={[
+                    { titulo: "Alimento", flex: 2.6 },
+                    { titulo: "Quantidade", flex: 1.5, alinhamento: "direita" },
+                  ]}
+                  linhas={linhas}
+                />
+              )}
+            </Secao>
+          );
+        })
+      )}
+
+      {dados.descricao ? (
+        <Secao titulo="Observações">
+          <Text style={estilosPdf.paragrafo}>{dados.descricao}</Text>
+        </Secao>
+      ) : null}
+    </PdfLayout>
+  );
 }
