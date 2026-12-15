@@ -1,4 +1,5 @@
 import { SESv2Client, SendEmailCommand } from "@aws-sdk/client-sesv2";
+import { escapeHtml, montarEmailTemplate } from "./emailTemplate.js";
 
 export type PasswordResetEmail = {
   to: string;
@@ -89,7 +90,23 @@ export function isEmailConfigured(): boolean {
   return Boolean(process.env.SES_FROM) && Boolean(sesRegion());
 }
 
-/** Envio genérico via SES (texto + HTML). */
+/**
+ * Remetente com nome de exibição "SalgaApp" (a caixa de entrada mostra
+ * "SalgaApp" em vez do noreply cru). Se SES_FROM já vier no formato
+ * "Nome <endereço>", ele é usado como está.
+ */
+export function remetenteComNome(): string {
+  const from = sesFrom().trim();
+  return from.includes("<") ? from : `SalgaApp <${from}>`;
+}
+
+/**
+ * Envio genérico via SES (texto + HTML). Remetente com nome de
+ * exibição "SalgaApp" e ReplyTo no suporte (EMAIL_SUPORTE), para a
+ * resposta de quem recebe não cair no noreply. Vale para todos os
+ * envios que passam por aqui — transacionais de conta (PR E1),
+ * lembretes e broadcast/individual do admin (layout na PR E2).
+ */
 export async function sendEmail({
   to,
   subject,
@@ -99,7 +116,8 @@ export async function sendEmail({
   const client = new SESv2Client({ region: sesRegion() });
   await client.send(
     new SendEmailCommand({
-      FromEmailAddress: sesFrom(),
+      FromEmailAddress: remetenteComNome(),
+      ReplyToAddresses: [emailSuporte()],
       Destination: { ToAddresses: [to] },
       Content: {
         Simple: {
@@ -114,53 +132,99 @@ export async function sendEmail({
   );
 }
 
-export async function sendVerificationEmail({ to, token }: VerificationEmail): Promise<void> {
-  const client = new SESv2Client({ region: process.env.SES_REGION ?? process.env.AWS_DEFAULT_REGION });
-  const link = `${appUrl()}/verificar-email?token=${encodeURIComponent(token)}`;
-  await client.send(new SendEmailCommand({
-    FromEmailAddress: sesFrom(),
-    Destination: { ToAddresses: [to] },
-    Content: {
-      Simple: {
-        Subject: { Data: "Confirme seu e-mail — SalgaApp", Charset: "UTF-8" },
-        Body: {
-          Text: {
-            Data: `Bem-vindo ao SalgaApp! Confirme seu e-mail para entrar: ${link}\n\nO link expira em 1 hora. Se você não criou esta conta, ignore este e-mail.`,
-            Charset: "UTF-8"
-          },
-          Html: {
-            Data: `<p>Bem-vindo ao SalgaApp! Confirme seu e-mail para entrar.</p><p><a href="${link}">Confirmar e-mail</a></p><p>O link expira em 1 hora. Se você não criou esta conta, ignore este e-mail.</p>`,
-            Charset: "UTF-8"
-          }
-        }
-      }
-    }
-  }));
+/** Assunto + corpo montados de um transacional (texto + HTML). */
+export type EmailTransacionalMontado = {
+  subject: string;
+  text: string;
+  html: string;
+};
+
+/**
+ * Verificação de e-mail no template padrão (PR E1). Assunto, link,
+ * prazo (1 hora) e semântica são os mesmos de antes — só a montagem
+ * mudou, e a montagem manual do SES acabou: tudo passa pelo
+ * `sendEmail` genérico.
+ */
+export function montarEmailVerificacao(
+  link: string,
+  suporte: string
+): EmailTransacionalMontado {
+  const { html, texto } = montarEmailTemplate({
+    titulo: "Confirme seu e-mail",
+    preheader:
+      "Confirme seu e-mail para entrar no SalgaApp. O link expira em 1 hora.",
+    paragrafos: ["Bem-vindo ao SalgaApp! Confirme seu e-mail para entrar."],
+    acao: { rotulo: "Confirmar e-mail", url: link },
+    paragrafosFinais: [
+      "O link expira em 1 hora. Se você não criou esta conta, ignore este e-mail.",
+    ],
+    motivo:
+      "Você recebeu este e-mail porque uma conta foi criada no SalgaApp com este endereço.",
+    suporte,
+  });
+  return { subject: "Confirme seu e-mail — SalgaApp", text: texto, html };
 }
 
-export async function sendExistingAccountNoticeEmail({ to }: ExistingAccountNoticeEmail): Promise<void> {
+export async function sendVerificationEmail({
+  to,
+  token,
+}: VerificationEmail): Promise<void> {
+  const link = `${appUrl()}/verificar-email?token=${encodeURIComponent(token)}`;
+  await sendEmail({ to, ...montarEmailVerificacao(link, emailSuporte()) });
+}
+
+/**
+ * Aviso ao dono de um e-mail que já tem conta (segurança A2) no
+ * template padrão. Sem token e sem revelar nada a quem tentou o
+ * cadastro: assunto, links (login e recuperação) e texto são os
+ * mesmos de antes.
+ */
+export function montarEmailAvisoContaExistente(
+  loginLink: string,
+  resetLink: string,
+  suporte: string
+): EmailTransacionalMontado {
+  const { html, texto } = montarEmailTemplate({
+    titulo: "Tentativa de cadastro com seu e-mail",
+    preheader:
+      "Alguém tentou criar uma conta com este e-mail. Nenhuma conta nova foi criada.",
+    paragrafos: [
+      "Alguém tentou criar uma conta no SalgaApp com este e-mail, mas já existe uma conta com ele. Nenhuma conta nova foi criada e sua senha não mudou.",
+      "Se foi você, entre na sua conta pelo botão abaixo.",
+    ],
+    acao: { rotulo: "Entrar na sua conta", url: loginLink },
+    linksAdicionais: [
+      { rotulo: "Esqueceu a senha? Recupere aqui", url: resetLink },
+    ],
+    paragrafosFinais: ["Se não foi você, ignore este e-mail."],
+    motivo:
+      "Você recebeu este e-mail porque alguém tentou criar uma conta no SalgaApp com este endereço, que já tem conta.",
+    suporte,
+  });
+  return {
+    subject: "Tentativa de cadastro com seu e-mail — SalgaApp",
+    text: texto,
+    html,
+  };
+}
+
+export async function sendExistingAccountNoticeEmail({
+  to,
+}: ExistingAccountNoticeEmail): Promise<void> {
   const loginLink = `${appUrl()}/login`;
   const resetLink = `${appUrl()}/recuperar-senha`;
   await sendEmail({
     to,
-    subject: "Tentativa de cadastro com seu e-mail — SalgaApp",
-    text: `Alguém tentou criar uma conta no SalgaApp com este e-mail, mas já existe uma conta com ele. Nenhuma conta nova foi criada e sua senha não mudou.\n\nSe foi você, entre na sua conta: ${loginLink}\nSe esqueceu a senha, recupere aqui: ${resetLink}\n\nSe não foi você, ignore este e-mail.`,
-    html: `<p>Alguém tentou criar uma conta no SalgaApp com este e-mail, mas já existe uma conta com ele. Nenhuma conta nova foi criada e sua senha não mudou.</p><p>Se foi você, <a href="${loginLink}">entre na sua conta</a>. Se esqueceu a senha, <a href="${resetLink}">recupere aqui</a>.</p><p>Se não foi você, ignore este e-mail.</p>`,
+    ...montarEmailAvisoContaExistente(loginLink, resetLink, emailSuporte()),
   });
 }
 
-function escapeHtml(value: string): string {
-  return value
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
-}
-
-/** Envio genérico via SES (mesma identidade remetente do reset de
- * senha). O corpo em texto plano vira HTML só com quebras de linha —
- * sem interpretar marcação do remetente. Usa o `sendEmail` genérico
- * da #105 (exportado, `SendEmailInput`). */
+/**
+ * Envio simples (broadcast/individual do admin): o corpo em texto
+ * plano vira HTML só com quebras de linha, sem interpretar marcação
+ * do remetente. A moldura do template padrão entra na PR E2; aqui só
+ * o escape passou a vir do módulo do template (antes duplicado).
+ */
 export async function sendSimpleEmail({
   to,
   subject,
@@ -174,76 +238,120 @@ export async function sendSimpleEmail({
   });
 }
 
+/** Redefinição de senha no template padrão (mesmo assunto/link/prazo). */
+export function montarEmailRedefinicaoSenha(
+  link: string,
+  suporte: string
+): EmailTransacionalMontado {
+  const { html, texto } = montarEmailTemplate({
+    titulo: "Redefinição de senha",
+    preheader:
+      "Use o link para redefinir sua senha do SalgaApp. Ele expira em 1 hora.",
+    paragrafos: ["Solicitamos a redefinição da sua senha."],
+    acao: { rotulo: "Redefinir senha", url: link },
+    paragrafosFinais: [
+      "O link expira em 1 hora. Se você não fez esta solicitação, ignore este e-mail.",
+    ],
+    motivo:
+      "Você recebeu este e-mail porque foi solicitada a redefinição da senha da conta SalgaApp deste endereço.",
+    suporte,
+  });
+  return { subject: "Redefinição de senha — SalgaApp", text: texto, html };
+}
+
 export async function sendPasswordResetEmail({
   to,
   token,
 }: PasswordResetEmail): Promise<void> {
   const link = `${appUrl()}/redefinir-senha?token=${encodeURIComponent(token)}`;
+  await sendEmail({ to, ...montarEmailRedefinicaoSenha(link, emailSuporte()) });
+}
+
+/**
+ * Confirmação da troca de e-mail (vai para o endereço NOVO) no
+ * template padrão. Mesmo assunto, link e prazo (1 hora) de antes;
+ * a montagem manual do SES acabou.
+ */
+export function montarEmailConfirmacaoTroca(
+  link: string,
+  suporte: string
+): EmailTransacionalMontado {
+  const { html, texto } = montarEmailTemplate({
+    titulo: "Confirme seu novo e-mail",
+    preheader:
+      "Confirme a troca do e-mail da sua conta SalgaApp. O link expira em 1 hora.",
+    paragrafos: [
+      "Você pediu para trocar o e-mail da sua conta SalgaApp para este endereço.",
+    ],
+    acao: { rotulo: "Confirmar novo e-mail", url: link },
+    paragrafosFinais: [
+      "O link expira em 1 hora. Se você não fez esta solicitação, ignore este e-mail — nada muda na sua conta.",
+    ],
+    motivo:
+      "Você recebeu este e-mail porque foi pedida a troca do e-mail de uma conta SalgaApp para este endereço.",
+    suporte,
+  });
+  return {
+    subject: "Confirme seu novo e-mail — SalgaApp",
+    text: texto,
+    html,
+  };
+}
+
+export async function sendEmailChangeConfirmationEmail({
+  to,
+  token,
+}: EmailChangeConfirmationEmail): Promise<void> {
+  const link = `${appUrl()}/confirmar-email?token=${encodeURIComponent(token)}`;
+  await sendEmail({ to, ...montarEmailConfirmacaoTroca(link, emailSuporte()) });
+}
+
+/**
+ * Aviso ao endereço ANTIGO de que a troca foi confirmada, no template
+ * padrão. O botão é o "Não fui eu" — o link de cancelamento, válido
+ * por 24h, que desfaz a troca (modelo 2, ver docs/decisoes.md).
+ * Assunto, link, prazo e suporte são os mesmos de antes.
+ */
+export function montarEmailAvisoTroca(
+  novoEmail: string,
+  link: string,
+  suporte: string
+): EmailTransacionalMontado {
+  const { html, texto } = montarEmailTemplate({
+    titulo: "Seu e-mail no SalgaApp foi trocado",
+    preheader:
+      "O e-mail da sua conta foi trocado. Se não foi você, cancele em até 24 horas.",
+    paragrafos: [
+      `O e-mail da sua conta SalgaApp foi trocado para ${novoEmail}.`,
+      "Se não foi você, cancele a troca pelo botão abaixo — o link vale por 24 horas.",
+    ],
+    acao: { rotulo: "Não fui eu — cancelar a troca", url: link },
+    paragrafosFinais: [
+      `Depois desse prazo, ou se precisar de ajuda, fale com o suporte: ${suporte}.`,
+    ],
+    motivo:
+      "Você recebeu este e-mail porque o e-mail da conta SalgaApp deste endereço foi trocado.",
+    suporte,
+  });
+  return {
+    subject: "Seu e-mail no SalgaApp foi trocado",
+    text: texto,
+    html,
+  };
+}
+
+/**
+ * Aviso ao endereço antigo: é best-effort (o serviço ignora a
+ * falha) — o aviso não pode desfazer uma troca já confirmada.
+ */
+export async function sendEmailChangedNotificationEmail({
+  to,
+  novoEmail,
+  cancelToken,
+}: EmailChangedNotificationEmail): Promise<void> {
+  const link = `${appUrl()}/cancelar-troca-email?token=${encodeURIComponent(cancelToken)}`;
   await sendEmail({
     to,
-    subject: "Redefinição de senha — SalgaApp",
-    text: `Solicitamos a redefinição da sua senha. Acesse: ${link}\n\nO link expira em 1 hora. Se você não fez esta solicitação, ignore este e-mail.`,
-    html: `<p>Solicitamos a redefinição da sua senha.</p><p><a href="${link}">Redefinir senha</a></p><p>O link expira em 1 hora. Se você não fez esta solicitação, ignore este e-mail.</p>`,
+    ...montarEmailAvisoTroca(novoEmail, link, emailSuporte()),
   });
-}
-
-/**
- * Confirmação da troca de e-mail (PR 2 — B7): o link vai para o
- * endereço NOVO e só ele confirma a troca. Mesmo padrão do reset de
- * senha (SESv2, expiração de 1 hora, token na URL).
- */
-export async function sendEmailChangeConfirmationEmail({ to, token }: EmailChangeConfirmationEmail): Promise<void> {
-  const client = new SESv2Client({ region: process.env.SES_REGION ?? process.env.AWS_DEFAULT_REGION });
-  const link = `${appUrl()}/confirmar-email?token=${encodeURIComponent(token)}`;
-  await client.send(new SendEmailCommand({
-    FromEmailAddress: sesFrom(),
-    Destination: { ToAddresses: [to] },
-    Content: {
-      Simple: {
-        Subject: { Data: "Confirme seu novo e-mail — SalgaApp", Charset: "UTF-8" },
-        Body: {
-          Text: {
-            Data: `Você pediu para trocar o e-mail da sua conta SalgaApp para este endereço. Confirme a troca acessando: ${link}\n\nO link expira em 1 hora. Se você não fez esta solicitação, ignore este e-mail — nada muda na sua conta.`,
-            Charset: "UTF-8"
-          },
-          Html: {
-            Data: `<p>Você pediu para trocar o e-mail da sua conta SalgaApp para este endereço.</p><p><a href="${link}">Confirmar novo e-mail</a></p><p>O link expira em 1 hora. Se você não fez esta solicitação, ignore este e-mail — nada muda na sua conta.</p>`,
-            Charset: "UTF-8"
-          }
-        }
-      }
-    }
-  }));
-}
-
-/**
- * Aviso ao endereço ANTIGO de que a troca foi confirmada. É
- * best-effort (o serviço ignora a falha): o aviso não pode desfazer
- * uma troca já confirmada. O aviso traz o botão "Não fui eu" — o link
- * de cancelamento, válido por 24h, que desfaz a troca (modelo 2, ver
- * docs/decisoes.md). Sem ele, o dono do endereço antigo só poderia
- * pedir ajuda ao suporte.
- */
-export async function sendEmailChangedNotificationEmail({ to, novoEmail, cancelToken }: EmailChangedNotificationEmail): Promise<void> {
-  const client = new SESv2Client({ region: process.env.SES_REGION ?? process.env.AWS_DEFAULT_REGION });
-  const link = `${appUrl()}/cancelar-troca-email?token=${encodeURIComponent(cancelToken)}`;
-  await client.send(new SendEmailCommand({
-    FromEmailAddress: sesFrom(),
-    Destination: { ToAddresses: [to] },
-    Content: {
-      Simple: {
-        Subject: { Data: "Seu e-mail no SalgaApp foi trocado", Charset: "UTF-8" },
-        Body: {
-          Text: {
-            Data: `O e-mail da sua conta SalgaApp foi trocado para ${novoEmail}.\n\nSe não foi você, cancele a troca aqui (vale por 24 horas): ${link}\n\nDepois desse prazo, ou se precisar de ajuda, fale com o suporte: ${emailSuporte()}.`,
-            Charset: "UTF-8"
-          },
-          Html: {
-            Data: `<p>O e-mail da sua conta SalgaApp foi trocado para ${novoEmail}.</p><p>Se não foi você, <a href="${link}">cancele a troca aqui</a> — o link vale por 24 horas.</p><p>Depois desse prazo, ou se precisar de ajuda, fale com o suporte: ${emailSuporte()}.</p>`,
-            Charset: "UTF-8"
-          }
-        }
-      }
-    }
-  }));
 }
