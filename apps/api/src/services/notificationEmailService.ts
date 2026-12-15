@@ -5,10 +5,12 @@ import {
 } from "@salgaapp/shared";
 import {
   appUrl,
+  emailSuporte,
   isEmailConfigured,
   sendEmail,
   type SendEmailInput,
 } from "../email.js";
+import { montarEmailTemplate } from "../emailTemplate.js";
 import type {
   NotificacaoParaEmail,
   NotificationRepository,
@@ -97,24 +99,35 @@ export function emailHabilitadoPara(
   }
 }
 
-function escaparHtml(texto: string): string {
-  return texto
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
-}
-
-/** Assunto e corpo do e-mail de um aviso (texto + HTML mínimo). */
+/**
+ * Assunto e corpo do e-mail de um aviso na moldura do template
+ * padrão (emailTemplate.ts, PR E2 da categoria layout): título do
+ * aviso como título, mensagem como parágrafo, botão "Abrir no
+ * SalgaApp" com a URL alternativa abaixo, preheader com a mensagem
+ * e rodapé com o motivo + suporte. Assunto e link são os mesmos de
+ * antes; a versão em texto puro mantém título, mensagem e link cru,
+ * agora com o rodapé padrão. Título e mensagem são escapados na
+ * montagem do HTML (podem conter nome de paciente).
+ */
 export function montarEmailNotificacao(
   notificacao: Pick<NotificacaoParaEmail, "titulo" | "mensagem" | "link">,
-  baseUrl: string
+  baseUrl: string,
+  suporte: string = emailSuporte()
 ): { assunto: string; texto: string; html: string } {
   const link = notificacao.link ? `${baseUrl}${notificacao.link}` : baseUrl;
+  const { html, texto } = montarEmailTemplate({
+    titulo: notificacao.titulo,
+    preheader: notificacao.mensagem,
+    paragrafos: [notificacao.mensagem],
+    acao: { rotulo: "Abrir no SalgaApp", url: link },
+    motivo:
+      "Você recebeu este e-mail porque ativou os lembretes por e-mail nas configurações do SalgaApp.",
+    suporte,
+  });
   return {
     assunto: `${notificacao.titulo} — SalgaApp`,
-    texto: `${notificacao.titulo}\n\n${notificacao.mensagem}\n\nAbrir no SalgaApp: ${link}`,
-    html: `<p><strong>${escaparHtml(notificacao.titulo)}</strong></p><p>${escaparHtml(notificacao.mensagem)}</p><p><a href="${escaparHtml(link)}">Abrir no SalgaApp</a></p>`,
+    texto,
+    html,
   };
 }
 
