@@ -4,7 +4,12 @@ import {
   carregarLogoConsultorio,
   type PerfilConsultorio,
 } from "./pdf-cabecalho";
-import type { DadosPlanoAlimentarPdf } from "./pdf/plano-alimentar";
+import type {
+  DadosPlanoAlimentarPdf,
+  TipoPdfPlanoAlimentar,
+} from "./pdf/plano-alimentar";
+
+export type { TipoPdfPlanoAlimentar };
 
 /**
  * Baixa o PDF do plano alimentar (documento próprio em
@@ -13,9 +18,11 @@ import type { DadosPlanoAlimentarPdf } from "./pdf/plano-alimentar";
  * por import dinâmico, como nos outros PDFs, para não pesar o bundle
  * inicial da ficha do paciente.
  *
- * O mesmo documento gerado aqui é o anexo do envio por e-mail ao
- * paciente (aba Planos): `gerarPlanoAlimentarPdfBlob` devolve o blob
- * para o front mandar à API em multipart.
+ * Dois documentos (decisão do usuário, 2026-12-15): o PDF do
+ * nutricionista (completo, com macros) e o PDF do paciente
+ * (simplificado, sem macros). O envio por e-mail ao paciente usa o
+ * PDF do paciente: `gerarPlanoAlimentarPdfBlob(dados, "paciente")`
+ * devolve o blob para o front mandar à API em multipart.
  */
 
 /** Perfil do consultório (nome com prefixo, CRN, logo) para o cabeçalho. */
@@ -49,19 +56,24 @@ function baixarBlob(blob: Blob, nome: string): void {
 /** Gera o PDF do plano (blob + nome do arquivo), sem baixar. */
 export async function gerarPlanoAlimentarPdfBlob(
   dados: DadosPlanoAlimentarPdf,
+  tipo: TipoPdfPlanoAlimentar = "nutricionista",
 ): Promise<{ blob: Blob; filename: string }> {
   const perfil = await carregarPerfilConsultorio();
   const { gerarPlanoAlimentarPdf, nomeArquivoPlanoAlimentarPdf } =
     await import("./pdf/plano-alimentar");
-  const blob = await gerarPlanoAlimentarPdf(dados, perfil);
-  return { blob, filename: nomeArquivoPlanoAlimentarPdf(dados.pacienteNome) };
+  const blob = await gerarPlanoAlimentarPdf(dados, perfil, tipo);
+  return {
+    blob,
+    filename: nomeArquivoPlanoAlimentarPdf(dados.pacienteNome, new Date(), tipo),
+  };
 }
 
 /** Gera e baixa o PDF a partir dos dados já normalizados do plano. */
 export async function baixarPlanoAlimentarPdf(
   dados: DadosPlanoAlimentarPdf,
+  tipo: TipoPdfPlanoAlimentar = "nutricionista",
 ): Promise<void> {
-  const { blob, filename } = await gerarPlanoAlimentarPdfBlob(dados);
+  const { blob, filename } = await gerarPlanoAlimentarPdfBlob(dados, tipo);
   baixarBlob(blob, filename);
 }
 
@@ -69,7 +81,11 @@ export async function baixarPlanoAlimentarPdf(
 export async function baixarPlanoAlimentarDoRegistroPdf(
   plano: PlanoPacienteRecord,
   pacienteNome: string,
+  tipo: TipoPdfPlanoAlimentar = "nutricionista",
 ): Promise<void> {
   const { dadosPlanoAlimentarPdf } = await import("./pdf/plano-alimentar");
-  await baixarPlanoAlimentarPdf(dadosPlanoAlimentarPdf(plano, pacienteNome));
+  await baixarPlanoAlimentarPdf(
+    dadosPlanoAlimentarPdf(plano, pacienteNome),
+    tipo,
+  );
 }

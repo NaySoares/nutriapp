@@ -26,8 +26,10 @@ import { PlanosPacienteTab } from "./planos-paciente";
 const { apiMock, pdfMock } = vi.hoisted(() => ({
   apiMock: { apiRequest: vi.fn() },
   pdfMock: {
-    baixarPlanoAlimentarPdf: vi.fn(async (_dados: unknown) => undefined),
-    gerarPlanoAlimentarPdfBlob: vi.fn(async (_dados: unknown) => ({
+    baixarPlanoAlimentarPdf: vi.fn(
+      async (_dados: unknown, _tipo?: unknown) => undefined,
+    ),
+    gerarPlanoAlimentarPdfBlob: vi.fn(async (_dados: unknown, _tipo?: unknown) => ({
       blob: new Blob(["%PDF-1.4"], { type: "application/pdf" }),
       filename: "plano-alimentar-mariana.pdf",
     })),
@@ -353,6 +355,7 @@ function receitaExemplo(
         nome: "Ovo",
         gramas: 100,
         medidaId: null,
+        medidaDescricao: null,
         quantidadeMedida: null,
         ordem: 0,
         alimento: {
@@ -371,6 +374,7 @@ function receitaExemplo(
         nome: "Queijo minas",
         gramas: 50,
         medidaId: null,
+        medidaDescricao: null,
         quantidadeMedida: null,
         ordem: 1,
         alimento: {
@@ -1932,7 +1936,7 @@ describe("PlanosPacienteTab — rodada 5 (ficha/Resumo)", () => {
 });
 
 describe("PlanosPacienteTab — PDF do plano alimentar (layout P2)", () => {
-  it("Imprimir / PDF gera o documento do plano em vez de imprimir a tela", async () => {
+  it("PDF do nutricionista gera o documento completo em vez de imprimir a tela", async () => {
     const imprimir = vi
       .spyOn(window, "print")
       .mockImplementation(() => undefined);
@@ -1940,7 +1944,7 @@ describe("PlanosPacienteTab — PDF do plano alimentar (layout P2)", () => {
     await screen.findByText("Arroz branco");
 
     fireEvent.click(
-      screen.getByRole("button", { name: "Imprimir / PDF" }),
+      screen.getByRole("button", { name: "PDF do nutricionista" }),
     );
 
     await waitFor(() => {
@@ -1967,7 +1971,24 @@ describe("PlanosPacienteTab — PDF do plano alimentar (layout P2)", () => {
     expect(dados.refeicoes[0]?.itens[0]).toEqual(
       expect.objectContaining({ nome: "Arroz branco", gramas: 200 }),
     );
+    expect(pdfMock.baixarPlanoAlimentarPdf.mock.calls[0]?.[1]).toBe(
+      "nutricionista",
+    );
     imprimir.mockRestore();
+  });
+
+  it("PDF do paciente gera o documento simplificado", async () => {
+    render(<PlanosPacienteTab pacienteId={PACIENTE_ID} />);
+    await screen.findByText("Arroz branco");
+
+    fireEvent.click(screen.getByRole("button", { name: "PDF do paciente" }));
+
+    await waitFor(() => {
+      expect(pdfMock.baixarPlanoAlimentarPdf).toHaveBeenCalledTimes(1);
+    });
+    expect(pdfMock.baixarPlanoAlimentarPdf.mock.calls[0]?.[1]).toBe(
+      "paciente",
+    );
   });
 
   it("Enviar por e-mail confirma destinatário e envia o PDF em anexo", async () => {
@@ -2018,6 +2039,10 @@ describe("PlanosPacienteTab — PDF do plano alimentar (layout P2)", () => {
       await screen.findByText("Plano enviado para mariana@example.com."),
     ).toBeInTheDocument();
     expect(pdfMock.gerarPlanoAlimentarPdfBlob).toHaveBeenCalledTimes(1);
+    // O anexo do e-mail é o PDF do paciente (simplificado, sem macros).
+    expect(pdfMock.gerarPlanoAlimentarPdfBlob.mock.calls[0]?.[1]).toBe(
+      "paciente",
+    );
     const envio = chamadas.find((c) => c.url === "/plans/plan-1/enviar-email");
     expect(envio?.config?.method).toBe("POST");
     expect(envio?.config?.data).toBeInstanceOf(FormData);

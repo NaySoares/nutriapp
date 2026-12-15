@@ -17,6 +17,7 @@ import {
 import { apiRequest } from "../../lib/api";
 import { confirmarAcaoEmPersona } from "../../lib/persona";
 import { InputNumber, InputSelect, InputText } from "../ui/input";
+import { SeletorMedidaCaseira } from "../medidas/medidas-caseiras";
 
 type CategoriaRefeicao = (typeof CATEGORIA_REFEICAO)[number];
 
@@ -35,6 +36,9 @@ type ItemEditor = {
   alimentoNome: string;
   alimento?: FoodRecord;
   gramas: number;
+  medidaId: string | null;
+  medidaDescricao: string | null;
+  quantidadeMedida: number | null;
   ordem: number;
 };
 
@@ -199,6 +203,9 @@ export function FormsNewPlan({ data, onClose, onCreated }: FormsNewPlanProps) {
           alimentoId: item.alimentoId,
           alimentoNome: item.alimentoNome,
           gramas: item.gramas,
+          medidaId: item.medidaId,
+          medidaDescricao: item.medidaDescricao,
+          quantidadeMedida: item.quantidadeMedida,
           ordem: item.ordem ?? itemIndex,
         })),
       };
@@ -264,6 +271,9 @@ export function FormsNewPlan({ data, onClose, onCreated }: FormsNewPlanProps) {
               alimentoNome: alimento.nome,
               alimento,
               gramas: 100,
+              medidaId: null,
+              medidaDescricao: null,
+              quantidadeMedida: null,
               ordem: refeicao.itens.length,
             },
           ],
@@ -272,14 +282,18 @@ export function FormsNewPlan({ data, onClose, onCreated }: FormsNewPlanProps) {
     );
   }
 
-  function updateItem(refeicaoKey: string, itemKey: string, gramas: number) {
+  function updateItem(
+    refeicaoKey: string,
+    itemKey: string,
+    patch: Partial<ItemEditor>
+  ) {
     setRefeicoes((current) =>
       current.map((refeicao) => {
         if (refeicao.key !== refeicaoKey) return refeicao;
         return {
           ...refeicao,
           itens: refeicao.itens.map((item) =>
-            item.key === itemKey ? { ...item, gramas } : item
+            item.key === itemKey ? { ...item, ...patch } : item
           ),
         };
       })
@@ -361,6 +375,9 @@ export function FormsNewPlan({ data, onClose, onCreated }: FormsNewPlanProps) {
             alimentoId: item.alimentoId,
             alimentoNome: item.alimentoNome,
             gramas: item.gramas,
+            medidaId: item.medidaId,
+            medidaDescricao: item.medidaDescricao,
+            quantidadeMedida: item.quantidadeMedida,
             ordem: itemIndex,
           })),
         };
@@ -503,8 +520,8 @@ export function FormsNewPlan({ data, onClose, onCreated }: FormsNewPlanProps) {
                   onChange={(patch) => updateRefeicao(refeicao.key, patch)}
                   onRemove={() => removeRefeicao(refeicao.key)}
                   onAddItem={(alimento) => addItem(refeicao.key, alimento)}
-                  onUpdateItem={(itemKey, gramas) =>
-                    updateItem(refeicao.key, itemKey, gramas)
+                  onUpdateItem={(itemKey, patch) =>
+                    updateItem(refeicao.key, itemKey, patch)
                   }
                   onRemoveItem={(itemKey) => removeItem(refeicao.key, itemKey)}
                 />
@@ -553,7 +570,7 @@ function RefeicaoEditorCard({
   onChange: (patch: Partial<RefeicaoEditor>) => void;
   onRemove: () => void;
   onAddItem: (alimento: FoodRecord) => void;
-  onUpdateItem: (itemKey: string, gramas: number) => void;
+  onUpdateItem: (itemKey: string, patch: Partial<ItemEditor>) => void;
   onRemoveItem: (itemKey: string) => void;
 }) {
   return (
@@ -654,10 +671,8 @@ function RefeicaoEditorCard({
                     ).energiaKcal
                   : null;
                 return (
-                  <li
-                    key={item.key}
-                    className="flex items-center gap-2 py-2 text-[12px]"
-                  >
+                  <li key={item.key} className="py-2 text-[12px]">
+                    <div className="flex items-center gap-2">
                     <span className="flex-1 text-[var(--ink)]">{item.alimentoNome}</span>
                     <input
                       aria-label={`Gramas de ${item.alimentoNome}`}
@@ -666,7 +681,13 @@ function RefeicaoEditorCard({
                       step={1}
                       value={item.gramas}
                       onChange={(e) =>
-                        onUpdateItem(item.key, Number(e.target.value) || 0)
+                        // Gramas direto: sai do modo medida caseira.
+                        onUpdateItem(item.key, {
+                          gramas: Number(e.target.value) || 0,
+                          medidaId: null,
+                          medidaDescricao: null,
+                          quantidadeMedida: null,
+                        })
                       }
                       className="w-[70px] rounded-lg border border-[var(--line)] px-2 py-1.5 text-[12px] outline-none"
                     />
@@ -682,6 +703,24 @@ function RefeicaoEditorCard({
                     >
                       <X size={13} />
                     </button>
+                    </div>
+                    <SeletorMedidaCaseira
+                      alimentoId={item.alimentoId}
+                      alimentoNome={item.alimentoNome}
+                      medidaId={item.medidaId}
+                      medidaDescricao={item.medidaDescricao}
+                      quantidadeMedida={item.quantidadeMedida}
+                      onChange={(selecao) =>
+                        onUpdateItem(item.key, {
+                          medidaId: selecao.medidaId,
+                          medidaDescricao: selecao.medidaDescricao,
+                          quantidadeMedida: selecao.quantidadeMedida,
+                          ...(selecao.gramas !== null
+                            ? { gramas: selecao.gramas }
+                            : {}),
+                        })
+                      }
+                    />
                   </li>
                 );
               })}

@@ -47,6 +47,7 @@ function mealRecord(overrides: Partial<MealListData> = {}): MealRecord {
       nome: item.nome,
       gramas: item.gramas,
       medidaId: item.medidaId,
+      medidaDescricao: item.medidaDescricao,
       quantidadeMedida: item.quantidadeMedida,
       ordem: item.ordem,
     })),
@@ -125,6 +126,7 @@ describe("mealService.list", () => {
           nome: "Alimento",
           gramas: 50,
           medidaId: null,
+          medidaDescricao: null,
           quantidadeMedida: null,
           ordem: 1,
           alimento: {

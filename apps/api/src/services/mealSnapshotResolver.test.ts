@@ -337,4 +337,51 @@ describe("resolverRefeicoesParaSnapshot", () => {
     if (!("snapshots" in result)) return;
     expect(result.snapshots[0]?.itens[0]?.substitutos).toEqual([]);
   });
+
+  it("leva a medida caseira da receita para o snapshot do plano (descrição + quantidade + gramas)", async () => {
+    const receita = receitaComposta();
+    receita.itens = [
+      {
+        ...receita.itens[0]!,
+        gramas: 50,
+        medidaId: "123e4567-e89b-12d3-a456-426614174010",
+        medidaDescricao: "colher de sopa cheia",
+        quantidadeMedida: 2,
+        medida: { descricao: "colher de sopa rasa" },
+      },
+    ] as never;
+    const result = await resolverRefeicoesParaSnapshot(
+      [refeicaoDeReceita()],
+      fonteMock({ findRecipeForSnapshot: async () => receita as never }),
+      "plano",
+    );
+    if (!("snapshots" in result)) throw new Error("esperava snapshots");
+    const item = result.snapshots[0]?.itens[0];
+    // Snapshot da receita manda: renomear a medida não reescreve o plano.
+    expect(item?.medidaDescricao).toBe("colher de sopa cheia");
+    expect(item?.quantidadeMedida).toBe(2);
+    expect(item?.gramas).toBe(50);
+  });
+
+  it("item de receita antigo, sem snapshot, recupera a descrição da medida pelo vínculo", async () => {
+    const receita = receitaComposta();
+    receita.itens = [
+      {
+        ...receita.itens[0]!,
+        medidaId: "123e4567-e89b-12d3-a456-426614174010",
+        medidaDescricao: null,
+        quantidadeMedida: 4,
+        medida: { descricao: "colher de servir" },
+      },
+    ] as never;
+    const result = await resolverRefeicoesParaSnapshot(
+      [refeicaoDeReceita()],
+      fonteMock({ findRecipeForSnapshot: async () => receita as never }),
+      "plano",
+    );
+    if (!("snapshots" in result)) throw new Error("esperava snapshots");
+    expect(result.snapshots[0]?.itens[0]?.medidaDescricao).toBe(
+      "colher de servir",
+    );
+  });
 });

@@ -79,7 +79,10 @@ export async function resolverRefeicoesParaSnapshot(
           alimentoNome: item.alimento.nome,
           gramas: numGrama(item.gramas),
           medidaId: item.medidaId,
-          medidaDescricao: null,
+          // Snapshot da receita; itens antigos (sem snapshot) recuperam
+          // a descrição atual da medida pelo vínculo, quando ele existe.
+          medidaDescricao:
+            item.medidaDescricao ?? item.medida?.descricao ?? null,
           quantidadeMedida: num(item.quantidadeMedida),
           ordem: item.ordem,
           ...nutrientes,

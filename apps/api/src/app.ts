@@ -31,6 +31,8 @@ import { createFoodService } from "./services/foodService.js";
 import { createAlergicoService } from "./services/alergicoService.js";
 import { createFoodController } from "./controllers/foodController.js";
 import { createAlergicoController } from "./controllers/alergicoController.js";
+import { createMedidaCaseiraService } from "./services/medidaCaseiraService.js";
+import { createMedidaCaseiraController } from "./controllers/medidaCaseiraController.js";
 import { authenticate } from "./middleware/authenticate.js";
 import { requireCsrf } from "./middleware/csrf.js";
 import { createRepositories } from "./repositories/index.js";
@@ -262,11 +264,19 @@ export async function buildApp(
     audit: auditService,
   }));
 
+  const medidasCaseiras = createMedidaCaseiraController(createMedidaCaseiraService({
+    sessions: repositories.sessions,
+    medidas: repositories.medidasCaseiras,
+    nutritionists: repositories.nutritionists,
+    audit: auditService,
+  }));
+
   const meals = createMealController(createMealService({
     sessions: repositories.sessions,
     meals: repositories.meals,
     nutritionists: repositories.nutritionists,
     audit: auditService,
+    medidas: repositories.medidasCaseiras,
   }));
 
   const plans = createPlanController(createPlanService({
@@ -275,6 +285,7 @@ export async function buildApp(
     nutritionists: repositories.nutritionists,
     patients: repositories.patients,
     audit: auditService,
+    medidas: repositories.medidasCaseiras,
   }));
 
   const patientPlans = createPatientPlanController(createPatientPlanService({
@@ -284,6 +295,7 @@ export async function buildApp(
     measurements: repositories.measurements,
     nutritionists: repositories.nutritionists,
     audit: auditService,
+    medidas: repositories.medidasCaseiras,
   }));
 
   const subscriptions = createSubscriptionController(createSubscriptionService({
@@ -464,6 +476,14 @@ export async function buildApp(
     privateApp.post("/foods/:id/archive", foods.archive);
     privateApp.post("/foods/:id/restore", foods.restore);
 
+    // Medidas caseiras do alimento: padrão do sistema + pessoais da
+    // dona; cadastro pessoal para qualquer alimento (inclusive TACO).
+    privateApp.get("/foods/:id/medidas", medidasCaseiras.list);
+    privateApp.post("/foods/:id/medidas", medidasCaseiras.create);
+    privateApp.patch("/medidas/:id", medidasCaseiras.update);
+    privateApp.post("/medidas/:id/archive", medidasCaseiras.archive);
+    privateApp.post("/medidas/:id/restore", medidasCaseiras.restore);
+
     privateApp.get("/alergicos", alergicos.list);
     privateApp.post("/alergicos", alergicos.create);
 
@@ -508,6 +528,10 @@ export async function buildApp(
     adminApp.get("/admin/auditoria", audit.list);
     adminApp.post("/admin/foods/import", foods.importFoods);
     adminApp.post("/admin/foods/:id/merge", foods.merge);
+    // Curadoria de medidas caseiras: todos os cadastros e "Tornar
+    // padrão" por cópia (a original continua pessoal).
+    adminApp.get("/admin/medidas", medidasCaseiras.listTodas);
+    adminApp.post("/admin/medidas/:id/tornar-padrao", medidasCaseiras.promover);
     adminApp.get("/admin/usuarios", admin.listUsers);
     adminApp.patch("/admin/usuarios/:id/papel", admin.updateRole);
     adminApp.post("/admin/usuarios/:id/assinatura/cancelar", admin.cancelarAssinatura);
