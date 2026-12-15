@@ -598,6 +598,13 @@ function RefeicaoEditorCard({
                 receita,
                 nome: receita.nome,
                 tipo: receita.tipo,
+                // Trocar a receita não apaga a observação já digitada:
+                // ela continua visível no campo para ajustar o
+                // desencontro. Só quando o campo está vazio a descrição
+                // da receita entra como anotação inicial.
+                descricao: refeicao.descricao.trim()
+                  ? refeicao.descricao
+                  : (receita.descricao ?? ""),
               })
             }
             onClear={() =>
@@ -689,6 +696,21 @@ function RefeicaoEditorCard({
           )}
         </div>
       )}
+
+      {/* Observação da refeição: campo `descricao` gravado no modelo,
+          copiado ao aplicar no paciente e impresso no PDF. Fica fora do
+          bloco receita/livre para continuar visível (e editável) ao
+          trocar a origem ou a receita da refeição. */}
+      <div className="mt-3">
+        <InputText
+          label="Observação da refeição (opcional, sai no PDF)"
+          aria-label={`Observação de ${refeicao.nome || "refeição"}`}
+          value={refeicao.descricao}
+          onChange={(value) => onChange({ descricao: value })}
+          placeholder="Ex.: montar o prato com metade de salada"
+          maxLength={255}
+        />
+      </div>
 
       <p className="mt-3 text-[11px] text-[var(--ink-soft)]">
         {macros.energiaKcal === null

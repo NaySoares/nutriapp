@@ -700,7 +700,10 @@ export function PlanosPacienteTab({
     return lista.map((meal, ordem) => ({
       refeicaoId: meal.refeicaoId ?? undefined,
       nome: meal.nome,
-      descricao: meal.descricao ?? undefined,
+      // Observação da refeição (o texto que sai no PDF): vai sempre
+      // explícita — `null` limpa a anotação no servidor, inclusive em
+      // refeição vinculada a receita (omitir manteria a da receita).
+      descricao: meal.descricao?.trim() ? meal.descricao.trim() : null,
       tipo: meal.tipo,
       categoria: meal.categoria,
       horario: meal.horario ?? undefined,
@@ -973,6 +976,20 @@ export function PlanosPacienteTab({
               ...meal,
               itens: meal.itens.filter((item) => item.key !== itemKey),
             }),
+      ),
+    );
+  }
+
+  /**
+   * Observação/anotação da refeição: é o campo `descricao` gravado no
+   * plano e impresso no PDF logo abaixo do nome da refeição. Editar a
+   * anotação NÃO desvincula a refeição da receita — o servidor guarda o
+   * texto enviado mesmo com o vínculo (ver mealSnapshotResolver).
+   */
+  function updateMealDescricao(mealKey: string, descricao: string) {
+    atualizarMeals((current) =>
+      current.map((meal) =>
+        meal.key !== mealKey ? meal : { ...meal, descricao },
       ),
     );
   }
@@ -2083,6 +2100,26 @@ export function PlanosPacienteTab({
                 </div>
               </div>
               <div className="p-4">
+                <div className="mb-3">
+                  <label
+                    htmlFor={`observacao-${meal.key}`}
+                    className="mb-1.5 block text-[11px] font-semibold text-[var(--muted)]"
+                  >
+                    Observação da refeição (sai no PDF)
+                  </label>
+                  <input
+                    id={`observacao-${meal.key}`}
+                    aria-label={`Observação de ${meal.nome}`}
+                    type="text"
+                    maxLength={255}
+                    value={meal.descricao ?? ""}
+                    onChange={(e) =>
+                      updateMealDescricao(meal.key, e.target.value)
+                    }
+                    placeholder="Ex.: montar o prato com metade de salada"
+                    className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2 text-[12px] text-[var(--ink)] outline-none focus:border-[var(--line-strong)]"
+                  />
+                </div>
                 <div className="space-y-2">
                   {meal.itens.map((food) => {
                     if (food.refeicaoEspecial) {

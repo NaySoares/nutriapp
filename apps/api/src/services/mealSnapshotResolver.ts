@@ -119,7 +119,16 @@ export async function resolverRefeicoesParaSnapshot(
       snapshots.push({
         refeicaoId: receita.id,
         nome: receita.nome,
-        descricao: receita.descricao,
+        // A observação da refeição no plano/modelo é editável (é o texto
+        // que sai no PDF): o que veio na entrada prevalece — inclusive
+        // `null`, que limpa a anotação. Só quando o campo não veio
+        // (`undefined`) a descrição da receita entra como anotação
+        // inicial. Sem isso, salvar apagaria em silêncio a anotação
+        // digitada numa refeição vinculada a receita.
+        descricao:
+          refeicao.descricao !== undefined
+            ? refeicao.descricao
+            : receita.descricao,
         tipo: receita.tipo,
         categoria: refeicao.categoria,
         horario: refeicao.horario ?? null,

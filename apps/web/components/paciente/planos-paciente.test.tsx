@@ -2072,3 +2072,110 @@ describe("PlanosPacienteTab — PDF do plano alimentar (layout P2)", () => {
     expect(pdfMock.gerarPlanoAlimentarPdfBlob).not.toHaveBeenCalled();
   });
 });
+
+describe("PlanosPacienteTab — observação da refeição", () => {
+  function mockComObservacao() {
+    const plano = planoExemplo();
+    plano.refeicoes = plano.refeicoes.map((refeicao, index) =>
+      index === 0
+        ? {
+            ...refeicao,
+            // Vinculada a receita: editar a anotação não pode desvincular.
+            refeicaoId: "meal-1",
+            descricao: "Montar o prato com metade de salada.",
+          }
+        : refeicao,
+    );
+    apiMock.apiRequest.mockImplementation(async (url: string) => {
+      if (url === `/patients/${PACIENTE_ID}`) {
+        return { paciente: pacienteExemplo() };
+      }
+      if (url === `/patients/${PACIENTE_ID}/measurements`) {
+        return { medicoes: [medicaoExemplo()] };
+      }
+      if (url.startsWith("/patients/") && url.endsWith("/plans")) {
+        return { planos: { items: [plano], total: 1, page: 1, pageSize: 50 } };
+      }
+      if (url === "/plans/plan-1/summary") {
+        return { resumo: resumoExemplo };
+      }
+      if (url === "/plans/plan-1/meals") {
+        return { plano };
+      }
+      throw new Error(`URL não mockada: ${url}`);
+    });
+  }
+
+  it("mostra a anotação gravada no campo editável da refeição", async () => {
+    mockComObservacao();
+    render(<PlanosPacienteTab pacienteId={PACIENTE_ID} />);
+    await screen.findByText("Arroz branco");
+
+    expect(screen.getByLabelText("Observação de Café da manhã")).toHaveValue(
+      "Montar o prato com metade de salada.",
+    );
+    // Refeição sem anotação nasce com o campo vazio, também editável.
+    expect(screen.getByLabelText("Observação de Almoço")).toHaveValue("");
+  });
+
+  it("editar a observação salva no autosave sem desvincular da receita", async () => {
+    mockComObservacao();
+    render(<PlanosPacienteTab pacienteId={PACIENTE_ID} />);
+    await screen.findByText("Arroz branco");
+
+    fireEvent.change(screen.getByLabelText("Observação de Café da manhã"), {
+      target: { value: "Beber um copo de água antes." },
+    });
+
+    await waitFor(
+      () => {
+        expect(apiMock.apiRequest).toHaveBeenCalledWith(
+          "/plans/plan-1/meals",
+          expect.objectContaining({
+            method: "PUT",
+            data: expect.objectContaining({
+              refeicoes: expect.arrayContaining([
+                expect.objectContaining({
+                  nome: "Café da manhã",
+                  refeicaoId: "meal-1",
+                  descricao: "Beber um copo de água antes.",
+                }),
+              ]),
+            }),
+          }),
+        );
+      },
+      { timeout: 4000 },
+    );
+  });
+
+  it("limpar a observação envia descricao null (apaga a anotação)", async () => {
+    mockComObservacao();
+    render(<PlanosPacienteTab pacienteId={PACIENTE_ID} />);
+    await screen.findByText("Arroz branco");
+
+    fireEvent.change(screen.getByLabelText("Observação de Café da manhã"), {
+      target: { value: "" },
+    });
+
+    await waitFor(
+      () => {
+        expect(apiMock.apiRequest).toHaveBeenCalledWith(
+          "/plans/plan-1/meals",
+          expect.objectContaining({
+            method: "PUT",
+            data: expect.objectContaining({
+              refeicoes: expect.arrayContaining([
+                expect.objectContaining({
+                  nome: "Café da manhã",
+                  descricao: null,
+                }),
+              ]),
+            }),
+          }),
+        );
+      },
+      { timeout: 4000 },
+    );
+  });
+});
