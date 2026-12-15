@@ -26,6 +26,48 @@ export const mesSchema = z
   .string()
   .regex(/^\d{4}-\d{2}$/, "Use o formato AAAA-MM.");
 
+/**
+ * Código verificador do recibo (layout R1): "SALG-" + 20 caracteres
+ * base32 (A-Z, 2-7) agrupados de 4 em 4 — 100 bits aleatórios, gerados
+ * pela API com `crypto.randomBytes` e persistidos no lançamento. Não é
+ * sequencial nem enumerável; a página pública de conferência só aceita
+ * o código exato (normalização em `normalizarCodigoVerificadorRecibo`).
+ */
+export const codigoVerificadorReciboSchema = z
+  .string()
+  .regex(/^SALG(-[A-Z2-7]{4}){5}$/, "Código verificador inválido.");
+
+/**
+ * Número da NFS-e emitida por fora (prefeitura), informado à mão no
+ * financeiro. O SalgaApp não emite NFS-e — só registra a referência
+ * para o recibo citar. Texto vazio vira null (limpar o campo).
+ */
+export const nfseNumeroSchema = z
+  .string()
+  .trim()
+  .max(40, "O número da NFS-e deve ter no máximo 40 caracteres.")
+  .transform((value) => (value.length > 0 ? value : null))
+  .nullable()
+  .optional();
+
+/** Link da NFS-e (consulta na prefeitura): só http/https, vazio vira null. */
+export const nfseUrlSchema = z
+  .string()
+  .trim()
+  .max(500, "O link da NFS-e deve ter no máximo 500 caracteres.")
+  .refine((value) => {
+    if (value.length === 0) return true;
+    try {
+      const url = new URL(value);
+      return url.protocol === "http:" || url.protocol === "https:";
+    } catch {
+      return false;
+    }
+  }, "Informe um link válido (http ou https) para a NFS-e.")
+  .transform((value) => (value.length > 0 ? value : null))
+  .nullable()
+  .optional();
+
 export const lancamentoCreateSchema = z.object({
   tipo: tipoLancamentoSchema,
   descricao: z.string().trim().min(1, "Informe a descrição.").max(200),
@@ -39,6 +81,9 @@ export const lancamentoCreateSchema = z.object({
   /** Status inicial: quando ausente, nasce pendente. */
   status: statusLancamentoArmazenadoSchema.optional(),
   pacienteId: z.string().uuid().nullable().optional(),
+  /** NFS-e emitida por fora (opcional): número e link de consulta. */
+  nfseNumero: nfseNumeroSchema,
+  nfseUrl: nfseUrlSchema,
 });
 
 export const lancamentoUpdateSchema = lancamentoCreateSchema.partial().refine(
@@ -86,6 +131,13 @@ export const lancamentoRecordSchema = z.object({
   pacienteId: z.string().uuid().nullable(),
   pacienteNome: z.string().nullable(),
   agendamentoId: z.string().uuid().nullable(),
+  /**
+   * Código verificador do recibo: null até a primeira emissão do recibo
+   * (lançamentos antigos ganham o código ao emitir, e ele nunca muda).
+   */
+  codigoVerificadorRecibo: codigoVerificadorReciboSchema.nullable(),
+  nfseNumero: z.string().nullable(),
+  nfseUrl: z.string().nullable(),
   criadoEm: z.coerce.date(),
   atualizadoEm: z.coerce.date(),
 });
@@ -172,4 +224,33 @@ export const despesaRecorrenteRecordSchema = z.object({
 
 export const despesaRecorrenteListResponseSchema = z.object({
   recorrencias: z.array(despesaRecorrenteRecordSchema),
+});
+
+/** Corpo da conferência pública do recibo (sem login). */
+export const verificarReciboSchema = z.object({
+  codigo: z.string().trim().min(1).max(60),
+});
+
+/**
+ * Resposta pública mínima da conferência do recibo (LGPD): só o que já
+ * está impresso no recibo — profissional (nome com prefixo e CRN),
+ * valor, data, número do recibo e iniciais do paciente. Sem nome
+ * completo do paciente, sem descrição/categoria e sem dado de saúde.
+ * "cancelado" = o código existe, mas o lançamento deixou de ser uma
+ * receita paga (ex.: voltou para pendente); código inexistente ou de
+ * lançamento excluído responde o erro genérico, sem confirmar nada.
+ */
+export const reciboVerificadoSchema = z.object({
+  status: z.enum(["valido", "cancelado"]),
+  numero: z.string(),
+  profissionalNome: z.string(),
+  crn: z.string().nullable(),
+  valor: z.number(),
+  data: dataLancamentoSchema,
+  pacienteIniciais: z.string().nullable(),
+  nfseNumero: z.string().nullable(),
+});
+
+export const verificarReciboResponseSchema = z.object({
+  recibo: reciboVerificadoSchema,
 });

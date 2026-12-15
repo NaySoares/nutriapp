@@ -124,3 +124,47 @@ describe("horaNoFuso", () => {
     );
   });
 });
+
+import {
+  iniciaisPacienteRecibo,
+  normalizarCodigoVerificadorRecibo,
+} from "./helpers.js";
+
+describe("normalizarCodigoVerificadorRecibo", () => {
+  const canonico = "SALG-7K2P-QX4A-BCDE-FGHJ-KMNP";
+
+  it("aceita a forma canônica, minúsculas, sem hífens e sem prefixo", () => {
+    expect(normalizarCodigoVerificadorRecibo(canonico)).toBe(canonico);
+    expect(normalizarCodigoVerificadorRecibo(canonico.toLowerCase())).toBe(
+      canonico,
+    );
+    expect(normalizarCodigoVerificadorRecibo("SALG7K2PQX4ABCDEFGHJKMNP")).toBe(
+      canonico,
+    );
+    expect(normalizarCodigoVerificadorRecibo("7k2p qx4a bcde fghj kmnp")).toBe(
+      canonico,
+    );
+  });
+
+  it("recusa formato inválido (curto, longo, caractere fora do base32)", () => {
+    expect(normalizarCodigoVerificadorRecibo("SALG-7K2P-QX4A")).toBeNull();
+    expect(
+      normalizarCodigoVerificadorRecibo("SALG-7K2P-QX4A-BCDE-FGHJ-KMNP-PQRS"),
+    ).toBeNull();
+    // 0, 1, 8 e 9 não existem no alfabeto base32 usado.
+    expect(
+      normalizarCodigoVerificadorRecibo("SALG-7K2P-QX4A-BCDE-FGHJ-KMN0"),
+    ).toBeNull();
+    expect(normalizarCodigoVerificadorRecibo("")).toBeNull();
+    expect(normalizarCodigoVerificadorRecibo("recibo-123")).toBeNull();
+  });
+});
+
+describe("iniciaisPacienteRecibo", () => {
+  it("mostra só as iniciais do primeiro e do último nome", () => {
+    expect(iniciaisPacienteRecibo("Maria Clara Silva")).toBe("M. S.");
+    expect(iniciaisPacienteRecibo("Maria")).toBe("M.");
+    expect(iniciaisPacienteRecibo(null)).toBeNull();
+    expect(iniciaisPacienteRecibo("  ")).toBeNull();
+  });
+});

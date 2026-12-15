@@ -3,7 +3,7 @@ import cookie from "@fastify/cookie";
 import sensible from "@fastify/sensible";
 import multipart from "@fastify/multipart";
 import rateLimit from "@fastify/rate-limit";
-import { ASAAS_WEBHOOK_RATE_LIMIT, AUTH_RATE_LIMITS, rateLimitOptions } from "./rateLimit.js";
+import { ASAAS_WEBHOOK_RATE_LIMIT, AUTH_RATE_LIMITS, RECIBO_VERIFICACAO_RATE_LIMIT, rateLimitOptions } from "./rateLimit.js";
 import { PrismaClient } from "@prisma/client";
 import { apiErrorSchema, healthResponseSchema } from "@salgaapp/shared";
 import { sendPasswordResetEmail, sendVerificationEmail, sendExistingAccountNoticeEmail, sendEmailChangeConfirmationEmail, sendEmailChangedNotificationEmail, type EmailChangeConfirmationEmail, type EmailChangedNotificationEmail } from "./email.js";
@@ -380,6 +380,11 @@ export async function buildApp(
   // padrão do confirm — o token do link enviado ao endereço antigo é a
   // credencial e vale por 24h a partir da confirmação.
   app.post("/me/email/cancel", { config: { rateLimit: AUTH_RATE_LIMITS.emailChangeCancel } }, emailChange.cancel);
+  // Conferência pública do recibo (layout R1): sem login — o código
+  // verificador aleatório longo impresso no recibo é a credencial.
+  // Rate limit por IP contra varredura; resposta mínima (LGPD) e
+  // genérica para código inválido (ver financeService).
+  app.post("/public/recibos/verificar", { config: { rateLimit: RECIBO_VERIFICACAO_RATE_LIMIT } }, finance.verificarReciboPublico);
 
   // Rotas Privadas
   app.register(async (privateApp) => {
@@ -439,6 +444,7 @@ export async function buildApp(
     privateApp.get("/finance/summary", finance.summary);
     privateApp.get("/finance/evolution", finance.evolution);
     privateApp.patch("/finance/entries/:id", finance.update);
+    privateApp.post("/finance/entries/:id/recibo", finance.emitirRecibo);
     privateApp.delete("/finance/entries/:id", finance.remove);
     privateApp.get("/finance/recurring", finance.listRecurring);
     privateApp.post("/finance/recurring", finance.createRecurring);

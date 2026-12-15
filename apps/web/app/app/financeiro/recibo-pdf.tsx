@@ -3,6 +3,7 @@ import type {
   ResumoFinanceiro,
 } from "@salgaapp/shared";
 import type { PerfilConsultorio } from "../../../lib/pdf-cabecalho";
+import type { VerificacaoReciboPdf } from "../../../lib/recibo-verificavel";
 import { DocumentoRecibo, linhasCorpoRecibo } from "../../../lib/pdf/recibo";
 
 /** Reexportado para quem já importava o tipo daqui. */
@@ -18,14 +19,23 @@ export {
 export function montarTextoRecibo(
   entry: LancamentoFinanceiroRecord,
   perfil: PerfilConsultorio,
+  verificacao?: VerificacaoReciboPdf,
 ): string[] {
+  const codigo = verificacao?.codigo ?? entry.codigoVerificadorRecibo;
   return [
     ...linhasCorpoRecibo(entry),
+    ...(entry.nfseUrl ? [`Consulte a NFS-e em: ${entry.nfseUrl}`] : []),
     "",
-    "",
-    "________________________________________",
     perfil.nome,
     perfil.crn ? `CRN ${perfil.crn}` : "",
+    ...(codigo
+      ? [
+          "",
+          "Confira a autenticidade deste recibo na página pública de verificação com o código:",
+          codigo,
+          ...(verificacao ? [verificacao.url] : []),
+        ]
+      : []),
   ];
 }
 
@@ -40,9 +50,12 @@ export function montarTextoRecibo(
 export async function gerarReciboPdf(
   entry: LancamentoFinanceiroRecord,
   perfil: PerfilConsultorio,
+  verificacao?: VerificacaoReciboPdf,
 ): Promise<Blob> {
   const { pdf } = await import("@react-pdf/renderer");
-  return pdf(<DocumentoRecibo entry={entry} perfil={perfil} />).toBlob();
+  return pdf(
+    <DocumentoRecibo entry={entry} perfil={perfil} verificacao={verificacao} />,
+  ).toBlob();
 }
 
 /**

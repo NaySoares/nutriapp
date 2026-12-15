@@ -44,6 +44,15 @@ export const AUTH_RATE_LIMITS = {
  * são espaçados), então um evento válido nunca é rejeitado pelo
  * limite — quem passa dele é tráfego abusivo, que recebe 429.
  */
+/**
+ * Conferência pública do recibo (layout R1): rota sem login cujo
+ * código tem 100 bits — adivinhar é inviável, o limite é contra
+ * varredura/enumeração e inundação. 30 conferências por IP a cada 15
+ * minutos cobrem uso legítimo (QR escaneado, código digitado com
+ * erro, rede compartilhada de clínica) sem deixar varredura correr.
+ */
+export const RECIBO_VERIFICACAO_RATE_LIMIT = { max: 30, timeWindow: "15 minutes" } as const;
+
 export const ASAAS_WEBHOOK_RATE_LIMIT = { max: 300, timeWindow: "1 minute" } as const;
 
 type RateLimitError = Error & { statusCode: number; codigo: string };

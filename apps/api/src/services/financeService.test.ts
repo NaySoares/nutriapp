@@ -16,7 +16,7 @@ import type { FinanceRepository } from "../repositories/financeRepository.js";
 import type { PatientRepository } from "../repositories/patientRepository.js";
 import type { SettingsRepository } from "../repositories/settingsRepository.js";
 import type { AuditRecorder } from "./auditService.js";
-import { createFinanceService } from "./financeService.js";
+import { createFinanceService, gerarCodigoVerificadorRecibo } from "./financeService.js";
 
 const OWNER_ID = "owner-id";
 const SESSION_ID = "session-id";
@@ -38,6 +38,9 @@ function lancamentoRecord(
     pacienteId: "patient-id",
     pacienteNome: "Maria Silva",
     agendamentoId: null,
+    codigoVerificadorRecibo: null,
+    nfseNumero: null,
+    nfseUrl: null,
     criadoEm: new Date("2026-12-05T10:00:00.000Z"),
     atualizadoEm: new Date("2026-12-05T10:00:00.000Z"),
     ...overrides,
@@ -89,6 +92,8 @@ function lancamentosMock(
     updateRecorrencia: async () => recorrenciaRecord(),
     deleteRecorrencia: async () => true,
     garantirLancamentoRecorrente: async () => lancamentoRecord(),
+    garantirCodigoVerificadorRecibo: async () => lancamentoRecord(),
+    findReciboPorCodigoVerificador: async () => null,
     ...overrides,
   };
 }
@@ -780,5 +785,120 @@ describe("financeService em modo persona", () => {
     const result = await service.create(SESSION_ID, createInput(), ALVO_ID);
 
     expect(result).toEqual({ success: false, reason: "PERSONA_INVALIDA" });
+  });
+});
+
+describe("financeService — recibo verificável (layout R1)", () => {
+  it("gera código aleatório longo no formato agrupado, sem repetir", () => {
+    const codigos = new Set(
+      Array.from({ length: 200 }, () => gerarCodigoVerificadorRecibo()),
+    );
+    expect(codigos.size).toBe(200);
+    for (const codigo of codigos) {
+      expect(codigo).toMatch(/^SALG(-[A-Z2-7]{4}){5}$/);
+    }
+  });
+
+  it("emitirRecibo garante o código e devolve o lançamento com ele", async () => {
+    const comCodigo = lancamentoRecord({
+      codigoVerificadorRecibo: "SALG-7K2P-QX4A-BCDE-FGHJ-KMNP",
+    });
+    const garantirCodigoVerificadorRecibo = vi.fn(async () => comCodigo);
+    const service = serviceWith({
+      lancamentos: lancamentosMock({ garantirCodigoVerificadorRecibo }),
+    });
+
+    const result = await service.emitirRecibo(SESSION_ID, "lancamento-id");
+
+    expect(result).toEqual({ success: true, data: comCodigo });
+    expect(garantirCodigoVerificadorRecibo).toHaveBeenCalledWith(
+      OWNER_ID,
+      "lancamento-id",
+      expect.any(Function),
+      expect.any(String),
+    );
+  });
+
+  it("emitirRecibo recusa despesa e receita não paga, e lançamento de outro dono", async () => {
+    const despesa = serviceWith({
+      lancamentos: lancamentosMock({
+        findLancamento: async () => lancamentoRecord({ tipo: "despesa" }),
+      }),
+    });
+    expect(await despesa.emitirRecibo(SESSION_ID, "lancamento-id")).toEqual({
+      success: false,
+      reason: "RECIBO_INDISPONIVEL",
+    });
+
+    const pendente = serviceWith({
+      lancamentos: lancamentosMock({
+        findLancamento: async () => lancamentoRecord({ status: "pendente" }),
+      }),
+    });
+    expect(await pendente.emitirRecibo(SESSION_ID, "lancamento-id")).toEqual({
+      success: false,
+      reason: "RECIBO_INDISPONIVEL",
+    });
+
+    const outroDono = serviceWith({
+      lancamentos: lancamentosMock({ findLancamento: async () => null }),
+    });
+    expect(await outroDono.emitirRecibo(SESSION_ID, "lancamento-id")).toEqual({
+      success: false,
+      reason: "NOT_FOUND",
+    });
+  });
+
+  it("verificarReciboPublico devolve o mínimo, com iniciais e status válido", async () => {
+    const service = serviceWith({
+      lancamentos: lancamentosMock({
+        findReciboPorCodigoVerificador: async () => ({
+          id: "abc12345-0000-0000-0000-000000000000",
+          tipo: "receita" as const,
+          valor: 250,
+          data: "2026-12-05",
+          status: "pago" as const,
+          pacienteNome: "Maria Clara Silva",
+          nfseNumero: "000123",
+          profissionalNome: "Ana Nutri",
+          profissionalPrefixoNome: "dra" as const,
+          profissionalCrn: "123456",
+        }),
+      }),
+    });
+
+    const result = await service.verificarReciboPublico(
+      "salg7k2pqx4abcdefghjkmnp",
+    );
+
+    expect(result).toEqual({
+      success: true,
+      data: {
+        status: "valido",
+        numero: "abc12345",
+        profissionalNome: "Dra. Ana Nutri",
+        crn: "123456",
+        valor: 250,
+        data: "2026-12-05",
+        pacienteIniciais: "M. S.",
+        nfseNumero: "000123",
+      },
+    });
+  });
+
+  it("código malformado nem consulta o banco; inexistente é o mesmo genérico", async () => {
+    const findReciboPorCodigoVerificador = vi.fn(async () => null);
+    const service = serviceWith({
+      lancamentos: lancamentosMock({ findReciboPorCodigoVerificador }),
+    });
+
+    expect(await service.verificarReciboPublico("123")).toEqual({
+      success: false,
+      reason: "RECIBO_NAO_ENCONTRADO",
+    });
+    expect(findReciboPorCodigoVerificador).not.toHaveBeenCalled();
+    expect(
+      await service.verificarReciboPublico("SALG-ZZZZ-ZZZZ-ZZZZ-ZZZZ-ZZZZ"),
+    ).toEqual({ success: false, reason: "RECIBO_NAO_ENCONTRADO" });
   });
 });

@@ -31,6 +31,9 @@ function lancamento(
     pacienteId: "patient-1",
     pacienteNome: "Maria Silva",
     agendamentoId: "appointment-1",
+    codigoVerificadorRecibo: null,
+    nfseNumero: null,
+    nfseUrl: null,
     criadoEm: new Date("2026-12-05T10:00:00.000Z"),
     atualizadoEm: new Date("2026-12-05T10:00:00.000Z"),
     ...overrides,
@@ -94,6 +97,28 @@ describe("montarTextoRecibo", () => {
     expect(texto).not.toContain("CRN");
   });
 
+  it("cita a NFS-e e o código verificador, sem linha de assinatura", () => {
+    const texto = montarTextoRecibo(
+      lancamento({
+        nfseNumero: "000123",
+        nfseUrl: "https://nfse.exemplo.gov.br/consulta/000123",
+        codigoVerificadorRecibo: "SALG-7K2P-QX4A-BCDE-FGHJ-KMNP",
+      }),
+      { nome: "Ana Nutri", crn: "123456" },
+      {
+        codigo: "SALG-7K2P-QX4A-BCDE-FGHJ-KMNP",
+        url: "https://app.exemplo.com.br/verificar-recibo/?codigo=SALG-7K2P-QX4A-BCDE-FGHJ-KMNP",
+        qrDataUrl: "data:image/png;base64,AAAA",
+      },
+    ).join("\n");
+    expect(texto).toContain("Referente à NFS-e nº 000123.");
+    expect(texto).toContain(
+      "Consulte a NFS-e em: https://nfse.exemplo.gov.br/consulta/000123",
+    );
+    expect(texto).toContain("SALG-7K2P-QX4A-BCDE-FGHJ-KMNP");
+    expect(texto).not.toContain("____");
+  });
+
   it("sem paciente usa 'o paciente'", () => {
     const texto = montarTextoRecibo(
       lancamento({ pacienteNome: null }),
@@ -144,9 +169,21 @@ describe("gerarReciboPdf", () => {
     expect(String.fromCharCode(...inicio)).toBe("%PDF-");
   });
 
-  it("inclui os dados do recibo, o texto da declaração e a assinatura", async () => {
+  it("inclui os dados, a declaração, o código verificador e a NFS-e, sem assinatura", async () => {
+    const { montarVerificacaoRecibo } = await import(
+      "../../../lib/recibo-verificavel"
+    );
+    const entry = lancamento({
+      nfseNumero: "000123",
+      nfseUrl: "https://nfse.exemplo.gov.br/consulta/000123",
+      codigoVerificadorRecibo: "SALG-7K2P-QX4A-BCDE-FGHJ-KMNP",
+    });
+    const verificacao = await montarVerificacaoRecibo(
+      "SALG-7K2P-QX4A-BCDE-FGHJ-KMNP",
+      "https://app.exemplo.com.br",
+    );
     const texto = await textoDoPdf(
-      <DocumentoRecibo entry={lancamento()} perfil={perfil} />,
+      <DocumentoRecibo entry={entry} perfil={perfil} verificacao={verificacao} />,
     );
 
     expect(texto).toContain("Recibo");
@@ -160,6 +197,11 @@ describe("gerarReciboPdf", () => {
     expect(texto).toContain("E, por ser verdade, firmo o presente recibo.");
     expect(texto).toContain("Ana Nutri");
     expect(texto).toContain("CRN 123456");
+    expect(texto).toContain("Referente à NFS-e nº 000123.");
+    expect(texto).toContain("Confira a autenticidade deste recibo");
+    expect(texto).toContain("SALG-7K2P-QX4A-BCDE-FGHJ-KMNP");
+    expect(texto).toContain("verificar-recibo");
+    expect(texto).not.toContain("____");
     expect(texto).toContain("Recibo gerado pelo SalgaApp em");
   });
 });

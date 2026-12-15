@@ -102,6 +102,9 @@ function lancamentoRecord(
     pacienteId: "patient-1",
     pacienteNome: "Maria Silva",
     agendamentoId: null,
+    codigoVerificadorRecibo: null,
+    nfseNumero: null,
+    nfseUrl: null,
     criadoEm: new Date("2026-12-01T10:00:00.000Z"),
     atualizadoEm: new Date("2026-12-01T10:00:00.000Z"),
     ...overrides,
@@ -408,6 +411,8 @@ function lancamentosMock(items: LancamentoFinanceiroRecord[]): FinanceRepository
     updateRecorrencia: async () => lancamentoRecord() as never,
     deleteRecorrencia: async () => true,
     garantirLancamentoRecorrente: async () => lancamentoRecord(),
+    garantirCodigoVerificadorRecibo: async () => lancamentoRecord(),
+    findReciboPorCodigoVerificador: async () => null,
   } as unknown as FinanceRepository;
 }
 
