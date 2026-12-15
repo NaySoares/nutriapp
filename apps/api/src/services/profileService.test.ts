@@ -46,6 +46,9 @@ function nutritionistsMock(
       bloqueadoEm: null,
       bloqueioMotivo: null,
       deveTrocarSenhaEm: null,
+      deletadoEm: null,
+      ultimoLoginEm: null,
+      restauradaEm: null,
       emailVerificadoEm: null,
       criadoEm: new Date(),
       atualizadoEm: new Date(),
@@ -58,6 +61,8 @@ function nutritionistsMock(
       crn: null,
       logoPath: null,
       papel: "NUTRICIONISTA",
+      deletadoEm: null,
+      restauradaEm: null,
     }),
     resetPasswordToDefault: async () => ({
       id: OWNER_ID,
@@ -69,6 +74,9 @@ function nutritionistsMock(
       bloqueadoEm: null,
       bloqueioMotivo: null,
       deveTrocarSenhaEm: new Date(),
+      deletadoEm: null,
+      ultimoLoginEm: null,
+      restauradaEm: null,
       criadoEm: new Date(),
       atualizadoEm: new Date(),
       assinatura: null,
@@ -83,6 +91,8 @@ function nutritionistsMock(
       crn: "CRN-1",
       logoPath: null,
       papel: "NUTRICIONISTA",
+      deletadoEm: null,
+      restauradaEm: null,
     }),
     updateProfile: async () => ({
       id: OWNER_ID,
@@ -92,6 +102,8 @@ function nutritionistsMock(
       crn: "CRN-1",
       logoPath: null,
       papel: "NUTRICIONISTA",
+      deletadoEm: null,
+      restauradaEm: null,
     }),
     updateLogoPath: async (_id: string, logoPath: string | null) => ({
       id: OWNER_ID,
@@ -101,6 +113,8 @@ function nutritionistsMock(
       crn: "CRN-1",
       logoPath,
       papel: "NUTRICIONISTA",
+      deletadoEm: null,
+      restauradaEm: null,
     }),
     listAllWithSubscription: async () => [],
     countAllWithSubscription: async () => 0,
@@ -121,6 +135,9 @@ function nutritionistsMock(
       bloqueadoEm: null,
       bloqueioMotivo: null,
       deveTrocarSenhaEm: null,
+      deletadoEm: null,
+      ultimoLoginEm: null,
+      restauradaEm: null,
       emailVerificadoEm: null,
       criadoEm: new Date(),
       atualizadoEm: new Date(),
@@ -136,6 +153,9 @@ function nutritionistsMock(
       bloqueadoEm: new Date(),
       bloqueioMotivo: motivo,
       deveTrocarSenhaEm: null,
+      deletadoEm: null,
+      ultimoLoginEm: null,
+      restauradaEm: null,
       emailVerificadoEm: null,
       criadoEm: new Date(),
       atualizadoEm: new Date(),
@@ -151,11 +171,17 @@ function nutritionistsMock(
       bloqueadoEm: null,
       bloqueioMotivo: null,
       deveTrocarSenhaEm: null,
+      deletadoEm: null,
+      ultimoLoginEm: null,
+      restauradaEm: null,
       emailVerificadoEm: null,
       criadoEm: new Date(),
       atualizadoEm: new Date(),
       assinatura: null,
     }),
+    registrarUltimoLogin: async (id: string) => ({ id }),
+    listContasApagadas: async () => [],
+    listContasInativas: async () => [],
     ...overrides,
   };
 }
@@ -246,6 +272,8 @@ describe("profileService.updateProfile", () => {
           crn: "CRN-1",
           logoPath: null,
           papel: "NUTRICIONISTA",
+          deletadoEm: null,
+          restauradaEm: null,
         }),
       }),
       settings: settingsMock(),
@@ -282,6 +310,8 @@ describe("profileService.updateProfile", () => {
             crn: "CRN-1",
             logoPath: null,
             papel: "NUTRICIONISTA" as const,
+            deletadoEm: null,
+            restauradaEm: null,
           };
         },
       }),
@@ -344,6 +374,8 @@ describe("profileService.uploadLogo", () => {
             crn: "CRN-1",
             logoPath,
             papel: "NUTRICIONISTA",
+            deletadoEm: null,
+            restauradaEm: null,
           };
         },
       }),
@@ -407,6 +439,8 @@ describe("profileService.getLogo", () => {
           crn: "CRN-1",
           logoPath: "logos/owner-id/logo.jpg",
           papel: "NUTRICIONISTA",
+          deletadoEm: null,
+          restauradaEm: null,
         }),
       }),
       settings: settingsMock(),
@@ -446,6 +480,8 @@ describe("profileService.removeLogo", () => {
           crn: "CRN-1",
           logoPath: "logos/owner-id/logo-antiga.jpg",
           papel: "NUTRICIONISTA",
+          deletadoEm: null,
+          restauradaEm: null,
         }),
         updateLogoPath: async (_id: string, logoPath: string | null) => {
           persisted.push(logoPath);
@@ -457,6 +493,8 @@ describe("profileService.removeLogo", () => {
             crn: "CRN-1",
             logoPath,
             papel: "NUTRICIONISTA",
+            deletadoEm: null,
+            restauradaEm: null,
           };
         },
       }),
@@ -841,6 +879,8 @@ describe("profileService — auditoria", () => {
           crn: "CRN-1",
           logoPath: null,
           papel: "NUTRICIONISTA",
+          deletadoEm: null,
+          restauradaEm: null,
         }),
       },
     });
@@ -980,12 +1020,16 @@ describe("profileService.getAcesso", () => {
       bloqueadoEm: Date | null;
       bloqueioMotivo: string | null;
       deveTrocarSenhaEm: Date | null;
+      deletadoEm: Date | null;
+      ultimoLoginEm: Date | null;
+      restauradaEm: Date | null;
       criadoEm: Date;
       atualizadoEm: Date;
       assinatura: {
         planoId: string;
         status: "ativa" | "inadimplente" | "cancelada" | "teste" | "vip";
         currentPeriodEnd: Date | null;
+        cancelAtPeriodEnd: boolean;
         cancelamentoMotivo: string | null;
         trialInicioEm: Date | null;
         trialFimEm: Date | null;
@@ -1012,12 +1056,16 @@ describe("profileService.getAcesso", () => {
     bloqueadoEm: null,
     bloqueioMotivo: null,
     deveTrocarSenhaEm: null,
+    deletadoEm: null,
+    ultimoLoginEm: null,
+    restauradaEm: null,
     criadoEm: new Date(),
     atualizadoEm: new Date(),
     assinatura: {
       planoId: "unico",
       status: "ativa" as const,
       currentPeriodEnd: null,
+      cancelAtPeriodEnd: false,
       cancelamentoMotivo: null,
       trialInicioEm: null,
       trialFimEm: null,
@@ -1042,6 +1090,7 @@ describe("profileService.getAcesso", () => {
       bloqueado: false,
       assinaturaCancelada: false,
       deveTrocarSenha: false,
+      somenteLeitura: false,
     });
   });
 
@@ -1051,12 +1100,16 @@ describe("profileService.getAcesso", () => {
       bloqueadoEm: new Date("2026-12-10T10:00:00.000Z"),
       bloqueioMotivo: "Uso indevido da conta.",
       deveTrocarSenhaEm: null,
+      deletadoEm: null,
+      ultimoLoginEm: null,
+      restauradaEm: null,
     });
 
     await expect(service.getAcesso(SESSION_ID)).resolves.toEqual({
       bloqueado: true,
       assinaturaCancelada: false,
       deveTrocarSenha: false,
+      somenteLeitura: false,
     });
   });
 
@@ -1067,6 +1120,7 @@ describe("profileService.getAcesso", () => {
         planoId: "unico",
         status: "cancelada" as const,
         currentPeriodEnd: null,
+        cancelAtPeriodEnd: false,
         cancelamentoMotivo: "Inadimplência reiterada.",
         trialInicioEm: null,
         trialFimEm: null,
@@ -1077,6 +1131,7 @@ describe("profileService.getAcesso", () => {
       bloqueado: false,
       assinaturaCancelada: true,
       deveTrocarSenha: false,
+      somenteLeitura: false,
     });
   });
 
@@ -1084,12 +1139,16 @@ describe("profileService.getAcesso", () => {
     const service = serviceWithRow({
       ...baseRow,
       deveTrocarSenhaEm: new Date("2026-12-11T10:00:00.000Z"),
+      deletadoEm: null,
+      ultimoLoginEm: null,
+      restauradaEm: null,
     });
 
     await expect(service.getAcesso(SESSION_ID)).resolves.toEqual({
       bloqueado: false,
       assinaturaCancelada: false,
       deveTrocarSenha: true,
+      somenteLeitura: false,
     });
   });
 });
@@ -1112,6 +1171,8 @@ describe("profileService em modo persona", () => {
             crn: null,
             logoPath: null,
             papel: "ADMINISTRADOR" as const,
+            deletadoEm: null,
+            restauradaEm: null,
           };
         if (id === ALVO_ID)
           return {
@@ -1122,6 +1183,8 @@ describe("profileService em modo persona", () => {
             crn: "CRN-3 12345",
             logoPath: null,
             papel: "NUTRICIONISTA" as const,
+            deletadoEm: null,
+            restauradaEm: null,
           };
         return null;
       },
@@ -1170,6 +1233,8 @@ describe("profileService em modo persona", () => {
       crn: "CRN-3 12345",
       logoPath: null,
       papel: "NUTRICIONISTA" as const,
+      deletadoEm: null,
+      restauradaEm: null,
     }));
     const serviceComUpdate = createProfileService({
       sessions: sessionsMock(ADMIN_ID),

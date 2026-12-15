@@ -34,6 +34,10 @@ export const AUTH_RATE_LIMITS = {
   emailChangeCancel: { max: 10, timeWindow: "15 minutes" },
   /** Renovação de sessão: limite folgado, só contra cliente com defeito. */
   refresh: { max: 60, timeWindow: "15 minutes" },
+  /** Tentativa de adivinhar o token de restauração de conta: mesmo limite do reset. */
+  restaurarConta: { max: 10, timeWindow: "15 minutes" },
+  /** Deletar a conta exige a senha atual: limite contra força bruta da senha com sessão aberta. */
+  deletarConta: { max: 5, timeWindow: "15 minutes" },
 } as const;
 
 /**

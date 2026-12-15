@@ -1,6 +1,8 @@
 import type { FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
 import {
+  adminContasApagadasResponseSchema,
+  adminContasInativasResponseSchema,
   adminBroadcastCreateSchema,
   adminBroadcastListQuerySchema,
   adminFinanceiroQuerySchema,
@@ -81,6 +83,22 @@ export function createAdminController(deps: {
         );
       }
       return reply.send(result.data);
+    },
+
+    // Contas apagadas pelo usuário (soft-delete), com dias desde a
+    // exclusão. Só conferência — sem exclusão permanente.
+    listarContasApagadas: async (request: FastifyRequest, reply: FastifyReply) => {
+      const result = await service.listarContasApagadas(requireSession(request));
+      if (!result.success) return sendErrorReply(result, reply);
+      return reply.send(adminContasApagadasResponseSchema.parse(result.data));
+    },
+
+    // Contas inativas: sem login há pelo menos 10 dias, contando os
+    // dias (cadastro como referência de quem nunca logou).
+    listarContasInativas: async (request: FastifyRequest, reply: FastifyReply) => {
+      const result = await service.listarContasInativas(requireSession(request));
+      if (!result.success) return sendErrorReply(result, reply);
+      return reply.send(adminContasInativasResponseSchema.parse(result.data));
     },
 
     metrics: async (request: FastifyRequest, reply: FastifyReply) => {

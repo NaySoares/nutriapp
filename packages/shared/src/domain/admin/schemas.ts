@@ -575,3 +575,61 @@ export const emailBroadcastCreateResponseSchema = z.object({
 export type EmailBroadcastCreateResponse = z.infer<
   typeof emailBroadcastCreateResponseSchema
 >;
+
+/**
+ * Conta apagada na lista do admin (GET /admin/contas/apagadas): a
+ * conta foi encerrada pelo próprio usuário (soft-delete, dados
+ * mantidos) e pode ser restaurada por ele ao se cadastrar de novo com
+ * o mesmo e-mail. Não há exclusão permanente nesta versão.
+ */
+export const adminContaApagadaSchema = z.object({
+  id: z.string().uuid(),
+  nome: z.string(),
+  email: z.string().email(),
+  criadoEm: z.string().datetime({ offset: true }),
+  deletadoEm: z.string().datetime({ offset: true }),
+  /** Dias inteiros desde a exclusão (0 = hoje). */
+  diasDesdeExclusao: z.number().int().min(0),
+  statusPagamento: statusAssinaturaSchema,
+});
+
+export type AdminContaApagada = z.infer<typeof adminContaApagadaSchema>;
+
+/** Resposta de GET /admin/contas/apagadas. */
+export const adminContasApagadasResponseSchema = z.object({
+  contas: z.array(adminContaApagadaSchema),
+});
+
+export type AdminContasApagadasResponse = z.infer<
+  typeof adminContasApagadasResponseSchema
+>;
+
+/**
+ * Conta inativa na lista do admin (GET /admin/contas/inativas):
+ * nutricionista sem login há pelo menos 10 dias. `ultimoLoginEm` é
+ * null em quem nunca teve login registrado (contas de antes da
+ * coluna): nesses casos a contagem parte do cadastro (`criadoEm`) e
+ * `nuncaLogou` avisa a tela. Contas apagadas não entram aqui.
+ */
+export const adminContaInativaSchema = z.object({
+  id: z.string().uuid(),
+  nome: z.string(),
+  email: z.string().email(),
+  criadoEm: z.string().datetime({ offset: true }),
+  ultimoLoginEm: z.string().datetime({ offset: true }).nullable(),
+  nuncaLogou: z.boolean(),
+  /** Dias inteiros sem login (da referência: último login ou cadastro). */
+  diasSemLogin: z.number().int().min(0),
+  statusPagamento: statusAssinaturaSchema,
+});
+
+export type AdminContaInativa = z.infer<typeof adminContaInativaSchema>;
+
+/** Resposta de GET /admin/contas/inativas. */
+export const adminContasInativasResponseSchema = z.object({
+  contas: z.array(adminContaInativaSchema),
+});
+
+export type AdminContasInativasResponse = z.infer<
+  typeof adminContasInativasResponseSchema
+>;

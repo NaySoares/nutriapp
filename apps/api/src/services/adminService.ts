@@ -2,6 +2,8 @@ import {
   PLANOS_ASSINATURA,
   nomeComPrefixo,
   statusAssinaturaEfetivo,
+  type AdminContaApagada,
+  type AdminContaInativa,
   type AdminFinanceiroQuery,
   type AdminFinanceiroResponse,
   type AdminMetricasResponse,
@@ -123,6 +125,17 @@ function statusEfetivoDaLinha(
     agora,
   );
 }
+
+/** Dias inteiros entre uma data passada e agora (0 = hoje). */
+export function diasDesde(data: Date, agora = new Date()): number {
+  return Math.max(
+    0,
+    Math.floor((agora.getTime() - data.getTime()) / 86_400_000),
+  );
+}
+
+/** Limite da lista de inativas: sem login há pelo menos 10 dias. */
+export const DIAS_INATIVIDADE = 10;
 
 function rotuloPapel(papel: "NUTRICIONISTA" | "ADMINISTRADOR"): string {
   return papel === "ADMINISTRADOR" ? "Administrador" : "Nutricionista";
@@ -772,6 +785,76 @@ export function createAdminService({
       };
     },
 
+    /**
+     * Contas apagadas (soft-delete pelo usuário), com os dias desde a
+     * exclusão. Só conferência: não há exclusão permanente nesta
+     * versão, e a volta é pelo próprio usuário (restaurar ou começar
+     * do zero ao se cadastrar com o mesmo e-mail).
+     */
+    async listarContasApagadas(
+      sessionId: string
+    ): Promise<AdminServiceResult<{ contas: AdminContaApagada[] }>> {
+      const admin = await requireAdmin(sessionId);
+      if (!admin.success) return admin;
+      const agora = new Date();
+      const rows = await nutritionists.listContasApagadas();
+      return {
+        success: true,
+        data: {
+          contas: rows
+            .filter((row) => row.deletadoEm !== null)
+            .map((row) => ({
+              id: row.id,
+              nome: nomeExibicao(row),
+              email: row.email,
+              criadoEm: row.criadoEm.toISOString(),
+              deletadoEm: (row.deletadoEm as Date).toISOString(),
+              diasDesdeExclusao: diasDesde(row.deletadoEm as Date, agora),
+              statusPagamento: statusEfetivoDaLinha(row, agora),
+            })),
+        },
+      };
+    },
+
+    /**
+     * Contas inativas: nutricionistas sem login há pelo menos 10
+     * dias, contando os dias. Sem login registrado (contas de antes
+     * da coluna `ultimo_login_em`), a contagem parte do cadastro e
+     * `nuncaLogou` avisa a tela. Contas apagadas ficam fora.
+     */
+    async listarContasInativas(
+      sessionId: string
+    ): Promise<AdminServiceResult<{ contas: AdminContaInativa[] }>> {
+      const admin = await requireAdmin(sessionId);
+      if (!admin.success) return admin;
+      const agora = new Date();
+      const limite = new Date(
+        agora.getTime() - DIAS_INATIVIDADE * 86_400_000
+      );
+      const rows = await nutritionists.listContasInativas(limite);
+      const contas = rows
+        .filter((row) => row.deletadoEm === null)
+        .sort(
+          (a, b) =>
+            (a.ultimoLoginEm ?? a.criadoEm).getTime() -
+            (b.ultimoLoginEm ?? b.criadoEm).getTime()
+        )
+        .map((row) => ({
+          id: row.id,
+          nome: nomeExibicao(row),
+          email: row.email,
+          criadoEm: row.criadoEm.toISOString(),
+          ultimoLoginEm: row.ultimoLoginEm
+            ? row.ultimoLoginEm.toISOString()
+            : null,
+          nuncaLogou: row.ultimoLoginEm === null,
+          diasSemLogin: diasDesde(row.ultimoLoginEm ?? row.criadoEm, agora),
+          statusPagamento: statusEfetivoDaLinha(row, agora),
+        }))
+        .filter((conta) => conta.diasSemLogin >= DIAS_INATIVIDADE);
+      return { success: true, data: { contas } };
+    },
+
     async updateRole(
       sessionId: string,
       targetId: string,
@@ -782,7 +865,9 @@ export function createAdminService({
       const ownerId = admin.ownerId;
 
       const target = await nutritionists.findWithSubscription(targetId);
-      if (!target) return { success: false, reason: "NOT_FOUND" };
+      // Conta deletada não recebe ação do admin (papel, assinatura,
+      // bloqueio, reset): ela só aparece na lista de contas apagadas.
+      if (!target || target.deletadoEm) return { success: false, reason: "NOT_FOUND" };
 
       if (target.id === ownerId) {
         return {
@@ -841,7 +926,9 @@ export function createAdminService({
       const ownerId = admin.ownerId;
 
       const target = await nutritionists.findWithSubscription(targetId);
-      if (!target) return { success: false, reason: "NOT_FOUND" };
+      // Conta deletada não recebe ação do admin (papel, assinatura,
+      // bloqueio, reset): ela só aparece na lista de contas apagadas.
+      if (!target || target.deletadoEm) return { success: false, reason: "NOT_FOUND" };
 
       if (target.id === ownerId) {
         return {
@@ -893,7 +980,9 @@ export function createAdminService({
       const ownerId = admin.ownerId;
 
       const target = await nutritionists.findWithSubscription(targetId);
-      if (!target) return { success: false, reason: "NOT_FOUND" };
+      // Conta deletada não recebe ação do admin (papel, assinatura,
+      // bloqueio, reset): ela só aparece na lista de contas apagadas.
+      if (!target || target.deletadoEm) return { success: false, reason: "NOT_FOUND" };
 
       if (target.id === ownerId) {
         return {
@@ -938,7 +1027,9 @@ export function createAdminService({
       const ownerId = admin.ownerId;
 
       const target = await nutritionists.findWithSubscription(targetId);
-      if (!target) return { success: false, reason: "NOT_FOUND" };
+      // Conta deletada não recebe ação do admin (papel, assinatura,
+      // bloqueio, reset): ela só aparece na lista de contas apagadas.
+      if (!target || target.deletadoEm) return { success: false, reason: "NOT_FOUND" };
 
       if (target.id === ownerId) {
         return {
@@ -984,7 +1075,9 @@ export function createAdminService({
       const ownerId = admin.ownerId;
 
       const target = await nutritionists.findWithSubscription(targetId);
-      if (!target) return { success: false, reason: "NOT_FOUND" };
+      // Conta deletada não recebe ação do admin (papel, assinatura,
+      // bloqueio, reset): ela só aparece na lista de contas apagadas.
+      if (!target || target.deletadoEm) return { success: false, reason: "NOT_FOUND" };
 
       if (target.id === ownerId) {
         return {
@@ -1046,7 +1139,9 @@ export function createAdminService({
       const ownerId = admin.ownerId;
 
       const target = await nutritionists.findWithSubscription(targetId);
-      if (!target) return { success: false, reason: "NOT_FOUND" };
+      // Conta deletada não recebe ação do admin (papel, assinatura,
+      // bloqueio, reset): ela só aparece na lista de contas apagadas.
+      if (!target || target.deletadoEm) return { success: false, reason: "NOT_FOUND" };
 
       if (target.bloqueadoEm === null) {
         return {
@@ -1119,7 +1214,9 @@ export function createAdminService({
       const ownerId = admin.ownerId;
 
       const target = await nutritionists.findWithSubscription(targetId);
-      if (!target) return { success: false, reason: "NOT_FOUND" };
+      // Conta deletada não recebe ação do admin (papel, assinatura,
+      // bloqueio, reset): ela só aparece na lista de contas apagadas.
+      if (!target || target.deletadoEm) return { success: false, reason: "NOT_FOUND" };
 
       if (target.id === ownerId) {
         return {
@@ -1296,7 +1393,7 @@ export function createAdminService({
         const alvo = await nutritionists.findWithSubscription(
           input.destino.nutricionistaId
         );
-        if (!alvo) return { success: false, reason: "NOT_FOUND" };
+        if (!alvo || alvo.deletadoEm) return { success: false, reason: "NOT_FOUND" };
         if (alvo.id === ownerId) {
           return {
             success: false,
@@ -1433,7 +1530,7 @@ export function createAdminService({
       const ownerId = admin.ownerId;
 
       const alvo = await nutritionists.findWithSubscription(nutricionistaId);
-      if (!alvo) return { success: false, reason: "NOT_FOUND" };
+      if (!alvo || alvo.deletadoEm) return { success: false, reason: "NOT_FOUND" };
       if (alvo.id === ownerId) {
         return {
           success: false,

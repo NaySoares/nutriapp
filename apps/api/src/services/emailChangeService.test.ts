@@ -45,6 +45,8 @@ function nutritionistsMock(
       crn: null,
       logoPath: null,
       papel: "NUTRICIONISTA" as const,
+      deletadoEm: null,
+      restauradaEm: null,
     }),
     resetPasswordToDefault: async () => ({} as never),
     clearDeveTrocarSenha: async () => ({ id: OWNER_ID }),
@@ -56,6 +58,8 @@ function nutritionistsMock(
       crn: null,
       logoPath: null,
       papel: "NUTRICIONISTA" as const,
+      deletadoEm: null,
+      restauradaEm: null,
     }),
     updateProfile: async () => ({} as never),
     updateLogoPath: async () => ({} as never),
@@ -68,6 +72,9 @@ function nutritionistsMock(
     updatePapel: async () => ({} as never),
     bloquear: async () => ({} as never),
     desbloquear: async () => ({} as never),
+    registrarUltimoLogin: async (id: string) => ({ id }),
+    listContasApagadas: async () => [],
+    listContasInativas: async () => [],
     ...overrides,
   };
 }
@@ -201,6 +208,9 @@ describe("requestEmailChange", () => {
           bloqueadoEm: null,
           bloqueioMotivo: null,
           deveTrocarSenhaEm: null,
+          deletadoEm: null,
+          ultimoLoginEm: null,
+          restauradaEm: null,
           emailVerificadoEm: null,
           assinatura: null,
         }),
@@ -255,6 +265,8 @@ describe("confirmEmailChange", () => {
       crn: null,
       logoPath: null,
       papel: "NUTRICIONISTA" as const,
+      deletadoEm: null,
+      restauradaEm: null,
     }));
     const markEmailVerified = vi.fn(async (id: string) => ({ id }));
     const revokeSessions = vi.fn(async () => 2);
@@ -336,6 +348,8 @@ describe("confirmEmailChange", () => {
       crn: null,
       logoPath: null,
       papel: "NUTRICIONISTA" as const,
+      deletadoEm: null,
+      restauradaEm: null,
     }));
     const { service } = buildService({
       emailChanges: emailChangesMock({
@@ -367,6 +381,8 @@ describe("cancelEmailChange", () => {
       crn: null,
       logoPath: null,
       papel: "NUTRICIONISTA" as const,
+      deletadoEm: null,
+      restauradaEm: null,
     }));
     const revokeSessions = vi.fn(async () => 2);
     const audit = auditMock();
@@ -386,6 +402,8 @@ describe("cancelEmailChange", () => {
           crn: null,
           logoPath: null,
           papel: "NUTRICIONISTA" as const,
+          deletadoEm: null,
+          restauradaEm: null,
         }),
         updateEmail,
       }),
@@ -429,6 +447,8 @@ describe("cancelEmailChange", () => {
           crn: null,
           logoPath: null,
           papel: "NUTRICIONISTA" as const,
+          deletadoEm: null,
+          restauradaEm: null,
         }),
         updateEmail,
       }),
@@ -457,6 +477,8 @@ describe("cancelEmailChange", () => {
           crn: null,
           logoPath: null,
           papel: "NUTRICIONISTA" as const,
+          deletadoEm: null,
+          restauradaEm: null,
         }),
         updateEmail,
       }),

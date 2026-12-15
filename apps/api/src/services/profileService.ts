@@ -8,6 +8,7 @@ import { ChangePasswordInput, DEFAULT_SETTINGS, NutritionistUpdate, SettingsUpda
 import type { AuditRecorder } from "./auditService.js";
 import { descreverAlteracoesConfiguracoes } from "./auditDetails.js";
 import { resolvePersonaOwner, comDetalhesPersona } from "./personaService.js";
+import { somenteLeituraRestaurada } from "./contaEstadoAssinatura.js";
 
 const MAX_LOGO_BYTES = 5 * 1024 * 1024;
 const allowedTypes = new Map([
@@ -198,6 +199,7 @@ export function createProfileService({
       bloqueado: boolean;
       assinaturaCancelada: boolean;
       deveTrocarSenha: boolean;
+      somenteLeitura: boolean;
     } | null> {
       const dono = await resolvePersonaOwner({ sessions, nutritionists }, sessionId, personaAlvoId);
       if (!dono.success) return null;
@@ -208,6 +210,14 @@ export function createProfileService({
         bloqueado: row.bloqueadoEm !== null,
         assinaturaCancelada: row.assinatura?.status === "cancelada",
         deveTrocarSenha: row.deveTrocarSenhaEm !== null,
+        // Conta restaurada sem assinatura vigente: somente-leitura
+        // até assinar (decisão de 2026-12-15, só este estado). Em
+        // persona vale o estado do alvo, para o admin ver o mesmo
+        // aviso (as mutações em nome dele também são recusadas).
+        somenteLeitura: somenteLeituraRestaurada(
+          row.restauradaEm,
+          row.assinatura,
+        ),
       };
     },
 

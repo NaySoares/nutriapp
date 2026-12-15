@@ -31,6 +31,9 @@ function adminRow(
     bloqueadoEm: null,
     bloqueioMotivo: null,
     deveTrocarSenhaEm: null,
+    deletadoEm: null,
+    ultimoLoginEm: null,
+    restauradaEm: null,
     criadoEm: new Date("2026-12-01T10:00:00.000Z"),
     atualizadoEm: new Date("2026-12-01T10:00:00.000Z"),
     assinatura: null,
@@ -69,6 +72,8 @@ function nutritionistsMock(
       crn: null,
       logoPath: null,
       papel: "ADMINISTRADOR" as const,
+      deletadoEm: null,
+      restauradaEm: null,
     }),
     updateProfile: async () => ({
       id: OWNER_ID,
@@ -77,6 +82,8 @@ function nutritionistsMock(
       crn: null,
       logoPath: null,
       papel: "ADMINISTRADOR" as const,
+      deletadoEm: null,
+      restauradaEm: null,
     }),
     updateLogoPath: async () => ({
       id: OWNER_ID,
@@ -85,6 +92,8 @@ function nutritionistsMock(
       crn: null,
       logoPath: null,
       papel: "ADMINISTRADOR" as const,
+      deletadoEm: null,
+      restauradaEm: null,
     }),
     listAllWithSubscription: async () => [],
     countAllWithSubscription: async () => 0,
@@ -202,6 +211,7 @@ describe("adminService.listUsers", () => {
           planoId: "unico",
           status: "ativa",
           currentPeriodEnd: new Date("2027-01-01T00:00:00.000Z"),
+        cancelAtPeriodEnd: false,
           cancelamentoMotivo: null,
           trialInicioEm: null,
           trialFimEm: null,
@@ -603,6 +613,7 @@ describe("calcularMetricasAdmin", () => {
           planoId: "unico",
           status: "ativa",
           currentPeriodEnd: new Date("2027-01-01T00:00:00.000Z"),
+        cancelAtPeriodEnd: false,
           cancelamentoMotivo: null,
           trialInicioEm: null,
           trialFimEm: null,
@@ -618,6 +629,7 @@ describe("calcularMetricasAdmin", () => {
           planoId: "unico",
           status: "inadimplente",
           currentPeriodEnd: new Date("2026-12-20T00:00:00.000Z"),
+        cancelAtPeriodEnd: false,
           cancelamentoMotivo: null,
           trialInicioEm: null,
           trialFimEm: null,
@@ -633,6 +645,7 @@ describe("calcularMetricasAdmin", () => {
           planoId: "unico",
           status: "cancelada",
           currentPeriodEnd: null,
+        cancelAtPeriodEnd: false,
           cancelamentoMotivo: null,
           trialInicioEm: null,
           trialFimEm: null,
@@ -689,6 +702,7 @@ describe("calcularMetricasAdmin", () => {
       planoId: "unico",
       status,
       currentPeriodEnd: null,
+        cancelAtPeriodEnd: false,
       cancelamentoMotivo: null,
       trialInicioEm: null,
       trialFimEm: null,
@@ -724,6 +738,7 @@ describe("calcularMetricasAdmin", () => {
           planoId: "unico",
           status: "vip",
           currentPeriodEnd: null,
+        cancelAtPeriodEnd: false,
           cancelamentoMotivo: null,
           trialInicioEm: null,
           trialFimEm: null,
@@ -737,6 +752,7 @@ describe("calcularMetricasAdmin", () => {
           planoId: "unico",
           status: "teste",
           currentPeriodEnd: null,
+        cancelAtPeriodEnd: false,
           cancelamentoMotivo: null,
           trialInicioEm: new Date("2026-11-20T00:00:00.000Z"),
           trialFimEm: new Date("2026-12-05T00:00:00.000Z"),
@@ -750,6 +766,7 @@ describe("calcularMetricasAdmin", () => {
           planoId: "unico",
           status: "teste",
           currentPeriodEnd: null,
+        cancelAtPeriodEnd: false,
           cancelamentoMotivo: null,
           trialInicioEm: new Date("2026-12-01T00:00:00.000Z"),
           trialFimEm: new Date("2026-12-16T00:00:00.000Z"),
@@ -784,6 +801,7 @@ describe("calcularMetricasAdmin", () => {
           planoId: "unico",
           status: "cancelada",
           currentPeriodEnd: null,
+        cancelAtPeriodEnd: false,
           cancelamentoMotivo: null,
           trialInicioEm: null,
           trialFimEm: null,
@@ -810,6 +828,7 @@ describe("adminService.metrics", () => {
           planoId: "unico",
           status: "ativa",
           currentPeriodEnd: new Date("2027-01-01T00:00:00.000Z"),
+        cancelAtPeriodEnd: false,
           cancelamentoMotivo: null,
           trialInicioEm: null,
           trialFimEm: null,
@@ -885,6 +904,7 @@ describe("adminService.cancelarAssinatura", () => {
         planoId: "unico",
         status: "ativa",
         currentPeriodEnd: new Date("2027-01-01T00:00:00.000Z"),
+        cancelAtPeriodEnd: false,
         cancelamentoMotivo: null,
         trialInicioEm: null,
         trialFimEm: null,
@@ -900,6 +920,7 @@ describe("adminService.cancelarAssinatura", () => {
         planoId: "unico",
         status: "cancelada",
         currentPeriodEnd: new Date("2027-01-01T00:00:00.000Z"),
+        cancelAtPeriodEnd: false,
         cancelamentoMotivo: MOTIVO,
         trialInicioEm: null,
         trialFimEm: null,
@@ -956,6 +977,7 @@ describe("adminService.cancelarAssinatura", () => {
             planoId: "unico",
             status: "cancelada",
             currentPeriodEnd: null,
+        cancelAtPeriodEnd: false,
             cancelamentoMotivo: MOTIVO,
             trialInicioEm: null,
             trialFimEm: null,
@@ -1061,6 +1083,7 @@ describe("adminService.concederVip e revogarVip", () => {
         planoId: "unico",
         status: "vip",
         currentPeriodEnd: null,
+        cancelAtPeriodEnd: false,
         cancelamentoMotivo: null,
         trialInicioEm: null,
         trialFimEm: null,
@@ -1139,6 +1162,7 @@ describe("adminService.concederVip e revogarVip", () => {
         planoId: "unico",
         status: "cancelada",
         currentPeriodEnd: null,
+        cancelAtPeriodEnd: false,
         cancelamentoMotivo: MOTIVO,
         trialInicioEm: null,
         trialFimEm: null,
@@ -1344,6 +1368,7 @@ describe("adminService.bloquearUsuario e desbloquearUsuario", () => {
         planoId: "unico",
         status: "ativa",
         currentPeriodEnd: new Date("2027-01-01T00:00:00.000Z"),
+        cancelAtPeriodEnd: false,
         cancelamentoMotivo: null,
         trialInicioEm: null,
         trialFimEm: null,
@@ -1355,6 +1380,7 @@ describe("adminService.bloquearUsuario e desbloquearUsuario", () => {
         planoId: "unico",
         status: "cancelada",
         currentPeriodEnd: new Date("2027-01-01T00:00:00.000Z"),
+        cancelAtPeriodEnd: false,
         cancelamentoMotivo: MOTIVO,
         trialInicioEm: null,
         trialFimEm: null,
@@ -1507,6 +1533,9 @@ describe("adminService.resetarSenha", () => {
         adminRow({
           id,
           deveTrocarSenhaEm: new Date("2026-12-11T10:00:00.000Z"),
+          deletadoEm: null,
+          ultimoLoginEm: null,
+          restauradaEm: null,
         })
     );
     const service = createAdminService({
@@ -1654,6 +1683,7 @@ function usuariosFinanceiro(): AdminUserRow[] {
         planoId: "unico",
         status: "ativa",
         currentPeriodEnd: new Date("2027-01-01T00:00:00.000Z"),
+        cancelAtPeriodEnd: false,
         cancelamentoMotivo: null,
         trialInicioEm: null,
         trialFimEm: null,
@@ -1669,6 +1699,7 @@ function usuariosFinanceiro(): AdminUserRow[] {
         planoId: "unico",
         status: "teste",
         currentPeriodEnd: null,
+        cancelAtPeriodEnd: false,
         cancelamentoMotivo: null,
         trialInicioEm: new Date("2026-11-30T00:00:00.000Z"),
         trialFimEm: new Date("2026-12-15T00:00:00.000Z"),
@@ -1682,6 +1713,7 @@ function usuariosFinanceiro(): AdminUserRow[] {
         planoId: "unico",
         status: "vip",
         currentPeriodEnd: null,
+        cancelAtPeriodEnd: false,
         cancelamentoMotivo: null,
         trialInicioEm: null,
         trialFimEm: null,
@@ -1695,6 +1727,7 @@ function usuariosFinanceiro(): AdminUserRow[] {
         planoId: "unico",
         status: "inadimplente",
         currentPeriodEnd: new Date("2026-12-01T00:00:00.000Z"),
+        cancelAtPeriodEnd: false,
         cancelamentoMotivo: null,
         trialInicioEm: null,
         trialFimEm: null,
@@ -1714,6 +1747,7 @@ function usuariosFinanceiro(): AdminUserRow[] {
         planoId: "unico",
         status: "teste",
         currentPeriodEnd: null,
+        cancelAtPeriodEnd: false,
         cancelamentoMotivo: null,
         trialInicioEm: new Date("2026-11-16T00:00:00.000Z"),
         trialFimEm: new Date("2026-12-01T00:00:00.000Z"),
@@ -2640,6 +2674,8 @@ describe("adminService — revalidação de papel no serviço (M9)", () => {
           crn: "12345",
           logoPath: null,
           papel: "NUTRICIONISTA" as const,
+          deletadoEm: null,
+          restauradaEm: null,
         }),
         findWithSubscription: async () => adminRow(),
       }),
@@ -2682,5 +2718,76 @@ describe("adminService — revalidação de papel no serviço (M9)", () => {
       await service.iniciarPersona(SESSION_ID, alvoId)
     ).toEqual(recusado);
     expect(record).not.toHaveBeenCalled();
+  });
+});
+
+describe("adminService contas apagadas/inativas", () => {
+  function serviceComContas() {
+    const agora = Date.now();
+    const dia = 86_400_000;
+    return createAdminService({
+      sessions: sessionsMock(OWNER_ID),
+      nutritionists: nutritionistsMock({
+        listContasApagadas: async () => [
+          adminRow({
+            id: "apagada-1",
+            nome: "Apagada",
+            email: "apagada@example.com",
+            deletadoEm: new Date(agora - 12 * dia),
+          }),
+        ],
+        listContasInativas: async () => [
+          adminRow({
+            id: "inativa-1",
+            nome: "Inativa",
+            email: "inativa@example.com",
+            ultimoLoginEm: new Date(agora - 20 * dia),
+            criadoEm: new Date(agora - 60 * dia),
+          }),
+          adminRow({
+            id: "inativa-2",
+            nome: "Nunca Logou",
+            email: "nunca@example.com",
+            ultimoLoginEm: null,
+            criadoEm: new Date(agora - 15 * dia),
+          }),
+          adminRow({
+            id: "ativa-1",
+            nome: "Recente",
+            email: "recente@example.com",
+            ultimoLoginEm: new Date(agora - 3 * dia),
+            criadoEm: new Date(agora - 60 * dia),
+          }),
+        ],
+      }),
+      subscriptions: subscriptionsMock(),
+      cobrancas: cobrancasMock(),
+      plataforma: plataformaMock(),
+      configuracoesSistema: configuracoesSistemaMock(),
+      broadcastsEmail: broadcastsEmailMock(),
+      audit: { record: async () => undefined },
+    });
+  }
+
+  it("lista apagadas com dias desde a exclusão", async () => {
+    const result = await serviceComContas().listarContasApagadas(SESSION_ID);
+    expect(result.success).toBe(true);
+    if (!result.success) return;
+    expect(result.data.contas).toHaveLength(1);
+    expect(result.data.contas[0]?.diasDesdeExclusao).toBe(12);
+  });
+
+  it("lista inativas >= 10 dias, nunca logou conta do cadastro", async () => {
+    const result = await serviceComContas().listarContasInativas(SESSION_ID);
+    expect(result.success).toBe(true);
+    if (!result.success) return;
+    expect(result.data.contas.map((conta) => conta.id)).toEqual([
+      "inativa-1",
+      "inativa-2",
+    ]);
+    expect(result.data.contas[0]?.diasSemLogin).toBe(20);
+    expect(result.data.contas[0]?.nuncaLogou).toBe(false);
+    expect(result.data.contas[1]?.diasSemLogin).toBe(15);
+    expect(result.data.contas[1]?.nuncaLogou).toBe(true);
   });
 });

@@ -77,6 +77,11 @@ export const AUDIT_ACTIONS = {
   CONFIGURACOES_ATUALIZADAS: "Configurações atualizadas",
   LOGO_ENVIADA: "Logo enviada",
   LOGO_REMOVIDA: "Logo removida",
+  CONTA_DELETADA: "Conta deletada pelo usuário",
+  CONTA_DELECAO_FALHA: "Falha ao deletar a conta",
+  CONTA_RESTAURACAO_SOLICITADA: "Restauração de conta solicitada",
+  CONTA_RESTAURADA: "Conta restaurada",
+  CONTA_REINICIADA: "Conta reiniciada do zero",
 } as const;
 
 export type AuditAction = keyof typeof AUDIT_ACTIONS;

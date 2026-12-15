@@ -10,6 +10,11 @@ import { EMAIL_SUPORTE } from '../lib/email-suporte';
  *
  * - Assinatura cancelada: avisa e leva para a aba Plano das
  *   Configurações (`/app/configuracoes?aba=Plano`); pode ser fechado.
+ * - Conta restaurada somente-leitura (decisão de 2026-12-15): a
+ *   conta voltou de uma exclusão sem assinatura vigente e sem novo
+ *   teste gratuito — só confere os dados até assinar. O aviso leva
+ *   para a aba Plano; fechar mantém a conferência (a API recusa
+ *   criar/editar). Só este estado tem imposição.
  * - Conta bloqueada: avisa sem mostrar o motivo do bloqueio (o motivo
  *   fica só no admin e na auditoria) e indica um e-mail de contato do
  *   suporte; só sai para a página inicial pública — não há como
@@ -23,18 +28,25 @@ export function AvisoAcessoModal({
   tipo,
   onFechar,
 }: {
-  tipo: 'bloqueado' | 'sem-assinatura';
+  tipo: 'bloqueado' | 'sem-assinatura' | 'somente-leitura';
   onFechar?: () => void;
 }) {
   const router = useRouter();
   const bloqueado = tipo === 'bloqueado';
+  const somenteLeitura = tipo === 'somente-leitura';
 
   return (
     <div className="fixed inset-0 z-40 flex items-center justify-center bg-[#17251d]/35 p-4">
       <div
         role="dialog"
         aria-modal="true"
-        aria-label={bloqueado ? 'Conta bloqueada' : 'Assinatura cancelada'}
+        aria-label={
+            bloqueado
+              ? 'Conta bloqueada'
+              : somenteLeitura
+                ? 'Conta somente para conferência'
+                : 'Assinatura cancelada'
+          }
         className="panel w-full max-w-[420px] p-5"
       >
         <div
@@ -47,12 +59,18 @@ export function AvisoAcessoModal({
           {bloqueado ? <ShieldAlert size={19} /> : <AlertTriangle size={19} />}
         </div>
         <h2 className="text-[16px] font-bold text-[var(--ink)]">
-          {bloqueado ? 'Conta bloqueada' : 'Assinatura cancelada'}
+          {bloqueado
+            ? 'Conta bloqueada'
+            : somenteLeitura
+              ? 'Conta somente para conferência'
+              : 'Assinatura cancelada'}
         </h2>
         <p className="mt-2 text-[12px] leading-5 text-[var(--muted)]">
           {bloqueado
             ? 'Sua conta foi bloqueada e você não pode mais usar o sistema.'
-            : 'Você não possui mais uma assinatura ativa. Regularize sua assinatura para continuar usando todos os recursos do sistema.'}
+            : somenteLeitura
+              ? 'Sua conta foi restaurada, mas a assinatura não está vigente e não há novo período de teste. Você pode conferir seus dados, mas criar e editar só volta depois de assinar um plano.'
+              : 'Você não possui mais uma assinatura ativa. Regularize sua assinatura para continuar usando todos os recursos do sistema.'}
         </p>
         {bloqueado && (
           <p className="mt-2 text-[12px] leading-5 text-[var(--muted)]">
@@ -86,7 +104,7 @@ export function AvisoAcessoModal({
                   onClick={onFechar}
                   className="btn-secondary"
                 >
-                  Continuar
+                  {somenteLeitura ? 'Só conferir os dados' : 'Continuar'}
                 </button>
               )}
               <button
@@ -96,7 +114,7 @@ export function AvisoAcessoModal({
                 }
                 className="btn-primary"
               >
-                Ver assinatura
+                {somenteLeitura ? 'Assinar um plano' : 'Ver assinatura'}
               </button>
             </>
           )}

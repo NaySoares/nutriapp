@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { meResponseSchema, type MeResponse } from "@salgaapp/shared";
 import { ApiError, apiRequest, setSessionExpiredHandler } from "../lib/api";
 import { useAuthStore } from "../stores/auth-store";
@@ -16,12 +16,14 @@ function ehBloqueio(reason: unknown): boolean {
 
 export function AuthBoundary({ children }: { children: React.ReactNode }) {
   const router = useRouter();
+  const pathname = usePathname();
   // Modal de acesso (ver docs/decisoes.md): assinatura cancelada avisa
   // e leva para a aba Plano; conta bloqueada só sai para a página
   // pública. O /me é lido a cada carregamento do app logado, então o
   // bloqueio vale mesmo com uma sessão que ainda parecia válida.
   const [aviso, setAviso] = useState<
     | { tipo: "sem-assinatura" }
+    | { tipo: "somente-leitura" }
     | { tipo: "bloqueado" }
     | null
   >(null);
@@ -51,7 +53,16 @@ export function AuthBoundary({ children }: { children: React.ReactNode }) {
       .then(({ nutricionista, acesso }) => {
         if (ignore) return;
         useAuthStore.getState().setUser(nutricionista);
-        if (acesso.assinaturaCancelada) {
+        if (acesso.somenteLeitura) {
+          // Conta restaurada sem assinatura vigente (decisão de
+          // 2026-12-15): ao entrar, vai para a área de assinaturas;
+          // o restante fica somente para conferência (a API recusa
+          // mutações). Não redireciona quem já está nas configurações.
+          setAviso({ tipo: "somente-leitura" });
+          if (!pathname?.startsWith("/app/configuracoes")) {
+            router.replace("/app/configuracoes?aba=Plano");
+          }
+        } else if (acesso.assinaturaCancelada) {
           setAviso({ tipo: "sem-assinatura" });
         }
         if (acesso.deveTrocarSenha) {
@@ -70,7 +81,7 @@ export function AuthBoundary({ children }: { children: React.ReactNode }) {
     return () => {
       ignore = true;
     };
-  }, []);
+  }, [pathname, router]);
 
   return (
     <>
@@ -78,6 +89,12 @@ export function AuthBoundary({ children }: { children: React.ReactNode }) {
       {aviso?.tipo === "sem-assinatura" && (
         <AvisoAcessoModal
           tipo="sem-assinatura"
+          onFechar={() => setAviso(null)}
+        />
+      )}
+      {aviso?.tipo === "somente-leitura" && (
+        <AvisoAcessoModal
+          tipo="somente-leitura"
           onFechar={() => setAviso(null)}
         />
       )}

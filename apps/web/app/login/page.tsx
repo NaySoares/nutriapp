@@ -30,6 +30,9 @@ function LoginForm() {
   // na tela de login. A redação é condicional de propósito — não
   // afirma que a conta foi criada (ver docs/decisoes.md).
   const veioDoCadastro = useSearchParams()?.get("cadastro") === "ok";
+  // Vindo da exclusão/restauração da conta: confirma o que aconteceu
+  // sem revelar nada a terceiros (quem chega aqui acabou de agir).
+  const contaParam = useSearchParams()?.get("conta");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   // Conta bloqueada (ver docs/decisoes.md): o login não cria sessão e
@@ -93,6 +96,15 @@ function LoginForm() {
     <AuthShell title="Bem-vindo de volta" description="Entre para acessar seu espaço de atendimento.">
       <form onSubmit={submit} className="space-y-5">
         <FormMessage message={error} error />
+        {contaParam === "deletada" && (
+          <FormMessage message="Sua conta foi encerrada e suas sessões foram desconectadas. Enviamos um e-mail de confirmação. Para voltar, cadastre-se de novo com o mesmo e-mail." />
+        )}
+        {contaParam === "restaurada" && (
+          <FormMessage message="Conta restaurada. Entre com a senha nova que você acabou de definir." />
+        )}
+        {contaParam === "reiniciada" && (
+          <FormMessage message="Conta reiniciada do zero. Entre com a senha nova que você acabou de definir." />
+        )}
         {veioDoCadastro && !naoVerificado && (
           <FormMessage message="Se o e-mail ainda não tiver conta, enviaremos um link de confirmação para ele — confirme antes de entrar. Se já tiver conta, avisaremos o dono do e-mail: tente entrar ou recuperar a senha." />
         )}

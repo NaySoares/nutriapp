@@ -170,6 +170,7 @@ function gatewayMock(overrides: Partial<AsaasGateway> = {}): AsaasGateway {
       value: 35,
     }),
     updateBillingType: async () => {},
+    cancelSubscription: async () => {},
     verifyWebhookToken: (token) => token === WEBHOOK_TOKEN,
     ...overrides,
   };

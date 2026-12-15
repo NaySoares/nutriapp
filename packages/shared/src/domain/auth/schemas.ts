@@ -72,6 +72,16 @@ export const acessoUsuarioSchema = z.object({
   bloqueado: z.boolean(),
   assinaturaCancelada: z.boolean(),
   deveTrocarSenha: z.boolean(),
+  /**
+   * Conta restaurada/reiniciada depois de deletada e sem assinatura
+   * vigente (decisão de 2026-12-15): somente-leitura para conferência
+   * até assinar, sem novo teste gratuito — o web leva para
+   * Configurações > Plano e a API recusa mutações. Só este estado tem
+   * imposição; os demais usuários seguem sem bloqueio por assinatura
+   * (item 6 da categoria pagamento). Default false para respostas de
+   * uma API anterior a esta PR não quebrarem o web.
+   */
+  somenteLeitura: z.boolean(),
 });
 
 export type AcessoUsuario = z.infer<typeof acessoUsuarioSchema>;
@@ -115,3 +125,106 @@ export const meResponseSchema = z.object({
 });
 
 export type MeResponse = z.infer<typeof meResponseSchema>;
+
+/**
+ * Deletar a própria conta (POST /me/deletar-conta): ação sensível —
+ * sessão aberta não é prova de identidade, então exige a senha atual
+ * e a confirmação explícita digitada ("EXCLUIR"), validada também no
+ * servidor. A conta é marcada como deletada sem apagar os dados; a
+ * renovação da assinatura é cancelada sem reembolso (ver
+ * docs/decisoes.md).
+ */
+export const deletarContaInputSchema = z.object({
+  senhaAtual: z.string().min(1).max(128),
+  confirmacao: z.literal("EXCLUIR"),
+});
+
+export type DeletarContaInput = z.infer<typeof deletarContaInputSchema>;
+
+/** Resposta de POST /me/deletar-conta. */
+export const deletarContaResponseSchema = z.object({
+  status: z.literal("ok"),
+});
+
+export type DeletarContaResponse = z.infer<typeof deletarContaResponseSchema>;
+
+/**
+ * Consulta do link de restauração (POST /auth/restaurar-conta/consulta):
+ * o token enviado ao e-mail da conta deletada prova a posse do
+ * endereço — só depois dele a existência da conta encerrada é
+ * revelada. A consulta não consome o token; quem consome é a
+ * confirmação da escolha.
+ */
+export const restaurarContaConsultaInputSchema = z.object({
+  token: z.string().min(1).max(256),
+});
+
+export type RestaurarContaConsultaInput = z.infer<
+  typeof restaurarContaConsultaInputSchema
+>;
+
+/** O que a tela de restauração mostra antes da escolha. */
+export const restaurarContaConsultaResponseSchema = z.object({
+  nome: z.string(),
+  email: z.string().email(),
+  deletadoEm: z.string().datetime({ offset: true }),
+  assinatura: z.object({
+    /** Status efetivo guardado (sem_plano quando não há assinatura). */
+    status: z.enum([
+      "sem_plano",
+      "ativa",
+      "inadimplente",
+      "cancelada",
+      "teste",
+      "vip",
+    ]),
+    /** Fim do período já pago, quando ainda vigente na restauração. */
+    periodoPagoAte: z.string().datetime({ offset: true }).nullable(),
+    /** Fim do teste gratuito, quando ainda vigente. */
+    testeAte: z.string().datetime({ offset: true }).nullable(),
+  }),
+  /**
+   * True quando, ao restaurar/reiniciar, a conta fica somente-leitura
+   * até assinar (sem assinatura vigente e sem novo teste gratuito).
+   */
+  somenteLeituraAposRestaurar: z.boolean(),
+});
+
+export type RestaurarContaConsultaResponse = z.infer<
+  typeof restaurarContaConsultaResponseSchema
+>;
+
+/**
+ * Confirmação da escolha (POST /auth/restaurar-conta), com o token do
+ * link. Restaurar exige senha nova obrigatória (a antiga não volta) e
+ * mantém os dados; começar do zero exige nome, senha nova e a
+ * confirmação explícita digitada ("APAGAR_TUDO"), porque limpa os
+ * dados da conta de forma irreversível. Nenhuma das duas cria sessão:
+ * o login é feito depois, com a senha nova.
+ */
+export const restaurarContaInputSchema = z.discriminatedUnion("acao", [
+  z.object({
+    token: z.string().min(1).max(256),
+    acao: z.literal("restaurar"),
+    novaSenha: senhaNovaSchema("A nova senha"),
+  }),
+  z.object({
+    token: z.string().min(1).max(256),
+    acao: z.literal("comecar_do_zero"),
+    nome: z.string().trim().min(1).max(120),
+    novaSenha: senhaNovaSchema("A nova senha"),
+    confirmacao: z.literal("APAGAR_TUDO"),
+  }),
+]);
+
+export type RestaurarContaInput = z.infer<typeof restaurarContaInputSchema>;
+
+/** Resposta de POST /auth/restaurar-conta. */
+export const restaurarContaResponseSchema = z.object({
+  status: z.literal("ok"),
+  acao: z.enum(["restaurar", "comecar_do_zero"]),
+});
+
+export type RestaurarContaResponse = z.infer<
+  typeof restaurarContaResponseSchema
+>;

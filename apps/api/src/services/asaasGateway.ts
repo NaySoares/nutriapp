@@ -58,8 +58,8 @@ export type AsaasGateway = {
   /**
    * Devolve a URL da cobrança mais recente da assinatura (página do
    * Asaas para ver e pagar a fatura). O Asaas não tem um portal do
-   * cliente como o do Stripe — não há troca de cartão nem cancelamento
-   * pelo nutricionista nesta versão; o cancelamento é feito pelo admin.
+   * cliente como o do Stripe — não há troca de cartão pelo
+   * nutricionista nesta versão.
    */
   createPortalSession: (input: {
     subscriptionId: string;
@@ -74,6 +74,13 @@ export type AsaasGateway = {
     subscriptionId: string;
     billingType: "PIX" | "CREDIT_CARD";
   }) => Promise<void>;
+  /**
+   * Cancela a assinatura no gateway (DELETE /subscriptions/:id): para
+   * as próximas cobranças, sem reembolso do período já pago. Usado ao
+   * deletar a conta. Assinatura já inexistente no gateway (404) conta
+   * como cancelada — o objetivo (não cobrar de novo) já está cumprido.
+   */
+  cancelSubscription: (input: { subscriptionId: string }) => Promise<void>;
   /**
    * Verifica o token do webhook (`asaas-access-token`, configurado no
    * painel do Asaas) com comparação em tempo constante. False sem
@@ -265,6 +272,25 @@ export function createAsaasHttpGateway(
       await request("PUT", `/subscriptions/${subscriptionId}`, {
         billingType,
       });
+    },
+
+    async cancelSubscription({ subscriptionId }) {
+      const response = await fetchFn(
+        `${apiUrl}/subscriptions/${subscriptionId}`,
+        {
+          method: "DELETE",
+          headers: {
+            access_token: apiKey ?? "",
+            "Content-Type": "application/json",
+          },
+        },
+      );
+      // Já cancelada/inexistente no gateway: nada mais será cobrado.
+      if (response.status === 404) return;
+      const data = (await response.json()) as Record<string, unknown>;
+      if (!response.ok) {
+        throw new Error(friendlyError(data, response.status));
+      }
     },
 
     verifyWebhookToken(token) {
