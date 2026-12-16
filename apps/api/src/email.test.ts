@@ -355,6 +355,16 @@ describe("e-mail do plano alimentar com anexo", () => {
     expect(email.text).toContain("em anexo");
     expect(email.html).toContain("SalgaApp");
     expect(email.html).toContain(SUPORTE);
+    // Rodapé simples de engano, igual no texto e no HTML — sem o
+    // texto antigo sobre informações de saúde/apagar e avisar.
+    const rodape =
+      "Se você não é o paciente indicado e isso foi um engano, por favor ignore.";
+    expect(email.text).toContain(rodape);
+    expect(email.html).toContain(rodape);
+    expect(email.text).not.toContain("informações sobre a sua saúde");
+    expect(email.html).not.toContain("informações sobre a sua saúde");
+    expect(email.text).not.toContain("apague-a e avise o remetente");
+    expect(email.html).not.toContain("apague-a e avise o remetente");
   });
 
   it("monta MIME Raw com texto, HTML e PDF em base64", () => {

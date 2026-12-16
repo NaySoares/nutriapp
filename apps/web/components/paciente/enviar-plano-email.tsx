@@ -6,17 +6,23 @@ import { toast } from "sonner";
 import { apiRequest } from "../../lib/api";
 import { confirmarAcaoEmPersona } from "../../lib/persona";
 
+/** Mensagem única do aviso inline e do toast de paciente sem e-mail. */
+export const MENSAGEM_PACIENTE_SEM_EMAIL =
+  "Este paciente não tem e-mail cadastrado. Cadastre um e-mail na ficha do paciente para enviar o plano.";
+
 /**
  * Fluxo compartilhado de "Enviar por e-mail" do plano alimentar, usado
  * pela aba Plano alimentar e pelo cabeçalho/resumo da ficha do
  * paciente: verifica ANTES se o paciente tem e-mail cadastrado (sem
- * e-mail quem chama desabilita o botão e mostra o aviso), pede a
- * confirmação em persona, abre o modal de confirmação com
- * destinatário (nome + e-mail) e plano, gera o PDF (quem chama
- * fornece o `gerarPdf` — do editor na aba Planos, do registro salvo
- * no Resumo) e envia em anexo via POST /plans/:id/enviar-email, com
- * progresso segurado em 99% até a API confirmar o envio. ESC fecha o
- * modal (menos durante o envio). A API revalida tudo antes de enviar.
+ * e-mail o botão continua clicável e o clique avisa com toast, além
+ * do aviso inline ao lado do botão — botão desabilitado parecia não
+ * fazer nada), pede a confirmação em persona, abre o modal de
+ * confirmação com destinatário (nome + e-mail) e plano, gera o PDF
+ * (quem chama fornece o `gerarPdf` — do editor na aba Planos, do
+ * registro salvo no Resumo) e envia em anexo via
+ * POST /plans/:id/enviar-email, com progresso segurado em 99% até a
+ * API confirmar o envio. ESC fecha o modal (menos durante o envio).
+ * A API revalida tudo antes de enviar.
  */
 export function useEnviarPlanoEmail({
   pacienteNome,
@@ -40,6 +46,9 @@ export function useEnviarPlanoEmail({
 
   const emailPaciente = pacienteEmail?.trim() ?? "";
   const podeEnviar = Boolean(planoId && pacienteNome && emailPaciente);
+  // O botão só desabilita sem plano (ou sem paciente): sem e-mail ele
+  // precisa receber o clique para avisar com toast.
+  const podeClicar = Boolean(planoId && pacienteNome);
 
   // ESC fecha o modal de confirmação (durante o envio, espera a API).
   useEffect(() => {
@@ -52,7 +61,11 @@ export function useEnviarPlanoEmail({
   }, [confirmando, enviando]);
 
   async function abrirConfirmacao() {
-    if (!podeEnviar || enviando) return;
+    if (enviando || !podeClicar) return;
+    if (!emailPaciente) {
+      toast.warning(MENSAGEM_PACIENTE_SEM_EMAIL);
+      return;
+    }
     const confirmado = await confirmarAcaoEmPersona(
       "enviar o plano alimentar por e-mail ao paciente",
     );
@@ -173,15 +186,21 @@ export function useEnviarPlanoEmail({
       </div>
     ) : null;
 
-  return { emailPaciente, podeEnviar, enviando, abrirConfirmacao, modal };
+  return {
+    emailPaciente,
+    podeEnviar,
+    podeClicar,
+    enviando,
+    abrirConfirmacao,
+    modal,
+  };
 }
 
 /** Aviso exibido ao lado do botão quando o paciente não tem e-mail. */
 export function AvisoPacienteSemEmail() {
   return (
     <p className="mt-2 text-[11px] leading-5 text-[var(--amber-text)]">
-      Este paciente não tem e-mail cadastrado. Cadastre um e-mail na ficha
-      do paciente para enviar o plano por e-mail.
+      {MENSAGEM_PACIENTE_SEM_EMAIL}
     </p>
   );
 }
