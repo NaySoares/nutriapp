@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { StrictMode } from "react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
@@ -16,7 +17,7 @@ vi.mock("react-easy-crop", () => ({
   default: (props: Record<string, unknown>) => {
     cropperProps.current = props;
     return (
-      <div data-testid="cropper" data-aspect={String(props.aspect)}>
+      <div data-testid="cropper" data-aspect={String(props.aspect)} data-image={String(props.image)}>
         <button
           type="button"
           onClick={() =>
@@ -152,6 +153,30 @@ describe("LogoRecorteModal", () => {
     expect(enviado.name).toBe("logo.png");
     expect(enviado.type).toBe("image/png");
     expect(onCancelar).not.toHaveBeenCalled();
+  });
+
+  it("imagem continua válida após a remontagem do StrictMode", () => {
+    // Regressão: a URL criada no useMemo era revogada na limpeza do
+    // efeito e reusada inválida na remontagem — tela de corte vazia.
+    let contador = 0;
+    const revogadas: string[] = [];
+    vi.stubGlobal("URL", {
+      ...URL,
+      createObjectURL: vi.fn(() => `blob:logo-${++contador}`),
+      revokeObjectURL: vi.fn((url: string) => revogadas.push(url)),
+    });
+    render(
+      <StrictMode>
+        <LogoRecorteModal
+          arquivo={arquivo}
+          onConfirmar={vi.fn()}
+          onCancelar={vi.fn()}
+        />
+      </StrictMode>,
+    );
+    const imagem = screen.getByTestId("cropper").getAttribute("data-image");
+    expect(imagem).toMatch(/^blob:logo-/);
+    expect(revogadas).not.toContain(imagem);
   });
 
   it("cancelar fecha sem gerar arquivo nem enviar", () => {
