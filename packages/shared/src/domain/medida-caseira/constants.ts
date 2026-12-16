@@ -48,7 +48,13 @@ export type UtensilioMedidaInput =
   | typeof UTENSILIO_OUTRA;
 
 export const TAG_MEDIDA_PADRAO = "Padrão do sistema";
+/** Tag da medida pessoal na tela da própria nutricionista. */
 export const TAG_MEDIDA_PESSOAL = "Criada por você";
+/**
+ * Tag da medida pessoal na listagem do admin (curadoria): lá "você" seria
+ * o admin, que não criou a medida — quem criou foi uma nutricionista.
+ */
+export const TAG_MEDIDA_PESSOAL_ADMIN = "Criada por nutricionista";
 
 /**
  * Monta a descrição gravada da medida a partir do cadastro estruturado:

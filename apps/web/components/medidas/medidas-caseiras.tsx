@@ -1,7 +1,17 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Archive, ArchiveRestore, Check, Pencil, Plus, X } from "lucide-react";
+import {
+  Archive,
+  ArchiveRestore,
+  Check,
+  Pencil,
+  Plus,
+  RotateCcw,
+  Search,
+  SlidersHorizontal,
+  X,
+} from "lucide-react";
 import { toast } from "sonner";
 import {
   converterMedidaParaGramas,
@@ -9,6 +19,7 @@ import {
   montarDescricaoMedida,
   TAG_MEDIDA_PADRAO,
   TAG_MEDIDA_PESSOAL,
+  TAG_MEDIDA_PESSOAL_ADMIN,
   UTENSILIOS_MEDIDA_CASEIRA,
   UTENSILIO_OUTRA,
   type MedidaCaseiraRecord,
@@ -43,7 +54,18 @@ const fmtGramas = (gramas: number) =>
     maximumFractionDigits: Number.isInteger(gramas) ? 0 : 2,
   })} g`;
 
-export function TagMedida({ padrao }: { padrao: boolean }) {
+/**
+ * Tag da medida. Na listagem do admin (`admin`), a pessoal é "Criada por
+ * nutricionista" — "Criada por você" só faz sentido na tela da própria
+ * nutricionista, que é quem criou.
+ */
+export function TagMedida({
+  padrao,
+  admin = false,
+}: {
+  padrao: boolean;
+  admin?: boolean;
+}) {
   return (
     <span
       className={`pill ${
@@ -52,7 +74,11 @@ export function TagMedida({ padrao }: { padrao: boolean }) {
           : "bg-[var(--green-soft)] text-[var(--green-text)]"
       }`}
     >
-      {padrao ? TAG_MEDIDA_PADRAO : TAG_MEDIDA_PESSOAL}
+      {padrao
+        ? TAG_MEDIDA_PADRAO
+        : admin
+          ? TAG_MEDIDA_PESSOAL_ADMIN
+          : TAG_MEDIDA_PESSOAL}
     </span>
   );
 }
@@ -811,16 +837,57 @@ export function SeletorMedidaCaseira({
   );
 }
 
+/** Busca sem diferenciar maiúsculas nem acentos ("xicara" acha "xícara"). */
+const normalizarBusca = (texto: string) =>
+  texto
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .trim();
+
+type FiltroTipoMedida = "todas" | "padrao" | "pessoal";
+
+function agruparPorAlimento(medidas: MedidaCaseiraRecord[]) {
+  const porAlimento = new Map<string, MedidaCaseiraRecord[]>();
+  for (const medida of medidas) {
+    const nome = medida.alimentoNome ?? "Alimento";
+    porAlimento.set(nome, [...(porAlimento.get(nome) ?? []), medida]);
+  }
+  return [...porAlimento.entries()].sort((a, b) =>
+    a[0].localeCompare(b[0], "pt-BR"),
+  );
+}
+
+/** Tem medida ativa cadastrada, mas nenhuma padrão ativa (curadoria). */
+function alimentoSemPadrao(itens: MedidaCaseiraRecord[]) {
+  return (
+    itens.some((item) => !item.arquivadoEm) &&
+    !itens.some((item) => item.padrao && !item.arquivadoEm)
+  );
+}
+
 /**
  * Curadoria do admin (seção da tela de administração): todos os
  * cadastros agrupados por alimento, com "Tornar padrão" por cópia —
  * a original continua pessoal; renomear na promoção é opcional (para
  * a medida "outra" de texto livre ganhar nome curado).
+ *
+ * Filtros (busca, tipo e "só alimentos sem medida padrão") são
+ * client-side: `GET /admin/medidas` já devolve a lista completa, sem
+ * paginação — só o "Mostrar arquivadas" busca de novo no servidor,
+ * porque medida arquivada nem vem na resposta padrão. O filtro de
+ * curadoria mostra os alimentos que têm medida cadastrada (ativa) mas
+ * nenhuma padrão ativa: são os candidatos a "Tornar padrão". Medida
+ * arquivada não conta dos dois lados — padrão arquivada não vale para
+ * as nutricionistas e pessoal arquivada não pode ser promovida.
  */
 export function CuradoriaMedidasAdmin() {
   const [medidas, setMedidas] = useState<MedidaCaseiraRecord[]>([]);
   const [carregando, setCarregando] = useState(true);
   const [incluirArquivadas, setIncluirArquivadas] = useState(false);
+  const [busca, setBusca] = useState("");
+  const [tipo, setTipo] = useState<FiltroTipoMedida>("todas");
+  const [soSemPadrao, setSoSemPadrao] = useState(false);
   const [promovendoId, setPromovendoId] = useState<string | null>(null);
   const [novoNome, setNovoNome] = useState("");
   const [editandoId, setEditandoId] = useState<string | null>(null);
@@ -846,15 +913,48 @@ export function CuradoriaMedidasAdmin() {
   }, [carregar]);
 
   const grupos = useMemo(() => {
-    const porAlimento = new Map<string, MedidaCaseiraRecord[]>();
-    for (const medida of medidas) {
-      const nome = medida.alimentoNome ?? "Alimento";
-      porAlimento.set(nome, [...(porAlimento.get(nome) ?? []), medida]);
-    }
-    return [...porAlimento.entries()].sort((a, b) =>
-      a[0].localeCompare(b[0], "pt-BR"),
-    );
-  }, [medidas]);
+    const termo = normalizarBusca(busca);
+    return agruparPorAlimento(medidas).flatMap(([alimentoNome, itens]) => {
+      const semPadrao = alimentoSemPadrao(itens);
+      if (soSemPadrao && !semPadrao) return [];
+      // Busca que casa o alimento mostra o grupo inteiro; senão, só
+      // as medidas cuja descrição ou criadora casa com o termo.
+      const alimentoCasa =
+        !termo || normalizarBusca(alimentoNome).includes(termo);
+      const filtrados = itens.filter(
+        (item) =>
+          (tipo === "todas" || (tipo === "padrao") === item.padrao) &&
+          (alimentoCasa ||
+            normalizarBusca(item.descricao).includes(termo) ||
+            normalizarBusca(item.criadoPorNome ?? "").includes(termo)),
+      );
+      return filtrados.length > 0
+        ? [{ alimentoNome, itens: filtrados, semPadrao }]
+        : [];
+      });
+  }, [medidas, busca, tipo, soSemPadrao]);
+
+  const totalSemPadrao = useMemo(
+    () =>
+      agruparPorAlimento(medidas).filter(([, itens]) =>
+        alimentoSemPadrao(itens),
+      ).length,
+    [medidas],
+  );
+
+  const totalFiltradas = grupos.reduce(
+    (soma, grupo) => soma + grupo.itens.length,
+    0,
+  );
+  const temFiltro =
+    busca.trim() !== "" || tipo !== "todas" || soSemPadrao || incluirArquivadas;
+
+  function limparFiltros() {
+    setBusca("");
+    setTipo("todas");
+    setSoSemPadrao(false);
+    setIncluirArquivadas(false);
+  }
 
   async function promover(medida: MedidaCaseiraRecord) {
     try {
@@ -932,14 +1032,54 @@ export function CuradoriaMedidasAdmin() {
 
   return (
     <section className="panel mb-5 p-4 sm:p-5">
-      <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h2 className="section-title">Medidas caseiras</h2>
-          <p className="section-subtitle">
-            Todos os cadastros, agrupados por alimento. “Tornar padrão”
-            copia a medida pessoal — a original continua só de quem criou.
-          </p>
-        </div>
+      <div className="mb-5">
+        <h2 className="section-title">Medidas caseiras</h2>
+        <p className="section-subtitle">
+          Todos os cadastros, agrupados por alimento. “Tornar padrão”
+          copia a medida pessoal — a original continua só de quem criou.
+        </p>
+      </div>
+
+      <div className="mb-5 flex flex-wrap items-center gap-2">
+        <span className="mr-1 flex items-center gap-1.5 text-[11px] font-semibold text-[var(--muted)]">
+          <SlidersHorizontal size={13} />
+          Filtrar:
+        </span>
+        <label className="relative">
+          <Search
+            size={13}
+            className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--muted)]"
+          />
+          <input
+            type="search"
+            aria-label="Buscar medida por alimento, descrição ou nutricionista"
+            placeholder="Buscar alimento, medida ou nutricionista"
+            value={busca}
+            onChange={(e) => setBusca(e.target.value)}
+            className="w-64 max-w-full rounded-lg border border-[var(--line)] bg-[var(--panel)] py-2 pl-8 pr-3 text-[11px] text-[var(--ink-soft)] outline-none focus:border-[var(--line-strong)]"
+          />
+        </label>
+        <select
+          aria-label="Filtrar por tipo de medida"
+          value={tipo}
+          onChange={(e) => setTipo(e.target.value as FiltroTipoMedida)}
+          className="rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2 text-[11px] text-[var(--ink-soft)] outline-none focus:border-[var(--line-strong)]"
+        >
+          <option value="todas">Todas as medidas</option>
+          <option value="padrao">{TAG_MEDIDA_PADRAO}</option>
+          <option value="pessoal">{TAG_MEDIDA_PESSOAL_ADMIN}</option>
+        </select>
+        <label className="flex items-center gap-1.5 text-[11px] text-[var(--ink-soft)]">
+          <input
+            type="checkbox"
+            checked={soSemPadrao}
+            onChange={(e) => setSoSemPadrao(e.target.checked)}
+          />
+          Só alimentos sem medida padrão
+          {totalSemPadrao > 0 && (
+            <span className="text-[var(--muted)]">({totalSemPadrao})</span>
+          )}
+        </label>
         <label className="flex items-center gap-1.5 text-[11px] text-[var(--ink-soft)]">
           <input
             type="checkbox"
@@ -948,6 +1088,26 @@ export function CuradoriaMedidasAdmin() {
           />
           Mostrar arquivadas
         </label>
+        {temFiltro && (
+          <button
+            type="button"
+            onClick={limparFiltros}
+            className="flex items-center gap-1 px-2 py-2 text-[11px] font-semibold text-[var(--green-text)] hover:text-[var(--green-dark)]"
+          >
+            <RotateCcw size={12} />
+            Limpar filtros
+          </button>
+        )}
+        {!carregando && medidas.length > 0 && (
+          <span className="ml-auto text-[11px] text-[var(--muted)]">
+            {grupos.length}{" "}
+            {grupos.length === 1 ? "alimento" : "alimentos"} ·{" "}
+            {totalFiltradas}{" "}
+            {totalFiltradas === 1 ? "medida" : "medidas"}
+            {totalFiltradas !== medidas.length &&
+              ` de ${medidas.length}`}
+          </span>
+        )}
       </div>
 
       {carregando && (
@@ -958,13 +1118,32 @@ export function CuradoriaMedidasAdmin() {
           Nenhuma medida caseira cadastrada ainda.
         </p>
       )}
+      {!carregando && medidas.length > 0 && grupos.length === 0 && (
+        <p className="text-[12px] text-[var(--ink-soft)]">
+          Nenhuma medida encontrada com esses filtros.{" "}
+          <button
+            type="button"
+            onClick={limparFiltros}
+            className="font-semibold text-[var(--green-text)]"
+          >
+            Limpar filtros
+          </button>
+        </p>
+      )}
 
       <div className="space-y-5">
-        {grupos.map(([alimentoNome, itens]) => (
+        {grupos.map(({ alimentoNome, itens, semPadrao }) => (
           <div key={alimentoNome}>
-            <h3 className="mb-2 text-[13px] font-bold text-[var(--ink)]">
-              {alimentoNome}
-            </h3>
+            <div className="mb-2 flex flex-wrap items-center gap-2">
+              <h3 className="text-[13px] font-bold text-[var(--ink)]">
+                {alimentoNome}
+              </h3>
+              {semPadrao && (
+                <span className="pill bg-[var(--amber-soft)] text-[var(--amber-text)]">
+                  Sem medida padrão
+                </span>
+              )}
+            </div>
             <div className="space-y-2">
               {itens.map((medida) =>
                 editandoId === medida.id ? (
@@ -991,7 +1170,7 @@ export function CuradoriaMedidasAdmin() {
                             ` · criada por ${medida.criadoPorNome ?? "nutricionista"}`}
                         </span>
                       </div>
-                      <TagMedida padrao={medida.padrao} />
+                      <TagMedida padrao={medida.padrao} admin />
                       {medida.arquivadoEm && (
                         <span className="pill bg-[var(--panel-soft)] text-[var(--muted)]">
                           Arquivada
