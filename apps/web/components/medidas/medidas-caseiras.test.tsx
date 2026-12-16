@@ -312,7 +312,9 @@ describe("CampoMedidasCaseiras (formulário de alimento)", () => {
       />,
     );
 
-    expect(screen.getByText(/salvas junto, logo depois de criar/)).toBeInTheDocument();
+    expect(
+      screen.queryByText(/salvas junto, logo depois de criar/),
+    ).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /Nova medida/ }));
     fireEvent.change(screen.getByLabelText("Utensílio da medida"), {
       target: { value: "concha" },

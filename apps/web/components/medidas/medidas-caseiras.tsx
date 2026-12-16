@@ -556,11 +556,13 @@ export function CampoMedidasCaseiras({
     <div className="border-t border-[var(--line)] pt-4">
       <div className="mb-5">
         <h3 className="section-title">Medidas caseiras</h3>
-        <p className="section-subtitle">
-          {alimentoId
-            ? "As padrão do sistema valem para todas; as suas só você vê. Criar, editar ou arquivar uma medida salva na hora, mesmo sem salvar o alimento."
-            : "Adicione agora e elas são salvas junto, logo depois de criar o alimento. Nascem só suas e já podem ser usadas nos planos e receitas."}
-        </p>
+        {alimentoId && (
+          <p className="section-subtitle">
+            As padrão do sistema valem para todas; as suas só você vê.
+            Criar, editar ou arquivar uma medida salva na hora, mesmo sem
+            salvar o alimento.
+          </p>
+        )}
       </div>
 
       {alimentoId ? (
