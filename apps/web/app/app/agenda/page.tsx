@@ -27,6 +27,7 @@ import { confirmarAcaoEmPersona } from '../../../lib/persona';
 import { useModalStore } from '../../../stores/modal-store';
 import { FormsNewAppointment } from '../../../components/agenda/forms-appointment';
 import { CompleteAppointmentForm } from '../../../components/agenda/complete-appointment-form';
+import { TrilhaDia } from '../../../components/agenda/trilha-dia';
 import { apiRequest } from '../../../lib/api';
 import { toast } from 'sonner';
 import { AppointmentRecord, AppointmentStatus, ATENDIMENTOS_LABELS, STATUS_AGENDAMENTO, STATUS_AGENDAMENTO_LABELS, TIPOS_CONSULTA_LABELS, LOCAIS_LABELS, AppointmentCreateInput, DEFAULT_SETTINGS, horasAteConsulta, type Atendimentos, type ConclusaoFinanceira } from '@salgaapp/shared';
@@ -418,6 +419,21 @@ function AgendaPageContent() {
             )}
           </div>
 
+          {/* Trilha do dia selecionado, no topo: progresso dos
+              atendimentos do dia (verde feito/passado, amarelo
+              atual/próximo, cinza seguintes). Usa os mesmos
+              agendamentos filtrados da lista do dia e o fuso das
+              Configurações para hoje/agora. */}
+          {selectedDate && (
+            <TrilhaDia
+              appointments={selectedDayAppointments}
+              selectedDate={selectedDate}
+              timezone={settings?.timezone ?? DEFAULT_SETTINGS.timezone}
+              hasFilters={hasFilters}
+              onSelectAppointment={setSelectedAppointment}
+            />
+          )}
+
           <section className="mb-5 grid grid-cols-2 gap-3 xl:grid-cols-4">
             <div className="agenda-panel flex items-center gap-3 p-4">
               <div className="grid h-10 w-10 place-items-center rounded-xl bg-[var(--green-soft)] text-[var(--green-text)]">
@@ -580,8 +596,8 @@ function AgendaPageContent() {
                 <div className="flex flex-wrap items-center gap-2 rounded-xl bg-[var(--panel-soft)] p-3 text-[11px] text-[var(--muted)]">
                   <ListFilter size={14} />
                   <span>
-                    Os filtros afetam os cartões da semana, os contadores do
-                    mês e a lista do dia selecionado.
+                    Os filtros afetam a trilha do dia, os cartões da semana, os
+                    contadores do mês e a lista do dia selecionado.
                   </span>
                   <button
                     className="ml-auto font-semibold text-[var(--green-text)]"
