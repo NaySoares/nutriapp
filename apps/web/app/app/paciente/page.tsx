@@ -85,10 +85,7 @@ import {
 import { InputSex } from '../../../components/ui/input';
 import MedicoesTab from '../../../components/paciente/medicoes';
 import { PlanosPacienteTab } from '../../../components/paciente/planos-paciente';
-import {
-  AvisoPacienteSemEmail,
-  useEnviarPlanoEmail,
-} from '../../../components/paciente/enviar-plano-email';
+import { useEnviarPlanoEmail } from '../../../components/paciente/enviar-plano-email';
 import { ArchivePatientDialog } from '../../../components/pacientes/archive-patient-dialog';
 import {
   archivePatient,
@@ -887,11 +884,6 @@ function PatientDetailPageContent() {
                     <Mail size={14} />
                     Enviar por e-mail
                   </button>
-                  {ultimoPlano && !emailPacienteResumo && (
-                    <div className="max-w-xs md:text-right">
-                      <AvisoPacienteSemEmail />
-                    </div>
-                  )}
                 </div>
               </div>
               <div className="grid grid-cols-2 border-t border-[var(--line)] md:grid-cols-4">

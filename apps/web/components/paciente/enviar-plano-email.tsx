@@ -14,10 +14,11 @@ export const MENSAGEM_PACIENTE_SEM_EMAIL =
  * Fluxo compartilhado de "Enviar por e-mail" do plano alimentar, usado
  * pela aba Plano alimentar e pelo cabeçalho/resumo da ficha do
  * paciente: verifica ANTES se o paciente tem e-mail cadastrado (sem
- * e-mail o botão continua clicável e o clique avisa com toast, além
- * do aviso inline ao lado do botão — botão desabilitado parecia não
- * fazer nada), pede a confirmação em persona, abre o modal de
- * confirmação com destinatário (nome + e-mail) e plano, gera o PDF
+ * e-mail o botão continua clicável e o clique avisa com toast — botão
+ * desabilitado parecia não fazer nada; o aviso inline ao lado do
+ * botão fica só na aba Plano alimentar), pede a confirmação em
+ * persona, abre o modal de confirmação com destinatário (nome +
+ * e-mail) e plano, gera o PDF
  * (quem chama fornece o `gerarPdf` — do editor na aba Planos, do
  * registro salvo no Resumo; a pergunta de incluir medidas caseiras
  * no PDF, com o aviso de leve alteração de valores, fica neste

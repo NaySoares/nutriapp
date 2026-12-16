@@ -1360,7 +1360,11 @@ describe("PatientDetailPage — Enviar por e-mail do resumo/cabeçalho", () => {
     // Clicável mesmo sem e-mail: o clique precisa avisar (antes o
     // botão desabilitado parecia não fazer nada).
     expect(botao).toBeEnabled();
-    expect(screen.getByText(/não tem e-mail cadastrado/)).toBeInTheDocument();
+    // Sem aviso inline abaixo do botão no cabeçalho/resumo: quem avisa
+    // é o toast do clique (abaixo).
+    expect(
+      screen.queryByText(/não tem e-mail cadastrado/),
+    ).not.toBeInTheDocument();
 
     fireEvent.click(botao);
 
