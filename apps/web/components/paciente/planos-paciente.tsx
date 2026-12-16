@@ -16,6 +16,7 @@ import {
   Plus,
   Printer,
   Search,
+  StickyNote,
   Target,
   Trash2,
   Utensils,
@@ -549,6 +550,14 @@ export function PlanosPacienteTab({
   const [mealResults, setMealResults] = useState<MealListData[]>([]);
   const [mealLoading, setMealLoading] = useState(false);
   const [selectedMealId, setSelectedMealId] = useState("");
+  // Modal da anotação do alimento especial (a descrição da receita que
+  // sai no PDF): guarda a refeição e o item em edição. O texto em si
+  // vive no estado editável (`refeicaoEspecial.descricao`) e só muda ao
+  // salvar no modal — ESC/cancelar descarta o rascunho.
+  const [anotacaoEspecial, setAnotacaoEspecial] = useState<{
+    mealKey: string;
+    itemKey: string;
+  } | null>(null);
 
   const keyCounter = useRef(0);
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -758,7 +767,13 @@ export function PlanosPacienteTab({
             refeicaoEspecial: {
               refeicaoId: especial.refeicaoId,
               nome: especial.nome,
-              descricao: especial.descricao ?? undefined,
+              // Anotação do especial (o texto que sai no PDF): vai
+              // sempre explícita — `null` remove a anotação gravada,
+              // como na observação da refeição. Omitir deixaria a
+              // remoção dependente de o campo sumir do JSON.
+              descricao: especial.descricao?.trim()
+                ? especial.descricao.trim()
+                : null,
               tipo: especial.tipo,
               itens: especial.itens.map((sub) => ({
                 alimentoId: sub.alimentoId ?? undefined,
@@ -1218,6 +1233,44 @@ export function PlanosPacienteTab({
                     },
               ),
             },
+      ),
+    );
+  }
+
+  /**
+   * Anotação do alimento especial: é o campo `descricao` do snapshot da
+   * receita, impresso no PDF logo abaixo do item. Nasce da descrição da
+   * receita ao adicionar o especial, mas é do plano — editar ou remover
+   * aqui não muda a receita cadastrada, e `null` apaga a anotação (o
+   * PDF para de imprimi-la). Como os outros ajustes do especial,
+   * desvincula a refeição da receita se preciso: com o vínculo, o
+   * servidor remontaria o snapshot da receita por cima da edição.
+   * Salva pelo autosave, como o resto da aba.
+   */
+  function updateEspecialDescricao(
+    mealKey: string,
+    itemKey: string,
+    descricao: string | null,
+  ) {
+    const anotacao = descricao?.trim() ? descricao.trim() : null;
+    atualizarMeals((current) =>
+      current.map((meal) =>
+        meal.key !== mealKey
+          ? meal
+          : desvincularSePreciso({
+              ...meal,
+              itens: meal.itens.map((item) =>
+                item.key !== itemKey || !item.refeicaoEspecial
+                  ? item
+                  : {
+                      ...item,
+                      refeicaoEspecial: {
+                        ...item.refeicaoEspecial,
+                        descricao: anotacao,
+                      },
+                    },
+              ),
+            }),
       ),
     );
   }
@@ -1852,6 +1905,15 @@ export function PlanosPacienteTab({
     );
   }
 
+  // Item especial com o modal de anotação aberto (nome e texto atuais
+  // vêm do estado editável; o modal guarda só o rascunho).
+  const especialAnotacao = anotacaoEspecial
+    ? (meals
+        .find((meal) => meal.key === anotacaoEspecial.mealKey)
+        ?.itens.find((item) => item.key === anotacaoEspecial.itemKey)
+        ?.refeicaoEspecial ?? null)
+    : null;
+
   return (
     <div className="space-y-5">
       {planos.length > 0 && (
@@ -2358,6 +2420,12 @@ export function PlanosPacienteTab({
                           }
                           onRemoveFood={(subKey) =>
                             removeEspecialFood(meal.key, food.key, subKey)
+                          }
+                          onEditarAnotacao={() =>
+                            setAnotacaoEspecial({
+                              mealKey: meal.key,
+                              itemKey: food.key,
+                            })
                           }
                           onRemove={() => removeFood(meal.key, food.key)}
                         />
@@ -3071,6 +3139,27 @@ export function PlanosPacienteTab({
           }}
         />
       )}
+      {anotacaoEspecial && especialAnotacao && (
+        <ModalAnotacaoEspecial
+          key={anotacaoEspecial.itemKey}
+          nome={especialAnotacao.nome}
+          descricao={especialAnotacao.descricao}
+          onFechar={() => setAnotacaoEspecial(null)}
+          onSalvar={(texto) => {
+            updateEspecialDescricao(
+              anotacaoEspecial.mealKey,
+              anotacaoEspecial.itemKey,
+              texto,
+            );
+            setAnotacaoEspecial(null);
+            notify(
+              texto?.trim()
+                ? "Anotação salva. Ela sai no PDF do plano."
+                : "Anotação removida. Ela não sai mais no PDF.",
+            );
+          }}
+        />
+      )}
       {notice && (
         <div
           role="status"
@@ -3417,6 +3506,7 @@ function EspecialItemRow({
   onUpdateAmount,
   onUpdateMedida,
   onRemoveFood,
+  onEditarAnotacao,
   onRemove,
 }: {
   food: ItemEdit;
@@ -3424,11 +3514,13 @@ function EspecialItemRow({
   onUpdateAmount: (subKey: string, amount: number) => void;
   onUpdateMedida: (subKey: string, selecao: SelecaoMedida) => void;
   onRemoveFood: (subKey: string) => void;
+  onEditarAnotacao: () => void;
   onRemove: () => void;
 }) {
   const especial = food.refeicaoEspecial;
   if (!especial) return null;
   const valores = valoresDaPorcao(food.por100, food.gramas);
+  const anotacao = especial.descricao?.trim() ? especial.descricao : null;
   return (
     <div className="rounded-lg border border-[var(--line)] bg-[var(--panel-soft)] p-3">
       <div className="flex flex-wrap items-center gap-3">
@@ -3469,6 +3561,36 @@ function EspecialItemRow({
               : `${fmt(valores.lipidiosG, 1)}g`}
           </div>
         </div>
+        {/*
+          Anotação do especial (descricao do snapshot, sai no PDF): o
+          ícone fica sempre no item para a anotação ser descobrível e
+          editável — discreto (muted) quando não há anotação, para
+          adicionar; destacado em âmbar quando há, indicando de relance
+          que um texto vai sair no PDF sem poluir a linha com o texto.
+          O título mostra a anotação ao passar o mouse; clicar abre o
+          modal de edição/remoção.
+        */}
+        <button
+          type="button"
+          onClick={onEditarAnotacao}
+          aria-label={
+            anotacao
+              ? `Editar anotação de ${especial.nome}`
+              : `Adicionar anotação em ${especial.nome}`
+          }
+          title={
+            anotacao
+              ? `Anotação (sai no PDF): ${anotacao}`
+              : "Adicionar anotação (sai no PDF)"
+          }
+          className={
+            anotacao
+              ? "rounded-md bg-[var(--amber-soft)] p-1.5 text-[var(--amber-text)] hover:bg-[var(--panel)]"
+              : "rounded-md p-1.5 text-[var(--muted)] hover:bg-[var(--panel)] hover:text-[var(--amber-text)]"
+          }
+        >
+          <StickyNote size={13} />
+        </button>
         <button
           type="button"
           onClick={onToggle}
@@ -3561,6 +3683,125 @@ function EspecialItemRow({
           )}
         </div>
       )}
+    </div>
+  );
+}
+
+/**
+ * Modal da anotação do alimento especial: edita o `descricao` do
+ * snapshot da receita (o texto que sai no PDF abaixo do item) ou
+ * remove a anotação. O rascunho só vira dado ao salvar — ESC, clique
+ * fora e Cancelar fecham sem alterar nada; salvar grava no estado
+ * editável e o autosave da aba persiste (o PDF gerado da tela já lê o
+ * texto novo). Remover é explícito e só aparece quando há anotação.
+ *
+ * Padrão visual do site (globals.css): `.panel`, `.section-title`
+ * (15px), `.section-subtitle` (11px), escala de texto 11/12/13px e
+ * `mb-5` entre blocos; ação principal é o botão primário. Um único
+ * campo e uma ação principal: nada na tela além do que a decisão pede.
+ */
+function ModalAnotacaoEspecial({
+  nome,
+  descricao,
+  onSalvar,
+  onFechar,
+}: {
+  nome: string;
+  descricao: string | null;
+  onSalvar: (texto: string | null) => void;
+  onFechar: () => void;
+}) {
+  const [rascunho, setRascunho] = useState(descricao ?? "");
+  const temAnotacao = Boolean(descricao?.trim());
+  const semMudanca = rascunho.trim() === (descricao?.trim() ?? "");
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onFechar();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [onFechar]);
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#17251c]/35 p-4"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) onFechar();
+      }}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={`Anotação de ${nome}`}
+        className="panel max-h-[90vh] w-full max-w-md overflow-y-auto p-5 shadow-xl"
+      >
+        <div className="mb-5 flex items-start justify-between gap-3">
+          <div>
+            <h3 className="section-title">Anotação do alimento especial</h3>
+            <p className="section-subtitle">
+              {nome} · o texto sai no PDF do plano, abaixo do item.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onFechar}
+            className="rounded-lg p-1.5 text-[var(--muted)] hover:bg-[var(--panel-soft)]"
+            aria-label="Fechar"
+          >
+            <X size={17} />
+          </button>
+        </div>
+        <div className="mb-5">
+          <label
+            htmlFor="anotacao-especial-texto"
+            className="mb-1.5 block text-[11px] font-semibold text-[var(--muted)]"
+          >
+            Anotação (sai no PDF)
+          </label>
+          <textarea
+            id="anotacao-especial-texto"
+            autoFocus
+            rows={3}
+            maxLength={255}
+            value={rascunho}
+            onChange={(e) => setRascunho(e.target.value)}
+            placeholder="Ex.: preparar sem sal e servir morno"
+            className="w-full resize-none rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2 text-[12px] leading-5 text-[var(--ink)] outline-none focus:border-[var(--line-strong)]"
+          />
+          <p className="mt-1 text-right text-[11px] text-[var(--muted)]">
+            {rascunho.length}/255
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          {temAnotacao ? (
+            <button
+              type="button"
+              onClick={() => onSalvar(null)}
+              className="btn-secondary text-[var(--red-text)] hover:bg-[var(--red-soft)]"
+            >
+              <Trash2 size={14} />
+              Remover anotação
+            </button>
+          ) : (
+            <span />
+          )}
+          <div className="flex flex-wrap justify-end gap-2">
+            <button type="button" onClick={onFechar} className="btn-secondary">
+              Cancelar
+            </button>
+            <button
+              type="button"
+              onClick={() => onSalvar(rascunho)}
+              disabled={semMudanca}
+              className="btn-primary disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <Check size={14} />
+              Salvar anotação
+            </button>
+          </div>
+        </div>
+      </div>
     </div>
   );
 }

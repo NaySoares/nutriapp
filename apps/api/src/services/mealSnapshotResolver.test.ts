@@ -380,6 +380,41 @@ describe("resolverRefeicoesParaSnapshot", () => {
     expect(result.snapshots[0]?.descricao).toBe("Comer devagar, sem celular.");
   });
 
+  it("anotação do alimento especial é gravada como veio (texto e null)", async () => {
+    // A anotação do especial é editável na tela do plano: o texto novo
+    // prevalece e `null` apaga a anotação — o servidor não pode
+    // restaurar a descrição da receita por cima da edição/remoção.
+    for (const descricao of ["Preparar sem sal.", null]) {
+      const result = await resolverRefeicoesParaSnapshot(
+        [
+          refeicaoLivre({
+            itens: [
+              {
+                alimentoNome: "Omelete com queijo",
+                gramas: 150,
+                ordem: 0,
+                refeicaoEspecial: {
+                  refeicaoId: RECIPE_ID,
+                  nome: "Omelete com queijo",
+                  descricao,
+                  tipo: "composta",
+                  itens: [],
+                },
+              },
+            ],
+          }),
+        ],
+        fonteMock(),
+        "plano",
+      );
+
+      if (!("snapshots" in result)) throw new Error("esperava snapshots");
+      expect(
+        result.snapshots[0]?.itens[0]?.refeicaoEspecial?.descricao,
+      ).toBe(descricao);
+    }
+  });
+
   it("itens de receita nascem sem substitutos", async () => {
     const result = await resolverRefeicoesParaSnapshot(
       [refeicaoDeReceita()],
