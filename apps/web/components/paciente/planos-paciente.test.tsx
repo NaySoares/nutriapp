@@ -2333,3 +2333,241 @@ describe("PlanosPacienteTab — observação da refeição", () => {
     );
   });
 });
+
+describe("PlanosPacienteTab — anotação do alimento especial", () => {
+  function mockComEspecial(descricao: string | null) {
+    const plano = planoComEspecial();
+    plano.refeicoes = plano.refeicoes.map((refeicao) => ({
+      ...refeicao,
+      itens: refeicao.itens.map((item) =>
+        item.refeicaoEspecial
+          ? {
+              ...item,
+              refeicaoEspecial: { ...item.refeicaoEspecial, descricao },
+            }
+          : item,
+      ),
+    }));
+    apiMock.apiRequest.mockImplementation(async (url: string) => {
+      if (url === `/patients/${PACIENTE_ID}`) {
+        return { paciente: pacienteExemplo() };
+      }
+      if (url === `/patients/${PACIENTE_ID}/measurements`) {
+        return { medicoes: [medicaoExemplo()] };
+      }
+      if (url.startsWith("/patients/") && url.endsWith("/plans")) {
+        return { planos: { items: [plano], total: 1, page: 1, pageSize: 50 } };
+      }
+      if (url === "/plans/plan-1/summary") {
+        return { resumo: resumoExemplo };
+      }
+      if (url === "/plans/plan-1/meals") {
+        return { plano };
+      }
+      throw new Error(`URL não mockada: ${url}`);
+    });
+  }
+
+  function chamadasPut() {
+    return apiMock.apiRequest.mock.calls.filter(
+      ([url]) => url === "/plans/plan-1/meals",
+    );
+  }
+
+  it("com anotação: ícone indica, modal mostra o texto, editar salva e reflete no PDF", async () => {
+    mockComEspecial("Omelete simples com queijo minas.");
+    render(<PlanosPacienteTab pacienteId={PACIENTE_ID} />);
+    await screen.findByText("Omelete com queijo");
+
+    // Ícone de edição só no item especial — alimento normal não tem.
+    const icone = screen.getByRole("button", {
+      name: "Editar anotação de Omelete com queijo",
+    });
+    expect(icone).toHaveAttribute(
+      "title",
+      "Anotação (sai no PDF): Omelete simples com queijo minas.",
+    );
+    expect(
+      screen.queryByRole("button", { name: /anotação de Arroz branco/ }),
+    ).not.toBeInTheDocument();
+
+    fireEvent.click(icone);
+    const campo = await screen.findByLabelText("Anotação (sai no PDF)");
+    expect(campo).toHaveValue("Omelete simples com queijo minas.");
+
+    fireEvent.change(campo, {
+      target: { value: "Preparar sem sal e servir morno." },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Salvar anotação" }));
+
+    await waitFor(
+      () => {
+        expect(apiMock.apiRequest).toHaveBeenCalledWith(
+          "/plans/plan-1/meals",
+          expect.objectContaining({
+            method: "PUT",
+            data: expect.objectContaining({
+              refeicoes: expect.arrayContaining([
+                expect.objectContaining({
+                  nome: "Almoço",
+                  itens: expect.arrayContaining([
+                    expect.objectContaining({
+                      refeicaoEspecial: expect.objectContaining({
+                        nome: "Omelete com queijo",
+                        descricao: "Preparar sem sal e servir morno.",
+                      }),
+                    }),
+                  ]),
+                }),
+              ]),
+            }),
+          }),
+        );
+      },
+      { timeout: 4000 },
+    );
+
+    // O PDF gerado da tela já leva a anotação nova.
+    fireEvent.click(screen.getByRole("button", { name: "PDF do paciente" }));
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Só gramas" }),
+    );
+    await waitFor(() => {
+      expect(pdfMock.baixarPlanoAlimentarPdf).toHaveBeenCalledTimes(1);
+    });
+    const dados = pdfMock.baixarPlanoAlimentarPdf.mock.calls[0]?.[0] as {
+      refeicoes: { itens: { descricaoEspecial: string | null }[] }[];
+    };
+    expect(dados.refeicoes[1]?.itens[1]?.descricaoEspecial).toBe(
+      "Preparar sem sal e servir morno.",
+    );
+  });
+
+  it("remover a anotação envia descricao null e o ícone volta a ser de adicionar", async () => {
+    mockComEspecial("Omelete simples com queijo minas.");
+    render(<PlanosPacienteTab pacienteId={PACIENTE_ID} />);
+    await screen.findByText("Omelete com queijo");
+
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Editar anotação de Omelete com queijo",
+      }),
+    );
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Remover anotação" }),
+    );
+
+    await waitFor(
+      () => {
+        expect(apiMock.apiRequest).toHaveBeenCalledWith(
+          "/plans/plan-1/meals",
+          expect.objectContaining({
+            method: "PUT",
+            data: expect.objectContaining({
+              refeicoes: expect.arrayContaining([
+                expect.objectContaining({
+                  nome: "Almoço",
+                  itens: expect.arrayContaining([
+                    expect.objectContaining({
+                      refeicaoEspecial: expect.objectContaining({
+                        nome: "Omelete com queijo",
+                        descricao: null,
+                      }),
+                    }),
+                  ]),
+                }),
+              ]),
+            }),
+          }),
+        );
+      },
+      { timeout: 4000 },
+    );
+    expect(
+      screen.getByRole("button", {
+        name: "Adicionar anotação em Omelete com queijo",
+      }),
+    ).toBeInTheDocument();
+  });
+
+  it("sem anotação: ícone discreto de adicionar abre o modal e salva o texto novo", async () => {
+    mockComEspecial(null);
+    render(<PlanosPacienteTab pacienteId={PACIENTE_ID} />);
+    await screen.findByText("Omelete com queijo");
+
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Adicionar anotação em Omelete com queijo",
+      }),
+    );
+    const campo = await screen.findByLabelText("Anotação (sai no PDF)");
+    expect(campo).toHaveValue("");
+    // Sem anotação não há o que remover.
+    expect(
+      screen.queryByRole("button", { name: "Remover anotação" }),
+    ).not.toBeInTheDocument();
+
+    fireEvent.change(campo, {
+      target: { value: "Trocar o queijo por ricota." },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Salvar anotação" }));
+
+    await waitFor(
+      () => {
+        expect(apiMock.apiRequest).toHaveBeenCalledWith(
+          "/plans/plan-1/meals",
+          expect.objectContaining({
+            method: "PUT",
+            data: expect.objectContaining({
+              refeicoes: expect.arrayContaining([
+                expect.objectContaining({
+                  nome: "Almoço",
+                  itens: expect.arrayContaining([
+                    expect.objectContaining({
+                      refeicaoEspecial: expect.objectContaining({
+                        descricao: "Trocar o queijo por ricota.",
+                      }),
+                    }),
+                  ]),
+                }),
+              ]),
+            }),
+          }),
+        );
+      },
+      { timeout: 4000 },
+    );
+    expect(
+      screen.getByRole("button", {
+        name: "Editar anotação de Omelete com queijo",
+      }),
+    ).toBeInTheDocument();
+  });
+
+  it("ESC fecha o modal sem salvar o rascunho", async () => {
+    mockComEspecial("Omelete simples com queijo minas.");
+    render(<PlanosPacienteTab pacienteId={PACIENTE_ID} />);
+    await screen.findByText("Omelete com queijo");
+
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Editar anotação de Omelete com queijo",
+      }),
+    );
+    const campo = await screen.findByLabelText("Anotação (sai no PDF)");
+    fireEvent.change(campo, { target: { value: "Rascunho descartado." } });
+
+    fireEvent.keyDown(window, { key: "Escape" });
+
+    await waitFor(() => {
+      expect(
+        screen.queryByRole("dialog", {
+          name: "Anotação de Omelete com queijo",
+        }),
+      ).not.toBeInTheDocument();
+    });
+    // Passado o debounce do autosave (800 ms), nenhum PUT saiu.
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+    expect(chamadasPut()).toHaveLength(0);
+  });
+});
