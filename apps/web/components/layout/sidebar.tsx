@@ -1,12 +1,14 @@
 'use client';
 
-import { Apple, ArrowRight, HeartPulse, LogOut, Settings, X, LayoutDashboard, Users, CalendarDays, Wallet, Utensils, FileUser, FileText, ShieldCheck, UserCog } from "lucide-react";
+import { Apple, ArrowRight, ChevronsLeft, ChevronsRight, HeartPulse, LogOut, Settings, X, LayoutDashboard, Users, CalendarDays, Wallet, Utensils, FileUser, FileText, ShieldCheck, UserCog } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState, type ReactNode } from "react";
 import { usePathname, useRouter } from 'next/navigation';
 import { toast } from "sonner";
 import { nomeComPrefixo, subscriptionResponseSchema, type SubscriptionResponse } from "@salgaapp/shared";
 import { useAuthStore } from "../../stores/auth-store";
+import { useSidebarStore } from "../../stores/sidebar-store";
+import { Tooltip } from "../ui/tooltip";
 import { apiRequest } from "../../lib/api";
 import { getInitials } from "../../utils/name";
 
@@ -68,6 +70,23 @@ export function SideBar({ open, onClose }: { open: boolean; onClose: () => void 
   const pathname = usePathname();
   const user = useAuthStore((state) => state.user);
   const clearUser = useAuthStore((state) => state.clearUser);
+  // Sidebar recolhida (só ícones) no desktop, preferência salva em
+  // localStorage (ver stores/sidebar-store e o bloco recolhido do
+  // globals.css). No mobile (≤800px) o CSS ignora o estado e o drawer
+  // continua expandido, como antes.
+  const recolhida = useSidebarStore((state) => state.recolhida);
+  const alternarRecolhida = useSidebarStore((state) => state.alternarRecolhida);
+
+  // Recolhida, o nome da seção aparece em tooltip à direita do ícone —
+  // no hover e no foco por teclado (o Tooltip abre nos dois). Expandida,
+  // o rótulo já está visível e o tooltip fica desligado — mas o wrapper
+  // continua no DOM (disabled) para os itens não remontarem ao alternar
+  // e o botão de recolher não perder o foco do teclado.
+  const comTooltip = (conteudo: string, filho: ReactNode, className = "w-full") => (
+    <Tooltip content={conteudo} position="right" className={className} disabled={!recolhida}>
+      {filho}
+    </Tooltip>
+  );
 
   const titleSideBar = "Salga App";
 
@@ -130,7 +149,30 @@ export function SideBar({ open, onClose }: { open: boolean; onClose: () => void 
     }
     const emAtraso = statusAssinatura === "inadimplente";
     return (
-      <div className="mb-5 rounded-xl bg-[var(--panel-soft)] p-3.5">
+      <>
+      {/* Recolhida, o card não cabe: o CSS esconde este bloco e mostra
+          só o ícone abaixo (com tooltip), que leva à mesma área de
+          pagamentos. Ocultar o aviso continua possível expandindo. */}
+      <div className="sidebar-aviso-icone mb-5">
+        {comTooltip(
+          emAtraso
+            ? "Pagamentos em atraso! Ir para a área de pagamentos"
+            : "Sem plano ativo. Ir para a área de pagamentos",
+          <button
+            type="button"
+            onClick={() => goTo("/app/configuracoes?aba=Plano")}
+            aria-label={
+              emAtraso
+                ? "Pagamentos em atraso! Ir para a área de pagamentos"
+                : "Sem plano ativo. Ir para a área de pagamentos"
+            }
+            className="nav-item bg-[var(--amber-soft)] text-[var(--amber-text)]"
+          >
+            <HeartPulse size={17} strokeWidth={1.8} />
+          </button>,
+        )}
+      </div>
+      <div className="sidebar-aviso mb-5 rounded-xl bg-[var(--panel-soft)] p-3.5">
         <div className="mb-2 flex items-center gap-2 text-[11px] font-semibold text-[var(--ink-soft)]">
           <HeartPulse size={15} />
           <span className="flex-1">{emAtraso ? "Pagamentos em atraso!" : "Sem plano ativo"}</span>
@@ -155,6 +197,7 @@ export function SideBar({ open, onClose }: { open: boolean; onClose: () => void 
             <ArrowRight size={12} />
         </button>
       </div>
+      </>
     )
   }
 
@@ -162,11 +205,15 @@ export function SideBar({ open, onClose }: { open: boolean; onClose: () => void 
     <>
     {open && <button aria-label="Fechar menu" className="fixed inset-0 z-10 bg-black/20 md:hidden" onClick={onClose} />}
     <aside className={`sidebar ${open ? "open" : ""}`}>
-        <div className="mb-10 flex items-center gap-3 px-2">
-          <div className="brand-mark">
-            <Apple size={20} strokeWidth={2.2} />
-          </div>
-          <div>
+        <div className="sidebar-marca mb-10 flex items-center gap-3 px-2">
+          {comTooltip(
+            titleSideBar,
+            <div className="brand-mark">
+              <Apple size={20} strokeWidth={2.2} />
+            </div>,
+            "",
+          )}
+          <div className="sidebar-marca-texto">
             <div className="text-[20px] font-bold tracking-[-.8px]">
               {titleSideBar}<span className="text-[var(--green-text)]">.</span>
             </div>
@@ -194,32 +241,39 @@ export function SideBar({ open, onClose }: { open: boolean; onClose: () => void 
         const visibleItems = group.items.filter((item) => !item.adminOnly || user?.role === "ADMINISTRADOR");
         if (visibleItems.length === 0) return null;
         return (
-        <div key={group.title} className="mb-7">
-          <div className="mb-2 px-3 text-[9px] font-bold tracking-[1.25px] text-[var(--muted)]">{group.title}</div>
+        <div key={group.title} className="sidebar-grupo mb-7">
+          <div className="sidebar-grupo-titulo mb-2 px-3 text-[9px] font-bold tracking-[1.25px] text-[var(--muted)]">{group.title}</div>
           <nav className="space-y-1">
             {visibleItems.map(({ label, icon: Icon, href, adminHref, disabled }) => {
               // Destino do admin quando a tela dele é outra (financeiro e
               // relatórios exclusivos); o nutricionista usa o href comum.
               const destino = adminHref && user?.role === "ADMINISTRADOR" ? adminHref : href;
+              const ativo = isActive(pathname, destino);
               return (
-              <button
-                key={label}
-                onClick={() => {
-                  if (disabled) {
-                    toast.error("Área ainda não disponível.");
-                    return;
-                  }
-                  goTo(destino)
-                }}
-                disabled={disabled}
-                className={`nav-item ${isActive(pathname, destino) ? "active" : ""} ${disabled ? "disabled" : ""}`}
-              >
-                <Icon
-                  size={17}
-                  strokeWidth={1.8}
-                />
-                  <span>{label}</span>
-              </button>
+              <Fragment key={label}>
+              {comTooltip(
+                label,
+                <button
+                  onClick={() => {
+                    if (disabled) {
+                      toast.error("Área ainda não disponível.");
+                      return;
+                    }
+                    goTo(destino)
+                  }}
+                  disabled={disabled}
+                  aria-label={label}
+                  aria-current={ativo ? "page" : undefined}
+                  className={`nav-item ${ativo ? "active" : ""} ${disabled ? "disabled" : ""}`}
+                >
+                  <Icon
+                    size={17}
+                    strokeWidth={1.8}
+                  />
+                    <span className="nav-label">{label}</span>
+                </button>,
+              )}
+              </Fragment>
               );
             })}
           </nav>
@@ -231,28 +285,58 @@ export function SideBar({ open, onClose }: { open: boolean; onClose: () => void 
         <div className="mt-auto">
           <WarningPayment />
 
-          <button
-            onClick={() => {
-              goTo(SETTINGS_HREF)
-            }}
-            className={`nav-item mb-4 ${isActive(pathname, SETTINGS_HREF) ? "active" : ""}`}
-          >
-            <Settings size={17} /><span>Configurações</span>
-          </button>
+          {comTooltip(
+            "Configurações",
+            <button
+              onClick={() => {
+                goTo(SETTINGS_HREF)
+              }}
+              aria-label="Configurações"
+              aria-current={isActive(pathname, SETTINGS_HREF) ? "page" : undefined}
+              className={`nav-item mb-4 ${isActive(pathname, SETTINGS_HREF) ? "active" : ""}`}
+            >
+              <Settings size={17} /><span className="nav-label">Configurações</span>
+            </button>,
+          )}
 
-          <button
-            onClick={handleLogout}
-            className="nav-item mb-4"
-          >
-            <LogOut size={17} /><span>Sair</span>
-          </button>
+          {comTooltip(
+            "Sair",
+            <button
+              onClick={handleLogout}
+              aria-label="Sair"
+              className="nav-item mb-4"
+            >
+              <LogOut size={17} /><span className="nav-label">Sair</span>
+            </button>,
+          )}
+
+          {/* Recolher/expandir a sidebar (só desktop: no mobile o CSS
+              esconde este botão e o drawer segue como antes). A
+              preferência fica salva em localStorage. */}
+          {comTooltip(
+            "Expandir menu",
+            <button
+              type="button"
+              onClick={alternarRecolhida}
+              aria-label={recolhida ? "Expandir menu lateral" : "Recolher menu lateral"}
+              aria-expanded={!recolhida}
+              className="nav-item sidebar-alternar mb-4"
+            >
+              {recolhida ? <ChevronsRight size={17} /> : <ChevronsLeft size={17} />}
+              <span className="nav-label">Recolher menu</span>
+            </button>,
+          )}
 
           {user &&
-            <div className="flex items-center gap-3 border-t border-[var(--line)] px-2 pt-4">
-              <div className="grid h-9 w-9 place-items-center rounded-full bg-[var(--green-soft)] text-[11px] font-bold text-[var(--ink-soft)]">
-                {getInitials(user.nome)}
-              </div>
-              <div className="min-w-0 flex-1">
+            <div className="sidebar-usuario flex items-center gap-3 border-t border-[var(--line)] px-2 pt-4">
+              {comTooltip(
+                `${nomeComPrefixo(user.nome, user.prefixoNome)} — ${user.role === "ADMINISTRADOR" ? "Administrador" : "Nutricionista clínico"}`,
+                <div className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-[var(--green-soft)] text-[11px] font-bold text-[var(--ink-soft)]">
+                  {getInitials(user.nome)}
+                </div>,
+                "",
+              )}
+              <div className="sidebar-usuario-texto min-w-0 flex-1">
                 <div className="truncate text-[12px] font-bold">
                   {nomeComPrefixo(user.nome, user.prefixoNome)}
                 </div>

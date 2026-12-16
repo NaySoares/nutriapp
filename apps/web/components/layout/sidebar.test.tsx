@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
 import type { User } from "@salgaapp/shared";
 import { toast } from "sonner";
 import { useAuthStore } from "../../stores/auth-store";
+import { SIDEBAR_STORAGE_KEY, useSidebarStore } from "../../stores/sidebar-store";
 import { SideBar } from "./sidebar";
 
 const routerMock = vi.hoisted(() => ({
@@ -416,5 +417,99 @@ describe("SideBar — prefixo do nome", () => {
     renderSidebar();
     expect(screen.getByText("Dra. Ana Souza")).toBeInTheDocument();
     expect(screen.queryByText("Dra. Dra. Ana Souza")).not.toBeInTheDocument();
+  });
+});
+
+describe("SideBar — recolhível (só ícones)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    subscriptionState.status = "ativa";
+    subscriptionState.shouldFail = false;
+    mockSubscriptionApi();
+    window.localStorage.clear();
+    document.documentElement.removeAttribute("data-sidebar");
+    useSidebarStore.setState({ recolhida: false });
+    useAuthStore.setState({ user, isAuthenticated: true });
+  });
+
+  afterEach(() => {
+    useSidebarStore.setState({ recolhida: false });
+    window.localStorage.clear();
+    document.documentElement.removeAttribute("data-sidebar");
+  });
+
+  it("botão Recolher menu recolhe, persiste a preferência e vira Expandir", () => {
+    renderSidebar();
+    const recolher = screen.getByRole("button", {
+      name: "Recolher menu lateral",
+    });
+    expect(recolher).toHaveAttribute("aria-expanded", "true");
+
+    fireEvent.click(recolher);
+
+    expect(useSidebarStore.getState().recolhida).toBe(true);
+    expect(window.localStorage.getItem(SIDEBAR_STORAGE_KEY)).toBe(
+      "recolhida",
+    );
+    expect(document.documentElement.getAttribute("data-sidebar")).toBe(
+      "recolhida",
+    );
+    expect(
+      screen.getByRole("button", { name: "Expandir menu lateral" }),
+    ).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("recolhida, os itens mantêm o nome acessível (aria-label) e o ativo tem aria-current", () => {
+    useSidebarStore.setState({ recolhida: true });
+    renderSidebar();
+
+    expect(
+      screen.getByRole("button", { name: "Pacientes" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Configurações" }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Sair" })).toBeInTheDocument();
+    // usePathname mockado em /app/dashboard.
+    expect(
+      screen.getByRole("button", { name: "Visão geral" }),
+    ).toHaveAttribute("aria-current", "page");
+    expect(
+      screen.getByRole("button", { name: "Pacientes" }),
+    ).not.toHaveAttribute("aria-current");
+  });
+
+  it("recolhida, o foco por teclado num ícone mostra o tooltip com o nome da seção", () => {
+    useSidebarStore.setState({ recolhida: true });
+    const { container } = renderSidebar();
+
+    fireEvent.focus(screen.getByRole("button", { name: "Pacientes" }));
+
+    const tooltip = container.querySelector('[role="tooltip"]');
+    expect(tooltip).not.toBeNull();
+    expect(tooltip).toHaveTextContent("Pacientes");
+  });
+
+  it("expandida, focar um item não mostra tooltip (o rótulo já está visível)", () => {
+    const { container } = renderSidebar();
+
+    fireEvent.focus(screen.getByRole("button", { name: "Pacientes" }));
+
+    expect(container.querySelector('[role="tooltip"]')).toBeNull();
+  });
+
+  it("recolhida, o aviso de pagamento vira ícone que leva à área de pagamentos", async () => {
+    subscriptionState.status = "inadimplente";
+    useSidebarStore.setState({ recolhida: true });
+    const { container } = renderSidebar();
+
+    const icone = await screen.findByRole("button", {
+      name: "Pagamentos em atraso! Ir para a área de pagamentos",
+    });
+    expect(container.querySelector(".sidebar-aviso-icone")).not.toBeNull();
+    fireEvent.click(icone);
+    expect(routerMock.push).toHaveBeenCalledWith(
+      "/app/configuracoes?aba=Plano",
+    );
   });
 });

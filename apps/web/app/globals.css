@@ -41,7 +41,7 @@ button, input { font: inherit; }
 button { cursor: pointer; }
 ::selection { background: #cce9d5; }
 
-.sidebar { width: 244px; background: var(--panel); border-right: 1px solid var(--line); position: fixed; inset: 0 auto 0 0; display: flex; flex-direction: column; padding: 27px 16px 18px; z-index: 20; }
+.sidebar { width: 244px; background: var(--panel); border-right: 1px solid var(--line); position: fixed; inset: 0 auto 0 0; display: flex; flex-direction: column; padding: 27px 16px 18px; z-index: 20; transition: width .2s ease; }
 
 .sidebar-nav { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; -ms-overflow-style: none; }
 .sidebar-nav::-webkit-scrollbar { display: none; }
@@ -62,11 +62,15 @@ button { cursor: pointer; }
 
 .nav-item.active { color: var(--green-dark); background: #eaf5ed; font-weight: 650; }
 
-.main { margin-left: 244px; min-height: 100vh; }
+/* Foco visível por teclado nos itens da sidebar (expandida e recolhida):
+   recolhida, o tooltip com o nome da seção aparece junto do anel. */
+.nav-item:focus-visible { outline: 2px solid var(--line-strong); outline-offset: -2px; }
 
-.topbar { margin-left: 244px; min-height: 82px; padding: 17px 34px; background: rgba(255,255,255,.82); border-bottom: 1px solid var(--line); display: flex; align-items: center; justify-content: space-between; gap: 18px; }
+.main { margin-left: 244px; min-height: 100vh; transition: margin-left .2s ease; }
 
-.persona-banner { margin-left: 244px; }
+.topbar { margin-left: 244px; transition: margin-left .2s ease; min-height: 82px; padding: 17px 34px; background: rgba(255,255,255,.82); border-bottom: 1px solid var(--line); display: flex; align-items: center; justify-content: space-between; gap: 18px; }
+
+.persona-banner { margin-left: 244px; transition: margin-left .2s ease; }
 
 .content { max-width: 1500px; padding: 30px 34px 42px; margin: 0 auto; }
 
@@ -144,6 +148,44 @@ input[type="range"]:focus-visible { outline: 2px solid var(--line-strong); outli
 
 @media (max-width: 560px) { .topbar-search { display: none; } .table-row { grid-template-columns: minmax(135px, 1fr) auto; } .table-row .hide-mobile { display: none; } .chart-donut { width: 132px; height: 132px; } .chart-donut:after { width: 84px; height: 84px; } .kpi-value { font-size: 22px; } }
 
+/* Sidebar recolhida (só ícones), preferência salva em localStorage e
+   aplicada como data-sidebar="recolhida" no <html> pelo script
+   anti-flash do layout raiz + stores/sidebar-store. Só vale no desktop
+   (≥801px): até 800px a sidebar continua virando botão/menu como antes,
+   com os rótulos visíveis no drawer — inclusive o botão de
+   recolher/expandir some e o tooltip dos ícones não aparece. Todas as
+   margens que desviam da sidebar fixa acompanham a largura recolhida
+   (76px): .main, .topbar, .persona-banner e .agenda-main — a
+   especificidade do seletor também vence o margin-left próprio do
+   Financeiro (style jsx da página, 238px/210px). O item ativo mantém o
+   mesmo fundo verde-claro, agora só atrás do ícone. */
+.sidebar-aviso-icone { display: none; }
+@media (max-width: 800px) {
+  .sidebar-alternar { display: none; }
+  .sidebar [role="tooltip"] { display: none; }
+}
+@media (min-width: 801px) {
+  html[data-sidebar="recolhida"] .app-theme .sidebar { width: 76px; padding-left: 12px; padding-right: 12px; }
+  html[data-sidebar="recolhida"] .app-theme .main,
+  html[data-sidebar="recolhida"] .app-theme .topbar,
+  html[data-sidebar="recolhida"] .app-theme .persona-banner,
+  html[data-sidebar="recolhida"] .app-theme .agenda-main { margin-left: 76px; }
+  html[data-sidebar="recolhida"] .app-theme .nav-label,
+  html[data-sidebar="recolhida"] .app-theme .sidebar-grupo-titulo,
+  html[data-sidebar="recolhida"] .app-theme .sidebar-marca-texto,
+  html[data-sidebar="recolhida"] .app-theme .sidebar-usuario-texto,
+  html[data-sidebar="recolhida"] .app-theme .sidebar-aviso { display: none; }
+  html[data-sidebar="recolhida"] .app-theme .sidebar-aviso-icone { display: block; }
+  html[data-sidebar="recolhida"] .app-theme .nav-item { justify-content: center; padding-left: 0; padding-right: 0; }
+  html[data-sidebar="recolhida"] .app-theme .sidebar-marca,
+  html[data-sidebar="recolhida"] .app-theme .sidebar-usuario { justify-content: center; padding-left: 0; padding-right: 0; }
+  html[data-sidebar="recolhida"] .app-theme .sidebar-grupo { margin-bottom: 18px; }
+  html[data-sidebar="recolhida"] .app-theme .sidebar-grupo + .sidebar-grupo { border-top: 1px solid var(--line); padding-top: 18px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sidebar, .main, .topbar, .persona-banner, .agenda-main { transition: none; }
+}
+
 .agenda-select {
   border: 1px solid #e4eae4;
   border-radius: 9px;
@@ -193,6 +235,7 @@ input[type="range"]:focus-visible { outline: 2px solid var(--line-strong); outli
 .agenda-main {
   margin-left: 244px;
   min-height: 100vh;
+  transition: margin-left .2s ease;
 }
 .agenda-content {
   padding: 27px 32px 40px;
