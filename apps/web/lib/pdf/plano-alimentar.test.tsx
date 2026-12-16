@@ -53,6 +53,8 @@ function dadosExemplo(
               {
                 nome: "Granola",
                 gramas: 40,
+                medidaDescricao: "colher de sopa",
+                quantidadeMedida: 4,
                 nutrientes: {
                   energiaKcal: 180,
                   proteinaG: 4,
@@ -182,6 +184,8 @@ function planoExemplo(): PlanoPacienteRecord {
                 {
                   alimentoNome: "Batata",
                   gramas: 150,
+                  medidaDescricao: "unidade média",
+                  quantidadeMedida: 2,
                   energiaKcal: 90,
                 },
                 {
@@ -211,6 +215,8 @@ function planoExemplo(): PlanoPacienteRecord {
               {
                 alimentoNome: "Peixe grelhado",
                 gramas: 120,
+                medidaDescricao: "filé médio",
+                quantidadeMedida: 1,
                 energiaKcal: 200,
               },
             ],
@@ -276,9 +282,25 @@ describe("dadosPlanoAlimentarPdf", () => {
     // gravados também.
     expect(jantar?.itens[0]?.nutrientes.sodioMg).toBeNull();
     expect(jantar?.itens[0]?.substitutos[0]?.nutrientes.proteinaG).toBeNull();
+    // Medida caseira do substituto e dos alimentos do especial viaja
+    // junto; quem não tem medida continua só em gramas (null).
+    expect(jantar?.itens[0]?.substitutos[0]?.medidaDescricao).toBe(
+      "filé médio",
+    );
+    expect(jantar?.itens[0]?.substitutos[0]?.quantidadeMedida).toBe(1);
     expect(jantar?.itens[1]?.composicao).toEqual([
-      { nome: "Batata", gramas: 150 },
-      { nome: "Cenoura", gramas: 100 },
+      {
+        nome: "Batata",
+        gramas: 150,
+        medidaDescricao: "unidade média",
+        quantidadeMedida: 2,
+      },
+      {
+        nome: "Cenoura",
+        gramas: 100,
+        medidaDescricao: null,
+        quantidadeMedida: null,
+      },
     ]);
     expect(jantar?.itens[1]?.descricaoEspecial).toBe("Sem sal adicional.");
   });
@@ -328,7 +350,8 @@ describe("DocumentoPlanoAlimentar", () => {
     expect(texto).toContain("Aveia em flocos");
     expect(texto).toContain("4 × colher de sopa (40 g)");
     expect(texto).toContain("200 g");
-    expect(texto).toContain("Substituto: Granola — 40 g");
+    // Substituto também sai em medida caseira + gramas juntos.
+    expect(texto).toContain("Substituto: Granola — 4 × colher de sopa (40 g)");
     expect(texto).toContain("Montar o prato com metade de salada.");
     // Totais por refeição e do dia (soma dos itens; substituto fora).
     expect(texto).toContain("Total da refeição");
@@ -467,8 +490,9 @@ describe("DocumentoPlanoAlimentarPaciente", () => {
     expect(texto).toContain("200 g");
     expect(texto).toContain("Arroz branco cozido");
     expect(texto).toContain("150 g");
-    // Substituto e observações sem valores nutricionais.
-    expect(texto).toContain("Substituto: Granola — 40 g");
+    // Substituto em medida caseira + gramas e observações, sem
+    // valores nutricionais.
+    expect(texto).toContain("Substituto: Granola — 4 × colher de sopa (40 g)");
     expect(texto).toContain("Montar o prato com metade de salada.");
     expect(texto).toContain("Observações");
     expect(texto).toContain("Beber 2 litros de água por dia.");

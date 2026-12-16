@@ -28,11 +28,13 @@ import {
   calculateAge,
   calculateGet,
   calculateTmb,
+  compararSubstituto,
   DEFAULT_ACTIVITY_FACTORS,
   DISTRIBUICAO_MACROS_PADRAO,
   metasMacros,
   TYPE_MEAL_LABELS,
   type CampoDistribuicaoMacros,
+  type ComparacaoSubstituto,
   type DistribuicaoMacros,
   type FoodPage,
   type FoodRecord,
@@ -183,9 +185,9 @@ function itemEditFromSnapshot(
     alimentoId: alimento.alimentoId ?? null,
     alimentoNome: alimento.alimentoNome,
     gramas: alimento.gramas,
-    medidaId: null,
-    medidaDescricao: null,
-    quantidadeMedida: null,
+    medidaId: alimento.medidaId ?? null,
+    medidaDescricao: alimento.medidaDescricao ?? null,
+    quantidadeMedida: alimento.quantidadeMedida ?? null,
     ordem,
     por100: por100DaPorcao(alimento.gramas, alimento),
     substitutos: [],
@@ -293,6 +295,10 @@ interface SubstituteEdit {
   alimentoId: string | null;
   alimentoNome: string;
   gramas: number;
+  /** Medida caseira da porção (snapshot), como no item normal. */
+  medidaId: string | null;
+  medidaDescricao: string | null;
+  quantidadeMedida: number | null;
   /** Valores por 100 g, para recalcular a porção localmente. */
   por100: NutrientesPorcao | null;
 }
@@ -381,6 +387,9 @@ function substituteEditFromRecord(
     alimentoId: substituto.alimentoId ?? null,
     alimentoNome: substituto.alimentoNome,
     gramas: substituto.gramas,
+    medidaId: substituto.medidaId ?? null,
+    medidaDescricao: substituto.medidaDescricao ?? null,
+    quantidadeMedida: substituto.quantidadeMedida ?? null,
     por100,
   };
 }
@@ -520,6 +529,13 @@ export function PlanosPacienteTab({
   const [subResults, setSubResults] = useState<FoodRecord[]>([]);
   const [subSelectedId, setSubSelectedId] = useState("");
   const [subSelectedAmount, setSubSelectedAmount] = useState("100");
+  // Medida caseira escolhida ao adicionar um substituto (null = gramas).
+  const [subSelectedMedida, setSubSelectedMedida] =
+    useState<SelecaoMedida | null>(null);
+  // Substituto com a comparação de porções aberta ("Comparar porções").
+  const [comparandoSubKey, setComparandoSubKey] = useState<string | null>(
+    null,
+  );
   // Modal "Adicionar refeição": busca no catálogo de refeições
   // cadastradas e adiciona a escolhida como "alimento especial" dentro
   // da refeição do dia de onde o botão foi clicado (não cria uma nova
@@ -744,6 +760,9 @@ export function PlanosPacienteTab({
                 alimentoId: sub.alimentoId ?? undefined,
                 alimentoNome: sub.alimentoNome,
                 gramas: sub.gramas,
+                medidaId: sub.medidaId ?? undefined,
+                medidaDescricao: sub.medidaDescricao ?? undefined,
+                quantidadeMedida: sub.quantidadeMedida ?? undefined,
                 ...valoresDaPorcao(sub.por100, sub.gramas),
               })),
             },
@@ -764,6 +783,9 @@ export function PlanosPacienteTab({
             alimentoId: sub.alimentoId ?? undefined,
             alimentoNome: sub.alimentoNome,
             gramas: sub.gramas,
+            medidaId: sub.medidaId ?? undefined,
+            medidaDescricao: sub.medidaDescricao ?? undefined,
+            quantidadeMedida: sub.quantidadeMedida ?? undefined,
             ...valoresDaPorcao(sub.por100, sub.gramas),
           })),
         };
@@ -1071,7 +1093,57 @@ export function PlanosPacienteTab({
                   refeicaoEspecial: {
                     ...item.refeicaoEspecial,
                     itens: item.refeicaoEspecial.itens.map((sub) =>
-                      sub.key === subKey ? { ...sub, gramas } : sub,
+                      // Gramas direto: sai do modo medida caseira, como
+                      // no item normal (snapshot não fica inconsistente).
+                      sub.key === subKey
+                        ? {
+                            ...sub,
+                            gramas,
+                            medidaId: null,
+                            medidaDescricao: null,
+                            quantidadeMedida: null,
+                          }
+                        : sub,
+                    ),
+                  },
+                });
+              }),
+            }),
+      ),
+    );
+  }
+
+  /** Escolher medida + quantidade num alimento do especial converte para gramas. */
+  function updateEspecialMedida(
+    mealKey: string,
+    itemKey: string,
+    subKey: string,
+    selecao: SelecaoMedida,
+  ) {
+    atualizarMeals((current) =>
+      current.map((meal) =>
+        meal.key !== mealKey
+          ? meal
+          : desvincularSePreciso({
+              ...meal,
+              itens: meal.itens.map((item) => {
+                if (item.key !== itemKey || !item.refeicaoEspecial) return item;
+                return recalcularEspecial({
+                  ...item,
+                  refeicaoEspecial: {
+                    ...item.refeicaoEspecial,
+                    itens: item.refeicaoEspecial.itens.map((sub) =>
+                      sub.key === subKey
+                        ? {
+                            ...sub,
+                            medidaId: selecao.medidaId,
+                            medidaDescricao: selecao.medidaDescricao,
+                            quantidadeMedida: selecao.quantidadeMedida,
+                            ...(selecao.gramas !== null
+                              ? { gramas: selecao.gramas }
+                              : {}),
+                          }
+                        : sub,
                     ),
                   },
                 });
@@ -1205,6 +1277,11 @@ export function PlanosPacienteTab({
                           alimentoId: food.id,
                           alimentoNome: food.nome,
                           gramas,
+                          medidaId: subSelectedMedida?.medidaId ?? null,
+                          medidaDescricao:
+                            subSelectedMedida?.medidaDescricao ?? null,
+                          quantidadeMedida:
+                            subSelectedMedida?.quantidadeMedida ?? null,
                           por100: por100DoAlimento(food),
                         },
                       ],
@@ -1214,6 +1291,7 @@ export function PlanosPacienteTab({
       ),
     );
     setShowSubstitutes(null);
+    setSubSelectedMedida(null);
     notify("Substituto adicionado. Ele fica salvo no plano, sem somar nos macros.");
   }
 
@@ -1236,7 +1314,54 @@ export function PlanosPacienteTab({
                   : {
                       ...item,
                       substitutos: item.substitutos.map((sub) =>
-                        sub.key === subKey ? { ...sub, gramas } : sub,
+                        // Gramas direto: sai do modo medida caseira.
+                        sub.key === subKey
+                          ? {
+                              ...sub,
+                              gramas,
+                              medidaId: null,
+                              medidaDescricao: null,
+                              quantidadeMedida: null,
+                            }
+                          : sub,
+                      ),
+                    },
+              ),
+            }),
+      ),
+    );
+  }
+
+  /** Escolher medida + quantidade no substituto converte para gramas. */
+  function updateSubstituteMedida(
+    mealKey: string,
+    itemKey: string,
+    subKey: string,
+    selecao: SelecaoMedida,
+  ) {
+    atualizarMeals((current) =>
+      current.map((meal) =>
+        meal.key !== mealKey
+          ? meal
+          : desvincularSePreciso({
+              ...meal,
+              itens: meal.itens.map((item) =>
+                item.key !== itemKey
+                  ? item
+                  : {
+                      ...item,
+                      substitutos: item.substitutos.map((sub) =>
+                        sub.key === subKey
+                          ? {
+                              ...sub,
+                              medidaId: selecao.medidaId,
+                              medidaDescricao: selecao.medidaDescricao,
+                              quantidadeMedida: selecao.quantidadeMedida,
+                              ...(selecao.gramas !== null
+                                ? { gramas: selecao.gramas }
+                                : {}),
+                            }
+                          : sub,
                       ),
                     },
               ),
@@ -1453,7 +1578,9 @@ export function PlanosPacienteTab({
         alimentoNome: item.nome,
         gramas: item.gramas,
         medidaId: item.medidaId,
-        medidaDescricao: null,
+        // Snapshot da receita: a medida do alimento na receita entra
+        // junto no especial (antes a descrição era descartada aqui).
+        medidaDescricao: item.medidaDescricao,
         quantidadeMedida: item.quantidadeMedida,
         ordem: index,
         por100: por100DoItemRefeicao(item.alimento),
@@ -1575,12 +1702,16 @@ export function PlanosPacienteTab({
             substitutos: item.substitutos.map((sub) => ({
               nome: sub.alimentoNome,
               gramas: sub.gramas,
+              medidaDescricao: sub.medidaDescricao,
+              quantidadeMedida: sub.quantidadeMedida,
               nutrientes: valoresDaPorcao(sub.por100, sub.gramas),
             })),
             composicao: item.refeicaoEspecial
               ? item.refeicaoEspecial.itens.map((sub) => ({
                   nome: sub.alimentoNome,
                   gramas: sub.gramas,
+                  medidaDescricao: sub.medidaDescricao,
+                  quantidadeMedida: sub.quantidadeMedida,
                 }))
               : null,
             descricaoEspecial: item.refeicaoEspecial?.descricao ?? null,
@@ -2203,6 +2334,14 @@ export function PlanosPacienteTab({
                               amount,
                             )
                           }
+                          onUpdateMedida={(subKey, selecao) =>
+                            updateEspecialMedida(
+                              meal.key,
+                              food.key,
+                              subKey,
+                              selecao,
+                            )
+                          }
                           onRemoveFood={(subKey) =>
                             removeEspecialFood(meal.key, food.key, subKey)
                           }
@@ -2270,6 +2409,7 @@ export function PlanosPacienteTab({
                                 setSubQuery("");
                                 setSubResults([]);
                                 setSubSelectedId("");
+                                setSubSelectedMedida(null);
                                 setSubSelectedAmount(String(food.gramas));
                               }
                             }}
@@ -2302,30 +2442,16 @@ export function PlanosPacienteTab({
                                 sub.por100,
                                 sub.gramas,
                               );
-                              const por100 = food.por100;
-                              const diff = (a: number, b: number) =>
-                                Math.abs(a - b) / Math.max(b, 1);
-                              const compatible =
-                                por100 !== null &&
-                                sub.por100 !== null &&
-                                [
-                                  diff(
-                                    sub.por100.energiaKcal ?? 0,
-                                    por100.energiaKcal ?? 0,
-                                  ),
-                                  diff(
-                                    sub.por100.proteinaG ?? 0,
-                                    por100.proteinaG ?? 0,
-                                  ),
-                                  diff(
-                                    sub.por100.carboidratoG ?? 0,
-                                    por100.carboidratoG ?? 0,
-                                  ),
-                                  diff(
-                                    sub.por100.lipidiosG ?? 0,
-                                    por100.lipidiosG ?? 0,
-                                  ),
-                                ].every((d) => d <= 0.2);
+                              // Comparação nas porções prescritas de
+                              // cada um (critério no shared): diferença
+                              // relativa por macro, compatível se todos
+                              // ficarem em até 20%.
+                              const comparacao = compararSubstituto(
+                                valores,
+                                valoresSub,
+                              );
+                              const comparando =
+                                comparandoSubKey === sub.key;
                               return (
                                 <div
                                   key={sub.key}
@@ -2373,13 +2499,24 @@ export function PlanosPacienteTab({
                                       />
                                       <span>g</span>
                                     </label>
-                                    <span
-                                      className={`rounded-full px-2 py-1 text-[10px] font-semibold ${compatible ? "bg-[var(--green-soft)] text-[var(--green-text)]" : "bg-[var(--amber-soft)] text-[var(--amber-text)]"}`}
+                                    {comparacao.compativel && (
+                                      <span className="rounded-full bg-[var(--green-soft)] px-2 py-1 text-[10px] font-semibold text-[var(--green-text)]">
+                                        ✓ Alimento compatível
+                                      </span>
+                                    )}
+                                    <button
+                                      type="button"
+                                      aria-expanded={comparando}
+                                      aria-label={`Comparar porções de ${sub.alimentoNome} com ${food.alimentoNome}`}
+                                      onClick={() =>
+                                        setComparandoSubKey(
+                                          comparando ? null : sub.key,
+                                        )
+                                      }
+                                      className="rounded-full bg-[var(--amber-soft)] px-2 py-1 text-[10px] font-semibold text-[var(--amber-text)]"
                                     >
-                                      {compatible
-                                        ? "✓ Alimento compatível"
-                                        : "Comparar porções"}
-                                    </span>
+                                      Comparar porções
+                                    </button>
                                     <button
                                       className="rounded-md p-1.5 text-[var(--muted)] hover:bg-[var(--red-soft)] hover:text-[var(--red-text)]"
                                       onClick={() =>
@@ -2395,6 +2532,30 @@ export function PlanosPacienteTab({
                                       <Trash2 size={13} />
                                     </button>
                                   </div>
+                                  <SeletorMedidaCaseira
+                                    alimentoId={sub.alimentoId}
+                                    alimentoNome={sub.alimentoNome}
+                                    medidaId={sub.medidaId}
+                                    medidaDescricao={sub.medidaDescricao}
+                                    quantidadeMedida={sub.quantidadeMedida}
+                                    onChange={(selecao) =>
+                                      updateSubstituteMedida(
+                                        meal.key,
+                                        food.key,
+                                        sub.key,
+                                        selecao,
+                                      )
+                                    }
+                                  />
+                                  {comparando && (
+                                    <ComparacaoSubstitutoPanel
+                                      principalNome={food.alimentoNome}
+                                      principalGramas={food.gramas}
+                                      substitutoNome={sub.alimentoNome}
+                                      substitutoGramas={sub.gramas}
+                                      comparacao={comparacao}
+                                    />
+                                  )}
                                 </div>
                               );
                             })}
@@ -2420,7 +2581,10 @@ export function PlanosPacienteTab({
                                 {subResults.map((item) => (
                                   <button
                                     key={item.id}
-                                    onClick={() => setSubSelectedId(item.id)}
+                                    onClick={() => {
+                                      setSubSelectedId(item.id);
+                                      setSubSelectedMedida(null);
+                                    }}
                                     className={`flex w-full items-center justify-between rounded-lg border p-2 text-left ${subSelectedId === item.id ? "border-[var(--line-strong)] bg-[var(--green-soft)]" : "border-[var(--line)] hover:bg-[var(--panel-soft)]"}`}
                                   >
                                     <span className="text-[11px] font-semibold">
@@ -2435,6 +2599,33 @@ export function PlanosPacienteTab({
                                   </button>
                                 ))}
                               </div>
+                              {subSelectedId && (
+                                <SeletorMedidaCaseira
+                                  alimentoId={subSelectedId}
+                                  alimentoNome={
+                                    subResults.find(
+                                      (item) => item.id === subSelectedId,
+                                    )?.nome ?? "alimento"
+                                  }
+                                  medidaId={subSelectedMedida?.medidaId ?? null}
+                                  medidaDescricao={
+                                    subSelectedMedida?.medidaDescricao ?? null
+                                  }
+                                  quantidadeMedida={
+                                    subSelectedMedida?.quantidadeMedida ?? null
+                                  }
+                                  onChange={(selecao) => {
+                                    setSubSelectedMedida(
+                                      selecao.medidaId ? selecao : null,
+                                    );
+                                    if (selecao.gramas !== null) {
+                                      setSubSelectedAmount(
+                                        String(selecao.gramas),
+                                      );
+                                    }
+                                  }}
+                                />
+                              )}
                               <div className="mt-4 flex items-end gap-3">
                                 <div className="flex-1">
                                   <label className="mb-1.5 block text-[11px] font-semibold text-[var(--muted)]">
@@ -2445,9 +2636,11 @@ export function PlanosPacienteTab({
                                     min="1"
                                     aria-label="Porção do substituto em gramas"
                                     value={subSelectedAmount}
-                                    onChange={(e) =>
-                                      setSubSelectedAmount(e.target.value)
-                                    }
+                                    onChange={(e) => {
+                                      setSubSelectedAmount(e.target.value);
+                                      // Gramas direto: sai do modo medida.
+                                      setSubSelectedMedida(null);
+                                    }}
                                     className="form-control"
                                   />
                                 </div>
@@ -2463,12 +2656,14 @@ export function PlanosPacienteTab({
                                 </button>
                               </div>
                               <p className="mt-2 text-[10px] text-[var(--muted)]">
-                                A compatibilidade usa uma tolerância de ±20% em
-                                energia e macronutrientes por 100 g. A porção
-                                equivalente deve ser revisada pelo
-                                nutricionista. Substitutos ficam salvos no
-                                plano e aparecem no prontuário, mas não somam
-                                nos macros do plano.
+                                Em “Comparar porções”, a comparação é nas
+                                porções prescritas de cada alimento: se
+                                energia, proteína, carboidrato e lipídios
+                                ficarem todos em até 20% de diferença, o
+                                substituto ganha a tag “Alimento compatível”.
+                                Substitutos ficam salvos no plano e aparecem
+                                no prontuário, mas não somam nos macros do
+                                plano.
                               </p>
                             </div>
                           )}
@@ -3083,6 +3278,105 @@ function AplicarModeloPanel({
   );
 }
 
+const COMPARACAO_LABELS: Record<
+  ComparacaoSubstituto["macros"][number]["campo"],
+  { rotulo: string; unidade: string; casas: number }
+> = {
+  energiaKcal: { rotulo: "Energia", unidade: "kcal", casas: 0 },
+  proteinaG: { rotulo: "Proteína", unidade: "g", casas: 1 },
+  carboidratoG: { rotulo: "Carboidrato", unidade: "g", casas: 1 },
+  lipidiosG: { rotulo: "Lipídios", unidade: "g", casas: 1 },
+};
+
+/**
+ * Comparação substituto × alimento principal ("Comparar porções"):
+ * macros lado a lado nas porções prescritas de cada um, com a
+ * diferença percentual relativa ao principal. Tag "Alimento
+ * compatível" quando os quatro macros ficam em até 20% (critério no
+ * shared `compararSubstituto`); macro ausente aparece como "—" e
+ * bloqueia a tag. Padrão visual do site: escala 11/12px, cores do
+ * tema, leitura rápida com a diferença em destaque à direita.
+ */
+function ComparacaoSubstitutoPanel({
+  principalNome,
+  principalGramas,
+  substitutoNome,
+  substitutoGramas,
+  comparacao,
+}: {
+  principalNome: string;
+  principalGramas: number;
+  substitutoNome: string;
+  substitutoGramas: number;
+  comparacao: ComparacaoSubstituto;
+}) {
+  const fmtValor = (valor: number | null, casas: number, unidade: string) =>
+    valor === null ? "—" : `${fmt(valor, casas)} ${unidade}`;
+  const fmtDiferenca = (diferencaPct: number | null) =>
+    diferencaPct === null
+      ? "—"
+      : `${diferencaPct > 0 ? "+" : ""}${fmt(diferencaPct, 1)}%`;
+  return (
+    <div className="mt-2 rounded-lg border border-[var(--line)] bg-[var(--panel)] p-3">
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+        <div className="text-[12px] font-bold">
+          {substitutoNome} ({fmt(substitutoGramas)} g) × {principalNome} (
+          {fmt(principalGramas)} g)
+        </div>
+        {comparacao.compativel && (
+          <span className="rounded-full bg-[var(--green-soft)] px-2 py-1 text-[10px] font-semibold text-[var(--green-text)]">
+            ✓ Alimento compatível
+          </span>
+        )}
+      </div>
+      <table className="w-full text-[11px]">
+        <thead>
+          <tr className="text-left text-[var(--muted)]">
+            <th className="py-1 pr-2 font-semibold">Macro</th>
+            <th className="py-1 pr-2 text-right font-semibold">
+              {principalNome}
+            </th>
+            <th className="py-1 pr-2 text-right font-semibold">
+              {substitutoNome}
+            </th>
+            <th className="py-1 text-right font-semibold">Diferença</th>
+          </tr>
+        </thead>
+        <tbody>
+          {comparacao.macros.map((macro) => {
+            const { rotulo, unidade, casas } = COMPARACAO_LABELS[macro.campo];
+            const dentro =
+              macro.diferencaPct !== null &&
+              Math.abs(macro.diferencaPct) <= 20;
+            return (
+              <tr key={macro.campo} className="border-t border-[var(--line)]">
+                <td className="py-1 pr-2 font-semibold">{rotulo}</td>
+                <td className="py-1 pr-2 text-right">
+                  {fmtValor(macro.principal, casas, unidade)}
+                </td>
+                <td className="py-1 pr-2 text-right">
+                  {fmtValor(macro.substituto, casas, unidade)}
+                </td>
+                <td
+                  className={`py-1 text-right font-semibold ${macro.diferencaPct === null ? "text-[var(--muted)]" : dentro ? "text-[var(--green-text)]" : "text-[var(--amber-text)]"}`}
+                >
+                  {fmtDiferenca(macro.diferencaPct)}
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+      <p className="mt-2 text-[11px] text-[var(--muted)]">
+        Diferença percentual em relação ao alimento principal, nas porções
+        prescritas. Compatível quando energia, proteína, carboidrato e
+        lipídios ficam todos em até 20%; macro sem dado aparece como “—” e
+        impede a tag.
+      </p>
+    </div>
+  );
+}
+
 /**
  * Um "alimento especial" dentro de uma refeição do dia: uma receita que
  * entrou como UM item, com os alimentos dela dentro e a quantidade de
@@ -3094,12 +3388,14 @@ function EspecialItemRow({
   food,
   onToggle,
   onUpdateAmount,
+  onUpdateMedida,
   onRemoveFood,
   onRemove,
 }: {
   food: ItemEdit;
   onToggle: () => void;
   onUpdateAmount: (subKey: string, amount: number) => void;
+  onUpdateMedida: (subKey: string, selecao: SelecaoMedida) => void;
   onRemoveFood: (subKey: string) => void;
   onRemove: () => void;
 }) {
@@ -3171,8 +3467,9 @@ function EspecialItemRow({
             return (
               <div
                 key={sub.key}
-                className="flex flex-wrap items-center gap-3 rounded-lg border border-[var(--line)] bg-[var(--panel)] p-2"
+                className="rounded-lg border border-[var(--line)] bg-[var(--panel)] p-2"
               >
+                <div className="flex flex-wrap items-center gap-3">
                 <div className="min-w-0 flex-1">
                   <div className="text-[11px] font-semibold">
                     {sub.alimentoNome}
@@ -3218,6 +3515,15 @@ function EspecialItemRow({
                 >
                   <Trash2 size={13} />
                 </button>
+                </div>
+                <SeletorMedidaCaseira
+                  alimentoId={sub.alimentoId}
+                  alimentoNome={sub.alimentoNome}
+                  medidaId={sub.medidaId}
+                  medidaDescricao={sub.medidaDescricao}
+                  quantidadeMedida={sub.quantidadeMedida}
+                  onChange={(selecao) => onUpdateMedida(sub.key, selecao)}
+                />
               </div>
             );
           })}

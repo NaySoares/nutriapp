@@ -10,6 +10,7 @@ import {
   calculateRcq,
   calculateTmb,
   classificarImc,
+  compararSubstituto,
   listarDadosAusentes,
   metasMacros,
   nutrientesParaGramas,
@@ -553,5 +554,83 @@ describe("ajustarDistribuicaoMacros", () => {
         60,
       ),
     ).toEqual({ carboidratoPct: 60, proteinaPct: 20, gorduraPct: 20 });
+  });
+});
+
+describe("compararSubstituto", () => {
+  const principal = {
+    energiaKcal: 200,
+    proteinaG: 20,
+    carboidratoG: 10,
+    lipidiosG: 5,
+    fibraG: 2,
+    sodioMg: 100,
+  };
+
+  it("compatível quando os quatro macros ficam em até 20% (limite incluso)", () => {
+    const comparacao = compararSubstituto(principal, {
+      ...principal,
+      energiaKcal: 240, // +20%
+      proteinaG: 16, // -20%
+      carboidratoG: 11, // +10%
+      lipidiosG: 5, // 0%
+    });
+    expect(comparacao.compativel).toBe(true);
+    expect(
+      comparacao.macros.map((macro) => macro.diferencaPct),
+    ).toEqual([20, -20, 10, 0]);
+  });
+
+  it("um macro acima de 20% tira a compatibilidade, com sinal na diferença", () => {
+    const comparacao = compararSubstituto(principal, {
+      ...principal,
+      proteinaG: 25, // +25%
+    });
+    expect(comparacao.compativel).toBe(false);
+    expect(
+      comparacao.macros.find((macro) => macro.campo === "proteinaG")
+        ?.diferencaPct,
+    ).toBe(25);
+  });
+
+  it("macro ausente em qualquer lado: diferença null e sem compatibilidade", () => {
+    const semProteina = compararSubstituto(principal, {
+      ...principal,
+      proteinaG: null,
+    });
+    expect(semProteina.compativel).toBe(false);
+    expect(
+      semProteina.macros.find((macro) => macro.campo === "proteinaG")
+        ?.diferencaPct,
+    ).toBeNull();
+
+    const principalSemDado = compararSubstituto(
+      { ...principal, lipidiosG: null },
+      principal,
+    );
+    expect(principalSemDado.compativel).toBe(false);
+  });
+
+  it("principal zero: zero com zero é 0%; substituto positivo bloqueia", () => {
+    const ambosZero = compararSubstituto(
+      { ...principal, carboidratoG: 0 },
+      { ...principal, carboidratoG: 0 },
+    );
+    expect(ambosZero.compativel).toBe(true);
+    expect(
+      ambosZero.macros.find((macro) => macro.campo === "carboidratoG")
+        ?.diferencaPct,
+    ).toBe(0);
+
+    const substitutoPositivo = compararSubstituto(
+      { ...principal, carboidratoG: 0 },
+      principal,
+    );
+    expect(substitutoPositivo.compativel).toBe(false);
+    expect(
+      substitutoPositivo.macros.find(
+        (macro) => macro.campo === "carboidratoG",
+      )?.diferencaPct,
+    ).toBeNull();
   });
 });

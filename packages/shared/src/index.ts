@@ -281,6 +281,7 @@ export {
   calculateRcq,
   calculateTmb,
   calcularProgressoMeta,
+  compararSubstituto,
   classificarImc,
   CLASSIFICACAO_IMC_LABELS,
   DISTRIBUICAO_MACROS_PADRAO,
@@ -289,9 +290,13 @@ export {
   metasMacros,
   nutrientesParaGramas,
   somarNutrientes,
+  TOLERANCIA_COMPATIBILIDADE_SUBSTITUTO_PCT,
 } from "./nutri-calc/index.js";
 export type {
+  CampoComparacaoSubstituto,
   CampoDistribuicaoMacros,
+  ComparacaoMacroSubstituto,
+  ComparacaoSubstituto,
   Circunferencias,
   ClassificacaoImc,
   DadoAusente,

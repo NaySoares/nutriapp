@@ -41,7 +41,18 @@ export type NutrientesPdf = {
 export type SubstitutoPdf = {
   nome: string;
   gramas: number;
+  /** Medida caseira da porção, quando prescrita nela (null = só gramas). */
+  medidaDescricao: string | null;
+  quantidadeMedida: number | null;
   nutrientes: NutrientesPdf;
+};
+
+/** Alimento de dentro de um "alimento especial" no documento. */
+export type ComposicaoPdf = {
+  nome: string;
+  gramas: number;
+  medidaDescricao: string | null;
+  quantidadeMedida: number | null;
 };
 
 export type ItemPlanoPdf = {
@@ -57,7 +68,7 @@ export type ItemPlanoPdf = {
    * Alimentos de uma receita que entrou como um item só ("alimento
    * especial"); os nutrientes do item já são a soma deles.
    */
-  composicao: { nome: string; gramas: number }[] | null;
+  composicao: ComposicaoPdf[] | null;
   /** Descrição da receita do alimento especial, quando houver. */
   descricaoEspecial: string | null;
 };
@@ -206,7 +217,11 @@ function fmtTotal(
 }
 
 /** "2 × colher de sopa (30 g)" ou só "200 g" sem medida caseira. */
-function fmtQuantidade(item: ItemPlanoPdf): string {
+function fmtQuantidade(item: {
+  gramas: number;
+  medidaDescricao: string | null;
+  quantidadeMedida: number | null;
+}): string {
   if (item.medidaDescricao && item.quantidadeMedida !== null) {
     const quantidade = fmt(
       item.quantidadeMedida,
@@ -222,7 +237,7 @@ function detalheDoItem(item: ItemPlanoPdf): string | null {
   if (item.composicao && item.composicao.length > 0) {
     partes.push(
       `Composição: ${item.composicao
-        .map((sub) => `${sub.nome} (${fmtGramas(sub.gramas)})`)
+        .map((sub) => `${sub.nome} (${fmtQuantidade(sub)})`)
         .join("; ")}`,
     );
   }
@@ -230,7 +245,7 @@ function detalheDoItem(item: ItemPlanoPdf): string | null {
   for (const substituto of item.substitutos) {
     const n = substituto.nutrientes;
     partes.push(
-      `Substituto: ${substituto.nome} — ${fmtGramas(substituto.gramas)} · ` +
+      `Substituto: ${substituto.nome} — ${fmtQuantidade(substituto)} · ` +
         `${fmtNutriente(n.energiaKcal, "kcal")} · ` +
         `C ${fmtNutriente(n.carboidratoG, "g", 1)} · ` +
         `P ${fmtNutriente(n.proteinaG, "g", 1)} · ` +
@@ -362,6 +377,8 @@ export function dadosPlanoAlimentarPdf(
             substitutos: (item.substitutos ?? []).map((substituto) => ({
               nome: substituto.alimentoNome,
               gramas: substituto.gramas,
+              medidaDescricao: substituto.medidaDescricao ?? null,
+              quantidadeMedida: substituto.quantidadeMedida ?? null,
               nutrientes: {
                 energiaKcal: substituto.energiaKcal ?? null,
                 proteinaG: substituto.proteinaG ?? null,
@@ -375,6 +392,8 @@ export function dadosPlanoAlimentarPdf(
               ? item.refeicaoEspecial.itens.map((sub) => ({
                   nome: sub.alimentoNome,
                   gramas: sub.gramas,
+                  medidaDescricao: sub.medidaDescricao ?? null,
+                  quantidadeMedida: sub.quantidadeMedida ?? null,
                 }))
               : null,
             descricaoEspecial: item.refeicaoEspecial?.descricao ?? null,
@@ -614,14 +633,14 @@ function detalheDoItemPaciente(item: ItemPlanoPdf): string | null {
   if (item.composicao && item.composicao.length > 0) {
     partes.push(
       `Composição: ${item.composicao
-        .map((sub) => `${sub.nome} (${fmtGramas(sub.gramas)})`)
+        .map((sub) => `${sub.nome} (${fmtQuantidade(sub)})`)
         .join("; ")}`,
     );
   }
   if (item.descricaoEspecial) partes.push(item.descricaoEspecial);
   for (const substituto of item.substitutos) {
     partes.push(
-      `Substituto: ${substituto.nome} — ${fmtGramas(substituto.gramas)}`,
+      `Substituto: ${substituto.nome} — ${fmtQuantidade(substituto)}`,
     );
   }
   return partes.length > 0 ? partes.join(" | ") : null;

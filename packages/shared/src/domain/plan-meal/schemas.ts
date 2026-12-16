@@ -16,6 +16,17 @@ export const substitutoPlanoSchema = z.object({
   alimentoId: uuidSchema.nullable().optional(),
   alimentoNome: z.string().trim().min(1).max(255),
   gramas: porcaoGramasSchema,
+  /**
+   * Medida caseira da porção, como no item normal: id do vínculo,
+   * descrição em snapshot ("colher de sopa cheia") e quantidade
+   * ("2 × colher de sopa (30 g)"). Opcionais — substitutos e alimentos
+   * de especial gravados antes desta PR não têm os campos e continuam
+   * aparecendo só em gramas. As gramas seguem sendo a verdade dos
+   * macros; a medida é a forma de prescrever/mostrar a porção.
+   */
+  medidaId: uuidSchema.nullable().optional(),
+  medidaDescricao: z.string().trim().max(255).nullable().optional(),
+  quantidadeMedida: decimalSchema.nullable().optional(),
   energiaKcal: decimalSchema.nullable().optional(),
   proteinaG: decimalSchema.nullable().optional(),
   lipidiosG: decimalSchema.nullable().optional(),
