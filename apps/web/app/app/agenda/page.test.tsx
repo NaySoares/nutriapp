@@ -144,18 +144,20 @@ beforeEach(() => {
   });
 });
 
+// O nome pode aparecer duas vezes (trilha do dia + calendário) quando o
+// dia selecionado é o do agendamento; por isso getAllByText(...)[0].
 async function renderAgenda() {
   render(<AgendaPage />);
   await waitFor(() => {
-    expect(screen.getByText("Ana Confirmada")).toBeInTheDocument();
+    expect(screen.getAllByText("Ana Confirmada")[0]!).toBeInTheDocument();
   });
 }
 
 describe("AgendaPage — filtros do calendário", () => {
   it("mostra os atendimentos da semana sem filtro", async () => {
     await renderAgenda();
-    expect(screen.getByText("Bruno Falta")).toBeInTheDocument();
-    expect(screen.getByText("Carla Falta")).toBeInTheDocument();
+    expect(screen.getAllByText("Bruno Falta")[0]!).toBeInTheDocument();
+    expect(screen.getAllByText("Carla Falta")[0]!).toBeInTheDocument();
   });
 
   it("o filtro de status mostra só as faltas", async () => {
@@ -164,8 +166,8 @@ describe("AgendaPage — filtros do calendário", () => {
       target: { value: "falta" },
     });
     expect(screen.queryByText("Ana Confirmada")).not.toBeInTheDocument();
-    expect(screen.getByText("Bruno Falta")).toBeInTheDocument();
-    expect(screen.getByText("Carla Falta")).toBeInTheDocument();
+    expect(screen.getAllByText("Bruno Falta")[0]!).toBeInTheDocument();
+    expect(screen.getAllByText("Carla Falta")[0]!).toBeInTheDocument();
   });
 
   it("o filtro de modalidade mostra só os particulares", async () => {
@@ -173,9 +175,9 @@ describe("AgendaPage — filtros do calendário", () => {
     fireEvent.change(screen.getByLabelText("Filtrar modalidade"), {
       target: { value: "particular" },
     });
-    expect(screen.getByText("Ana Confirmada")).toBeInTheDocument();
+    expect(screen.getAllByText("Ana Confirmada")[0]!).toBeInTheDocument();
     expect(screen.queryByText("Bruno Falta")).not.toBeInTheDocument();
-    expect(screen.getByText("Carla Falta")).toBeInTheDocument();
+    expect(screen.getAllByText("Carla Falta")[0]!).toBeInTheDocument();
   });
 
   it("o cartão de faltas aplica o filtro de falta", async () => {
@@ -184,8 +186,8 @@ describe("AgendaPage — filtros do calendário", () => {
       screen.getByRole("button", { name: /Faltas para revisar/ }),
     );
     expect(screen.queryByText("Ana Confirmada")).not.toBeInTheDocument();
-    expect(screen.getByText("Bruno Falta")).toBeInTheDocument();
-    expect(screen.getByText("Carla Falta")).toBeInTheDocument();
+    expect(screen.getAllByText("Bruno Falta")[0]!).toBeInTheDocument();
+    expect(screen.getAllByText("Carla Falta")[0]!).toBeInTheDocument();
     expect(
       screen.getByLabelText("Filtrar status da consulta") as HTMLSelectElement,
     ).toHaveValue("falta");
@@ -195,19 +197,19 @@ describe("AgendaPage — filtros do calendário", () => {
     searchParamsState.value = "status=falta";
     render(<AgendaPage />);
     await waitFor(() => {
-      expect(screen.getByText("Bruno Falta")).toBeInTheDocument();
+      expect(screen.getAllByText("Bruno Falta")[0]!).toBeInTheDocument();
     });
     expect(screen.queryByText("Ana Confirmada")).not.toBeInTheDocument();
-    expect(screen.getByText("Carla Falta")).toBeInTheDocument();
+    expect(screen.getAllByText("Carla Falta")[0]!).toBeInTheDocument();
   });
 
   it("ignora valor inválido na query string e mostra tudo", async () => {
     searchParamsState.value = "status=inexistente";
     render(<AgendaPage />);
     await waitFor(() => {
-      expect(screen.getByText("Ana Confirmada")).toBeInTheDocument();
+      expect(screen.getAllByText("Ana Confirmada")[0]!).toBeInTheDocument();
     });
-    expect(screen.getByText("Bruno Falta")).toBeInTheDocument();
+    expect(screen.getAllByText("Bruno Falta")[0]!).toBeInTheDocument();
   });
 
   it("limpar os filtros restaura a lista da semana", async () => {
@@ -217,15 +219,15 @@ describe("AgendaPage — filtros do calendário", () => {
     });
     expect(screen.queryByText("Ana Confirmada")).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /Limpar/ }));
-    expect(screen.getByText("Ana Confirmada")).toBeInTheDocument();
-    expect(screen.getByText("Bruno Falta")).toBeInTheDocument();
+    expect(screen.getAllByText("Ana Confirmada")[0]!).toBeInTheDocument();
+    expect(screen.getAllByText("Bruno Falta")[0]!).toBeInTheDocument();
   });
 });
 
 describe("AgendaPage — excluir consulta cancelada", () => {
   async function abrirDetalhe(nome: string) {
     await renderAgenda();
-    fireEvent.click(screen.getByText(nome));
+    fireEvent.click(screen.getAllByText(nome)[0]!);
     await waitFor(() => {
       expect(
         screen.getByRole("dialog", { name: nome }),
@@ -235,7 +237,7 @@ describe("AgendaPage — excluir consulta cancelada", () => {
 
   it("mostra o botão de excluir só no detalhe da consulta cancelada", async () => {
     await renderAgenda();
-    fireEvent.click(screen.getByText("Daniela Cancelada"));
+    fireEvent.click(screen.getAllByText("Daniela Cancelada")[0]!);
     await waitFor(() => {
       expect(
         screen.getByRole("dialog", { name: "Daniela Cancelada" }),
@@ -251,7 +253,7 @@ describe("AgendaPage — excluir consulta cancelada", () => {
         screen.queryByRole("dialog", { name: "Daniela Cancelada" }),
       ).not.toBeInTheDocument();
     });
-    fireEvent.click(screen.getByText("Ana Confirmada"));
+    fireEvent.click(screen.getAllByText("Ana Confirmada")[0]!);
     await waitFor(() => {
       expect(
         screen.getByRole("dialog", { name: "Ana Confirmada" }),
@@ -351,7 +353,7 @@ describe("AgendaPage — excluir consulta cancelada", () => {
       expect(toast.success).toHaveBeenCalledWith("Consulta excluída.");
     });
     await waitFor(() => {
-      expect(screen.getByText("Daniela Cancelada")).toBeInTheDocument();
+      expect(screen.getAllByText("Daniela Cancelada")[0]!).toBeInTheDocument();
     });
   }, 15000);
 
@@ -403,7 +405,7 @@ describe("AgendaPage — excluir consulta cancelada", () => {
         "Somente consultas canceladas podem ser excluídas.",
       );
     });
-    expect(screen.getByText("Daniela Cancelada")).toBeInTheDocument();
+    expect(screen.getAllByText("Daniela Cancelada")[0]!).toBeInTheDocument();
   });
 });
 
@@ -416,7 +418,7 @@ describe("AgendaPage — modo persona", () => {
 
   async function abrirDetalhe(nome: string) {
     await renderAgenda();
-    fireEvent.click(screen.getByText(nome));
+    fireEvent.click(screen.getAllByText(nome)[0]!);
     await waitFor(() => {
       expect(
         screen.getByRole("dialog", { name: nome }),
@@ -579,7 +581,7 @@ describe("AgendaPage — editar consulta", () => {
       </>,
     );
     await waitFor(() => {
-      expect(screen.getByText("Ana Confirmada")).toBeInTheDocument();
+      expect(screen.getAllByText("Ana Confirmada")[0]!).toBeInTheDocument();
     });
   }
 
@@ -623,7 +625,7 @@ describe("AgendaPage — editar consulta", () => {
     });
 
     await renderAgendaComModal();
-    fireEvent.click(screen.getByText("Ana Confirmada"));
+    fireEvent.click(screen.getAllByText("Ana Confirmada")[0]!);
     await waitFor(() => {
       expect(
         screen.getByRole("dialog", { name: "Ana Confirmada" }),
@@ -673,7 +675,7 @@ describe("AgendaPage — editar consulta", () => {
       },
     });
     await renderAgendaComModal();
-    fireEvent.click(screen.getByText("Ana Confirmada"));
+    fireEvent.click(screen.getAllByText("Ana Confirmada")[0]!);
     await waitFor(() => {
       expect(
         screen.getByRole("dialog", { name: "Ana Confirmada" }),
@@ -705,7 +707,7 @@ describe("AgendaPage — atualização otimista de status", () => {
     });
 
     await renderAgenda();
-    fireEvent.click(screen.getByText("Ana Confirmada"));
+    fireEvent.click(screen.getAllByText("Ana Confirmada")[0]!);
     await waitFor(() => {
       expect(
         screen.getByRole("dialog", { name: "Ana Confirmada" }),
@@ -719,8 +721,17 @@ describe("AgendaPage — atualização otimista de status", () => {
     // Sem o rollback, o cartão passava a mostrar "Falta" enquanto o
     // servidor mantinha "Confirmada" — e o botão Excluir aparecia para
     // uma consulta que a API recusa excluir.
-    const card = screen.getByText("Ana Confirmada").closest("button")!;
+    const card = screen.getAllByText("Ana Confirmada")[0]!.closest("button")!;
     expect(within(card).getByText("Confirmada")).toBeInTheDocument();
     expect(within(card).queryByText("Falta")).not.toBeInTheDocument();
+  });
+});
+
+describe("AgendaPage — trilha do dia", () => {
+  it("mostra a trilha do dia selecionado no topo da página", async () => {
+    await renderAgenda();
+    expect(
+      screen.getByRole("heading", { name: "Trilha do dia" }),
+    ).toBeInTheDocument();
   });
 });
