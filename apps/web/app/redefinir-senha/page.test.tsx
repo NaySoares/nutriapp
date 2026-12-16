@@ -113,6 +113,69 @@ describe("ResetPasswordPage — token da URL", () => {
     ).toBeInTheDocument();
   });
 
+  // Regressão: a validação da regra rodava depois do setLoading(true)
+  // e o return antecipado nunca liberava o botão — ele ficava em
+  // "Salvando..." desabilitado para sempre, mesmo com a mensagem de
+  // erro visível, e a pessoa não conseguia corrigir a senha.
+  it.each([
+    ["sem número", "abcdefgh!", "A nova senha deve ter ao menos um número."],
+    [
+      "sem símbolo",
+      "abcdefgh1",
+      "A nova senha deve ter ao menos um símbolo (como !, @, # ou $).",
+    ],
+    ["curta demais", "abc1!", "A nova senha deve ter ao menos 8 caracteres."],
+  ])(
+    "senha %s mostra a mensagem da regra e libera o botão para corrigir",
+    async (_caso, senhaFraca, mensagem) => {
+      searchParamsState.value = `token=${TOKEN}`;
+      apiMock.apiRequest.mockResolvedValue({});
+      render(<ResetPasswordPage />);
+
+      const campo = screen.getByLabelText(
+        "Nova senha (mínimo de 8 caracteres)"
+      );
+      fireEvent.change(campo, { target: { value: senhaFraca } });
+      fireEvent.click(screen.getByRole("button", { name: "Redefinir senha" }));
+
+      expect(screen.getByRole("alert")).toHaveTextContent(mensagem);
+      expect(apiMock.apiRequest).not.toHaveBeenCalled();
+      const botao = screen.getByRole("button", { name: "Redefinir senha" });
+      expect(botao).toBeEnabled();
+      expect(screen.queryByText("Salvando...")).not.toBeInTheDocument();
+
+      // Corrigindo a senha, o mesmo botão volta a enviar normalmente.
+      fireEvent.change(campo, { target: { value: "nova-senha-secreta1" } });
+      fireEvent.click(botao);
+      await act(async () => {});
+      expect(apiMock.apiRequest).toHaveBeenCalledWith(
+        "/auth/reset-password",
+        expect.objectContaining({
+          method: "POST",
+          data: { token: TOKEN, novaSenha: "nova-senha-secreta1" },
+        })
+      );
+      expect(
+        screen.getByText("Senha redefinida. Você já pode entrar.")
+      ).toBeInTheDocument();
+    }
+  );
+
+  it("erro da API também libera o botão (não fica em 'Salvando...')", async () => {
+    searchParamsState.value = `token=${TOKEN}`;
+    apiMock.apiRequest.mockRejectedValue(new Error("Token inválido ou expirado."));
+    render(<ResetPasswordPage />);
+
+    fireEvent.change(screen.getByLabelText("Nova senha (mínimo de 8 caracteres)"), {
+      target: { value: "nova-senha-secreta1" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Redefinir senha" }));
+
+    await act(async () => {});
+    expect(screen.getByRole("button", { name: "Redefinir senha" })).toBeEnabled();
+    expect(screen.queryByText("Salvando...")).not.toBeInTheDocument();
+  });
+
   it("token inválido na API mostra 'Link inválido ou expirado.'", async () => {
     searchParamsState.value = `token=${TOKEN}`;
     apiMock.apiRequest.mockRejectedValue(new Error("Token inválido ou expirado."));
