@@ -10,6 +10,7 @@ import {
   nomeArquivoPlanoAlimentarPdf,
   type DadosPlanoAlimentarPdf,
 } from "./plano-alimentar";
+import { aplicarOpcaoMedidasCaseirasPdf } from "./medidas-caseiras-pdf";
 
 const perfil: PerfilConsultorio = {
   nome: "Ana Nutri",
@@ -288,15 +289,19 @@ describe("dadosPlanoAlimentarPdf", () => {
       "filé médio",
     );
     expect(jantar?.itens[0]?.substitutos[0]?.quantidadeMedida).toBe(1);
+    // Sem alimentoId no snapshot, o substituto não busca medida padrão.
+    expect(jantar?.itens[0]?.substitutos[0]?.alimentoId).toBeNull();
     expect(jantar?.itens[1]?.composicao).toEqual([
       {
         nome: "Batata",
+        alimentoId: null,
         gramas: 150,
         medidaDescricao: "unidade média",
         quantidadeMedida: 2,
       },
       {
         nome: "Cenoura",
+        alimentoId: null,
         gramas: 100,
         medidaDescricao: null,
         quantidadeMedida: null,
@@ -505,5 +510,40 @@ describe("DocumentoPlanoAlimentarPaciente", () => {
     expect(texto).not.toContain("Total do dia");
     expect(texto).not.toContain("Total da refeição");
     expect(texto).not.toContain("Dados nutricionais ausentes");
+  }, 15000);
+});
+
+describe("substituto com medida nos dois PDFs (opção de medidas)", () => {
+  it("incluindo: substituto sai em quantidade × medida (gramas) nos dois documentos", async () => {
+    const dados = aplicarOpcaoMedidasCaseirasPdf(dadosExemplo(), true);
+    for (const elemento of [
+      <DocumentoPlanoAlimentar key="nutri" dados={dados} perfil={perfil} />,
+      <DocumentoPlanoAlimentarPaciente
+        key="paciente"
+        dados={dados}
+        perfil={perfil}
+      />,
+    ]) {
+      const texto = (await textoPorPagina(elemento)).join("\n");
+      expect(texto).toContain(
+        "Substituto: Granola — 4 × colher de sopa (40 g)",
+      );
+    }
+  }, 15000);
+
+  it("não incluindo: substituto sai só em gramas nos dois documentos", async () => {
+    const dados = aplicarOpcaoMedidasCaseirasPdf(dadosExemplo(), false);
+    for (const elemento of [
+      <DocumentoPlanoAlimentar key="nutri" dados={dados} perfil={perfil} />,
+      <DocumentoPlanoAlimentarPaciente
+        key="paciente"
+        dados={dados}
+        perfil={perfil}
+      />,
+    ]) {
+      const texto = (await textoPorPagina(elemento)).join("\n");
+      expect(texto).toContain("Substituto: Granola — 40 g");
+      expect(texto).not.toContain("colher de sopa");
+    }
   }, 15000);
 });

@@ -567,6 +567,14 @@ describe("compararSubstituto", () => {
     sodioMg: 100,
   };
 
+  it("principal igual ao substituto: 0% em todos os macros e compatível", () => {
+    const comparacao = compararSubstituto(principal, { ...principal });
+    expect(comparacao.macros.map((macro) => macro.diferencaPct)).toEqual([
+      0, 0, 0, 0,
+    ]);
+    expect(comparacao.compativel).toBe(true);
+  });
+
   it("compatível quando os quatro macros ficam em até 20% (limite incluso)", () => {
     const comparacao = compararSubstituto(principal, {
       ...principal,

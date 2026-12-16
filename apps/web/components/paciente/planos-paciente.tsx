@@ -536,7 +536,7 @@ export function PlanosPacienteTab({
   // Medida caseira escolhida ao adicionar um substituto (null = gramas).
   const [subSelectedMedida, setSubSelectedMedida] =
     useState<SelecaoMedida | null>(null);
-  // Substituto com a comparação de porções aberta ("Comparar porções").
+  // Substituto com a comparação de porções aberta (botão "comparar").
   const [comparandoSubKey, setComparandoSubKey] = useState<string | null>(
     null,
   );
@@ -1706,6 +1706,7 @@ export function PlanosPacienteTab({
             nutrientes: valoresDaPorcao(item.por100, item.gramas),
             substitutos: item.substitutos.map((sub) => ({
               nome: sub.alimentoNome,
+              alimentoId: sub.alimentoId,
               gramas: sub.gramas,
               medidaDescricao: sub.medidaDescricao,
               quantidadeMedida: sub.quantidadeMedida,
@@ -1714,6 +1715,7 @@ export function PlanosPacienteTab({
             composicao: item.refeicaoEspecial
               ? item.refeicaoEspecial.itens.map((sub) => ({
                   nome: sub.alimentoNome,
+                  alimentoId: sub.alimentoId,
                   gramas: sub.gramas,
                   medidaDescricao: sub.medidaDescricao,
                   quantidadeMedida: sub.quantidadeMedida,
@@ -2528,9 +2530,9 @@ export function PlanosPacienteTab({
                                           comparando ? null : sub.key,
                                         )
                                       }
-                                      className="rounded-full bg-[var(--amber-soft)] px-2 py-1 text-[10px] font-semibold text-[var(--amber-text)]"
+                                      className="btn-secondary"
                                     >
-                                      Comparar porções
+                                      comparar
                                     </button>
                                     <button
                                       className="rounded-md p-1.5 text-[var(--muted)] hover:bg-[var(--red-soft)] hover:text-[var(--red-text)]"
@@ -2553,6 +2555,7 @@ export function PlanosPacienteTab({
                                     medidaId={sub.medidaId}
                                     medidaDescricao={sub.medidaDescricao}
                                     quantidadeMedida={sub.quantidadeMedida}
+                                    gramasAtuais={sub.gramas}
                                     onChange={(selecao) =>
                                       updateSubstituteMedida(
                                         meal.key,
@@ -2629,6 +2632,9 @@ export function PlanosPacienteTab({
                                   quantidadeMedida={
                                     subSelectedMedida?.quantidadeMedida ?? null
                                   }
+                                  gramasAtuais={
+                                    Number(subSelectedAmount) || null
+                                  }
                                   onChange={(selecao) => {
                                     setSubSelectedMedida(
                                       selecao.medidaId ? selecao : null,
@@ -2671,7 +2677,7 @@ export function PlanosPacienteTab({
                                 </button>
                               </div>
                               <p className="mt-2 text-[10px] text-[var(--muted)]">
-                                Em “Comparar porções”, a comparação é nas
+                                No botão “comparar”, a comparação é nas
                                 porções prescritas de cada alimento: se
                                 energia, proteína, carboidrato e lipídios
                                 ficarem todos em até 20% de diferença, o
@@ -3316,7 +3322,7 @@ const COMPARACAO_LABELS: Record<
 };
 
 /**
- * Comparação substituto × alimento principal ("Comparar porções"):
+ * Comparação substituto × alimento principal (botão "comparar"):
  * macros lado a lado nas porções prescritas de cada um, com a
  * diferença percentual relativa ao principal. Tag "Alimento
  * compatível" quando os quatro macros ficam em até 20% (critério no
@@ -3549,6 +3555,7 @@ function EspecialItemRow({
                   medidaId={sub.medidaId}
                   medidaDescricao={sub.medidaDescricao}
                   quantidadeMedida={sub.quantidadeMedida}
+                  gramasAtuais={sub.gramas}
                   onChange={(selecao) => onUpdateMedida(sub.key, selecao)}
                 />
               </div>

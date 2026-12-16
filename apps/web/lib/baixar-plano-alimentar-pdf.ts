@@ -33,11 +33,12 @@ export type { TipoPdfPlanoAlimentar };
  * devolve o blob para o front mandar à API em multipart.
  *
  * Gerar PDF pergunta se inclui medidas caseiras (mesma decisão): a
- * resposta chega em `opcoes.incluirMedidasCaseiras`. Incluindo, item
- * com medida na tela usa a da tela e item sem medida usa a medida
- * padrão do sistema mais próxima da quantidade — buscada pelo caminho
- * existente `GET /foods/:id/medidas` (só as `padrao`, sem arquivadas),
- * uma busca por alimento sem medida; sem padrão, só gramas. Não
+ * resposta chega em `opcoes.incluirMedidasCaseiras`. Incluindo, quem
+ * tem medida na tela usa a da tela — item, substituto e composição
+ * do especial — e quem não tem usa a medida padrão do sistema mais
+ * próxima da quantidade, buscada pelo caminho existente
+ * `GET /foods/:id/medidas` (só as `padrao`, sem arquivadas), uma
+ * busca por alimento sem medida; sem padrão, só gramas. Não
  * incluindo, tudo sai só em gramas. Sem a opção (chamador antigo), o
  * documento sai como antes, sem busca e sem tirar medida da tela.
  */
@@ -47,7 +48,8 @@ export type OpcoesPdfPlanoAlimentar = {
 };
 
 /**
- * Medidas padrão cadastradas dos alimentos sem medida no documento.
+ * Medidas padrão cadastradas dos alimentos sem medida no documento
+ * (item, substitutos e composição do especial).
  * Best-effort por alimento: se a busca de um falhar, aquele item sai
  * só em gramas em vez de derrubar a geração do PDF inteiro.
  */
