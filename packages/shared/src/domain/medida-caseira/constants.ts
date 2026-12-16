@@ -89,6 +89,79 @@ export function converterMedidaParaGramas(
 }
 
 /**
+ * Ajuste de uma quantidade já em gramas para uma medida caseira
+ * (decisão do usuário, 2026-12-15): ao selecionar a medida num item que
+ * já tem gramas na tela, o multiplicador é preenchido arredondando
+ * SEMPRE para cima — 80 g com medida de 40 g vira 2 × (80 g); 70 g com
+ * a mesma medida também vira 2 × (80 g), nunca 1 × (40 g). O excesso
+ * percentual sobre a quantidade original acompanha o resultado para a
+ * tela avisar quando passar de 20%.
+ */
+export type AjusteGramasParaMedida = {
+  /** Multiplicador inteiro da medida (mínimo 1). */
+  quantidadeMedida: number;
+  /** Gramas resultantes: multiplicador × gramas da medida. */
+  gramas: number;
+  /** Quanto os gramas resultantes passam dos originais, em % (≥ 0). */
+  excessoPct: number;
+};
+
+export function ajustarGramasParaMedida(
+  gramas: number,
+  gramasPorMedida: number,
+): AjusteGramasParaMedida {
+  // Epsilon para 80/40 não virar 3 por resíduo de ponto flutuante.
+  const quantidadeMedida = Math.max(
+    1,
+    Math.ceil(gramas / gramasPorMedida - 1e-9),
+  );
+  const gramasResultantes = converterMedidaParaGramas(
+    quantidadeMedida,
+    gramasPorMedida,
+  );
+  return {
+    quantidadeMedida,
+    gramas: gramasResultantes,
+    excessoPct:
+      gramas > 0 ? ((gramasResultantes - gramas) / gramas) * 100 : 0,
+  };
+}
+
+/**
+ * Medida padrão "mais próxima da quantidade" de um item sem medida no
+ * PDF (decisão do usuário, 2026-12-15). Critério declarado: entre as
+ * medidas padrão cadastradas do alimento, vence a cujo ajuste para
+ * cima (multiplicador inteiro, ver `ajustarGramasParaMedida`) termina
+ * mais perto dos gramas do item — ou seja, o menor excesso, nunca
+ * abaixo da quantidade prescrita. Empate no excesso: vence a medida
+ * de mais gramas (menos unidades para ler: 2 × 30 g em vez de 3 × 20 g
+ * para os mesmos 60 g). Sem medida padrão válida, null (só gramas).
+ */
+export function escolherMedidaPadraoMaisProxima<
+  T extends { descricao: string; gramas: number },
+>(
+  gramas: number,
+  medidasPadrao: readonly T[],
+): { medida: T; ajuste: AjusteGramasParaMedida } | null {
+  let melhor: { medida: T; ajuste: AjusteGramasParaMedida } | null = null;
+  for (const medida of medidasPadrao) {
+    if (!(medida.gramas > 0) || !(gramas > 0)) continue;
+    const ajuste = ajustarGramasParaMedida(gramas, medida.gramas);
+    const excesso = ajuste.gramas - gramas;
+    const excessoMelhor = melhor ? melhor.ajuste.gramas - gramas : Infinity;
+    if (
+      !melhor ||
+      excesso < excessoMelhor - 1e-9 ||
+      (Math.abs(excesso - excessoMelhor) <= 1e-9 &&
+        medida.gramas > melhor.medida.gramas)
+    ) {
+      melhor = { medida, ajuste };
+    }
+  }
+  return melhor;
+}
+
+/**
  * Decompõe uma descrição gravada de volta no cadastro estruturado, para
  * pré-preencher a edição: casa o utensílio mais longo no início do texto
  * ("colher de sopa cheia" → utensílio + qualificador "cheia"); sem

@@ -57,6 +57,12 @@ export type ComposicaoPdf = {
 
 export type ItemPlanoPdf = {
   nome: string;
+  /**
+   * Alimento do item, para buscar a medida padrão cadastrada quando o
+   * PDF inclui medidas caseiras e o item não tem medida na tela.
+   * Null/ausente (alimento especial) sai só em gramas.
+   */
+  alimentoId?: string | null;
   gramas: number;
   /** Medida caseira, quando o item foi lançado nela (ex.: "colher de sopa"). */
   medidaDescricao: string | null;
@@ -363,6 +369,7 @@ export function dadosPlanoAlimentarPdf(
           .sort((a, b) => a.ordem - b.ordem)
           .map((item) => ({
             nome: item.alimentoNome,
+            alimentoId: item.alimentoId,
             gramas: item.gramas,
             medidaDescricao: item.medidaDescricao,
             quantidadeMedida: item.quantidadeMedida,

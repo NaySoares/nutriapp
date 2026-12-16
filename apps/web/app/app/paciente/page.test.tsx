@@ -1266,11 +1266,25 @@ describe("PatientDetailPage — PDF do plano alimentar (layout P2)", () => {
     const header = render(actions);
     fireEvent.click(header.getByRole("button", { name: "PDF do nutricionista" }));
 
+    // Gerar pergunta se inclui medidas caseiras, com o aviso.
+    expect(
+      await screen.findByRole("dialog", {
+        name: "Incluir medidas caseiras no PDF?",
+      }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/alterar levemente os valores/),
+    ).toBeInTheDocument();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Incluir medidas caseiras" }),
+    );
+
     await waitFor(() => {
       expect(pdfMock.baixarPlanoAlimentarDoRegistroPdf).toHaveBeenCalledWith(
         expect.objectContaining({ id: "plan-1" }),
         "Maria Silva",
         "nutricionista",
+        { incluirMedidasCaseiras: true },
       );
     });
     expect(imprimir).not.toHaveBeenCalled();
@@ -1305,6 +1319,7 @@ describe("PatientDetailPage — Enviar por e-mail do resumo/cabeçalho", () => {
       expect.objectContaining({ id: "plan-1" }),
       "Maria Silva",
       "paciente",
+      { incluirMedidasCaseiras: true },
     );
     const envio = apiMock.apiRequest.mock.calls.find(
       ([url]) => url === "/plans/plan-1/enviar-email",

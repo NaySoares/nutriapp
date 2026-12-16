@@ -46,6 +46,7 @@ import {
   gerarPlanoAlimentarDoRegistroPdfBlob,
   type TipoPdfPlanoAlimentar,
 } from '../../../lib/baixar-plano-alimentar-pdf';
+import { ModalMedidasCaseirasPdf } from '../../../components/medidas/perguntar-medidas-pdf';
 import { useAuthStore } from '../../../stores/auth-store';
 import { usePersonaStore } from '../../../stores/persona-store';
 import { confirmarAcaoEmPersona } from '../../../lib/persona';
@@ -210,6 +211,9 @@ function PatientDetailPageContent() {
   const [archiveOpen, setArchiveOpen] = useState(false);
   const [archiving, setArchiving] = useState(false);
   const [gerandoPdfPlano, setGerandoPdfPlano] = useState(false);
+  // PDF aguardando a resposta da pergunta de medidas caseiras.
+  const [pdfPendente, setPdfPendente] =
+    useState<TipoPdfPlanoAlimentar | null>(null);
   const [lembretes, setLembretes] = useState<LembreteRecord[]>([]);
   const [mostrarFormLembrete, setMostrarFormLembrete] = useState(false);
   const [novoLembreteTitulo, setNovoLembreteTitulo] = useState('');
@@ -336,7 +340,7 @@ function PatientDetailPageContent() {
           {/* Dois documentos do plano: paciente (simplificado, sem
               macros) e nutricionista (completo, com macros). */}
           <button
-            onClick={() => void baixarPdfPlano('paciente')}
+            onClick={() => pedirPdfPlano('paciente')}
             className="btn-secondary"
             disabled={gerandoPdfPlano}
             title="Documento simplificado para o paciente: alimentos, medidas e observações, sem macros"
@@ -345,7 +349,7 @@ function PatientDetailPageContent() {
             PDF do paciente
           </button>
           <button
-            onClick={() => void baixarPdfPlano('nutricionista')}
+            onClick={() => pedirPdfPlano('nutricionista')}
             className="btn-primary"
             disabled={gerandoPdfPlano}
             title="Documento completo, com macros e medida caseira + gramas em todo item"
@@ -460,12 +464,25 @@ function PatientDetailPageContent() {
     window.setTimeout(() => setNotice(''), 3200);
   }
   /**
-   * Gera e baixa o PDF do plano vigente (documento próprio, layout
-   * P2), em vez de imprimir a ficha na tela — do paciente
-   * (simplificado) ou do nutricionista (completo). Sem plano vigente,
-   * avisa em vez de gerar documento vazio.
+   * PDF do plano vigente (documento próprio, layout P2), em vez de
+   * imprimir a ficha na tela — do paciente (simplificado) ou do
+   * nutricionista (completo). Gerar pergunta antes se inclui medidas
+   * caseiras (com o aviso de leve alteração de valores). Sem plano
+   * vigente, avisa em vez de perguntar/gerar documento vazio.
    */
-  async function baixarPdfPlano(tipo: TipoPdfPlanoAlimentar) {
+  function pedirPdfPlano(tipo: TipoPdfPlanoAlimentar) {
+    if (gerandoPdfPlano) return;
+    if (!planos[0]) {
+      notify('Nenhum plano alimentar ainda. Crie um plano na aba Plano alimentar.');
+      return;
+    }
+    setPdfPendente(tipo);
+  }
+
+  async function baixarPdfPlano(
+    tipo: TipoPdfPlanoAlimentar,
+    incluirMedidasCaseiras: boolean,
+  ) {
     if (gerandoPdfPlano) return;
     const planoVigente = planos[0] ?? null;
     if (!planoVigente) {
@@ -478,6 +495,7 @@ function PatientDetailPageContent() {
         planoVigente,
         patient?.nome ?? '',
         tipo,
+        { incluirMedidasCaseiras },
       );
     } catch {
       toast.error('Não foi possível gerar o PDF do plano. Tente novamente.');
@@ -502,7 +520,7 @@ function PatientDetailPageContent() {
     pacienteEmail: patient?.email,
     planoId: ultimoPlano?.id ?? null,
     planoNome: ultimoPlano?.nome ?? '',
-    gerarPdf: () => {
+    gerarPdf: (incluirMedidasCaseiras) => {
       if (!ultimoPlano) {
         return Promise.reject(new Error('Nenhum plano alimentar ainda.'));
       }
@@ -512,6 +530,7 @@ function PatientDetailPageContent() {
         ultimoPlano,
         patient?.nome ?? '',
         'paciente',
+        { incluirMedidasCaseiras },
       );
     },
     onEnviado: (destinatario) =>
@@ -1626,6 +1645,17 @@ function PatientDetailPageContent() {
         </div>
       )}
       {modalEnviarEmailResumo}
+      {pdfPendente && (
+        <ModalMedidasCaseirasPdf
+          tipo={pdfPendente}
+          onCancelar={() => setPdfPendente(null)}
+          onConfirmar={(incluirMedidasCaseiras) => {
+            const tipo = pdfPendente;
+            setPdfPendente(null);
+            void baixarPdfPlano(tipo, incluirMedidasCaseiras);
+          }}
+        />
+      )}
       {archiveOpen && patient && (
         <ArchivePatientDialog
           patientNome={patient.nome}
