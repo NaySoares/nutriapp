@@ -148,6 +148,7 @@ export {
   UTENSILIO_OUTRA,
   TAG_MEDIDA_PADRAO,
   TAG_MEDIDA_PESSOAL,
+  TAG_MEDIDA_PESSOAL_ADMIN,
   montarDescricaoMedida,
   decomporDescricaoMedida,
   converterMedidaParaGramas,
