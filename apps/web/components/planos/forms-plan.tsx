@@ -717,6 +717,7 @@ function RefeicaoEditorCard({
                       medidaId={item.medidaId}
                       medidaDescricao={item.medidaDescricao}
                       quantidadeMedida={item.quantidadeMedida}
+                      gramasAtuais={item.gramas}
                       onChange={(selecao) =>
                         onUpdateItem(item.key, {
                           medidaId: selecao.medidaId,

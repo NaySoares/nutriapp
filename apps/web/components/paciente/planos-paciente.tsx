@@ -61,6 +61,7 @@ import {
   SeletorMedidaCaseira,
   type SelecaoMedida,
 } from "../medidas/medidas-caseiras";
+import { ModalMedidasCaseirasPdf } from "../medidas/perguntar-medidas-pdf";
 import type { DadosPlanoAlimentarPdf } from "../../lib/pdf/plano-alimentar";
 import { confirmarAcaoEmPersona } from "../../lib/persona";
 import {
@@ -493,6 +494,9 @@ export function PlanosPacienteTab({
   const [excluirArmado, setExcluirArmado] = useState<string | null>(null);
   const [aplicandoModelo, setAplicandoModelo] = useState(false);
   const [gerandoPdf, setGerandoPdf] = useState(false);
+  // PDF aguardando a resposta da pergunta de medidas caseiras.
+  const [pdfPendente, setPdfPendente] =
+    useState<TipoPdfPlanoAlimentar | null>(null);
 
   // Estado editável (fonte da verdade da aba; o servidor só confirma).
   const [nome, setNome] = useState("Novo plano");
@@ -1695,6 +1699,7 @@ export function PlanosPacienteTab({
             : null,
           itens: meal.itens.map((item) => ({
             nome: item.refeicaoEspecial?.nome ?? item.alimentoNome,
+            alimentoId: item.alimentoId,
             gramas: item.gramas,
             medidaDescricao: item.medidaDescricao,
             quantidadeMedida: item.quantidadeMedida,
@@ -1723,15 +1728,22 @@ export function PlanosPacienteTab({
 
   /**
    * Exportação do plano em dois documentos (decisão do usuário,
-   * 2026-12-15): PDF do nutricionista (completo, com macros e medida
-   * + gramas em todo item) e PDF do paciente (simplificado, sem
-   * macros) — em vez de imprimir a tela de edição.
+   * 2026-12-15): PDF do nutricionista (completo, com macros) e PDF do
+   * paciente (simplificado, sem macros) — em vez de imprimir a tela
+   * de edição. Gerar pergunta antes se inclui medidas caseiras (com
+   * o aviso de leve alteração de valores); a resposta vai em
+   * `incluirMedidasCaseiras`.
    */
-  async function baixarPdfPlano(tipo: TipoPdfPlanoAlimentar) {
+  async function baixarPdfPlano(
+    tipo: TipoPdfPlanoAlimentar,
+    incluirMedidasCaseiras: boolean,
+  ) {
     if (gerandoPdf) return;
     setGerandoPdf(true);
     try {
-      await baixarPlanoAlimentarPdf(dadosPdfDoEditor(), tipo);
+      await baixarPlanoAlimentarPdf(dadosPdfDoEditor(), tipo, {
+        incluirMedidasCaseiras,
+      });
     } catch {
       toast.error("Não foi possível gerar o PDF do plano. Tente novamente.");
     } finally {
@@ -1756,8 +1768,10 @@ export function PlanosPacienteTab({
     planoNome: nome,
     // E-mail ao paciente leva o PDF do paciente (simplificado, sem
     // macros), não o documento completo do nutricionista.
-    gerarPdf: () =>
-      gerarPlanoAlimentarPdfBlob(dadosPdfDoEditor(), "paciente"),
+    gerarPdf: (incluirMedidasCaseiras) =>
+      gerarPlanoAlimentarPdfBlob(dadosPdfDoEditor(), "paciente", {
+        incluirMedidasCaseiras,
+      }),
     onEnviado: (destinatario) =>
       notify(`Plano enviado para ${destinatario}.`),
   });
@@ -1953,7 +1967,7 @@ export function PlanosPacienteTab({
             </button>
             <button
               className="btn-secondary"
-              onClick={() => void baixarPdfPlano("paciente")}
+              onClick={() => setPdfPendente("paciente")}
               disabled={gerandoPdf}
               title="Documento simplificado para o paciente: alimentos, medidas e observações, sem macros"
             >
@@ -1962,7 +1976,7 @@ export function PlanosPacienteTab({
             </button>
             <button
               className="btn-primary"
-              onClick={() => void baixarPdfPlano("nutricionista")}
+              onClick={() => setPdfPendente("nutricionista")}
               disabled={gerandoPdf}
               title="Documento completo, com macros e medida caseira + gramas em todo item"
             >
@@ -2431,6 +2445,7 @@ export function PlanosPacienteTab({
                           medidaId={food.medidaId}
                           medidaDescricao={food.medidaDescricao}
                           quantidadeMedida={food.quantidadeMedida}
+                          gramasAtuais={food.gramas}
                           onChange={(selecao) =>
                             updateFoodMedida(meal.key, food.key, selecao)
                           }
@@ -2824,6 +2839,7 @@ export function PlanosPacienteTab({
                 medidaId={selectedMedida?.medidaId ?? null}
                 medidaDescricao={selectedMedida?.medidaDescricao ?? null}
                 quantidadeMedida={selectedMedida?.quantidadeMedida ?? null}
+                gramasAtuais={Number(selectedAmount) || null}
                 onChange={(selecao) => {
                   setSelectedMedida(
                     selecao.medidaId ? selecao : null,
@@ -3044,6 +3060,17 @@ export function PlanosPacienteTab({
         </div>
       )}
       {modalEnviarEmail}
+      {pdfPendente && (
+        <ModalMedidasCaseirasPdf
+          tipo={pdfPendente}
+          onCancelar={() => setPdfPendente(null)}
+          onConfirmar={(incluirMedidasCaseiras) => {
+            const tipo = pdfPendente;
+            setPdfPendente(null);
+            void baixarPdfPlano(tipo, incluirMedidasCaseiras);
+          }}
+        />
+      )}
       {notice && (
         <div
           role="status"
