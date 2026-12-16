@@ -684,6 +684,30 @@ describe("SettingsPage — plano e cobrança", () => {
     cobrancaConfigurada: true,
   };
 
+  /** Teste vigente com 10 dias restantes (datas relativas a hoje). */
+  function assinaturaTeste(): Assinatura {
+    return {
+      planoId: "unico",
+      planoNome: "Único",
+      status: "teste",
+      tipoPlano: "teste",
+      inicioEm: new Date(Date.now() - 5 * 24 * 60 * 60 * 1000).toISOString(),
+      renovacaoEm: null,
+      cancelamentoAgendado: false,
+      cobrancaConfigurada: true,
+      trialInicioEm: new Date(
+        Date.now() - 5 * 24 * 60 * 60 * 1000,
+      ).toISOString(),
+      trialFimEm: new Date(
+        Date.now() + 10 * 24 * 60 * 60 * 1000,
+      ).toISOString(),
+      testeExpirado: false,
+      proximaFormaPagamento: null,
+      proximaCobranca: null,
+      cobrancas: [],
+    };
+  }
+
   function mockApi(assinatura: Assinatura | null) {
     apiMock.apiRequest.mockImplementation(
       async (path: string, options?: { method?: string }) => {
@@ -877,21 +901,87 @@ describe("SettingsPage — plano e cobrança", () => {
     expect(
       screen.getByText(`Teste gratuito até ${fimBr} · faltam 10 dias`),
     ).toBeInTheDocument();
-    // Em teste, o card do plano único não aparece: o plano atual é um
-    // banner com a validade do teste, sem botão de assinatura.
+    // Em teste, o banner avisa os dias restantes e que assinar
+    // substitui o teste; o catálogo aparece para assinar já.
     expect(
       screen.getByText("Único — Assinatura de teste"),
     ).toBeInTheDocument();
     expect(
-      screen.getByText(`Válida até ${fimBr} sem cobrança.`),
+      screen.getByText(
+        `Válida até ${fimBr} sem cobrança. Você ainda tem 10 dias de teste. Se assinar agora, a assinatura paga começa já e substitui o teste — os dias restantes não são somados ao período pago.`,
+      ),
     ).toBeInTheDocument();
-    expect(screen.queryByText("Plano disponível")).not.toBeInTheDocument();
+    expect(screen.getByText("Plano disponível")).toBeInTheDocument();
     expect(
-      screen.queryByRole("button", { name: "Assinar plano" }),
-    ).not.toBeInTheDocument();
+      screen.getByRole("button", { name: "Assinar plano" }),
+    ).not.toBeDisabled();
     expect(
       screen.queryByRole("button", { name: "Gerenciar cobrança" }),
     ).not.toBeInTheDocument();
+  });
+
+  it("assinar durante o teste sem confirmar não abre o checkout", async () => {
+    mockApi(assinaturaTeste());
+    await openPlanoTab();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Assinar plano" }),
+    );
+
+    // O modal avisa os dias restantes e pede a confirmação.
+    expect(
+      screen.getByRole("dialog", {
+        name: "Assinar durante o teste gratuito",
+      }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/Você ainda tem 10 dias de teste gratuito/),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/os dias restantes de teste não são somados/),
+    ).toBeInTheDocument();
+    expect(apiMock.apiRequest).not.toHaveBeenCalledWith(
+      "/me/subscription/checkout",
+      expect.anything(),
+    );
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Continuar no teste" }),
+    );
+    expect(
+      screen.queryByRole("dialog", {
+        name: "Assinar durante o teste gratuito",
+      }),
+    ).not.toBeInTheDocument();
+    expect(apiMock.apiRequest).not.toHaveBeenCalledWith(
+      "/me/subscription/checkout",
+      expect.anything(),
+    );
+  });
+
+  it("assinar durante o teste com confirmação abre o checkout confirmado", async () => {
+    mockApi(assinaturaTeste());
+    await openPlanoTab();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Assinar plano" }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "Assinar agora" }),
+    );
+
+    await waitFor(() =>
+      expect(apiMock.apiRequest).toHaveBeenCalledWith(
+        "/me/subscription/checkout",
+        {
+          method: "POST",
+          data: { planoId: "unico", confirmarInicioImediato: true },
+        },
+      ),
+    );
+    expect(assignMock).toHaveBeenCalledWith(
+      "https://asaas.com/fatura/abc",
+    );
   });
 
   it("mostra quando o teste terminou sem assinatura paga", async () => {
@@ -1024,9 +1114,11 @@ describe("SettingsPage — plano e cobrança", () => {
       screen.getByText("Único — Assinatura de teste"),
     ).toBeInTheDocument();
     expect(
-      screen.getByText("Válida por 15 dias sem cobrança."),
+      screen.getByText(
+        "Válida por 15 dias sem cobrança. Se assinar agora, a assinatura paga começa já e substitui o teste — os dias restantes não são somados ao período pago.",
+      ),
     ).toBeInTheDocument();
-    expect(screen.queryByText("Plano disponível")).not.toBeInTheDocument();
+    expect(screen.getByText("Plano disponível")).toBeInTheDocument();
   });
 
   it("mostra o catálogo mesmo quando a assinatura não carrega", async () => {

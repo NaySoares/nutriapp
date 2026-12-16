@@ -244,15 +244,18 @@ function CatalogoPlanos({
       </p>
       <div className="mt-4 grid gap-3">
         {planos.map((plano) => {
-          // Plano atual só com assinatura vigente
-          // (ativa, em teste, inadimplente ou VIP):
-          // sem plano ou cancelada, o botão volta a
-          // ser "Assinar plano".
+          // Plano atual só com assinatura paga vigente
+          // (ativa, inadimplente ou VIP): sem plano,
+          // cancelada ou em teste, o botão é
+          // "Assinar plano" — quem está no teste pode
+          // assinar já, com confirmação (ver
+          // handleCheckout).
           const isCurrent =
             assinatura !== null &&
             assinatura.planoId === plano.id &&
             assinatura.status !== 'sem_plano' &&
-            assinatura.status !== 'cancelada';
+            assinatura.status !== 'cancelada' &&
+            assinatura.status !== 'teste';
           return (
             <div
               key={plano.id}
@@ -316,12 +319,13 @@ function CatalogoPlanos({
 }
 
 /**
- * Banner do plano atual, no lugar do card do plano único, quando a
- * assinatura vigente não é paga: VIP ou teste. O card só faz sentido
- * para assinar o plano; quem já tem VIP ou teste não assina nada —
- * o banner só diz qual é o plano atual e por que não há cobrança.
- * Os demais blocos da aba (plano ativo, histórico etc.) continuam
- * como estão; nenhum estado muda de comportamento.
+ * Banner do plano atual quando a assinatura vigente não é paga:
+ * VIP ou teste. Para o VIP ele substitui o card do plano único —
+ * quem tem VIP não assina nada. Para o teste ele vem antes do
+ * catálogo: assinar durante o teste é permitido, com o aviso dos
+ * dias restantes aqui e a confirmação no modal (ver
+ * handleCheckout). Os demais blocos da aba (plano ativo,
+ * histórico etc.) continuam como estão.
  */
 function BannerPlanoAtual({ assinatura }: { assinatura: Assinatura }) {
   const isVip = assinatura.tipoPlano === 'vip';
@@ -331,11 +335,20 @@ function BannerPlanoAtual({ assinatura }: { assinatura: Assinatura }) {
     : isVip
       ? 'Assinatura VIP'
       : 'Assinatura de teste';
+  const diasRestantes = assinatura.trialFimEm
+    ? diasAte(assinatura.trialFimEm)
+    : null;
   const texto = isVip
     ? 'Concedida pelo administrador — não exige pagamentos.'
     : assinatura.trialFimEm
-      ? `Válida até ${formatarData(assinatura.trialFimEm)} sem cobrança.`
-      : `Válida por ${DURACAO_TESTE_DIAS} dias sem cobrança.`;
+      ? `Válida até ${formatarData(assinatura.trialFimEm)} sem cobrança.${
+          diasRestantes !== null && diasRestantes > 0
+            ? ` Você ainda tem ${diasRestantes} dia${diasRestantes === 1 ? '' : 's'} de teste.`
+            : diasRestantes === 0
+              ? ' Seu teste termina hoje.'
+              : ''
+        } Se assinar agora, a assinatura paga começa já e substitui o teste — os dias restantes não são somados ao período pago.`
+      : `Válida por ${DURACAO_TESTE_DIAS} dias sem cobrança. Se assinar agora, a assinatura paga começa já e substitui o teste — os dias restantes não são somados ao período pago.`;
   return (
     <div className="py-5">
       <div
@@ -443,6 +456,22 @@ function SettingsPageContent() {
   const [planoError, setPlanoError] = useState(false);
   // Ação de cobrança em andamento: `checkout:<planoId>` ou `portal`.
   const [planoAction, setPlanoAction] = useState<string | null>(null);
+  // Assinar durante o teste pede confirmação antes do checkout:
+  // guarda o plano aguardando o "Assinar agora" do modal.
+  const [confirmarAssinaturaPlanoId, setConfirmarAssinaturaPlanoId] =
+    useState<PlanoAssinatura['id'] | null>(null);
+
+  // Modal fecha com ESC (regra do projeto), exceto durante o envio.
+  useEffect(() => {
+    if (confirmarAssinaturaPlanoId === null) return;
+    function onKey(event: KeyboardEvent) {
+      if (event.key === 'Escape' && planoAction === null) {
+        setConfirmarAssinaturaPlanoId(null);
+      }
+    }
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [confirmarAssinaturaPlanoId, planoAction]);
 
   const setConfig = useHeaderStore((state) => state.setConfig);
   const reset = useHeaderStore((state) => state.reset);
@@ -552,13 +581,31 @@ function SettingsPageContent() {
     };
   }, [persona?.nutricionistaId]);
 
-  /** Abre o checkout para assinar ou trocar de plano. */
-  async function handleCheckout(planoId: PlanoAssinatura['id']) {
+  /**
+   * Abre o checkout para assinar. Em teste vigente, o primeiro
+   * clique só abre o modal de confirmação (dias restantes e o
+   * destino deles); o checkout sai com `confirmarInicioImediato`
+   * depois do "Assinar agora" — a API também recusa sem a
+   * confirmação. Fora do teste, assina direto como antes.
+   */
+  async function handleCheckout(
+    planoId: PlanoAssinatura['id'],
+    confirmarInicioImediato = false,
+  ) {
+    if (assinatura?.status === 'teste' && !confirmarInicioImediato) {
+      setConfirmarAssinaturaPlanoId(planoId);
+      return;
+    }
     setPlanoAction(`checkout:${planoId}`);
     try {
       const { url } = await apiRequest<{ url: string }>(
         '/me/subscription/checkout',
-        { method: 'POST', data: { planoId } },
+        {
+          method: 'POST',
+          data: confirmarInicioImediato
+            ? { planoId, confirmarInicioImediato: true }
+            : { planoId },
+        },
       );
       window.location.assign(url);
     } catch (reason) {
@@ -2204,9 +2251,21 @@ function SettingsPageContent() {
                               )}
                             </div>
                           )}
-                          {assinatura.tipoPlano === 'vip' ||
-                          assinatura.tipoPlano === 'teste' ? (
+                          {assinatura.tipoPlano === 'vip' ? (
                             <BannerPlanoAtual assinatura={assinatura} />
+                          ) : assinatura.tipoPlano === 'teste' ? (
+                            <>
+                              <BannerPlanoAtual assinatura={assinatura} />
+                              <CatalogoPlanos
+                                planos={planosAssinatura}
+                                assinatura={assinatura}
+                                planoAction={planoAction}
+                                emPersona={!!persona}
+                                onCheckout={(planoId) =>
+                                  void handleCheckout(planoId)
+                                }
+                              />
+                            </>
                           ) : (
                             <CatalogoPlanos
                               planos={planosAssinatura}
@@ -2629,6 +2688,60 @@ function SettingsPageContent() {
           </section>
         </div>
       </div>
+      {confirmarAssinaturaPlanoId !== null && assinatura && (
+        <div
+          className="fixed inset-0 z-[70] flex items-end justify-center bg-slate-950/55 p-4 sm:items-center"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Assinar durante o teste gratuito"
+        >
+          <div className="w-full max-w-md rounded-2xl border border-[var(--line)] bg-[var(--panel)] p-5 shadow-2xl">
+            <div className="flex items-start gap-3">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--blue-soft)] text-[var(--blue-text)]">
+                <Clock size={18} />
+              </span>
+              <div>
+                <h2 className="text-[13px] font-semibold text-[var(--ink)]">
+                  Iniciar a assinatura agora?
+                </h2>
+                <p className="mt-1 text-[11px] leading-relaxed text-[var(--muted)]">
+                  {assinatura.trialFimEm &&
+                  diasAte(assinatura.trialFimEm) > 0
+                    ? `Você ainda tem ${diasAte(assinatura.trialFimEm)} dia${diasAte(assinatura.trialFimEm) === 1 ? '' : 's'} de teste gratuito, válido até ${formatarData(assinatura.trialFimEm)} sem cobrança. `
+                    : assinatura.trialFimEm &&
+                        diasAte(assinatura.trialFimEm) === 0
+                      ? `Seu teste gratuito termina hoje (${formatarData(assinatura.trialFimEm)}). `
+                      : 'Você ainda está no período de teste gratuito. '}
+                  Se assinar agora, a assinatura paga começa já e
+                  substitui o teste: os dias restantes de teste não
+                  são somados ao período pago. Se preferir, continue
+                  usando o teste e assine quando ele terminar.
+                </p>
+              </div>
+            </div>
+            <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+              <button
+                type="button"
+                className="btn-secondary justify-center text-[11px]"
+                onClick={() => setConfirmarAssinaturaPlanoId(null)}
+                disabled={planoAction !== null}
+              >
+                Continuar no teste
+              </button>
+              <button
+                type="button"
+                className="btn-primary justify-center text-[11px] disabled:cursor-not-allowed disabled:opacity-50"
+                onClick={() =>
+                  void handleCheckout(confirmarAssinaturaPlanoId, true)
+                }
+                disabled={planoAction !== null}
+              >
+                {planoAction !== null ? 'Abrindo...' : 'Assinar agora'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
       {deletarAberto && (
         <div
           className="fixed inset-0 z-[70] flex items-end justify-center bg-slate-950/55 p-4 sm:items-center"

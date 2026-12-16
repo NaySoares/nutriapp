@@ -109,6 +109,16 @@ export type SubscriptionResponse = z.infer<typeof subscriptionResponseSchema>;
 /** Corpo de POST /me/subscription/checkout. */
 export const checkoutInputSchema = z.object({
   planoId: planoAssinaturaIdSchema,
+  /**
+   * Confirmação explícita de iniciar a assinatura paga agora mesmo
+   * tendo dias de teste gratuito ainda válidos. Obrigatória (true)
+   * quando o teste está vigente: sem ela a API recusa o checkout,
+   * para ninguém perder os dias restantes sem querer. Assinar
+   * substitui o teste — a assinatura paga começa já e os dias
+   * restantes de teste não são somados ao período pago. Fora do
+   * teste vigente o campo é ignorado.
+   */
+  confirmarInicioImediato: z.boolean().optional(),
 });
 
 /** Resposta de POST /me/subscription/checkout e POST /me/subscription/portal. */
