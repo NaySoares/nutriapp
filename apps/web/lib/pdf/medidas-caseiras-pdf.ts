@@ -1,29 +1,32 @@
 import { escolherMedidaPadraoMaisProxima } from "@salgaapp/shared";
 import type {
+  ComposicaoPdf,
   DadosPlanoAlimentarPdf,
   ItemPlanoPdf,
   NutrientesPdf,
+  SubstitutoPdf,
 } from "./plano-alimentar";
 
 /**
  * Opção "incluir medidas caseiras" ao gerar o PDF do plano (decisão
  * do usuário, 2026-12-15), valendo para os dois documentos
- * (nutricionista e paciente):
+ * (nutricionista e paciente) e para todos os alimentos do documento:
+ * item principal, substitutos e composição de alimento especial.
  *
- * - Incluindo: item que já tem medida na tela usa essa medida, como
- *   está; item sem medida usa a medida PADRÃO do sistema cadastrada
- *   mais próxima da quantidade (critério em
- *   `escolherMedidaPadraoMaisProxima`: menor excesso no ajuste para
- *   cima, empate para a medida de mais gramas); sem medida padrão
- *   cadastrada, o item sai só em gramas.
- * - Não incluindo: todos os itens saem só em gramas, mesmo os que têm
- *   medida na tela.
+ * - Incluindo: quem já tem medida na tela usa essa medida, como está
+ *   ("quantidade × medida (gramas)", também no substituto); quem não
+ *   tem usa a medida PADRÃO do sistema cadastrada mais próxima da
+ *   quantidade (critério em `escolherMedidaPadraoMaisProxima`: menor
+ *   excesso no ajuste para cima, empate para a medida de mais
+ *   gramas); sem medida padrão cadastrada, sai só em gramas.
+ * - Não incluindo: todos saem só em gramas, mesmo os que têm medida
+ *   na tela — inclusive substitutos e composição, que antes vazavam
+ *   com a medida mesmo com a opção desligada.
  *
- * Ao preencher a padrão, os gramas do item sobem para o múltiplo da
- * medida (sempre para cima, mesma regra da tela) e os nutrientes
- * acompanham na mesma proporção — é a "leve alteração de valores" que
- * a pergunta de geração avisa conferir. Substitutos e composição de
- * alimento especial não têm medida e continuam só em gramas.
+ * Ao preencher a padrão, os gramas sobem para o múltiplo da medida
+ * (sempre para cima, mesma regra da tela) e os nutrientes acompanham
+ * na mesma proporção — é a "leve alteração de valores" que a
+ * pergunta de geração avisa conferir.
  *
  * As medidas padrão chegam pelo caminho de dados existente
  * (`GET /foods/:id/medidas`, filtrado `padrao`) — quem busca é
@@ -33,6 +36,14 @@ import type {
 export type MedidaPadraoPdf = {
   descricao: string;
   gramas: number;
+};
+
+/** Parte comum de item, substituto e composição para a opção. */
+type ComMedidaPdf = {
+  alimentoId?: string | null;
+  gramas: number;
+  medidaDescricao: string | null;
+  quantidadeMedida: number | null;
 };
 
 function escalarNutrientes(
@@ -51,30 +62,89 @@ function escalarNutrientes(
   };
 }
 
+/**
+ * Aplica a opção a um alimento do documento. Devolve também o fator
+ * de escala dos gramas (1 quando nada mudou) para quem tem nutrientes
+ * acompanharem o ajuste para cima da medida padrão.
+ */
+function comOpcao<T extends ComMedidaPdf>(
+  alimento: T,
+  incluir: boolean,
+  medidasPadraoPorAlimento: ReadonlyMap<string, readonly MedidaPadraoPdf[]>,
+): { alimento: T; fator: number } {
+  if (!incluir) {
+    return {
+      alimento: { ...alimento, medidaDescricao: null, quantidadeMedida: null },
+      fator: 1,
+    };
+  }
+  // Medida já na tela: usa como está, sem tocar gramas/nutrientes.
+  if (alimento.medidaDescricao && alimento.quantidadeMedida !== null) {
+    return { alimento, fator: 1 };
+  }
+  const padroes = alimento.alimentoId
+    ? (medidasPadraoPorAlimento.get(alimento.alimentoId) ?? [])
+    : [];
+  const escolha = escolherMedidaPadraoMaisProxima(alimento.gramas, padroes);
+  if (!escolha) return { alimento, fator: 1 };
+  return {
+    alimento: {
+      ...alimento,
+      medidaDescricao: escolha.medida.descricao,
+      quantidadeMedida: escolha.ajuste.quantidadeMedida,
+      gramas: escolha.ajuste.gramas,
+    },
+    fator: alimento.gramas > 0 ? escolha.ajuste.gramas / alimento.gramas : 1,
+  };
+}
+
+function substitutoComOpcao(
+  substituto: SubstitutoPdf,
+  incluir: boolean,
+  medidasPadraoPorAlimento: ReadonlyMap<string, readonly MedidaPadraoPdf[]>,
+): SubstitutoPdf {
+  const { alimento, fator } = comOpcao(
+    substituto,
+    incluir,
+    medidasPadraoPorAlimento,
+  );
+  return fator === 1
+    ? alimento
+    : { ...alimento, nutrientes: escalarNutrientes(alimento.nutrientes, fator) };
+}
+
+function composicaoComOpcao(
+  composicao: ComposicaoPdf,
+  incluir: boolean,
+  medidasPadraoPorAlimento: ReadonlyMap<string, readonly MedidaPadraoPdf[]>,
+): ComposicaoPdf {
+  return comOpcao(composicao, incluir, medidasPadraoPorAlimento).alimento;
+}
+
 function itemComOpcao(
   item: ItemPlanoPdf,
   incluir: boolean,
   medidasPadraoPorAlimento: ReadonlyMap<string, readonly MedidaPadraoPdf[]>,
 ): ItemPlanoPdf {
-  if (!incluir) {
-    return { ...item, medidaDescricao: null, quantidadeMedida: null };
-  }
-  // Medida já na tela: usa como está, sem tocar gramas/nutrientes.
-  if (item.medidaDescricao && item.quantidadeMedida !== null) return item;
-  const padroes = item.alimentoId
-    ? (medidasPadraoPorAlimento.get(item.alimentoId) ?? [])
-    : [];
-  const escolha = escolherMedidaPadraoMaisProxima(item.gramas, padroes);
-  if (!escolha) return item;
+  const { alimento, fator } = comOpcao(
+    item,
+    incluir,
+    medidasPadraoPorAlimento,
+  );
   return {
-    ...item,
-    medidaDescricao: escolha.medida.descricao,
-    quantidadeMedida: escolha.ajuste.quantidadeMedida,
-    gramas: escolha.ajuste.gramas,
+    ...alimento,
     nutrientes:
-      item.gramas > 0
-        ? escalarNutrientes(item.nutrientes, escolha.ajuste.gramas / item.gramas)
-        : item.nutrientes,
+      fator === 1
+        ? alimento.nutrientes
+        : escalarNutrientes(alimento.nutrientes, fator),
+    substitutos: item.substitutos.map((substituto) =>
+      substitutoComOpcao(substituto, incluir, medidasPadraoPorAlimento),
+    ),
+    composicao: item.composicao
+      ? item.composicao.map((sub) =>
+          composicaoComOpcao(sub, incluir, medidasPadraoPorAlimento),
+        )
+      : null,
   };
 }
 
@@ -99,21 +169,27 @@ export function aplicarOpcaoMedidasCaseirasPdf(
 }
 
 /**
- * Alimentos dos itens sem medida na tela — são os que precisam da
- * busca de medidas padrão quando a opção é incluir.
+ * Alimentos sem medida na tela — item, substitutos e composição —
+ * são os que precisam da busca de medidas padrão quando a opção é
+ * incluir.
  */
 export function alimentosSemMedidaNoPdf(
   dados: DadosPlanoAlimentarPdf,
 ): string[] {
   const ids = new Set<string>();
+  const coletar = (alimento: ComMedidaPdf) => {
+    if (
+      alimento.alimentoId &&
+      !(alimento.medidaDescricao && alimento.quantidadeMedida !== null)
+    ) {
+      ids.add(alimento.alimentoId);
+    }
+  };
   for (const refeicao of dados.refeicoes) {
     for (const item of refeicao.itens) {
-      if (
-        item.alimentoId &&
-        !(item.medidaDescricao && item.quantidadeMedida !== null)
-      ) {
-        ids.add(item.alimentoId);
-      }
+      coletar(item);
+      for (const substituto of item.substitutos) coletar(substituto);
+      for (const sub of item.composicao ?? []) coletar(sub);
     }
   }
   return [...ids];

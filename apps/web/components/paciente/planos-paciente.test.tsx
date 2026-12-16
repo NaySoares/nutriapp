@@ -1261,6 +1261,82 @@ describe("PlanosPacienteTab — rodada 2 (ficha/plano alimentar)", () => {
     expect(screen.getAllByText("✓ Alimento compatível")).toHaveLength(2);
   }, 10000);
 
+  it("comparar: principal e substituto iguais, com a mesma medida, dão 0% e tag de compatível", async () => {
+    const plano = mockPlanoComSubstituto();
+    // Mesmo alimento, mesma porção e mesmos nutrientes do principal
+    // (Arroz branco, 200 g): o substituto é uma cópia do item.
+    plano.refeicoes[0]!.itens[0]!.substitutos = [
+      {
+        alimentoId: "food-1",
+        alimentoNome: "Arroz branco",
+        gramas: 200,
+        energiaKcal: 260,
+        proteinaG: 5.4,
+        lipidiosG: 0.6,
+        carboidratoG: 56,
+        fibraG: null,
+        sodioMg: 2,
+      },
+    ];
+    mockPadraoComPlano(plano, (url) => {
+      if (url === "/foods/food-1/medidas") {
+        return {
+          medidas: [
+            {
+              id: "med-1",
+              alimentoId: "food-1",
+              alimentoNome: "Arroz branco",
+              descricao: "colher de sopa",
+              gramas: 30,
+              padrao: true,
+              criadoPor: null,
+              criadoPorNome: null,
+              arquivadoEm: null,
+              criadoEm: new Date("2026-12-01T10:00:00.000Z"),
+              atualizadoEm: new Date("2026-12-01T10:00:00.000Z"),
+            },
+          ],
+        };
+      }
+      return undefined;
+    });
+
+    render(<PlanosPacienteTab pacienteId={PACIENTE_ID} />);
+    await screen.findByText("↳ Substituto: Arroz branco");
+
+    // Seleciona a MESMA medida nos dois (principal e substituto):
+    // 200 g com medida de 30 g arredonda para cima nos dois lados
+    // (7 × 30 g = 210 g). Antes, o seletor do substituto não recebia
+    // os gramas da tela e caía para 1 × 30 g, gerando percentual
+    // diferente para alimentos iguais.
+    const seletores = await screen.findAllByLabelText(
+      "Medida caseira de Arroz branco",
+    );
+    expect(seletores).toHaveLength(2);
+    for (const seletor of seletores) {
+      await waitFor(() => {
+        expect((seletor as HTMLSelectElement).options.length).toBeGreaterThan(
+          1,
+        );
+      });
+      fireEvent.change(seletor, { target: { value: "med-1" } });
+    }
+
+    const botao = screen.getByLabelText(
+      "Comparar porções de Arroz branco com Arroz branco",
+    );
+    // Botão de verdade, no estilo de botão do site, texto "comparar".
+    expect(botao).toHaveTextContent("comparar");
+    expect(botao.className).toContain("btn-secondary");
+    fireEvent.click(botao);
+
+    expect(
+      screen.getByText("Arroz branco (210 g) × Arroz branco (210 g)"),
+    ).toBeInTheDocument();
+    expect(screen.getAllByText("0,0%")).toHaveLength(4);
+    expect(screen.getAllByText("✓ Alimento compatível")).toHaveLength(2);
+  }, 10000);
+
   it("alimento especial: cada alimento de dentro tem seletor de medida caseira", async () => {
     mockPadraoComPlano(planoComEspecial());
 

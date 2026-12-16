@@ -40,6 +40,13 @@ export type NutrientesPdf = {
 
 export type SubstitutoPdf = {
   nome: string;
+  /**
+   * Alimento do substituto, para buscar a medida padrão cadastrada
+   * quando o PDF inclui medidas caseiras e o substituto não tem
+   * medida na tela (mesma regra do item). Null/ausente sai só em
+   * gramas, salvo medida já prescrita nele.
+   */
+  alimentoId?: string | null;
   gramas: number;
   /** Medida caseira da porção, quando prescrita nela (null = só gramas). */
   medidaDescricao: string | null;
@@ -50,6 +57,8 @@ export type SubstitutoPdf = {
 /** Alimento de dentro de um "alimento especial" no documento. */
 export type ComposicaoPdf = {
   nome: string;
+  /** Alimento da composição, para a medida padrão no PDF (como o item). */
+  alimentoId?: string | null;
   gramas: number;
   medidaDescricao: string | null;
   quantidadeMedida: number | null;
@@ -383,6 +392,7 @@ export function dadosPlanoAlimentarPdf(
             },
             substitutos: (item.substitutos ?? []).map((substituto) => ({
               nome: substituto.alimentoNome,
+              alimentoId: substituto.alimentoId ?? null,
               gramas: substituto.gramas,
               medidaDescricao: substituto.medidaDescricao ?? null,
               quantidadeMedida: substituto.quantidadeMedida ?? null,
@@ -398,6 +408,7 @@ export function dadosPlanoAlimentarPdf(
             composicao: item.refeicaoEspecial
               ? item.refeicaoEspecial.itens.map((sub) => ({
                   nome: sub.alimentoNome,
+                  alimentoId: sub.alimentoId ?? null,
                   gramas: sub.gramas,
                   medidaDescricao: sub.medidaDescricao ?? null,
                   quantidadeMedida: sub.quantidadeMedida ?? null,
