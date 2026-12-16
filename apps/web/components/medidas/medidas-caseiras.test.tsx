@@ -3,7 +3,11 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { MedidaCaseiraRecord } from "@salgaapp/shared";
-import { MedidasDoAlimento, SeletorMedidaCaseira } from "./medidas-caseiras";
+import {
+  CampoMedidasCaseiras,
+  MedidasDoAlimento,
+  SeletorMedidaCaseira,
+} from "./medidas-caseiras";
 
 const { apiMock } = vi.hoisted(() => ({
   apiMock: { apiRequest: vi.fn() },
@@ -176,9 +180,14 @@ describe("MedidasDoAlimento", () => {
       <MedidasDoAlimento
         alimentoId="alimento-1"
         alimentoNome="Aveia em flocos"
-        onClose={vi.fn()}
       />,
     );
+
+    // Sem "X" próprio: quem fecha é o ModalHost (um "X" só + ESC).
+    // Antes este conteúdo desenhava outro "X" sobreposto ao dele.
+    expect(
+      screen.queryByRole("button", { name: /Fechar/ }),
+    ).not.toBeInTheDocument();
 
     expect(await screen.findByText("Padrão do sistema")).toBeInTheDocument();
     expect(screen.getByText("Criada por você")).toBeInTheDocument();
@@ -211,5 +220,133 @@ describe("MedidasDoAlimento", () => {
       ),
     );
     expect(await screen.findByText("xícara cheia")).toBeInTheDocument();
+  });
+});
+
+describe("CampoMedidasCaseiras (formulário de alimento)", () => {
+  it("criando (sem id): medida fica pendente com tag pessoal, sem chamar a API", async () => {
+    const onPendentesChange = vi.fn();
+    render(
+      <CampoMedidasCaseiras
+        alimentoId={null}
+        pendentes={[]}
+        onPendentesChange={onPendentesChange}
+      />,
+    );
+
+    expect(screen.getByText(/salvas junto, logo depois de criar/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Nova medida/ }));
+    fireEvent.change(screen.getByLabelText("Utensílio da medida"), {
+      target: { value: "concha" },
+    });
+    fireEvent.change(screen.getByLabelText("Qualificador da medida"), {
+      target: { value: "média" },
+    });
+    fireEvent.change(screen.getByLabelText("Gramas da medida"), {
+      target: { value: "80" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Adicionar medida/ }));
+
+    await waitFor(() =>
+      expect(onPendentesChange).toHaveBeenCalledWith([
+        {
+          utensilio: "concha",
+          qualificador: "média",
+          descricaoLivre: null,
+          gramas: 80,
+        },
+      ]),
+    );
+    expect(apiMock.apiRequest).not.toHaveBeenCalled();
+  });
+
+  it("criando: pendente aparece com tag e pode ser removida; duplicada é recusada", async () => {
+    const pendente = {
+      utensilio: "concha",
+      qualificador: "média",
+      descricaoLivre: null,
+      gramas: 80,
+    };
+    const onPendentesChange = vi.fn();
+    render(
+      <CampoMedidasCaseiras
+        alimentoId={null}
+        pendentes={[pendente]}
+        onPendentesChange={onPendentesChange}
+      />,
+    );
+
+    expect(screen.getByText("concha média")).toBeInTheDocument();
+    expect(screen.getByText("Criada por você")).toBeInTheDocument();
+
+    // Mesma descrição + gramas de novo: não entra duas vezes.
+    fireEvent.click(screen.getByRole("button", { name: /Nova medida/ }));
+    fireEvent.change(screen.getByLabelText("Utensílio da medida"), {
+      target: { value: "concha" },
+    });
+    fireEvent.change(screen.getByLabelText("Qualificador da medida"), {
+      target: { value: "média" },
+    });
+    fireEvent.change(screen.getByLabelText("Gramas da medida"), {
+      target: { value: "80" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Adicionar medida/ }));
+    await waitFor(() => expect(onPendentesChange).not.toHaveBeenCalled());
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Remover medida concha média da lista" }),
+    );
+    expect(onPendentesChange).toHaveBeenCalledWith([]);
+  });
+
+  it("editando (com id): lista as medidas do alimento e salva na hora", async () => {
+    apiMock.apiRequest.mockImplementation(
+      async (url: string, options?: { method?: string }) => {
+        if (options?.method === "POST") {
+          return {
+            medida: { ...pessoal, id: "nova-2", descricao: "fatia média", gramas: 25 },
+          };
+        }
+        return { medidas: [padrao, pessoal] };
+      },
+    );
+    render(
+      <CampoMedidasCaseiras
+        alimentoId="alimento-1"
+        pendentes={[]}
+        onPendentesChange={vi.fn()}
+      />,
+    );
+
+    expect(await screen.findByText("Padrão do sistema")).toBeInTheDocument();
+    expect(screen.getByText(/salva na hora/)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /Nova medida/ }));
+    fireEvent.change(screen.getByLabelText("Utensílio da medida"), {
+      target: { value: "fatia" },
+    });
+    fireEvent.change(screen.getByLabelText("Qualificador da medida"), {
+      target: { value: "média" },
+    });
+    fireEvent.change(screen.getByLabelText("Gramas da medida"), {
+      target: { value: "25" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Criar medida/ }));
+
+    await waitFor(() =>
+      expect(apiMock.apiRequest).toHaveBeenCalledWith(
+        "/foods/alimento-1/medidas",
+        {
+          method: "POST",
+          data: {
+            utensilio: "fatia",
+            qualificador: "média",
+            descricaoLivre: null,
+            gramas: 25,
+          },
+        },
+      ),
+    );
+    expect(await screen.findByText("fatia média")).toBeInTheDocument();
   });
 });

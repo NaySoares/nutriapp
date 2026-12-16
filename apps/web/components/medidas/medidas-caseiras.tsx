@@ -96,6 +96,14 @@ function estadoInicial(medida?: MedidaCaseiraRecord): FormMedidaState {
   };
 }
 
+/** Dados do cadastro estruturado de uma medida (criar ou editar). */
+export type DadosMedidaCaseira = {
+  utensilio: string;
+  qualificador: string | null;
+  descricaoLivre: string | null;
+  gramas: number;
+};
+
 /**
  * Formulário do cadastro estruturado (criar ou editar). A descrição
  * montada aparece como prévia antes de salvar — é o texto que vai para
@@ -109,12 +117,7 @@ export function FormMedidaCaseira({
 }: {
   inicial?: MedidaCaseiraRecord;
   rotuloSalvar: string;
-  onSalvar: (dados: {
-    utensilio: string;
-    qualificador: string | null;
-    descricaoLivre: string | null;
-    gramas: number;
-  }) => Promise<void>;
+  onSalvar: (dados: DadosMedidaCaseira) => Promise<void>;
   onCancelar?: () => void;
 }) {
   const [form, setForm] = useState<FormMedidaState>(() =>
@@ -143,7 +146,14 @@ export function FormMedidaCaseira({
   }
 
   return (
-    <div className="rounded-xl border border-[var(--line)] bg-[var(--panel-soft)] p-3">
+    // Enter aqui não pode submeter o formulário de alimento quando a
+    // seção de medidas está embutida nele (criar/editar alimento).
+    <div
+      className="rounded-xl border border-[var(--line)] bg-[var(--panel-soft)] p-3"
+      onKeyDown={(e) => {
+        if (e.key === "Enter") e.preventDefault();
+      }}
+    >
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_1fr_110px]">
         <label className="block">
           <span className={labelClass}>Utensílio</span>
@@ -237,18 +247,19 @@ export function FormMedidaCaseira({
 }
 
 /**
- * Lista + cadastro das medidas de um alimento (modal da tela de
- * Alimentos; fecha com ESC pelo ModalHost). Serve para qualquer
- * alimento, inclusive TACO — cadastrar medida não edita o alimento.
+ * Lista + cadastro das medidas de um alimento já existente. Serve
+ * para qualquer alimento, inclusive TACO — cadastrar medida pessoal
+ * não edita o alimento (a nutricionista não edita alimento TACO, mas
+ * pode ter as medidas dela nele). Criar/editar/arquivar salva na
+ * hora, independente de qualquer formulário ao redor.
  */
-export function MedidasDoAlimento({
+function ListaMedidasDoAlimento({
   alimentoId,
-  alimentoNome,
-  onClose,
+  botaoNovaSecundario = false,
 }: {
   alimentoId: string;
-  alimentoNome: string;
-  onClose: () => void;
+  /** Embutida no formulário do alimento, a ação principal é salvar o alimento. */
+  botaoNovaSecundario?: boolean;
 }) {
   const [medidas, setMedidas] = useState<MedidaCaseiraRecord[]>([]);
   const [carregando, setCarregando] = useState(true);
@@ -364,24 +375,6 @@ export function MedidasDoAlimento({
 
   return (
     <div className="flex w-full min-w-0 flex-col">
-      <div className="mb-5 flex items-start justify-between gap-3">
-        <div>
-          <h2 className="section-title">Medidas caseiras</h2>
-          <p className="section-subtitle">
-            {alimentoNome} · as padrão do sistema valem para todas; as suas
-            só você vê e usa nos planos e receitas.
-          </p>
-        </div>
-        <button
-          type="button"
-          aria-label="Fechar medidas caseiras"
-          onClick={onClose}
-          className="rounded-lg p-1.5 text-[var(--muted)] hover:bg-[var(--panel-soft)]"
-        >
-          <X size={16} />
-        </button>
-      </div>
-
       <div className="mb-5 space-y-2">
         {carregando && (
           <p className="text-[12px] text-[var(--muted)]">Carregando medidas…</p>
@@ -452,12 +445,160 @@ export function MedidasDoAlimento({
         <div className="flex justify-end">
           <button
             type="button"
-            className="btn-primary"
+            className={botaoNovaSecundario ? "btn-secondary" : "btn-primary"}
             onClick={() => setCriando(true)}
           >
             <Plus size={14} />
             Nova medida
           </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Conteúdo do modal de medidas da listagem de Alimentos. Quem fecha
+ * é o ModalHost — o "X" dele (canto superior direito) e a tecla ESC;
+ * este conteúdo não desenha um segundo "X" (antes os dois ficavam
+ * sobrepostos no mesmo canto). O `pr-10` reserva o espaço desse "X"
+ * para o subtítulo não passar por baixo dele.
+ */
+export function MedidasDoAlimento({
+  alimentoId,
+  alimentoNome,
+}: {
+  alimentoId: string;
+  alimentoNome: string;
+}) {
+  return (
+    <div className="flex w-full min-w-0 flex-col">
+      <div className="mb-5 pr-10">
+        <h2 className="section-title">Medidas caseiras</h2>
+        <p className="section-subtitle">
+          {alimentoNome} · as padrão do sistema valem para todas; as suas
+          só você vê e usa nos planos e receitas.
+        </p>
+      </div>
+      <ListaMedidasDoAlimento alimentoId={alimentoId} />
+    </div>
+  );
+}
+
+/**
+ * Campo de medidas caseiras dentro do formulário de alimento
+ * (criar e editar), sem tirar o modal da listagem:
+ * - editando (alimento com id): a mesma lista do modal, salvando na
+ *   hora a cada criar/editar/arquivar;
+ * - criando (ainda sem id): as medidas ficam pendentes na tela e o
+ *   formulário as salva logo depois de criar o alimento, já com o
+ *   id novo. Nascem pessoais ("Criada por você"), como no modal.
+ * Alimento TACO: a nutricionista não abre a edição dele (só o admin
+ * gerencia), então para ela as medidas pessoais continuam pelo modal
+ * da listagem; o admin editando um TACO vê esta seção normalmente.
+ */
+export function CampoMedidasCaseiras({
+  alimentoId,
+  pendentes,
+  onPendentesChange,
+}: {
+  alimentoId: string | null;
+  pendentes: DadosMedidaCaseira[];
+  onPendentesChange: (pendentes: DadosMedidaCaseira[]) => void;
+}) {
+  const [adicionando, setAdicionando] = useState(false);
+
+  async function adicionarPendente(dados: DadosMedidaCaseira) {
+    const descricao = montarDescricaoMedida(dados);
+    const duplicada = pendentes.some(
+      (pendente) =>
+        montarDescricaoMedida(pendente) === descricao &&
+        pendente.gramas === dados.gramas,
+    );
+    if (duplicada) {
+      toast.error(
+        `Essa medida já está na lista: “${descricao}” de ${fmtGramas(dados.gramas)}.`,
+      );
+      return;
+    }
+    onPendentesChange([...pendentes, dados]);
+    setAdicionando(false);
+  }
+
+  return (
+    <div className="border-t border-[var(--line)] pt-4">
+      <div className="mb-5">
+        <h3 className="section-title">Medidas caseiras</h3>
+        <p className="section-subtitle">
+          {alimentoId
+            ? "As padrão do sistema valem para todas; as suas só você vê. Criar, editar ou arquivar uma medida salva na hora, mesmo sem salvar o alimento."
+            : "Adicione agora e elas são salvas junto, logo depois de criar o alimento. Nascem só suas e já podem ser usadas nos planos e receitas."}
+        </p>
+      </div>
+
+      {alimentoId ? (
+        <ListaMedidasDoAlimento alimentoId={alimentoId} botaoNovaSecundario />
+      ) : (
+        <div className="flex w-full min-w-0 flex-col">
+          <div className="mb-5 space-y-2">
+            {pendentes.length === 0 && !adicionando && (
+              <p className="text-[12px] text-[var(--ink-soft)]">
+                Nenhuma medida caseira ainda. Você pode adicionar agora ou
+                depois, pelo botão de medidas na listagem de alimentos.
+              </p>
+            )}
+            {pendentes.map((pendente, indice) => {
+              const descricao = montarDescricaoMedida(pendente) ?? "Medida";
+              return (
+                <div
+                  key={`${descricao}-${pendente.gramas}-${indice}`}
+                  className="flex flex-wrap items-center gap-2 rounded-xl border border-[var(--line)] px-3 py-2.5"
+                >
+                  <div className="min-w-0 flex-1">
+                    <span className="text-[12px] font-semibold text-[var(--ink)]">
+                      {descricao}
+                    </span>
+                    <span className="ml-2 text-[11px] text-[var(--muted)]">
+                      = {fmtGramas(pendente.gramas)}
+                    </span>
+                  </div>
+                  <TagMedida padrao={false} />
+                  <button
+                    type="button"
+                    aria-label={`Remover medida ${descricao} da lista`}
+                    title="Remover da lista"
+                    onClick={() =>
+                      onPendentesChange(
+                        pendentes.filter((_, i) => i !== indice),
+                      )
+                    }
+                    className="rounded-lg p-1.5 text-[var(--muted)] hover:bg-[var(--panel-soft)] hover:text-[var(--red-text)]"
+                  >
+                    <X size={13} />
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+
+          {adicionando ? (
+            <FormMedidaCaseira
+              rotuloSalvar="Adicionar medida"
+              onSalvar={adicionarPendente}
+              onCancelar={() => setAdicionando(false)}
+            />
+          ) : (
+            <div className="flex justify-end">
+              <button
+                type="button"
+                className="btn-secondary"
+                onClick={() => setAdicionando(true)}
+              >
+                <Plus size={14} />
+                Nova medida
+              </button>
+            </div>
+          )}
         </div>
       )}
     </div>

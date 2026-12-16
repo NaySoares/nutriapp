@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import {
   FOOD_CATEGORIES,
   buscarSimilares,
+  montarDescricaoMedida,
   normalizeSearchName,
   palavraChave,
   type FoodPage,
@@ -11,6 +12,10 @@ import {
 } from "@salgaapp/shared";
 import { apiRequest } from "../../lib/api";
 import { confirmarAcaoEmPersona } from "../../lib/persona";
+import {
+  CampoMedidasCaseiras,
+  type DadosMedidaCaseira,
+} from "../medidas/medidas-caseiras";
 import { InputNumber, InputSelect, InputText } from "../ui/input";
 
 const blankFood = {
@@ -46,6 +51,19 @@ export function FormsNewFood({ data, onClose, onCreated }: FormsNewFoodProps) {
   const isEditing = data !== null && data !== undefined;
   const [similares, setSimilares] = useState<FoodRecord[]>([]);
   const [checkingSimilar, setCheckingSimilar] = useState(false);
+  /**
+   * Medidas informadas na criação: o alimento ainda não tem id, então
+   * elas ficam pendentes aqui e são salvas logo depois do POST
+   * /foods, com o id novo (ver `salvarMedidasPendentes`). Na edição o
+   * campo usa o id existente e salva cada medida na hora. Alimento
+   * TACO não abre esta edição para a nutricionista (só o admin
+   * gerencia); as medidas pessoais dela num TACO continuam pelo
+   * modal da listagem, que não foi removido.
+   */
+  const [medidasPendentes, setMedidasPendentes] = useState<
+    DadosMedidaCaseira[]
+  >([]);
+  const [salvando, setSalvando] = useState(false);
 
   /** Aviso de duplicado ao sair do campo nome (não bloqueia a criação). */
   async function checkSimilares(nome: string) {
@@ -87,8 +105,30 @@ export function FormsNewFood({ data, onClose, onCreated }: FormsNewFoodProps) {
     });
   }, [data]);
 
+  /**
+   * Salva as medidas pendentes no alimento recém-criado, uma a uma.
+   * O alimento já existe nesse ponto: se alguma medida falhar (ex.:
+   * duplicada), ela é nomeada no aviso para ser refeita pelo modal
+   * da listagem, sem travar nem duplicar o alimento.
+   */
+  async function salvarMedidasPendentes(alimentoId: string) {
+    const falhas: string[] = [];
+    for (const medida of medidasPendentes) {
+      try {
+        await apiRequest(`/foods/${alimentoId}/medidas`, {
+          method: "POST",
+          data: medida,
+        });
+      } catch {
+        falhas.push(montarDescricaoMedida(medida) ?? "medida");
+      }
+    }
+    return falhas;
+  }
+
   async function saveFood(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (salvando) return;
     if (form.nome === undefined) {
       toast.error("Informe o nome do alimento.");
       return;
@@ -123,52 +163,75 @@ export function FormsNewFood({ data, onClose, onCreated }: FormsNewFoodProps) {
       return;
     }
 
-    if (isEditing) {
-      try {
-        const response = await apiRequest<{ alimento?: FoodRecord }>(`/foods/${food.id}`, { method: "PATCH", data: food });
+    setSalvando(true);
+    try {
+      if (isEditing) {
+        try {
+          const response = await apiRequest<{ alimento?: FoodRecord }>(`/foods/${food.id}`, { method: "PATCH", data: food });
 
-        onCreated?.(response.alimento!);
-        toast.success("Alimento atualizado com sucesso.");
-        onClose();
-        return;
-      } catch (error) {
-        // A mensagem vem da API (ex.: sem permissão para editar o
-        // alimento de outro nutricionista) — o texto genérico escondia
-        // o motivo, como já faz o formulário de refeições.
-        toast.error(
-          error instanceof Error ? error.message : "Erro ao atualizar alimento."
-        );
-      }
-    }
-
-    if (!isEditing) {
-      try {
-        const response = await apiRequest<{
-          alimento?: FoodRecord;
-          similares?: FoodRecord[];
-        }>("/foods", { method: "POST", data: food });
-
-        onCreated?.(response.alimento!);
-        if (response.similares?.length) {
-          toast.warning(
-            `Já existe um alimento parecido: ${response.similares.map((item) => item.nome).join(", ")}.`
+          onCreated?.(response.alimento!);
+          toast.success("Alimento atualizado com sucesso.");
+          onClose();
+          return;
+        } catch (error) {
+          // A mensagem vem da API (ex.: sem permissão para editar o
+          // alimento de outro nutricionista) — o texto genérico escondia
+          // o motivo, como já faz o formulário de refeições.
+          toast.error(
+            error instanceof Error ? error.message : "Erro ao atualizar alimento."
           );
-        } else {
-          toast.success("Alimento cadastrado com sucesso.");
         }
-        onClose();
-        return;
-      } catch (error) {
-        toast.error(
-          error instanceof Error ? error.message : "Erro ao salvar alimento."
-        );
       }
+
+      if (!isEditing) {
+        try {
+          const response = await apiRequest<{
+            alimento?: FoodRecord;
+            similares?: FoodRecord[];
+          }>("/foods", { method: "POST", data: food });
+
+          const alimento = response.alimento!;
+          onCreated?.(alimento);
+          // Alimento criado: agora ele tem id e as medidas pendentes
+          // são salvas nele, uma a uma, antes de fechar.
+          const falhas =
+            medidasPendentes.length > 0
+              ? await salvarMedidasPendentes(alimento.id)
+              : [];
+          const salvas = medidasPendentes.length - falhas.length;
+          if (response.similares?.length) {
+            toast.warning(
+              `Já existe um alimento parecido: ${response.similares.map((item) => item.nome).join(", ")}.`
+            );
+          } else if (falhas.length === 0) {
+            toast.success(
+              salvas > 0
+                ? `Alimento cadastrado com ${salvas} ${salvas === 1 ? "medida caseira" : "medidas caseiras"}.`
+                : "Alimento cadastrado com sucesso."
+            );
+          }
+          if (falhas.length > 0) {
+            toast.warning(
+              `Alimento criado, mas ${falhas.length === 1 ? "a medida" : "as medidas"} ${falhas.join(", ")} não ${falhas.length === 1 ? "salvou" : "salvaram"}. Adicione pelo botão de medidas na listagem de alimentos.`
+            );
+          }
+          onClose();
+          return;
+        } catch (error) {
+          toast.error(
+            error instanceof Error ? error.message : "Erro ao salvar alimento."
+          );
+        }
+      }
+    } finally {
+      setSalvando(false);
     }
   }
 
   return (
     <div role="dialog" aria-modal="true" className="my-auto w-full rounded-2xl border border-[var(--line)] bg-[var(--panel)] p-5 shadow-xl sm:p-6">
-      <div className="mb-5 flex items-start justify-between">
+      {/* pr-10: reserva o canto do "X" do ModalHost (único fechar). */}
+      <div className="mb-5 flex items-start justify-between pr-10">
         <div>
           <div className="mb-1 text-[10px] font-bold uppercase tracking-[1px] text-[var(--muted)]">
             BIBLIOTECA NUTRICIONAL
@@ -251,6 +314,12 @@ export function FormsNewFood({ data, onClose, onCreated }: FormsNewFoodProps) {
           </div>
         </div>
 
+        <CampoMedidasCaseiras
+          alimentoId={isEditing ? data.id : null}
+          pendentes={medidasPendentes}
+          onPendentesChange={setMedidasPendentes}
+        />
+
         <div className="flex justify-end gap-2 border-t border-[var(--line)] pt-4">
           <button
             type="button"
@@ -258,8 +327,8 @@ export function FormsNewFood({ data, onClose, onCreated }: FormsNewFoodProps) {
             onClick={()=> onClose()}>
               Cancelar
           </button>
-          <button type="submit" className="btn-primary">
-            <Check size={14}/>{isEditing ? "Salvar alterações" : "Salvar alimento"}
+          <button type="submit" className="btn-primary" disabled={salvando}>
+            <Check size={14}/>{salvando ? "Salvando…" : isEditing ? "Salvar alterações" : "Salvar alimento"}
           </button>
         </div>
       </form>
