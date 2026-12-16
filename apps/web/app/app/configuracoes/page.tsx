@@ -27,6 +27,8 @@ import { useHeaderStore } from '../../../stores/header-store';
 import { useAuthStore } from '../../../stores/auth-store';
 import { useSettingsStore } from '../../../stores/settings-store';
 import { usePersonaStore } from '../../../stores/persona-store';
+import { useModalStore } from '../../../stores/modal-store';
+import { LogoRecorteModal } from '../../../components/configuracoes/logo-recorte-modal';
 import { confirmarAcaoEmPersona } from '../../../lib/persona';
 import { ApiError, apiRequest } from '../../../lib/api';
 import { toast } from 'sonner';
@@ -485,6 +487,8 @@ function SettingsPageContent() {
   // do próprio nutricionista e ficam bloqueados em persona (a API
   // também recusa essas rotas com o header de persona).
   const persona = usePersonaStore((state) => state.persona);
+  const openModal = useModalStore((state) => state.openModal);
+  const closeModal = useModalStore((state) => state.closeModal);
 
   const isAdmin = user?.role === 'ADMINISTRADOR';
   const validRows = csvRows.filter((r) => r.valid);
@@ -870,7 +874,11 @@ function SettingsPageContent() {
     }
   }
 
-  /** Arquivo escolhido para a logo: valida tipo e tamanho e mostra a pré-visualização. */
+  /**
+   * Arquivo escolhido para a logo: valida tipo e tamanho e abre o
+   * modal de recorte. Nada é enviado antes de confirmar o recorte;
+   * cancelar/ESC fecha o modal sem enviar.
+   */
   function selectLogoFile(selected: File | null) {
     if (!selected) return;
     const validTypes = ['image/png', 'image/jpeg', 'image/webp'];
@@ -882,18 +890,37 @@ function SettingsPageContent() {
       toast.error('A logo deve ter no máximo 5 MB.');
       return;
     }
-    if (logoPreview) URL.revokeObjectURL(logoPreview);
-    setLogoFile(selected);
-    setLogoPreview(URL.createObjectURL(selected));
+    openModal(
+      <LogoRecorteModal
+        arquivo={selected}
+        nomeConsultorio={
+          user ? nomeComPrefixo(user.nome, user.prefixoNome) : undefined
+        }
+        onCancelar={closeModal}
+        onConfirmar={(arquivoRecortado) => {
+          closeModal();
+          // Guarda o recorte como prévia: se o envio falhar, o botão
+          // "Enviar logo" continua ali para tentar de novo sem
+          // recortar outra vez.
+          if (logoPreview) URL.revokeObjectURL(logoPreview);
+          setLogoFile(arquivoRecortado);
+          setLogoPreview(URL.createObjectURL(arquivoRecortado));
+          void uploadLogo(arquivoRecortado);
+        }}
+      />,
+      'default',
+      { title: 'Recortar logo', width: '560px' },
+    );
   }
 
-  async function uploadLogo() {
-    if (!logoFile || !user) return;
+  async function uploadLogo(arquivoParaEnviar?: File) {
+    const arquivo = arquivoParaEnviar ?? logoFile;
+    if (!arquivo || !user) return;
     setUploadingLogo(true);
     setLogoUploadProgress(0);
     try {
       const formData = new FormData();
-      formData.append('arquivo', logoFile);
+      formData.append('arquivo', arquivo);
       const response = await apiRequest<{ logoPath: string }>('/me/logo', {
         method: 'POST',
         data: formData,
@@ -1726,7 +1753,8 @@ function SettingsPageContent() {
                           </div>
                           <div className="mt-1 text-[11px] text-[var(--muted)]">
                             Aparece nos recibos e relatórios em PDF. PNG, JPEG
-                            ou WebP com até 5 MB.
+                            ou WebP com até 5 MB — você recorta a imagem antes
+                            de enviar.
                           </div>
                         </div>
                         <div className="flex items-center gap-3">
@@ -1751,10 +1779,17 @@ function SettingsPageContent() {
                           )}
                           {!persona && (
                             <>
-                              <label className="cursor-pointer rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2.5 text-[11px] font-semibold text-[var(--ink-soft)]">
+                              <label
+                                className={`rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2.5 text-[11px] font-semibold text-[var(--ink-soft)] ${
+                                  uploadingLogo
+                                    ? 'pointer-events-none opacity-50'
+                                    : 'cursor-pointer'
+                                }`}
+                              >
                                 Escolher arquivo
                                 <input
                                   type="file"
+                                  disabled={uploadingLogo}
                                   accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp"
                                   className="hidden"
                                   onChange={(e) => {
@@ -1763,11 +1798,11 @@ function SettingsPageContent() {
                                   }}
                                 />
                               </label>
-                              {logoFile && (
+                              {(logoFile || uploadingLogo) && (
                                 <button
                                   type="button"
                                   className="btn-primary disabled:cursor-not-allowed disabled:opacity-50"
-                                  onClick={uploadLogo}
+                                  onClick={() => void uploadLogo()}
                                   disabled={uploadingLogo}
                                 >
                                   <UploadCloud size={14} />

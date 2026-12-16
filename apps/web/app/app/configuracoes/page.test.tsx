@@ -10,6 +10,7 @@ import {
   type User,
 } from "@salgaapp/shared";
 import { useAuthStore } from "../../../stores/auth-store";
+import { useModalStore } from "../../../stores/modal-store";
 import SettingsPage from "./page";
 
 const { apiMock, FakeApiError } = vi.hoisted(() => {
@@ -33,6 +34,33 @@ vi.mock("../../../lib/api", () => ({
 
 vi.mock("sonner", () => ({
   toast: { error: vi.fn(), success: vi.fn() },
+}));
+
+// O modal de recorte tem teste próprio; aqui ele só confirma/cancela
+// com um arquivo recortado conhecido, para testar a fiação da página.
+const { arquivoRecortado } = vi.hoisted(() => ({
+  arquivoRecortado: new File(["recortada"], "logo.png", {
+    type: "image/png",
+  }),
+}));
+
+vi.mock("../../../components/configuracoes/logo-recorte-modal", () => ({
+  LogoRecorteModal: ({
+    onConfirmar,
+    onCancelar,
+  }: {
+    onConfirmar: (arquivo: File) => void;
+    onCancelar: () => void;
+  }) => (
+    <div>
+      <button type="button" onClick={() => onConfirmar(arquivoRecortado)}>
+        Confirmar recorte
+      </button>
+      <button type="button" onClick={onCancelar}>
+        Cancelar recorte
+      </button>
+    </div>
+  ),
 }));
 
 const searchParamsState = vi.hoisted(() => ({ value: "" }));
@@ -296,6 +324,7 @@ describe("SettingsPage — máscara do CRN", () => {
 describe("SettingsPage — logo do consultório", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    useModalStore.setState({ modalStack: [] });
     useAuthStore.setState({ user, isAuthenticated: true });
     apiMock.apiRequest.mockImplementation(async (path: string) => {
       if (path === "/me/settings") return { configuracoes: settings };
@@ -315,6 +344,17 @@ describe("SettingsPage — logo do consultório", () => {
     await waitFor(() =>
       expect(screen.getByText("Logo do consultório")).toBeInTheDocument(),
     );
+  }
+
+  /** Escolhe o arquivo e renderiza o modal de recorte que a página abriu. */
+  function escolherArquivoLogo(file: File) {
+    const input = document.querySelector(
+      'input[type="file"]',
+    ) as HTMLInputElement;
+    fireEvent.change(input, { target: { files: [file] } });
+    const stack = useModalStore.getState().modalStack;
+    expect(stack).toHaveLength(1);
+    render(<>{stack[0]?.content}</>);
   }
 
   it("mostra 'Sem logo' quando o perfil não tem logo", async () => {
@@ -350,7 +390,7 @@ describe("SettingsPage — logo do consultório", () => {
     expect(screen.getByText("Sem logo")).toBeInTheDocument();
   });
 
-  it("envia o arquivo escolhido para /me/logo", async () => {
+  it("escolher o arquivo abre o recorte e confirmar envia o recorte para /me/logo", async () => {
     apiMock.apiRequest.mockImplementation(async (path: string, options?: { method?: string }) => {
       if (path === "/me/settings") return { configuracoes: settings };
       if (path === "/me/logo" && options?.method === "POST") {
@@ -360,13 +400,17 @@ describe("SettingsPage — logo do consultório", () => {
     });
     await openContaTab();
 
-    const file = new File(["logo"], "logo.png", { type: "image/png" });
-    const input = document.querySelector(
-      'input[type="file"]',
-    ) as HTMLInputElement;
-    fireEvent.change(input, { target: { files: [file] } });
+    const file = new File(["logo"], "logo-original.png", {
+      type: "image/png",
+    });
+    escolherArquivoLogo(file);
 
-    fireEvent.click(screen.getByRole("button", { name: "Enviar logo" }));
+    // Antes de confirmar o recorte, nada foi enviado.
+    expect(
+      apiMock.apiRequest.mock.calls.some((call) => call[0] === "/me/logo"),
+    ).toBe(false);
+
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar recorte" }));
     await waitFor(() =>
       expect(apiMock.apiRequest).toHaveBeenCalledWith(
         "/me/logo",
@@ -376,11 +420,30 @@ describe("SettingsPage — logo do consultório", () => {
     const sent = apiMock.apiRequest.mock.calls.find(
       (call) => call[0] === "/me/logo",
     )?.[1]?.data as FormData;
-    expect(sent.get("arquivo")).toBe(file);
+    // Vai o arquivo recortado, não o original escolhido.
+    expect(sent.get("arquivo")).toBe(arquivoRecortado);
+    expect(useModalStore.getState().modalStack).toHaveLength(0);
     expect(screen.getByAltText("Logo do consultório")).toHaveAttribute(
       "src",
       "/api/me/logo?v=1",
     );
+  });
+
+  it("cancelar o recorte fecha o modal sem enviar nada", async () => {
+    await openContaTab();
+
+    const file = new File(["logo"], "logo.png", { type: "image/png" });
+    escolherArquivoLogo(file);
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar recorte" }));
+
+    expect(useModalStore.getState().modalStack).toHaveLength(0);
+    expect(
+      apiMock.apiRequest.mock.calls.some((call) => call[0] === "/me/logo"),
+    ).toBe(false);
+    expect(
+      screen.queryByRole("button", { name: "Enviar logo" }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByText("Sem logo")).toBeInTheDocument();
   });
 
   it("mostra a porcentagem no botão enquanto envia, segurando em 99% até a resposta", async () => {
@@ -406,11 +469,8 @@ describe("SettingsPage — logo do consultório", () => {
     await openContaTab();
 
     const file = new File(["logo"], "logo.png", { type: "image/png" });
-    const input = document.querySelector(
-      'input[type="file"]',
-    ) as HTMLInputElement;
-    fireEvent.change(input, { target: { files: [file] } });
-    fireEvent.click(screen.getByRole("button", { name: "Enviar logo" }));
+    escolherArquivoLogo(file);
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar recorte" }));
 
     const button = await screen.findByRole("button", {
       name: /Enviando logo… 50%/,
@@ -435,6 +495,7 @@ describe("SettingsPage — logo do consultório", () => {
     ) as HTMLInputElement;
     fireEvent.change(input, { target: { files: [file] } });
 
+    expect(useModalStore.getState().modalStack).toHaveLength(0);
     expect(
       screen.queryByRole("button", { name: "Enviar logo" }),
     ).not.toBeInTheDocument();

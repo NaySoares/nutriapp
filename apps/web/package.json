@@ -22,6 +22,7 @@
     "qrcode": "^1.5.4",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
+    "react-easy-crop": "^6.2.5",
     "sonner": "^2.0.8",
     "zod": "^3.25.76",
     "zustand": "^5.0.15"
