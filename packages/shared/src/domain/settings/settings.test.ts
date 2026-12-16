@@ -3,6 +3,7 @@ import {
   isForaDoExpediente,
   horasAteConsulta,
   formatarExpediente,
+  proximosHorariosLivres,
 } from "./helpers";
 import { settingsUpdateSchema, settingsSchema } from "./schemas";
 import { DEFAULT_SETTINGS } from "./constants";
@@ -196,5 +197,154 @@ describe("canal dos lembretes", () => {
         }).success,
       ).toBe(true);
     }
+  });
+});
+
+describe("proximosHorariosLivres", () => {
+  // Expediente padrão das Configurações: seg–sex, 08:00–18:00, intervalo
+  // de 10 min entre consultas. 2026-12-07 é segunda-feira.
+  const expediente = { ...EXPEDIENTE, intervaloEntreConsultasMin: 10 };
+
+  it("sem agendamentos, sugere a grade a partir do horário dado (45 min + 10 de intervalo, grade de 15)", () => {
+    expect(
+      proximosHorariosLivres({
+        aPartirDe: { data: "2026-12-07", horario: "08:00" },
+        duracaoMin: 45,
+        expediente,
+        agendamentos: [],
+      }),
+    ).toEqual([
+      { data: "2026-12-07", horario: "08:00" },
+      { data: "2026-12-07", horario: "09:00" },
+      { data: "2026-12-07", horario: "10:00" },
+    ]);
+  });
+
+  it("arredonda o ponto de partida para a grade de 15 minutos", () => {
+    expect(
+      proximosHorariosLivres({
+        aPartirDe: { data: "2026-12-07", horario: "14:07" },
+        duracaoMin: 45,
+        expediente,
+        agendamentos: [],
+      })[0],
+    ).toEqual({ data: "2026-12-07", horario: "14:15" });
+  });
+
+  it("pula agendamento existente respeitando duração e intervalo depois dele", () => {
+    expect(
+      proximosHorariosLivres({
+        aPartirDe: { data: "2026-12-07", horario: "08:00" },
+        duracaoMin: 45,
+        expediente,
+        agendamentos: [
+          { data: "2026-12-07", horario: "09:00", duracao: 45, status: "confirmada" },
+        ],
+      }),
+    ).toEqual([
+      { data: "2026-12-07", horario: "08:00" },
+      // 09:00–09:45 ocupado; 09:45 + 10 min de intervalo, na grade: 10:00.
+      { data: "2026-12-07", horario: "10:00" },
+      { data: "2026-12-07", horario: "11:00" },
+    ]);
+  });
+
+  it("não sugere horário que invade o intervalo antes do próximo agendamento", () => {
+    // Candidato às 08:15 terminaria 09:00, sem os 10 min de intervalo
+    // antes da consulta das 09:00 — pula para depois dela.
+    expect(
+      proximosHorariosLivres({
+        aPartirDe: { data: "2026-12-07", horario: "08:15" },
+        duracaoMin: 45,
+        expediente,
+        agendamentos: [
+          { data: "2026-12-07", horario: "09:00", duracao: 45, status: "confirmada" },
+        ],
+      })[0],
+    ).toEqual({ data: "2026-12-07", horario: "10:00" });
+  });
+
+  it("agendamento cancelado não bloqueia (mesmo critério do conflito da API)", () => {
+    expect(
+      proximosHorariosLivres({
+        aPartirDe: { data: "2026-12-07", horario: "09:00" },
+        duracaoMin: 45,
+        expediente,
+        agendamentos: [
+          { data: "2026-12-07", horario: "09:00", duracao: 45, status: "cancelada" },
+        ],
+      })[0],
+    ).toEqual({ data: "2026-12-07", horario: "09:00" });
+  });
+
+  it("pula dias fora dos dias de atendimento (sábado e domingo)", () => {
+    // 2026-12-05 é sábado; o próximo dia de atendimento é segunda, 07/12.
+    expect(
+      proximosHorariosLivres({
+        aPartirDe: { data: "2026-12-05", horario: "08:00" },
+        duracaoMin: 45,
+        expediente,
+        agendamentos: [],
+      })[0],
+    ).toEqual({ data: "2026-12-07", horario: "08:00" });
+  });
+
+  it("não sugere consulta terminando depois do fim do expediente; continua no dia seguinte", () => {
+    // Sexta 17:30 + 45 min passaria das 18:00; próxima é segunda 08:00.
+    expect(
+      proximosHorariosLivres({
+        aPartirDe: { data: "2026-12-11", horario: "17:30" },
+        duracaoMin: 45,
+        expediente,
+        agendamentos: [],
+      })[0],
+    ).toEqual({ data: "2026-12-14", horario: "08:00" });
+  });
+
+  it("respeita expediente e dias configurados diferentes do padrão", () => {
+    expect(
+      proximosHorariosLivres({
+        aPartirDe: { data: "2026-12-05", horario: "07:00" },
+        duracaoMin: 60,
+        expediente: {
+          horaInicioExpediente: "09:00",
+          horaFimExpediente: "12:00",
+          diasAtendimento: [6],
+          intervaloEntreConsultasMin: 0,
+        },
+        agendamentos: [],
+      }),
+    ).toEqual([
+      { data: "2026-12-05", horario: "09:00" },
+      { data: "2026-12-05", horario: "10:00" },
+      { data: "2026-12-05", horario: "11:00" },
+    ]);
+  });
+
+  it("sem horário livre no horizonte, devolve lista vazia", () => {
+    const cheio = Array.from({ length: 30 }, (_, i) => {
+      const data = new Date(Date.UTC(2026, 11, 7 + i)).toISOString().slice(0, 10);
+      return { data, horario: "08:00", duracao: 600, status: "confirmada" };
+    });
+    expect(
+      proximosHorariosLivres({
+        aPartirDe: { data: "2026-12-07", horario: "08:00" },
+        duracaoMin: 45,
+        expediente,
+        agendamentos: cheio,
+      }),
+    ).toEqual([]);
+  });
+
+  it("horizonte curto devolve só os horários que existem", () => {
+    expect(
+      proximosHorariosLivres({
+        aPartirDe: { data: "2026-12-07", horario: "17:00" },
+        duracaoMin: 45,
+        expediente,
+        agendamentos: [],
+        horizonteDias: 1,
+      }),
+    ).toEqual([{ data: "2026-12-07", horario: "17:00" }]);
   });
 });

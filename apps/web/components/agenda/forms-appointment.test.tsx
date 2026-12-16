@@ -2,7 +2,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
-import type { AppointmentRecord, PatientListRecord, PatientRecord } from "@salgaapp/shared";
+import type { AppointmentCreateInput, AppointmentRecord, PatientListRecord, PatientRecord } from "@salgaapp/shared";
 import { DEFAULT_SETTINGS } from "@salgaapp/shared";
 import { FormsNewAppointment } from "./forms-appointment";
 import { useAppointmentContext } from "../../stores/appointment-store";
@@ -93,6 +93,9 @@ describe("FormsNewAppointment — agendar paciente do seed", () => {
       }
       if (path === "/me/settings") {
         return { configuracoes: DEFAULT_SETTINGS };
+      }
+      if (path === "/appointments" && !config?.method) {
+        return { agendamentos: [] };
       }
       if (path === "/appointments" && config?.method === "POST") {
         posted.push(config.data);
@@ -329,6 +332,9 @@ describe("FormsNewAppointment — aviso de consulta futura", () => {
           },
         };
       }
+      if (path === "/appointments" && !config?.method) {
+        return { agendamentos: [] };
+      }
       if (path === "/appointments" && config?.method === "POST") {
         posted.push(config.data);
         return { agendamento: appointmentRecord() };
@@ -360,7 +366,7 @@ describe("FormsNewAppointment — aviso de consulta futura", () => {
       await screen.findByText("Este paciente já tem uma consulta futura"),
     ).toBeInTheDocument();
     expect(screen.getByText(/20\/12\/2026/)).toBeInTheDocument();
-    expect(screen.getByText(/10:00/)).toBeInTheDocument();
+    expect(screen.getByText(/10:00 · Confirmada/)).toBeInTheDocument();
     expect(screen.getByText(/Confirmada/)).toBeInTheDocument();
   });
 
@@ -489,5 +495,137 @@ describe("FormsNewAppointment — aviso de consulta futura", () => {
 
     await waitFor(() => expect(posted).toHaveLength(1));
     expect(posted[0]).toMatchObject({ note: "Trazer exames" });
+  });
+});
+
+describe("FormsNewAppointment — horários livres sugeridos", () => {
+  let existentes: AppointmentRecord[] = [];
+  let falharLista = false;
+
+  beforeEach(() => {
+    existentes = [];
+    falharLista = false;
+    apiMock.apiRequest.mockReset();
+    apiMock.apiRequest.mockImplementation(async (path: string) => {
+      if (path === "/me/settings") {
+        return { configuracoes: DEFAULT_SETTINGS };
+      }
+      if (path === "/appointments") {
+        if (falharLista) throw new Error("falha de rede");
+        return { agendamentos: existentes };
+      }
+      throw new Error(`rota não mockada: ${path}`);
+    });
+    useSettingsStore.getState().setSettings(DEFAULT_SETTINGS);
+    useAppointmentContext.getState().clearPatient();
+  });
+
+  it("a partir da data escolhida, sugere 3 horários livres e clicar preenche data e horário", async () => {
+    const data = proximoDiaUtil();
+    // 08:00–08:45 já ocupado nesse dia: a primeira sugestão pula para
+    // 09:00 (fim + intervalo de 10 min, na grade de 15).
+    existentes = [
+      {
+        ...appointmentRecord(),
+        data,
+        horario: "08:00",
+        duracao: 45,
+        status: "confirmada",
+      },
+    ];
+    const { container } = render(
+      <FormsNewAppointment
+        data={{ data } as AppointmentCreateInput}
+        onClose={vi.fn()}
+      />,
+    );
+
+    expect(
+      await screen.findByText("Próximos horários livres"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/A partir da data escolhida/),
+    ).toBeInTheDocument();
+    const chips = await screen.findAllByRole("button", {
+      name: /· \d{2}:\d{2}$/,
+    });
+    expect(chips.map((chip) => chip.textContent)).toEqual([
+      expect.stringMatching(/· 09:00$/),
+      expect.stringMatching(/· 10:00$/),
+      expect.stringMatching(/· 11:00$/),
+    ]);
+
+    fireEvent.click(chips[1]!);
+    expect(
+      (container.querySelector("#appointment-date-input") as HTMLInputElement)
+        .value,
+    ).toBe(data);
+    expect(
+      (container.querySelector("#appointment-time-input") as HTMLInputElement)
+        .value,
+    ).toBe("10:00");
+    expect(chips[1]).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("sem data escolhida, sugere 3 horários a partir de agora", async () => {
+    render(<FormsNewAppointment onClose={vi.fn()} />);
+
+    expect(
+      await screen.findByText(/A partir de agora, dentro do seu expediente/),
+    ).toBeInTheDocument();
+    const chips = await screen.findAllByRole("button", {
+      name: /· \d{2}:\d{2}$/,
+    });
+    expect(chips).toHaveLength(3);
+  });
+
+  it("sem horário livre no horizonte, avisa e mantém o preenchimento manual", async () => {
+    const data = proximoDiaUtil();
+    existentes = Array.from({ length: 40 }, (_, i) => {
+      const dia = new Date(`${data}T12:00:00`);
+      dia.setDate(dia.getDate() + i);
+      return {
+        ...appointmentRecord(),
+        id: `70000000-0000-4000-8000-${String(i).padStart(12, "0")}`,
+        data: dia.toLocaleDateString("en-CA"),
+        horario: "08:00",
+        duracao: 600,
+        status: "confirmada" as const,
+      };
+    });
+    render(
+      <FormsNewAppointment data={{ data } as AppointmentCreateInput} onClose={vi.fn()} />,
+    );
+
+    expect(
+      await screen.findByText(/Nenhum horário livre nos próximos 30 dias/),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryAllByRole("button", { name: /· \d{2}:\d{2}$/ }),
+    ).toHaveLength(0);
+  });
+
+  it("falha ao carregar os agendamentos mostra o erro, sem travar o formulário", async () => {
+    falharLista = true;
+    render(<FormsNewAppointment onClose={vi.fn()} />);
+
+    expect(
+      await screen.findByText(/Não foi possível carregar os horários livres/),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /Adicionar à agenda/ }),
+    ).toBeInTheDocument();
+  });
+
+  it("na edição não mostra sugestões nem busca a lista", async () => {
+    render(
+      <FormsNewAppointment appointment={appointmentRecord()} onClose={vi.fn()} />,
+    );
+
+    await screen.findByDisplayValue("Mariana Costa");
+    expect(
+      screen.queryByText("Próximos horários livres"),
+    ).not.toBeInTheDocument();
+    expect(apiMock.apiRequest).not.toHaveBeenCalledWith("/appointments");
   });
 });
