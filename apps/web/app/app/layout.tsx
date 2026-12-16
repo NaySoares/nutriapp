@@ -1,17 +1,25 @@
 'use client';
 
 import { SideBar } from "../../components/layout/sidebar";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { HeaderApp } from "../../components/layout/header";
 import { PersonaBanner } from "../../components/layout/persona-banner";
 import { Toaster } from "sonner";
 import { AuthBoundary } from "../../components/auth-boundary";
 import { ModalHost } from "../../components/ui/modal/modal-host";
 import { useThemeStore } from "../../stores/theme-store";
+import { useSidebarStore } from "../../stores/sidebar-store";
 
 export default function AppLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const theme = useThemeStore((state) => state.theme);
+  const initSidebar = useSidebarStore((state) => state.initSidebar);
+
+  // Sincroniza a store com a preferência de sidebar recolhida aplicada
+  // pelo script anti-flash (localStorage) na montagem.
+  useEffect(() => {
+    initSidebar();
+  }, [initSidebar]);
 
   // Layout aninhado do App Router: NÃO renderiza <html>/<head>/<body> —
   // só o RootLayout os tem. A versão anterior os renderizava e o HTML

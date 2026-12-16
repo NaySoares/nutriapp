@@ -15,6 +15,13 @@ interface TooltipProps {
   children: ReactNode;
   position?: TooltipPosition;
   className?: string;
+  /**
+   * Desligado, nunca mostra — mas mantém a mesma estrutura no DOM.
+   * A sidebar usa isso expandida (rótulo visível, sem tooltip) para o
+   * botão de recolher não remontar ao alternar e perder o foco do
+   * teclado.
+   */
+  disabled?: boolean;
 }
 
 export function Tooltip({
@@ -22,6 +29,7 @@ export function Tooltip({
   children,
   position = "top",
   className = "",
+  disabled = false,
 }: TooltipProps) {
   const [visible, setVisible] = useState(false);
   const [mounted, setMounted] = useState(false);
@@ -98,9 +106,9 @@ export function Tooltip({
       <span
         ref={triggerRef}
         className={`inline-flex ${className}`}
-        onMouseEnter={() => setVisible(true)}
+        onMouseEnter={() => !disabled && setVisible(true)}
         onMouseLeave={() => setVisible(false)}
-        onFocus={() => setVisible(true)}
+        onFocus={() => !disabled && setVisible(true)}
         onBlur={() => setVisible(false)}
       >
         {children}
@@ -109,6 +117,7 @@ export function Tooltip({
       {mounted &&
         portalRoot &&
         visible &&
+        !disabled &&
         createPortal(
           <span
             ref={tooltipRef}

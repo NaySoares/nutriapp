@@ -9,7 +9,7 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     // suppressHydrationWarning: o script anti-flash abaixo escreve
-    // data-theme no <html> antes da primeira pintura (e antes da
+    // data-theme e data-sidebar no <html> antes da primeira pintura (e antes da
     // hidratação), por desenho — o atributo do servidor (ausente) e o
     // do cliente (light/dark) divergem, e sem isso o React avisa de
     // hydration mismatch a cada carregamento. O <body> também suprime:
@@ -21,10 +21,13 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
     // 3 no dashboard, viewport e description duplicados).
     <html lang="pt-BR" suppressHydrationWarning>
       <head>
-        {/* Aplica o tema (salvo ou do sistema) antes da pintura, sem flash. */}
+        {/* Aplica o tema (salvo ou do sistema) e a sidebar recolhida
+            (preferência salva) antes da pintura, sem flash: sem isso a
+            área logada nasceria expandida e encolheria após a hidratação
+            a cada carregamento para quem recolheu o menu. */}
         <script
           dangerouslySetInnerHTML={{
-            __html: `(function(){try{var t=localStorage.getItem("salgaapp-theme");if(t!=="light"&&t!=="dark"){t=window.matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light"}document.documentElement.setAttribute("data-theme",t)}catch(e){}})();`,
+            __html: `(function(){try{var t=localStorage.getItem("salgaapp-theme");if(t!=="light"&&t!=="dark"){t=window.matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light"}document.documentElement.setAttribute("data-theme",t);var s=localStorage.getItem("salgaapp-sidebar-recolhida");document.documentElement.setAttribute("data-sidebar",s==="recolhida"?"recolhida":"expandida")}catch(e){}})();`,
           }}
         />
       </head>

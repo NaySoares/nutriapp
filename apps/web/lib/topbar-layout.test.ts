@@ -55,3 +55,35 @@ describe("topbar — margin-left acompanha a sidebar em cada breakpoint", () => 
     expect(topbarRule(line)).toContain("margin-left: 0");
   });
 });
+
+describe("sidebar recolhida — margens acompanham os 76px só no desktop", () => {
+  it("recolhida (≥801px) a sidebar tem 76px e .main/.topbar/.persona-banner/.agenda-main desviam 76px", () => {
+    const css = readFileSync(CSS_PATH, "utf-8");
+    expect(css).toContain("@media (min-width: 801px)");
+    expect(css).toContain(
+      'html[data-sidebar="recolhida"] .app-theme .sidebar { width: 76px;',
+    );
+    for (const seletor of [".main", ".topbar", ".persona-banner", ".agenda-main"]) {
+      expect(css).toContain(
+        `html[data-sidebar="recolhida"] .app-theme ${seletor}`,
+      );
+    }
+    expect(css).toContain("margin-left: 76px; }");
+  });
+
+  it("recolhida, os rótulos somem e os ícones centralizam", () => {
+    const css = readFileSync(CSS_PATH, "utf-8");
+    expect(css).toContain(
+      'html[data-sidebar="recolhida"] .app-theme .nav-label,',
+    );
+    expect(css).toContain(
+      'html[data-sidebar="recolhida"] .app-theme .nav-item { justify-content: center;',
+    );
+  });
+
+  it("até 800px nada muda: botão de recolher some e tooltip não aparece no drawer", () => {
+    const css = readFileSync(CSS_PATH, "utf-8");
+    expect(css).toContain(".sidebar-alternar { display: none; }");
+    expect(css).toContain('.sidebar [role="tooltip"] { display: none; }');
+  });
+});
