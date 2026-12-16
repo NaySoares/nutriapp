@@ -76,3 +76,144 @@ export function formatarExpediente(
     partes.push(`${minutos} ${minutos === 1 ? "minuto" : "minutos"}`);
   return { valido: true, texto: `${partes.join(" e ")} de expediente` };
 }
+
+/** Um horário livre sugerido para um novo agendamento. */
+export type HorarioSugerido = {
+  /** AAAA-MM-DD */
+  data: string;
+  /** HH:mm */
+  horario: string;
+};
+
+/** Agendamento existente, na forma mínima para checar sobreposição. */
+export type AgendamentoExistente = {
+  data: string;
+  horario: string;
+  duracao: number;
+  status?: string;
+};
+
+/** Grade dos inícios sugeridos: sempre em múltiplos de 15 minutos. */
+const GRADE_SUGESTAO_MIN = 15;
+
+function arredondarParaGrade(minutos: number): number {
+  return Math.ceil(minutos / GRADE_SUGESTAO_MIN) * GRADE_SUGESTAO_MIN;
+}
+
+function formatarHorario(minutos: number): string {
+  const hora = Math.floor(minutos / 60);
+  const minuto = minutos % 60;
+  return `${String(hora).padStart(2, "0")}:${String(minuto).padStart(2, "0")}`;
+}
+
+function somarDias(dataISO: string, dias: number): string {
+  const [ano, mes, dia] = dataISO.split("-").map(Number);
+  const data = new Date(Date.UTC(ano!, mes! - 1, dia! + dias));
+  return data.toISOString().slice(0, 10);
+}
+
+/**
+ * Próximos horários livres para um novo agendamento (sugestões do modal).
+ *
+ * Critério:
+ * - a busca parte de `aPartirDe` (data + horário inclusivos; quem chama
+ *   passa "agora" no fuso das Configurações, ou o início do expediente
+ *   da data escolhida no formulário, quando ela é futura);
+ * - só dias de atendimento e dentro do expediente das Configurações
+ *   (`diasAtendimento`, `horaInicioExpediente`, `horaFimExpediente`), com
+ *   a consulta terminando até o fim do expediente;
+ * - inícios em grade de 15 minutos; depois de um horário sugerido, o
+ *   próximo candidato é o fim dele + `intervaloEntreConsultasMin`,
+ *   arredondado para a grade;
+ * - um candidato é descartado se sobrepõe um agendamento existente
+ *   (qualquer status, menos "cancelada" — mesmo critério da checagem de
+ *   conflito da API) ou se invade o intervalo entre consultas antes ou
+ *   depois dele; nesse caso a busca pula para o fim desse agendamento
+ *   + intervalo, arredondado para a grade;
+ * - a duração considerada é a do formulário (`duracaoMin`), que nasce
+ *   com `duracaoConsultaPadraoMin` das Configurações;
+ * - o horizonte é de `horizonteDias` dias a partir da data inicial
+ *   (padrão 30): se houver menos horários livres que `quantidade`
+ *   (padrão 3) nesse período, devolve só os que existem (pode ser
+ *   nenhum) — quem chama avisa e o preenchimento manual continua livre.
+ */
+export function proximosHorariosLivres(opcoes: {
+  aPartirDe: HorarioSugerido;
+  duracaoMin: number;
+  expediente: Expediente & Pick<Settings, "intervaloEntreConsultasMin">;
+  agendamentos: readonly AgendamentoExistente[];
+  quantidade?: number;
+  horizonteDias?: number;
+}): HorarioSugerido[] {
+  const quantidade = opcoes.quantidade ?? 3;
+  const horizonteDias = opcoes.horizonteDias ?? 30;
+  const inicioExpediente = paraMinutos(opcoes.expediente.horaInicioExpediente);
+  const fimExpediente = paraMinutos(opcoes.expediente.horaFimExpediente);
+  const intervalo = opcoes.expediente.intervaloEntreConsultasMin;
+  const duracao = opcoes.duracaoMin;
+
+  if (
+    quantidade <= 0 ||
+    duracao <= 0 ||
+    fimExpediente - inicioExpediente < duracao ||
+    opcoes.expediente.diasAtendimento.length === 0
+  ) {
+    return [];
+  }
+
+  const ocupadosPorData = new Map<string, { inicio: number; fim: number }[]>();
+  for (const agendamento of opcoes.agendamentos) {
+    if (agendamento.status === "cancelada") continue;
+    const inicio = paraMinutos(agendamento.horario);
+    const lista = ocupadosPorData.get(agendamento.data) ?? [];
+    lista.push({ inicio, fim: inicio + agendamento.duracao });
+    ocupadosPorData.set(agendamento.data, lista);
+  }
+  for (const lista of ocupadosPorData.values()) {
+    lista.sort((a, b) => a.inicio - b.inicio);
+  }
+
+  const sugeridos: HorarioSugerido[] = [];
+  for (
+    let deslocamento = 0;
+    deslocamento < horizonteDias && sugeridos.length < quantidade;
+    deslocamento++
+  ) {
+    const data = somarDias(opcoes.aPartirDe.data, deslocamento);
+    if (!opcoes.expediente.diasAtendimento.includes(diaDaSemana(data))) {
+      continue;
+    }
+
+    let candidato =
+      deslocamento === 0
+        ? Math.max(
+            inicioExpediente,
+            arredondarParaGrade(paraMinutos(opcoes.aPartirDe.horario)),
+          )
+        : inicioExpediente;
+    // O início do expediente pode não cair na grade (ex.: 08:10): o
+    // primeiro candidato do dia também respeita a grade de 15 minutos.
+    candidato = arredondarParaGrade(candidato);
+
+    const ocupados = ocupadosPorData.get(data) ?? [];
+    while (
+      candidato + duracao <= fimExpediente &&
+      sugeridos.length < quantidade
+    ) {
+      const fimCandidato = candidato + duracao;
+      const conflito = ocupados.find(
+        (ocupado) =>
+          candidato < ocupado.fim + intervalo &&
+          ocupado.inicio < fimCandidato + intervalo,
+      );
+      if (conflito) {
+        candidato = arredondarParaGrade(conflito.fim + intervalo);
+        continue;
+      }
+      sugeridos.push({ data, horario: formatarHorario(candidato) });
+      candidato = arredondarParaGrade(fimCandidato + intervalo);
+    }
+  }
+
+  return sugeridos;
+}

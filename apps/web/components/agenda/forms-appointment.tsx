@@ -1,10 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Plus } from "lucide-react";
 import { apiRequest } from "../../lib/api";
 import { confirmarAcaoEmPersona } from "../../lib/persona";
-import { ATENDIMENTOS, TIPOS_CONSULTA, LOCAIS, Sex, ATENDIMENTOS_LABELS, TIPOS_CONSULTA_LABELS, LOCAIS_LABELS, STATUS_AGENDAMENTO_LABELS, AppointmentCreateInput, PatientRecord, PatientPage, DURATION_APPOINTMENT_LABELS, DURATION_APPOINTMENT, AppointmentRecord, Atendimentos, DEFAULT_SETTINGS, isForaDoExpediente } from "@salgaapp/shared";
-import { isDateInPast, toISODate } from "../../utils/date";
+import { ATENDIMENTOS, TIPOS_CONSULTA, LOCAIS, Sex, ATENDIMENTOS_LABELS, TIPOS_CONSULTA_LABELS, LOCAIS_LABELS, STATUS_AGENDAMENTO_LABELS, AppointmentCreateInput, PatientRecord, PatientPage, DURATION_APPOINTMENT_LABELS, DURATION_APPOINTMENT, AppointmentRecord, Atendimentos, DEFAULT_SETTINGS, isForaDoExpediente, proximosHorariosLivres, hojeNoFuso, horaNoFuso } from "@salgaapp/shared";
+import { diaSemanaCurto, isDateInPast, toISODate } from "../../utils/date";
 import { useAppointmentContext } from "../../stores/appointment-store";
 import { useSettingsStore } from "../../stores/settings-store";
 import { Autocomplete } from "../ui/autocomplete";
@@ -89,6 +89,65 @@ export function FormsNewAppointment( { data, appointment, onClose, onCreated, on
   // editar o agendamento já existente ou manter os dois agendamentos.
   const [upcoming, setUpcoming] = useState<AppointmentRecord | null>(null);
   const [upcomingDismissed, setUpcomingDismissed] = useState(false);
+  // Sugestões de horários livres (só na criação): agendamentos existentes
+  // para não sugerir horário ocupado, e a data que o usuário escolheu
+  // (no campo ou ao clicar num dia da agenda) para partir dela.
+  const [existingAppointments, setExistingAppointments] = useState<
+    AppointmentRecord[] | null
+  >(null);
+  const [suggestionsError, setSuggestionsError] = useState(false);
+  const [chosenDate, setChosenDate] = useState<string | null>(null);
+
+  useEffect(() => {
+    // Na edição não há sugestão: nem busca a lista.
+    if (appointment) return;
+    let cancelled = false;
+    apiRequest<{ agendamentos: AppointmentRecord[] }>("/appointments")
+      .then((response) => {
+        if (!cancelled) setExistingAppointments(response.agendamentos);
+      })
+      .catch(() => {
+        if (!cancelled) setSuggestionsError(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Critério das sugestões (proximosHorariosLivres, no shared): a partir
+  // de agora no fuso das Configurações — ou do início do expediente da
+  // data escolhida, quando ela é futura —, só nos dias de atendimento e
+  // dentro do expediente configurados, grade de 15 minutos, respeitando
+  // a duração do formulário, o intervalo entre consultas e os
+  // agendamentos existentes (menos os cancelados), num horizonte de 30
+  // dias. Clicar numa sugestão não muda o ponto de partida: a lista fica
+  // estável e o horário clicado aparece destacado.
+  const suggestedSlots = useMemo(() => {
+    if (isEditing || !existingAppointments) return [];
+    const expediente = settings ?? DEFAULT_SETTINGS;
+    const hoje = hojeNoFuso(expediente.timezone);
+    const aPartirDe =
+      chosenDate && chosenDate > hoje
+        ? { data: chosenDate, horario: expediente.horaInicioExpediente }
+        : {
+            data: hoje,
+            // +1 minuto: a hora atual truncada já pode ter passado.
+            horario: (() => {
+              const [hora, minuto] = horaNoFuso(expediente.timezone)
+                .split(":")
+                .map(Number);
+              const total = (hora ?? 0) * 60 + (minuto ?? 0) + 1;
+              return `${String(Math.floor(total / 60)).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}`;
+            })(),
+          };
+    return proximosHorariosLivres({
+      aPartirDe,
+      duracaoMin: Number(newDuration) || expediente.duracaoConsultaPadraoMin,
+      expediente,
+      agendamentos: existingAppointments,
+    });
+  }, [isEditing, existingAppointments, settings, chosenDate, newDuration]);
 
   const [selectedPatient, setSelectedPatient] =
   useState<PatientRecord | null>(null);
@@ -121,6 +180,7 @@ export function FormsNewAppointment( { data, appointment, onClose, onCreated, on
       return;
     }
     setNewDate(data.data);
+    setChosenDate(data.data);
   }, [data]);
 
   // Edição: pré-preenche todos os campos da consulta. Nascimento, sexo e
@@ -416,6 +476,7 @@ export function FormsNewAppointment( { data, appointment, onClose, onCreated, on
             value={newDate}
             onChange={(value) => {
               setNewDate(value);
+              setChosenDate(value);
               setOutOfHoursWarning(null);
             }}
           />
@@ -430,6 +491,63 @@ export function FormsNewAppointment( { data, appointment, onClose, onCreated, on
             }}
           />
         </div>
+        {!isEditing && (
+          <div className="rounded-xl border border-[var(--line)] bg-[var(--panel-soft)] p-3">
+            <p className="text-[11px] font-semibold text-[var(--ink-soft)]">
+              Próximos horários livres
+            </p>
+            <p className="mt-0.5 text-[11px] leading-4 text-[var(--muted)]">
+              {chosenDate &&
+              chosenDate > hojeNoFuso((settings ?? DEFAULT_SETTINGS).timezone)
+                ? "A partir da data escolhida, dentro do seu expediente."
+                : "A partir de agora, dentro do seu expediente."}{" "}
+              Toque num horário para preencher data e horário.
+            </p>
+            {suggestionsError ? (
+              <p className="mt-2 text-[11px] leading-4 text-[var(--red-text)]">
+                Não foi possível carregar os horários livres. Você ainda pode
+                escolher data e horário manualmente acima.
+              </p>
+            ) : !existingAppointments ? (
+              <p className="mt-2 text-[11px] text-[var(--muted)]">
+                Carregando horários livres…
+              </p>
+            ) : suggestedSlots.length === 0 ? (
+              <p className="mt-2 text-[11px] leading-4 text-[var(--muted)]">
+                Nenhum horário livre nos próximos 30 dias dentro do seu
+                expediente. Você ainda pode escolher data e horário
+                manualmente acima.
+              </p>
+            ) : (
+              <div className="mt-2 flex flex-wrap gap-2">
+                {suggestedSlots.map((slot) => {
+                  const label = `${diaSemanaCurto(slot.data)} ${slot.data.slice(8, 10)}/${slot.data.slice(5, 7)} · ${slot.horario}`;
+                  const selected =
+                    newDate === slot.data && newTime === slot.horario;
+                  return (
+                    <button
+                      key={`${slot.data}-${slot.horario}`}
+                      type="button"
+                      aria-pressed={selected}
+                      onClick={() => {
+                        setNewDate(slot.data);
+                        setNewTime(slot.horario);
+                        setOutOfHoursWarning(null);
+                      }}
+                      className={`rounded-lg border px-3 py-2 text-[12px] font-semibold ${
+                        selected
+                          ? "border-[var(--green)] bg-[var(--green)] text-[var(--on-green)]"
+                          : "border-[var(--line)] bg-[var(--panel)] text-[var(--ink-soft)] hover:bg-[var(--green-soft)]"
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
         <div className="grid grid-cols-2 gap-3">
           <InputSelect
             id="appointment-duration-select"
