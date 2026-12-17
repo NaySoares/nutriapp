@@ -1710,7 +1710,7 @@ export function PlanosPacienteTab({
     setMealQuery("");
     setMealResults([]);
     setSelectedMealId("");
-    notify(`${receita.nome} adicionada como alimento especial na refeição.`);
+    notify(`${receita.nome} adicionada à refeição.`);
   }
 
   /**
@@ -3033,8 +3033,8 @@ export function PlanosPacienteTab({
               </button>
             </div>
             <p className="mt-2 text-[10px] text-[var(--muted)]">
-              A refeição entra como um alimento especial dentro da refeição
-              do dia: o plano guarda uma cópia dos alimentos, e mudar a
+              Ela entra na refeição do dia: o plano guarda uma cópia dos
+              alimentos, e mudar a
               receita depois não altera este plano.
             </p>
           </div>
@@ -3745,7 +3745,7 @@ function ModalAnotacaoEspecial({
       >
         <div className="mb-5 flex items-start justify-between gap-3">
           <div>
-            <h3 className="section-title">Anotação do alimento especial</h3>
+            <h3 className="section-title">Anotações da refeição</h3>
             <p className="section-subtitle">
               {nome} · o texto sai no PDF do plano, abaixo do item.
             </p>

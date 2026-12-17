@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Cropper, { type Area, type MediaSize } from "react-easy-crop";
 import "react-easy-crop/react-easy-crop.css";
 import { Check } from "lucide-react";
@@ -23,7 +23,7 @@ const FORMATOS: { valor: FormatoLogo; rotulo: string; descricao: string }[] = [
   {
     valor: "quadrada",
     rotulo: "Quadrada",
-    descricao: "Formato da prévia aqui em Configurações",
+    descricao: "",
   },
 ];
 
@@ -50,8 +50,17 @@ export function LogoRecorteModal({
   onConfirmar: (arquivoRecortado: File) => void;
   onCancelar: () => void;
 }) {
-  const imageSrc = useMemo(() => URL.createObjectURL(arquivo), [arquivo]);
-  useEffect(() => () => URL.revokeObjectURL(imageSrc), [imageSrc]);
+  // A URL do objeto nasce e morre dentro do efeito: criar no useMemo e
+  // revogar na limpeza quebrava a imagem na remontagem do React
+  // (StrictMode em desenvolvimento) — a limpeza revogava a URL e a
+  // remontagem reusava a mesma, já inválida, e a tela de corte abria
+  // sem imagem. No efeito, cada montagem cria a sua URL.
+  const [imageSrc, setImageSrc] = useState<string | null>(null);
+  useEffect(() => {
+    const url = URL.createObjectURL(arquivo);
+    setImageSrc(url);
+    return () => URL.revokeObjectURL(url);
+  }, [arquivo]);
 
   const [formato, setFormato] = useState<FormatoLogo>("quadrada");
   const formatoEscolhidoRef = useRef(false);
@@ -79,7 +88,7 @@ export function LogoRecorteModal({
   // Prévia do recorte atual, com uma pequena espera para não gerar
   // imagem a cada pixel arrastado.
   useEffect(() => {
-    if (!areaPixels) return;
+    if (!areaPixels || !imageSrc) return;
     let cancelado = false;
     const timer = setTimeout(() => {
       gerarPreviaLogoRecortada(imageSrc, areaPixels)
@@ -97,7 +106,7 @@ export function LogoRecorteModal({
   }, [imageSrc, areaPixels]);
 
   async function confirmar() {
-    if (!areaPixels || gerando) return;
+    if (!areaPixels || !imageSrc || gerando) return;
     setGerando(true);
     try {
       const arquivoRecortado = await gerarArquivoLogoRecortada(
@@ -149,9 +158,11 @@ export function LogoRecorteModal({
             );
           })}
         </div>
-        <p className="mt-2 text-[11px] text-[var(--muted)]">
-          {FORMATOS.find((opcao) => opcao.valor === formato)?.descricao}.
-        </p>
+        {FORMATOS.find((opcao) => opcao.valor === formato)?.descricao ? (
+          <p className="mt-2 text-[11px] text-[var(--muted)]">
+            {FORMATOS.find((opcao) => opcao.valor === formato)?.descricao}.
+          </p>
+        ) : null}
       </div>
 
       <div
@@ -163,6 +174,7 @@ export function LogoRecorteModal({
             "repeating-conic-gradient(#e3e8e3 0% 25%, #ffffff 0% 50%) 50% / 16px 16px",
         }}
       >
+        {imageSrc && (
         <Cropper
           image={imageSrc}
           crop={crop}
@@ -181,6 +193,7 @@ export function LogoRecorteModal({
             cropAreaStyle: { border: "2px solid var(--green)" },
           }}
         />
+        )}
       </div>
 
       <div className="mb-5 flex items-center gap-3">
