@@ -1,244 +1,291 @@
 # SalgaApp
 
-O **SalgaApp** é o consultório digital do nutricionista: cadastro de
-pacientes com anamnese, medições e evolução, planos alimentares a partir
-de uma base de alimentos (TACO), agenda, financeiro do consultório e
-relatórios — tudo em um só lugar.
-
-## Apresentação
-
-https://drive.google.com/file/d/1WVXCwoE5R0g7oiNgvIGe25mD6m6ig111/view?usp=sharing
-
-
-Integrantes:
-```bash
-Elienai Soares - 04166442
-Luisa Nunes - 04172874
-Willi Noeding  - 04225625
-```
+O **SalgaApp** é o escritório digital da nutricionista: pacientes com
+histórico de saúde e anamnese, medições e evolução, planos alimentares
+a partir de uma base de alimentos (TACO), agenda de consultas e o
+financeiro do consultório — tudo em um só lugar, com assinatura única
+de R$ 35/mês e 15 dias de teste gratuito.
 
 ## O que o sistema faz
 
-- **Pacientes** — cadastro com anamnese, busca, arquivamento (soft
-  delete) e ficha com abas de dados, medições, planos e resumo.
-- **Medições** — registro por data (peso, altura, circunferências,
-  dobras cutâneas e bioimpedância) com cálculo automático de IMC, RCQ,
-  % de gordura, massas magra/gorda, TMB e GET. A TMB usa a fórmula
-  padrão das Configurações (Mifflin-St Jeor ou Harris-Benedict) e o GET
-  os fatores de atividade editáveis. Histórico, gráfico de evolução,
-  meta de peso com progresso e comparação lado a lado de duas medições.
-- **Alimentos e receitas** — catálogo compartilhado (importação TACO
-  pelo admin), criação livre pelos nutricionistas, aviso de duplicado,
-  arquivamento e mesclagem de duplicados. Receitas viram snapshot ao
-  entrar num plano: editar ou apagar a receita nunca quebra planos
-  existentes.
-- **Planos alimentares** — modelos compartilhados (qualquer
-  nutricionista cria; só quem criou ou o admin edita/apaga; os demais
-  duplicam) e planos do paciente, privados de quem criou e visíveis só
-  na ficha do paciente. O plano guarda cópia das receitas e mostra o
-  alvo calórico (meta do plano ou GET da última medição).
-- **Agenda** — visões de dia, semana e mês, com agendamento, retorno,
-  confirmação, cancelamento e conclusão da consulta. Agendamento fora
-  do expediente e cancelamento muito próximo pedem confirmação, sem
-  bloquear.
-- **Financeiro** — lançamentos manuais e automáticos (concluir uma
-  consulta particular gera a receita com o valor base das
-  Configurações), despesas recorrentes, recibo verificável em PDF (código + QR code e página pública de conferência, com referência opcional de NFS-e emitida por fora) e exportação
-  CSV/PDF.
-- **Relatórios** — consultório por período, financeiro por período,
-  pacientes em risco, evolução clínica média e relatório por paciente
-  em PDF, com exportação CSV/PDF.
-- **Dashboard** — cartões ligados aos dados reais (consultas,
-  pacientes, financeiro, evolução).
-- **Configurações** — valor base da consulta e do retorno, expediente,
-  duração e intervalo entre consultas, formas de pagamento, fórmula e
-  fatores de atividade, fuso horário, lembretes e dados da conta
-  (nome, CRN, senha e logo do consultório, que aparece nos PDFs).
-- **Auditoria** — registro de eventos de autenticação e de pacientes,
-  visível só para administradores.
+- **Pacientes** — cadastro com anamnese e prontuário, busca,
+  arquivamento (soft delete) e ficha com resumo, medições, planos e
+  dados. Alérgicos têm catálogo compartilhado com busca.
+- **Medições e evolução** — registro por data (peso, altura,
+  circunferências, dobras cutâneas e bioimpedância) com cálculo
+  automático de IMC, RCQ, % de gordura, massas magra/gorda, TMB e GET
+  (fórmula e fatores de atividade configuráveis). Histórico, gráfico
+  de evolução, meta de peso e comparação de duas medições.
+- **Alimentos, receitas e medidas caseiras** — catálogo compartilhado
+  (TACO importada pelo admin), criação livre, aviso de duplicado,
+  arquivamento e mesclagem de duplicados. Alimento da TACO só o admin
+  edita. Medidas caseiras são pessoais por nutricionista (tag "Criada
+  por você") com padrões do sistema promovidos pelo admin a partir dos
+  cadastros (tag "Padrão do sistema"); as duas podem ser usadas lado a
+  lado. Receitas e planos guardam snapshot: editar ou apagar a origem
+  nunca quebra um plano existente.
+- **Planos alimentares** — modelos compartilhados (só quem criou ou o
+  admin edita/apaga; os demais duplicam) e planos do paciente, privados
+  de quem criou. Dois PDFs exportáveis: o do nutricionista, completo
+  com macros, e o do paciente, simplificado com alimento, gramas e
+  medida caseira. O plano pode ser enviado ao paciente por e-mail com
+  o PDF simplificado em anexo.
+- **Agenda** — visões de dia, semana e mês, trilha do dia no topo,
+  sugestão dos próximos horários livres ao agendar, confirmação,
+  cancelamento e conclusão da consulta.
+- **Financeiro do consultório** — lançamentos manuais e automáticos
+  (concluir consulta particular gera a receita), despesas recorrentes,
+  recibo verificável em PDF (código + QR code e página pública de
+  conferência, com referência opcional de NFS-e emitida por fora) e
+  exportação CSV/PDF. "Vencido" é derivado na leitura, nunca gravado.
+- **Relatórios e Dashboard** — consultório e financeiro por período,
+  pacientes em risco, relatório por paciente em PDF e cartões ligados
+  aos dados reais.
+- **Notificações e e-mails** — sino com avisos automáticos e do admin
+  (entrega por polling), lembretes de consulta e e-mails transacionais
+  no template SalgaApp: verificação de e-mail, recuperação de senha,
+  troca de e-mail, plano do paciente e comunicados do admin.
+- **Conta e assinatura** — cadastro com verificação de e-mail, teste
+  gratuito de 15 dias, assinatura única via Asaas (cartão ou Pix por
+  ciclo), VIP concedido pelo admin, exclusão de conta com restauração
+  pelo e-mail e listas do admin de contas apagadas e inativas.
+- **Admin** — usuários, assinatura/VIP, persona, e-mail individual e
+  para todos, curadoria de medidas caseiras, contas apagadas/inativas
+  e auditoria de eventos.
+- **Configurações** — expediente, valores de consulta, formas de
+  pagamento, fórmula e fatores de atividade, fuso horário, lembretes,
+  dados da conta (nome com prefixo Dr./Dra., CRN, senha) e logo do
+  consultório com recorte antes do upload, exibida nos PDFs.
 
-## Estrutura do repositório
+Tema claro e escuro na área logada; login e cadastro ficam fora do
+tema escuro.
+
+## Stack e estrutura
 
 Monorepo pnpm com TypeScript em tudo:
 
 ```
 /
 ├─ apps/
-│  ├─ web/            # Next.js com `output: 'export'` (estático) + Tailwind
-│  └─ api/            # Fastify + Zod + Prisma
+│  ├─ web/            # Next.js (output: 'export', estático) + React + Tailwind
+│  └─ api/            # Fastify + Zod + Prisma (PostgreSQL)
 │     ├─ src/         # controllers, services, repositories
-│     └─ prisma/      # schema, migrations e seed de demonstração
+│     └─ prisma/      # schema, migrations e seeds
 ├─ packages/
 │  └─ shared/         # schemas Zod, tipos e nutri-calc (fórmulas e totais)
 ├─ scripts/
 │  └─ import-taco/    # importação reproduzível da TACO
-├─ docker/            # Dockerfile da API, Caddyfile
+├─ docker/            # Dockerfile da API, Caddyfile (dev e produção)
 ├─ docs/decisoes.md   # decisões de produto e de implementação
-└─ docker-compose.yml
+├─ docker-compose.yml       # desenvolvimento/local
+└─ docker-compose.prod.yml  # override de produção (HTTPS)
 ```
 
-Regras de cálculo ficam em `packages/shared` e nunca são duplicadas
-em `apps/web` ou `apps/api`. Toda consulta a pacientes, medições,
-planos e financeiro filtra pelo `nutricionista_id` da sessão.
+Regras de cálculo ficam em `packages/shared` e nunca são duplicadas em
+`apps/web` ou `apps/api`. Toda consulta a pacientes, medições, planos
+e financeiro filtra pelo nutricionista da sessão. Web e API
+reconstruem `@salgaapp/shared` antes de dev/build/teste
+(`predev`/`prebuild`/`pretest`), para nunca validar contra um `dist`
+desatualizado.
 
-## Desenvolvimento
+## Pré-requisitos
+
+- Node.js 22 (versão do CI) e pnpm 11.24.0 (campo `packageManager`)
+- Docker com Compose, para o caminho completo local
+- PostgreSQL 16, se for rodar a API fora do Docker
+
+## Como rodar local
+
+### Com Docker (caminho completo)
 
 ```bash
 pnpm install
-cp .env.example .env
-pnpm web
-```
-
-Para iniciar o Frontend:
-
-```bash
-pnpm install
-cp .env.example .env
-pnpm web
-```
-
-Para iniciar PostgreSQL, API e Caddy:
-
-```bash
 cp .env.example .env   # preencha POSTGRES_PASSWORD e SESSION_SECRET
+pnpm --filter @salgaapp/web build   # gera apps/web/out, servido pelo Caddy
 docker compose up --build
 ```
 
-Nenhum segredo fica no repositório: a senha do Postgres e o
-`SESSION_SECRET` vêm do `.env` (gere valores próprios, ex.:
+Sobe PostgreSQL, API (que aplica as migrations na subida) e Caddy
+servindo o web estático e fazendo proxy de `/api/*`. A aplicação fica
+em `http://localhost`; a API também responde direto em
+`http://localhost:3001/health` (só local). As portas do banco (5432) e
+da API (3001) só escutam em `127.0.0.1`.
+
+Nenhum segredo fica no repositório: senha do Postgres e
+`SESSION_SECRET` vêm do `.env` da raiz (gere valores próprios, ex.:
 `openssl rand -hex 24` e `openssl rand -hex 32`) e o compose recusa
-subir sem eles. As portas do banco (5432) e da API (3001) só escutam
-em `127.0.0.1` — acessíveis da própria máquina para desenvolvimento,
-nunca da rede; em produção o override remove até essas portas.
+subir sem eles.
 
-A API responde em `http://localhost/api/health` quando acessada pelo
-Caddy e diretamente em `http://localhost:3001/health` (só local).
+### Sem Docker (desenvolvimento)
 
-(Esse caminho é usado em `pnpm web`.) Para desenvolvimento separado,
-mantenha o Compose com o serviço `api` ativo e execute
-`pnpm --filter @salgaapp/web dev`. O Next em `http://localhost:3000`
-encaminha internamente `/api/*` para `http://localhost:3001`; por isso
-o navegador mostra a origem `3000`, mas a API recebe a requisição na
-porta `3001`. Não configure uma URL absoluta no cliente, pois isso
+```bash
+pnpm install
+cp .env.example .env   # DATABASE_URL apontando para o seu PostgreSQL
+pnpm --filter @salgaapp/api exec prisma migrate deploy
+pnpm dev               # API e web em paralelo
+```
+
+O Next em `http://localhost:3000` encaminha `/api/*` para a API em
+`http://localhost:3001`; não configure URL absoluta no cliente, pois
 quebraria os cookies de sessão e a mesma origem usada em produção.
 
-## Produção (HTTPS)
+### Qual `.env` vale
 
-Em produção o Caddy serve o web e a API em HTTPS com TLS automático
-(certificado Let's Encrypt emitido e renovado pelo próprio Caddy),
-redirecionando HTTP para HTTPS e aplicando os cabeçalhos de segurança
-(HSTS, CSP, `nosniff`, anti-frame, referrer). O `docker/Caddyfile`
-continua sendo o de desenvolvimento/local, sem TLS — não use ele em
-produção.
+- **Docker**: só o `.env` da raiz (`env_file` do compose). Dentro do
+  compose, a API monta a própria `DATABASE_URL` a partir de
+  `POSTGRES_*` e ignora a do arquivo; a `DATABASE_URL` do `.env` serve
+  às ferramentas rodando no host (Prisma, seeds).
+- **Sem Docker**: a API lê o `.env` do diretório de onde é iniciada
+  (dotenv pelo cwd). Rodando da raiz, vale o da raiz.
+- Variáveis `NEXT_PUBLIC_*` são embutidas no build do web (export
+  estático): trocar exige rebuild.
 
-O que o deploy precisa:
+## Variáveis de ambiente
 
-1. Um domínio (ex.: `app.exemplo.com.br`) com o DNS (registro A/AAAA)
-   apontando para a VM **antes** de subir — a emissão do certificado
-   valida o domínio pela internet.
-2. Portas 80 e 443 abertas no firewall da VM (80 para a validação e o
-   redirect, 443 para o HTTPS).
-3. `.env` com `APP_URL=https://<domínio>` (links dos e-mails) e os
-   demais segredos de produção; o export do web gerado em
-   `apps/web/out`.
-4. Subir com o override de produção, que troca o Caddyfile pelo
-   `docker/Caddyfile.prod`, persiste o certificado nos volumes
-   `caddy_data`/`caddy_config` e roda a API com
-   `NODE_ENV=production` (cookies de sessão com `Secure`):
+Todas estão documentadas em [`.env.example`](.env.example), sem valores
+reais. Por grupo:
+
+| Grupo | Variáveis | Observações |
+|---|---|---|
+| Banco e sessão | `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `DATABASE_URL`, `SESSION_SECRET`, `SESSION_SECRET_PREVIOUS` | `SESSION_SECRET` com 32+ caracteres; a API não sobe sem ele. Rotação sem deslogar: novo em `SESSION_SECRET`, atual em `SESSION_SECRET_PREVIOUS` por 15 min |
+| Aplicação | `APP_URL`, `NEXT_PUBLIC_APP_URL`, `SALGAAPP_DOMAIN`, `NODE_ENV`, `PORT`, `HOST` | `APP_URL` é a base dos links dos e-mails; em produção, `https://<domínio>` |
+| Seeds | `ALLOW_SEED`, `SEED_DEMO_PASSWORD`, `SEED_ADMIN_PASSWORD`, `SEED_DEMO_COMPLETA_PASSWORD` | Só desenvolvimento/teste; ver seção de seeds |
+| E-mail (SES) | `SES_REGION`, `SES_FROM`, `EMAIL_SUPORTE`, `NEXT_PUBLIC_EMAIL_SUPORTE` | Sem `SES_FROM`, nenhum e-mail é enviado. Suporte padrão: `suporte@axioslab.com.br`; manter os dois `*_SUPORTE` iguais |
+| Logo (S3) | `S3_BUCKET`, `AWS_REGION`, `AWS_DEFAULT_REGION`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `BACKUP_BUCKET` | Bucket privado; o banco guarda só a chave (`logo_path`) e a API serve a imagem. Em produção, IAM Role no lugar das chaves |
+| Assinatura (Asaas) | `ASAAS_API_KEY`, `ASAAS_API_URL`, `ASAAS_WEBHOOK_TOKEN` | Sem `ASAAS_API_KEY`, a aba Plano mostra "A cobrança ainda não foi configurada" e nada é cobrado |
+| Outros | `USDA_API_KEY` | Reservada para fallback futuro de alimentos fora da TACO; nenhum código lê a chave ainda |
+
+## Banco, migrations e seeds
+
+As migrations vivem em `apps/api/prisma/migrations` e são aplicadas
+com `prisma migrate deploy` (automático na subida do contêiner da API).
+Mudança de schema entra sempre com migration nova; o deploy roda as
+acumuladas.
+
+### Seed de demonstração
+
+```bash
+ALLOW_SEED=true NODE_ENV=development pnpm --filter @salgaapp/api seed
+```
+
+Cria contas demo (`demo@salgaapp.local`, `demo2@salgaapp.local`) e o
+administrador (`admin@salgaapp.local`) com dados de exemplo. Só roda
+com `ALLOW_SEED=true` e `NODE_ENV=development` ou `test`. Não existe
+senha fixa: as senhas vêm de `SEED_DEMO_PASSWORD`/`SEED_ADMIN_PASSWORD`
+ou são geradas aleatórias e impressas uma única vez, só para contas
+criadas naquela execução; conta existente nunca tem a senha redefinida.
+
+### Seed demo completa (temporária)
+
+Conta fictícia "em uso há meses" (Dra. Marina Duarte,
+`marina.demo@salgaapp.local`) para testar o sistema inteiro, inclusive
+o envio do plano por e-mail. Guia completo em
+[`apps/api/prisma/SEED-DEMO-COMPLETA.md`](apps/api/prisma/SEED-DEMO-COMPLETA.md):
+
+```bash
+ALLOW_SEED=true NODE_ENV=development SEED_DEMO_COMPLETA_PASSWORD='<senha de 12+>' \
+  pnpm --filter @salgaapp/api seed:demo-completa
+
+# Limpeza (apaga só os dados dessa conta):
+ALLOW_SEED=true NODE_ENV=development \
+  pnpm --filter @salgaapp/api seed:demo-completa -- --limpar
+```
+
+É temporária: depois dos testes, limpar os dados e deletar os arquivos
+da seed conforme o guia.
+
+## Testes e CI
+
+```bash
+pnpm lint        # lint de todos os pacotes
+pnpm typecheck   # tipos de todos os pacotes
+pnpm test        # testes de todos os pacotes (Vitest)
+pnpm build       # build de todos os pacotes
+```
+
+O CI (`.github/workflows/ci.yml`) roda em todo push e PR: install com
+lockfile congelado, lint, testes e build, em Node 22 + pnpm 11.24.0.
+PR só é liberada para merge com o CI verde nas duas runs (push e PR);
+os merges são manuais.
+
+## E-mails (SES), logo (S3) e assinatura (Asaas)
+
+- **SES**: envio pela Amazon SES (`SES_REGION`/`SES_FROM`, domínio
+  verificado). Em produção, a instância usa IAM Role com permissão só
+  de envio, sem chaves fixas no servidor; chave local é só para teste.
+  Bounces e reclamações via SNS entram no pacote de deploy.
+- **Logo**: upload com recorte no navegador (PNG/JPEG/WebP até 5 MB,
+  transparência preservada), arquivo em bucket S3 privado
+  (`S3_BUCKET`, região em `AWS_REGION`) e proxy pela API
+  (`GET /me/logo`). Sem bucket configurado, o upload falha com erro
+  genérico e detalhe só no log do servidor.
+- **Asaas**: assinatura única de R$ 35/mês, cartão ou Pix comum por
+  ciclo (QR de cada mês; Pix Automático não é usado). Teste primeiro
+  no sandbox: chave do ambiente de testes em `ASAAS_API_KEY` e
+  `ASAAS_API_URL=https://api-sandbox.asaas.com/v3` — o padrão embutido
+  no código ainda é a URL antiga do sandbox, então defina a variável.
+  Em produção, chave de produção com
+  `ASAAS_API_URL=https://api.asaas.com/v3`. O webhook
+  (`<APP_URL>/api/webhooks/asaas`, token em `ASAAS_WEBHOOK_TOKEN`) só
+  valida com URL pública, ou seja, no deploy; sem ele, o histórico de
+  cobranças não é alimentado.
+
+## Produção e deploy
+
+Estado: o caminho de produção está desenhado e parcialmente pronto no
+repositório; o deploy em si é o último pacote da V1.
+
+Pronto no repo: override `docker-compose.prod.yml` com Caddy em HTTPS
+(TLS automático Let's Encrypt, redirect HTTP→HTTPS, cabeçalhos de
+segurança HSTS/CSP/`nosniff`/anti-frame/referrer), volumes
+`caddy_data`/`caddy_config` para o certificado, API com
+`NODE_ENV=production` (cookies `Secure`) e banco/API sem porta no host.
 
 ```bash
 SALGAAPP_DOMAIN=app.exemplo.com.br \
   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
 ```
 
-Sem `SALGAAPP_DOMAIN` o compose de produção recusa subir. Detalhes e
-o porquê de cada cabeçalho estão em `docs/decisoes.md` (seção "HTTPS
-e cabeçalhos de segurança").
+Pré-requisitos: DNS do domínio apontando para a VM antes de subir,
+portas 80/443 abertas, `APP_URL=https://<domínio>`, export do web
+gerado (`apps/web/out`) e segredos de produção no `.env`. Sem
+`SALGAAPP_DOMAIN` o compose de produção recusa subir.
 
-Comandos úteis (na raiz):
+Planejado para o pacote de deploy: EC2 com IAM Role (SES/S3 sem chaves
+fixas), hospedagem do banco, backups diários com restauração testada,
+SNS de bounces/reclamações, monitoramento e alertas, validação do
+webhook do Asaas em produção, limpeza das seeds de demonstração e o
+vídeo com a interface real.
 
-```bash
-pnpm lint          # lint de todos os pacotes
-pnpm test          # testes de todos os pacotes
-pnpm build         # build de todos os pacotes
-pnpm --filter @salgaapp/api seed   # seed de demonstração (ver abaixo)
-```
+## Segurança e LGPD
 
-## Autenticação
+Já implementado: sessões com cookies `httpOnly` (refresh só como hash
+no banco, rotacionado a cada uso, `Secure` em produção), política de
+senha (mínimo 8 caracteres com número e símbolo), anti-enumeração em
+cadastro/login/recuperação, verificação de e-mail, troca de e-mail com
+senha atual + revogação de sessões + reversão pelo endereço antigo,
+rate limiting, CSRF, cabeçalhos de segurança, auditoria e soft delete
+de conta com restauração só após provar posse do e-mail.
 
-- `POST /api/auth/register`
-- `POST /api/auth/login`
-- `POST /api/auth/logout`
-- `POST /api/auth/refresh`
-- `POST /api/auth/forgot-password`
-- `POST /api/auth/reset-password`
+Em andamento no pacote de pagamento: imposição da assinatura para
+inadimplentes e a LGPD completa (exportação e exclusão de dados a
+pedido, registros de consentimento, política de privacidade e termos).
 
-O cadastro e o login criam uma sessão. O token de acesso é um cookie
-`httpOnly` de curta duração; o refresh token também é `httpOnly`,
-armazenado somente como hash no banco e rotacionado a cada uso. Em
-produção, os cookies recebem `Secure` e `SameSite=Lax`.
+## Roadmap
 
-A recuperação responde de forma igual para e-mails existentes e
-inexistentes. O token enviado por e-mail expira em uma hora, pode ser
-usado uma única vez e revoga as sessões existentes após a troca da
-senha.
+- **V1**: pacote de pagamento (Asaas real, imposição da assinatura,
+  e-mails de assinatura, LGPD), reanálise das páginas públicas,
+  onboarding guiado no primeiro login e pacote de deploy por último.
+- **V2**: micro animações e acabamentos de interação.
 
-Imagens aceitas pelo sistema são PNG, JPEG ou WebP com até 5 MB. A
-logo do consultório vai para o bucket configurado em `S3_BUCKET` e o
-banco guarda apenas a chave no campo `logo_path`; a API serve a imagem
-em `GET /me/logo`.
+## Como contribuir
 
-As telas estáticas correspondentes estão disponíveis em `/login/`,
-`/cadastro/`, `/recuperar-senha/` e `/redefinir-senha/`.
-
-## Pacientes
-
-A API autenticada fornece:
-
-- `GET /api/patients?q=&incluirArquivados=true`
-- `POST /api/patients`
-- `GET /api/patients/:id`
-- `PATCH /api/patients/:id`
-- `POST /api/patients/:id/archive`
-
-As telas de pacientes estão disponíveis em `/app/pacientes/` (lista e
-busca) e `/app/paciente/` (cadastro e detalhe). O detalhe usa
-`?id=<uuid>` para funcionar no export estático.
-
-As configurações de cálculo ficam em `/app/configuracoes/`, com edição
-da fórmula padrão de TMB e dos fatores de atividade.
-
-## Dados de demonstração
-
-Com o PostgreSQL ativo e as migrações aplicadas, popule o banco local
-com nutricionista, pacientes, medições (completas, com circunferências,
-dobras, bioimpedância e meta de peso), agendamentos, alimentos, medidas
-caseiras, refeições, planos modelo, um plano de paciente, lançamentos
-financeiros, despesas recorrentes e eventos de auditoria:
-
-```bash
-ALLOW_SEED=true NODE_ENV=development pnpm --filter @salgaapp/api seed
-```
-
-O seed só roda liberado explicitamente (`ALLOW_SEED=true`) e com
-`NODE_ENV` igual a `development` ou `test` — sem a variável, em
-produção ou com `NODE_ENV` ausente, ele recusa executar.
-
-O comando é idempotente para os registros de demonstração e não apaga
-os demais dados. As contas de demonstração são
-`demo@salgaapp.local`, `demo2@salgaapp.local` e o administrador
-`admin@salgaapp.local` (só ele acessa a tela de auditoria) — mas
-**não existe mais senha fixa conhecida**: as senhas vêm de
-`SEED_DEMO_PASSWORD` / `SEED_ADMIN_PASSWORD` no `.env` ou, sem as
-variáveis, são geradas aleatórias na execução e impressas uma única
-vez, só para as contas criadas naquela execução. Anote a senha
-impressa na primeira execução; conta que já existe mantém a senha
-que tem e o seed nunca a redefine. Quem já tinha um banco semeado
-com as senhas fixas antigas precisa trocá-las manualmente — esta
-mudança impede a redefinição futura, não troca senha já existente.
-
-## Decisões
-
-As decisões de produto e de implementação estão registradas em
-[`docs/decisoes.md`](docs/decisoes.md) — leia antes de mudar um
-comportamento documentado lá.
+1. Branch a partir da `main` atualizada, uma PR por assunto.
+2. Antes de abrir: `pnpm lint`, `pnpm typecheck`, `pnpm test` e
+   `pnpm build` verdes localmente.
+3. Descrição da PR em pt-BR com o que muda, como testar e as
+   ressalvas (o que não foi verificado).
+4. CI verde nas duas runs antes do merge; merges são manuais.
+5. Comportamento documentado em
+   [`docs/decisoes.md`](docs/decisoes.md) só muda com decisão registrada
+   lá — leia antes de alterar.
