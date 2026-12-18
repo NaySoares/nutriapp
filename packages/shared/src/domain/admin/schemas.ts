@@ -271,9 +271,16 @@ export type AdminMetricasResponse = z.infer<typeof adminMetricasResponseSchema>;
  * cada consultório não entram aqui (ver docs/decisoes.md).
  */
 
-/** Query de GET /admin/financeiro (mês opcional: o mês corrente). */
+/**
+ * Query de GET /admin/financeiro (mês opcional: o mês corrente).
+ * `cobrancaStatus` e `busca` filtram só a lista de cobranças (por
+ * situação efetiva e por nome/e-mail do nutricionista); os KPIs e as
+ * contagens continuam sendo do mês inteiro, sem filtro.
+ */
 export const adminFinanceiroQuerySchema = z.object({
   mes: mesSchema.optional(),
+  cobrancaStatus: statusCobrancaAssinaturaSchema.optional(),
+  busca: z.string().trim().min(1).max(120).optional(),
 });
 
 export type AdminFinanceiroQuery = z.infer<typeof adminFinanceiroQuerySchema>;
@@ -309,7 +316,13 @@ export const adminFinanceiroInadimplenteSchema = z.object({
   nome: z.string(),
   email: z.string().email(),
   valorVencido: z.number(),
-  vencimentoMaisAntigo: dataLancamentoSchema,
+  /**
+   * Vencimento da cobrança vencida mais antiga; null quando o status
+   * está inadimplente mas nenhuma cobrança vencida foi registrada
+   * (histórico alimentado pelo webhook, que só existe no deploy) —
+   * nesse caso a tela diz isso em vez de mostrar uma data inventada.
+   */
+  vencimentoMaisAntigo: dataLancamentoSchema.nullable(),
 });
 
 /** Próxima cobrança pendente de um nutricionista. */
@@ -339,6 +352,7 @@ export const adminFinanceiroCobrancaSchema = z.object({
   id: z.string().uuid(),
   nutricionistaId: z.string().uuid(),
   nutricionistaNome: z.string(),
+  nutricionistaEmail: z.string().email(),
   valor: z.number(),
   vencimento: dataLancamentoSchema,
   formaPagamento: formaPagamentoAssinaturaSchema.nullable(),
@@ -382,8 +396,19 @@ export const adminFinanceiroResponseSchema = z.object({
     vips: z.array(adminFinanceiroVipSchema),
     inadimplentes: z.array(adminFinanceiroInadimplenteSchema),
     porNutricionista: z.array(adminFinanceiroPorNutricionistaSchema),
-    /** Últimas 10 cobranças, vencimento mais recente primeiro. */
+    /**
+     * Cobranças mais recentes primeiro: últimas 10 sem filtro, até 50
+     * quando `cobrancaStatus`/`busca` filtram a lista.
+     */
     cobrancasRecentes: z.array(adminFinanceiroCobrancaSchema),
+    /** Total que casa com o filtro da lista (antes do corte em 10/50). */
+    cobrancasFiltradasTotal: z.number().int(),
+    /**
+     * Total de cobranças registradas na plataforma. Zero significa
+     * histórico ainda vazio (o webhook que alimenta a tabela só roda
+     * no deploy) — a tela avisa em vez de fingir receita zerada.
+     */
+    totalCobrancasRegistradas: z.number().int(),
   }),
 });
 

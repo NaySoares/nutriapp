@@ -1978,6 +1978,122 @@ describe("calcularFinanceiroAdmin", () => {
     expect(financeiro.evolucao.every((item) => item.recebido === 0)).toBe(true);
     expect(financeiro.porNutricionista).toEqual([]);
     expect(financeiro.cobrancasRecentes).toEqual([]);
+    expect(financeiro.cobrancasFiltradasTotal).toBe(0);
+    expect(financeiro.totalCobrancasRegistradas).toBe(0);
+  });
+
+  it("não conta administradores nas contagens nem na receita prevista", () => {
+    const usuarios = [
+      ...usuariosFinanceiro(),
+      adminRow({
+        id: "00000000-0000-4000-8000-000000000207",
+        nome: "Admin",
+        email: "admin@example.com",
+        papel: "ADMINISTRADOR",
+        assinatura: null,
+      }),
+    ];
+    const financeiro = calcularFinanceiroAdmin(
+      {
+        usuarios,
+        assinaturas: assinaturasFinanceiro(),
+        cobrancas: cobrancasFinanceiro(),
+      },
+      "2026-12",
+      AGORA_FINANCEIRO
+    );
+
+    const porStatus = new Map(
+      financeiro.porStatus.map((item) => [item.status, item.total])
+    );
+    expect(porStatus.get("sem_plano")).toBe(2);
+    expect(financeiro.porNutricionista).toHaveLength(6);
+    expect(financeiro.totalCobrancasRegistradas).toBe(4);
+  });
+
+  it("inadimplente sem cobrança vencida registrada não ganha data inventada", () => {
+    const financeiro = calcularFinanceiroAdmin(
+      {
+        usuarios: usuariosFinanceiro(),
+        assinaturas: assinaturasFinanceiro(),
+        cobrancas: [],
+      },
+      "2026-12",
+      AGORA_FINANCEIRO
+    );
+
+    expect(financeiro.inadimplentes).toEqual([
+      {
+        id: DIEGO_ID,
+        nome: "Diego",
+        email: "diego@example.com",
+        valorVencido: 0,
+        vencimentoMaisAntigo: null,
+      },
+    ]);
+    expect(financeiro.totalCobrancasRegistradas).toBe(0);
+  });
+
+  it("cobrança vencida coloca na inadimplência mesmo sem status marcado", () => {
+    const usuarios = usuariosFinanceiro().map((row) =>
+      row.id === DIEGO_ID && row.assinatura
+        ? { ...row, assinatura: { ...row.assinatura, status: "ativa" as const } }
+        : row
+    );
+    const financeiro = calcularFinanceiroAdmin(
+      {
+        usuarios,
+        assinaturas: assinaturasFinanceiro(),
+        cobrancas: cobrancasFinanceiro(),
+      },
+      "2026-12",
+      AGORA_FINANCEIRO
+    );
+
+    expect(financeiro.inadimplentes).toEqual([
+      expect.objectContaining({ id: DIEGO_ID, valorVencido: 35 }),
+    ]);
+  });
+
+  it("filtra as cobranças por situação e busca sem mexer nos KPIs", () => {
+    const base = {
+      usuarios: usuariosFinanceiro(),
+      assinaturas: assinaturasFinanceiro(),
+      cobrancas: cobrancasFinanceiro(),
+    };
+
+    const vencidas = calcularFinanceiroAdmin(base, "2026-12", AGORA_FINANCEIRO, {
+      cobrancaStatus: "vencida",
+    });
+    expect(vencidas.cobrancasRecentes).toHaveLength(1);
+    expect(vencidas.cobrancasRecentes[0]).toMatchObject({
+      nutricionistaNome: "Diego",
+      nutricionistaEmail: "diego@example.com",
+      status: "vencida",
+    });
+    expect(vencidas.cobrancasFiltradasTotal).toBe(1);
+    expect(vencidas.totalCobrancasRegistradas).toBe(4);
+    expect(vencidas.receitaRecebida).toBe(35);
+
+    const porBusca = calcularFinanceiroAdmin(base, "2026-12", AGORA_FINANCEIRO, {
+      busca: "ANA@EXAMPLE",
+    });
+    expect(porBusca.cobrancasRecentes).toHaveLength(2);
+    expect(
+      porBusca.cobrancasRecentes.every(
+        (item) => item.nutricionistaId === ANA_ID
+      )
+    ).toBe(true);
+
+    const semResultado = calcularFinanceiroAdmin(
+      base,
+      "2026-12",
+      AGORA_FINANCEIRO,
+      { busca: "ninguem" }
+    );
+    expect(semResultado.cobrancasRecentes).toEqual([]);
+    expect(semResultado.cobrancasFiltradasTotal).toBe(0);
+    expect(semResultado.totalCobrancasRegistradas).toBe(4);
   });
 });
 

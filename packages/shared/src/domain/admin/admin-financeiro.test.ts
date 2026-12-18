@@ -66,6 +66,7 @@ const financeiroBase = {
       id: "00000000-0000-4000-8000-000000000401",
       nutricionistaId: "00000000-0000-4000-8000-000000000201",
       nutricionistaNome: "Ana Souza",
+      nutricionistaEmail: "ana@example.com",
       valor: 35,
       vencimento: "2026-12-05",
       formaPagamento: "pix",
@@ -73,6 +74,8 @@ const financeiroBase = {
       pagoEm: "2026-12-05T10:00:00.000Z",
     },
   ],
+  cobrancasFiltradasTotal: 1,
+  totalCobrancasRegistradas: 1,
 };
 
 describe("admin financeiro — schemas", () => {
@@ -84,6 +87,35 @@ describe("admin financeiro — schemas", () => {
     expect(adminFinanceiroQuerySchema.safeParse({ mes: "12/2026" }).success).toBe(
       false
     );
+  });
+
+  it("aceita os filtros da lista de cobranças e recusa situação inválida", () => {
+    expect(
+      adminFinanceiroQuerySchema.safeParse({
+        mes: "2026-12",
+        cobrancaStatus: "vencida",
+        busca: "ana",
+      }).success
+    ).toBe(true);
+    expect(
+      adminFinanceiroQuerySchema.safeParse({ cobrancaStatus: "atrasada" })
+        .success
+    ).toBe(false);
+    expect(adminFinanceiroQuerySchema.safeParse({ busca: "   " }).success).toBe(
+      false
+    );
+  });
+
+  it("aceita inadimplente sem cobrança vencida registrada", () => {
+    const financeiro = {
+      ...financeiroBase,
+      inadimplentes: [
+        { ...financeiroBase.inadimplentes[0], vencimentoMaisAntigo: null },
+      ],
+    };
+    expect(
+      adminFinanceiroResponseSchema.safeParse({ financeiro }).success
+    ).toBe(true);
   });
 
   it("aceita uma resposta completa", () => {

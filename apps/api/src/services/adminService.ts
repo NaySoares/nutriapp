@@ -306,10 +306,24 @@ export type FinanceiroAdminInput = {
  * das assinaturas pagas ativas × valor do plano (testes e VIPs não
  * pagam). Lançamentos financeiros de consultório não entram aqui.
  */
+export type FinanceiroAdminFiltrosCobrancas = Pick<
+  AdminFinanceiroQuery,
+  "cobrancaStatus" | "busca"
+>;
+
+/** Busca sem acento/caixa, para casar nome e e-mail do nutricionista. */
+function normalizarBusca(texto: string): string {
+  return texto
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
+}
+
 export function calcularFinanceiroAdmin(
   input: FinanceiroAdminInput,
   mes: string,
-  agora = new Date()
+  agora = new Date(),
+  filtros: FinanceiroAdminFiltrosCobrancas = {}
 ): AdminFinanceiroResponse["financeiro"] {
   const hoje = agora.toISOString().slice(0, 10);
   const usuarioPorId = new Map(input.usuarios.map((row) => [row.id, row]));
@@ -337,16 +351,22 @@ export function calcularFinanceiroAdmin(
     (row) => row.statusEfetivo === "vencida"
   );
 
+  // Contagens e listas são de nutricionistas: administradores não são
+  // clientes da plataforma e inflariam "sem plano" com a própria conta.
+  const nutricionistas = input.usuarios.filter(
+    (row) => row.papel === "NUTRICIONISTA"
+  );
+
   const porStatus = (
     ["sem_plano", "ativa", "inadimplente", "cancelada", "teste", "vip"] as const
   ).map((status) => ({
     status,
-    total: input.usuarios.filter(
+    total: nutricionistas.filter(
       (row) => statusEfetivoDaLinha(row, agora) === status
     ).length,
   }));
 
-  const testesExpirando = input.usuarios
+  const testesExpirando = nutricionistas
     .filter((row) => statusEfetivoDaLinha(row, agora) === "teste")
     .map((row) => ({ usuario: row, assinatura: row.assinatura }))
     .filter(
@@ -371,7 +391,7 @@ export function calcularFinanceiroAdmin(
       trialFimEm: item.trialFimEm.toISOString(),
     }));
 
-  const vips = input.usuarios
+  const vips = nutricionistas
     .filter((row) => statusEfetivoDaLinha(row, agora) === "vip")
     .sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"))
     .map((row) => {
@@ -393,8 +413,12 @@ export function calcularFinanceiroAdmin(
     cobrancasPorUsuario.set(nutricionistaId, lista);
   }
 
-  const inadimplentes = input.usuarios
-    .filter((row) => row.assinatura?.status === "inadimplente")
+  // Inadimplente é quem o gateway marcou assim OU quem tem cobrança
+  // vencida registrada: enquanto o webhook não roda (só no deploy), um
+  // dos dois lados pode existir sem o outro, e nenhum pode sumir da
+  // lista. Sem cobrança vencida registrada, o vencimento é null — a
+  // tela diz isso em vez de mostrar uma data inventada.
+  const inadimplentes = nutricionistas
     .map((row) => {
       const vencidasDoUsuario = (cobrancasPorUsuario.get(row.id) ?? [])
         .filter((cobranca) => cobranca.statusEfetivo === "vencida")
@@ -408,13 +432,25 @@ export function calcularFinanceiroAdmin(
           0
         ),
         vencimentoMaisAntigo:
-          vencidasDoUsuario[0]?.vencimento.toISOString().slice(0, 10) ?? hoje,
+          vencidasDoUsuario[0]?.vencimento.toISOString().slice(0, 10) ?? null,
+        marcadoInadimplente: row.assinatura?.status === "inadimplente",
       };
     })
-    .sort((a, b) => a.vencimentoMaisAntigo.localeCompare(b.vencimentoMaisAntigo));
+    .filter((item) => item.marcadoInadimplente || item.valorVencido > 0)
+    .sort((a, b) =>
+      (a.vencimentoMaisAntigo ?? "9999-12-31").localeCompare(
+        b.vencimentoMaisAntigo ?? "9999-12-31"
+      )
+    )
+    .map((item) => ({
+      id: item.id,
+      nome: item.nome,
+      email: item.email,
+      valorVencido: item.valorVencido,
+      vencimentoMaisAntigo: item.vencimentoMaisAntigo,
+    }));
 
-  const porNutricionista = input.usuarios
-    .filter((row) => row.papel === "NUTRICIONISTA")
+  const porNutricionista = nutricionistas
     .sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"))
     .map((row) => {
       const lista = cobrancasPorUsuario.get(row.id) ?? [];
@@ -460,18 +496,44 @@ export function calcularFinanceiroAdmin(
       };
     });
 
-  const cobrancasRecentes = cobrancas
-    .filter((row) => nutricionistaPorAssinatura.has(row.assinaturaId))
-    .sort((a, b) => b.vencimento.getTime() - a.vencimento.getTime())
-    .slice(0, 10)
+  const cobrancasConhecidas = cobrancas.filter((row) =>
+    nutricionistaPorAssinatura.has(row.assinaturaId)
+  );
+  const buscaNormalizada = filtros.busca
+    ? normalizarBusca(filtros.busca)
+    : null;
+  const cobrancasFiltradas = cobrancasConhecidas
+    .filter(
+      (row) =>
+        filtros.cobrancaStatus === undefined ||
+        row.statusEfetivo === filtros.cobrancaStatus
+    )
+    .filter((row) => {
+      if (!buscaNormalizada) return true;
+      const dono = usuarioPorId.get(
+        nutricionistaPorAssinatura.get(row.assinaturaId) as string
+      );
+      if (!dono) return false;
+      return (
+        normalizarBusca(dono.nome).includes(buscaNormalizada) ||
+        normalizarBusca(dono.email).includes(buscaNormalizada)
+      );
+    })
+    .sort((a, b) => b.vencimento.getTime() - a.vencimento.getTime());
+  const filtrandoCobrancas =
+    filtros.cobrancaStatus !== undefined || buscaNormalizada !== null;
+  const cobrancasRecentes = cobrancasFiltradas
+    .slice(0, filtrandoCobrancas ? 50 : 10)
     .map((row) => {
       const nutricionistaId = nutricionistaPorAssinatura.get(
         row.assinaturaId
       ) as string;
+      const dono = usuarioPorId.get(nutricionistaId);
       return {
         id: row.id,
         nutricionistaId,
-        nutricionistaNome: (() => { const u = usuarioPorId.get(nutricionistaId); return u ? nomeExibicao(u) : ""; })(),
+        nutricionistaNome: dono ? nomeExibicao(dono) : "",
+        nutricionistaEmail: dono?.email ?? "",
         valor: row.valor,
         vencimento: row.vencimento.toISOString().slice(0, 10),
         formaPagamento: row.formaPagamento,
@@ -480,11 +542,15 @@ export function calcularFinanceiroAdmin(
       };
     });
 
+  const idsNutricionistas = new Set(nutricionistas.map((row) => row.id));
   const assinaturasPagasAtivas = input.assinaturas.filter(
-    (row) => row.status === "ativa"
+    (row) => row.status === "ativa" && idsNutricionistas.has(row.nutricionistaId)
   ).length;
   const receitaMensalRecorrente = input.assinaturas
-    .filter((row) => row.status === "ativa")
+    .filter(
+      (row) =>
+        row.status === "ativa" && idsNutricionistas.has(row.nutricionistaId)
+    )
     .reduce((total, row) => total + valorPlanoMensal(row.planoId), 0);
 
   return {
@@ -513,7 +579,7 @@ export function calcularFinanceiroAdmin(
       };
     }),
     porStatus,
-    testesAtivos: input.usuarios.filter(
+    testesAtivos: nutricionistas.filter(
       (row) => statusEfetivoDaLinha(row, agora) === "teste"
     ).length,
     testesExpirando,
@@ -521,6 +587,8 @@ export function calcularFinanceiroAdmin(
     inadimplentes,
     porNutricionista,
     cobrancasRecentes,
+    cobrancasFiltradasTotal: cobrancasFiltradas.length,
+    totalCobrancasRegistradas: cobrancasConhecidas.length,
   };
 }
 
@@ -1291,7 +1359,8 @@ export function createAdminService({
           financeiro: calcularFinanceiroAdmin(
             { usuarios, assinaturas, cobrancas: cobrancasTodas },
             mes,
-            agora
+            agora,
+            { cobrancaStatus: query.cobrancaStatus, busca: query.busca }
           ),
         },
       };

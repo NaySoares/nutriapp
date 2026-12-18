@@ -1155,6 +1155,58 @@ describe("GET /admin/financeiro", () => {
       proximaCobranca: { vencimento: "2027-01-05", valor: 35 },
     });
     expect(body.financeiro.cobrancasRecentes).toHaveLength(2);
+    expect(body.financeiro.totalCobrancasRegistradas).toBe(2);
+    // A conta do próprio admin não entra nas contagens por situação.
+    const semPlano = body.financeiro.porStatus.find(
+      (item: { status: string }) => item.status === "sem_plano"
+    );
+    expect(semPlano.total).toBe(0);
+  });
+
+  it("filtra as cobranças por situação e busca na query", async () => {
+    stubPapel = "ADMINISTRADOR";
+    stubUsers = baseUsers();
+    stubCobrancas = [
+      {
+        id: "00000000-0000-4000-8000-000000000401",
+        assinaturaId: `assinatura-${NUTRI_ID}`,
+        asaasPaymentId: null,
+        valor: { toNumber: () => 35 },
+        vencimento: new Date("2026-12-05T00:00:00.000Z"),
+        formaPagamento: "boleto",
+        status: "paga",
+        pagoEm: new Date("2026-12-05T10:00:00.000Z"),
+      },
+      {
+        id: "00000000-0000-4000-8000-000000000402",
+        assinaturaId: `assinatura-${NUTRI_ID}`,
+        asaasPaymentId: null,
+        valor: { toNumber: () => 35 },
+        vencimento: new Date("2027-01-05T00:00:00.000Z"),
+        formaPagamento: "cartao",
+        status: "pendente",
+        pagoEm: null,
+      },
+    ];
+
+    const filtrada = await app.inject({
+      method: "GET",
+      url: "/admin/financeiro?mes=2026-12&cobrancaStatus=paga&busca=ana",
+      headers: authHeaders(),
+    });
+    expect(filtrada.statusCode).toBe(200);
+    const body = filtrada.json();
+    expect(body.financeiro.cobrancasRecentes).toHaveLength(1);
+    expect(body.financeiro.cobrancasRecentes[0].formaPagamento).toBe("boleto");
+    expect(body.financeiro.cobrancasFiltradasTotal).toBe(1);
+    expect(body.financeiro.totalCobrancasRegistradas).toBe(2);
+
+    const invalida = await app.inject({
+      method: "GET",
+      url: "/admin/financeiro?mes=2026-12&cobrancaStatus=atrasada",
+      headers: authHeaders(),
+    });
+    expect(invalida.statusCode).toBe(400);
   });
 
   it("responde 403 para nutricionista comum", async () => {
