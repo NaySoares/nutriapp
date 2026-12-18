@@ -29,7 +29,7 @@ export function AssinaturaBanner() {
   const acesso = useAuthStore((state) => state.acesso);
 
   if (!acesso) return null;
-  const estado = acesso.acessoAssinatura ?? 'liberado';
+  const estado = acesso.acessoAssinatura;
   if (estado === 'liberado') return null;
 
   const dias = acesso.diasRestantesTolerancia;
