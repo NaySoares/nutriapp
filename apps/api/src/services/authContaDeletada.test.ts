@@ -101,6 +101,23 @@ describe("auth com conta deletada", () => {
     expect(sendExistingAccountEmail).not.toHaveBeenCalled();
   });
 
+  it("cadastro com e-mail deletado há mais de 1 ano não manda link nem aviso (retenção)", async () => {
+    const haMaisDeUmAno = new Date(Date.now() - 366 * 24 * 60 * 60 * 1000);
+    const { service, sendAccountRestoreEmail, sendExistingAccountEmail, createRestauracao } =
+      await montarAuth(await existenteBase({ deletadoEm: haMaisDeUmAno }));
+    const result = await service.register({
+      email: EMAIL,
+      senha: "outra-senha1!",
+      nome: "Outra Pessoa",
+    });
+    // Resposta genérica igual; a rotina diária apaga a conta e libera
+    // o e-mail para cadastro novo.
+    expect(result).toEqual({ precisaVerificarEmail: true });
+    expect(createRestauracao).not.toHaveBeenCalled();
+    expect(sendAccountRestoreEmail).not.toHaveBeenCalled();
+    expect(sendExistingAccountEmail).not.toHaveBeenCalled();
+  });
+
   it("cadastro com e-mail ativo continua no aviso ao dono, sem restauração", async () => {
     const { service, sendAccountRestoreEmail, sendExistingAccountEmail } =
       await montarAuth(await existenteBase());

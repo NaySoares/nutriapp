@@ -265,12 +265,15 @@ no banco, rotacionado a cada uso, `Secure` em produção), política de
 senha (mínimo 8 caracteres com número e símbolo), anti-enumeração em
 cadastro/login/recuperação, verificação de e-mail, troca de e-mail com
 senha atual + revogação de sessões + reversão pelo endereço antigo,
-rate limiting, CSRF, cabeçalhos de segurança, auditoria e soft delete
-de conta com restauração só após provar posse do e-mail.
+rate limiting, CSRF, cabeçalhos de segurança, auditoria, soft delete
+de conta com restauração só após provar posse do e-mail e retenção
+de dados automática (conta deletada é restaurável por 1 ano e depois
+apagada de verdade, com financeiro/auditoria anonimizados por 5 anos
+e logs de acesso por 6 meses — ver `docs/decisoes.md`).
 
 Em andamento no pacote de pagamento: imposição da assinatura para
-inadimplentes e a LGPD completa (exportação e exclusão de dados a
-pedido, registros de consentimento, política de privacidade e termos).
+inadimplentes e a LGPD completa (exportação de dados a pedido,
+registros de consentimento, política de privacidade e termos).
 
 ## Roadmap
 

@@ -1573,8 +1573,9 @@ export default function AdminPage() {
                 <h2 className="section-title">Contas apagadas</h2>
                 <p className="section-subtitle">
                   Contas encerradas pelo próprio nutricionista. Os dados
-                  ficam guardados e a pessoa pode voltar cadastrando o
-                  mesmo e-mail — não há exclusão permanente.
+                  ficam guardados por 1 ano e a pessoa pode voltar
+                  cadastrando o mesmo e-mail; passado esse prazo, a
+                  conta é apagada de verdade e sai desta lista.
                 </p>
                 {carregandoContas ? (
                   <p className="mt-4 text-[12px] text-[var(--muted)]">

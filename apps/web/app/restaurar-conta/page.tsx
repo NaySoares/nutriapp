@@ -167,10 +167,15 @@ function RestaurarContaPageContent() {
         ? `O período já pago vale até ${formatarData(assinatura.periodoPagoAte)}; a renovação não é reativada.`
         : 'Sua assinatura continua como estava.';
 
+  // Retenção (2026-12-18): a restauração vale por 1 ano após o
+  // encerramento; depois os dados são apagados de verdade.
+  const prazoRestauracao = new Date(consulta.deletadoEm);
+  prazoRestauracao.setFullYear(prazoRestauracao.getFullYear() + 1);
+
   return (
     <AuthShell
       title="Sua conta foi encerrada"
-      description={`O e-mail ${consulta.email} tinha uma conta, encerrada em ${formatarData(consulta.deletadoEm)}. Como você quer voltar?`}
+      description={`O e-mail ${consulta.email} tinha uma conta, encerrada em ${formatarData(consulta.deletadoEm)}. Você pode restaurar até ${formatarData(prazoRestauracao.toISOString())}; depois disso, os dados são apagados de verdade. Como você quer voltar?`}
     >
       <form onSubmit={submit} className="space-y-5">
         <FormMessage message={erro} error />

@@ -193,6 +193,15 @@ model Nutricionista {
    * mesmo e-mail oferece restaurar como estava ou começar do zero,
    * depois de provar a posse do e-mail pelo link de restauração. */
   deletadoEm   DateTime?         @map("deletado_em")
+  /** Apagamento definitivo pela retenção de dados (decisão de
+   * 2026-12-18, ver docs/decisoes.md): 1 ano depois do soft-delete a
+   * rotina diária apaga os dados pessoais/clínicos e anonimiza esta
+   * linha, que vira uma "lápide" (e-mail placeholder, nome genérico)
+   * só para segurar os registros financeiros/auditoria anonimizados
+   * por 5 anos — depois disso a lápide também é apagada. Não nulo =
+   * conta já apagada de verdade; o e-mail original está liberado e a
+   * restauração não é mais oferecida. */
+  apagadoDefinitivamenteEm DateTime? @map("apagado_definitivamente_em")
   /** Último login com sucesso (lista de contas inativas do admin).
    * Null nas contas de antes desta coluna: a contagem de inatividade
    * usa `criadoEm` como reserva até o primeiro login registrado. */

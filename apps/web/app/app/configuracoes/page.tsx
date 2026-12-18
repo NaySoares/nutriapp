@@ -2521,9 +2521,11 @@ function SettingsPageContent() {
                         </div>
                         <p className="mt-1 text-[11px] text-[var(--muted)]">
                           Encerra sua conta e desconecta todas as sessões.
-                          Seus dados não são apagados agora: para voltar,
-                          cadastre-se de novo com o mesmo e-mail e escolha
-                          restaurar como estava ou começar do zero.
+                          Seus dados não são apagados agora: você tem 1
+                          ano para voltar, cadastrando-se de novo com o
+                          mesmo e-mail e escolhendo restaurar como estava
+                          ou começar do zero. Passado esse prazo, os
+                          dados são apagados de verdade.
                           {assinatura &&
                           (assinatura.status === 'ativa' ||
                             assinatura.status === 'inadimplente')
@@ -3437,9 +3439,11 @@ function SettingsPageContent() {
                 </h2>
                 <p className="mt-1 text-[11px] leading-relaxed text-[var(--muted)]">
                   Todas as sessões serão desconectadas e o login ficará
-                  bloqueado. Seus dados não são apagados agora: para
-                  voltar, cadastre-se de novo com o mesmo e-mail e
-                  escolha restaurar como estava ou começar do zero.
+                  bloqueado. Seus dados não são apagados agora: você
+                  tem 1 ano para voltar, cadastrando-se de novo com o
+                  mesmo e-mail e escolhendo restaurar como estava ou
+                  começar do zero. Passado esse prazo, os dados são
+                  apagados de verdade.
                   {assinatura &&
                   (assinatura.status === 'ativa' ||
                     assinatura.status === 'inadimplente')
