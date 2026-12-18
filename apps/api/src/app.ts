@@ -151,6 +151,7 @@ export async function buildApp(
     audit: auditService,
     subscriptions: repositories.subscriptions,
     conta: repositories.conta,
+    cobrancaConfigurada: createAsaasHttpGateway().configured,
   }, emails));
 
   const audit = createAuditController(auditService);
@@ -173,6 +174,7 @@ export async function buildApp(
     settings: repositories.settings,
     storage: createS3LogoStorage(),
     audit: auditService,
+    cobrancaConfigurada: createAsaasHttpGateway().configured,
   }));
 
   const patients = createPatientController(createPatientService({
@@ -348,12 +350,14 @@ export async function buildApp(
     lgpd: repositories.lgpd,
   });
 
-  // Somente-leitura da conta restaurada sem assinatura vigente
-  // (decisão de 2026-12-15): recusa mutações nas rotas privadas,
-  // libera leituras e a allowlist (assinar, senha, deletar de novo).
+  // Somente-leitura por assinatura (bloqueio sem pagar, decisão de
+  // 2026-12-18): recusa mutações nas rotas privadas, libera leituras
+  // e a allowlist (assinar, senha, deletar de novo). O bloqueio geral
+  // só vale com o Asaas configurado.
   const contaSomenteLeitura = createContaSomenteLeituraGuard({
     sessions: repositories.sessions,
     nutritionists: repositories.nutritionists,
+    cobrancaConfigurada: createAsaasHttpGateway().configured,
   });
 
   const admin = createAdminController({

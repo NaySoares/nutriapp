@@ -10,11 +10,11 @@ import { EMAIL_SUPORTE } from '../lib/email-suporte';
  *
  * - Assinatura cancelada: avisa e leva para a aba Plano das
  *   Configurações (`/app/configuracoes?aba=Plano`); pode ser fechado.
- * - Conta restaurada somente-leitura (decisão de 2026-12-15): a
- *   conta voltou de uma exclusão sem assinatura vigente e sem novo
- *   teste gratuito — só confere os dados até assinar. O aviso leva
- *   para a aba Plano; fechar mantém a conferência (a API recusa
- *   criar/editar). Só este estado tem imposição.
+ * - Somente-leitura por assinatura (bloqueio sem pagar, decisão de
+ *   2026-12-18): teste vencido, cancelada, sem plano ou atraso além
+ *   da tolerância — só confere os dados até assinar/regularizar. O
+ *   aviso leva para a aba Plano; fechar mantém a conferência (a API
+ *   recusa criar/editar) e o AssinaturaBanner continua em tela.
  * - Conta bloqueada: avisa sem mostrar o motivo do bloqueio (o motivo
  *   fica só no admin e na auditoria) e indica um e-mail de contato do
  *   suporte; só sai para a página inicial pública — não há como
@@ -69,7 +69,7 @@ export function AvisoAcessoModal({
           {bloqueado
             ? 'Sua conta foi bloqueada e você não pode mais usar o sistema.'
             : somenteLeitura
-              ? 'Sua conta foi restaurada, mas a assinatura não está vigente e não há novo período de teste. Você pode conferir seus dados, mas criar e editar só volta depois de assinar um plano.'
+              ? 'Sua assinatura não está vigente. Você pode conferir seus dados, mas criar e editar só volta depois de assinar ou regularizar um plano.'
               : 'Você não possui mais uma assinatura ativa. Regularize sua assinatura para continuar usando todos os recursos do sistema.'}
         </p>
         {bloqueado && (

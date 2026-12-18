@@ -31,6 +31,11 @@ export function createProfileController(service: ProfileService) {
           assinaturaCancelada: false,
           deveTrocarSenha: false,
           somenteLeitura: false,
+          acessoAssinatura: "liberado",
+          motivoSomenteLeitura: null,
+          toleranciaAteEm: null,
+          diasRestantesTolerancia: null,
+          acessoAteEm: null,
         },
       });
     },

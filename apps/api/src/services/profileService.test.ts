@@ -1114,7 +1114,8 @@ describe("profileService.getAcesso", () => {
         trialInicioEm: Date | null;
         trialFimEm: Date | null;
       } | null;
-    } | null
+    } | null,
+    cobrancaConfigurada = false
   ) {
     return createProfileService({
       sessions: sessionsMock(OWNER_ID),
@@ -1123,6 +1124,7 @@ describe("profileService.getAcesso", () => {
       }),
       settings: settingsMock(),
       storage: storageMock(),
+      cobrancaConfigurada,
     });
   }
 
@@ -1171,6 +1173,11 @@ describe("profileService.getAcesso", () => {
       assinaturaCancelada: false,
       deveTrocarSenha: false,
       somenteLeitura: false,
+      acessoAssinatura: "liberado",
+      motivoSomenteLeitura: null,
+      toleranciaAteEm: null,
+      diasRestantesTolerancia: null,
+      acessoAteEm: null,
     });
   });
 
@@ -1190,6 +1197,11 @@ describe("profileService.getAcesso", () => {
       assinaturaCancelada: false,
       deveTrocarSenha: false,
       somenteLeitura: false,
+      acessoAssinatura: "liberado",
+      motivoSomenteLeitura: null,
+      toleranciaAteEm: null,
+      diasRestantesTolerancia: null,
+      acessoAteEm: null,
     });
   });
 
@@ -1212,6 +1224,11 @@ describe("profileService.getAcesso", () => {
       assinaturaCancelada: true,
       deveTrocarSenha: false,
       somenteLeitura: false,
+      acessoAssinatura: "liberado",
+      motivoSomenteLeitura: null,
+      toleranciaAteEm: null,
+      diasRestantesTolerancia: null,
+      acessoAteEm: null,
     });
   });
 
@@ -1229,6 +1246,56 @@ describe("profileService.getAcesso", () => {
       assinaturaCancelada: false,
       deveTrocarSenha: true,
       somenteLeitura: false,
+      acessoAssinatura: "liberado",
+      motivoSomenteLeitura: null,
+      toleranciaAteEm: null,
+      diasRestantesTolerancia: null,
+      acessoAteEm: null,
+    });
+  });
+
+  it("com Asaas configurado, atraso na tolerância e cancelada vão no acesso", async () => {
+    const DIA = 24 * 60 * 60 * 1000;
+    const tolerancia = serviceWithRow(
+      {
+        ...baseRow,
+        assinatura: {
+          planoId: "unico",
+          status: "inadimplente" as const,
+          currentPeriodEnd: new Date(Date.now() - 3 * DIA),
+          cancelAtPeriodEnd: false,
+          cancelamentoMotivo: null,
+          trialInicioEm: null,
+          trialFimEm: null,
+        },
+      },
+      true,
+    );
+    await expect(tolerancia.getAcesso(SESSION_ID)).resolves.toMatchObject({
+      somenteLeitura: false,
+      acessoAssinatura: "tolerancia",
+      diasRestantesTolerancia: 4,
+    });
+
+    const cancelada = serviceWithRow(
+      {
+        ...baseRow,
+        assinatura: {
+          planoId: "unico",
+          status: "cancelada" as const,
+          currentPeriodEnd: null,
+          cancelAtPeriodEnd: false,
+          cancelamentoMotivo: null,
+          trialInicioEm: null,
+          trialFimEm: null,
+        },
+      },
+      true,
+    );
+    await expect(cancelada.getAcesso(SESSION_ID)).resolves.toMatchObject({
+      somenteLeitura: true,
+      acessoAssinatura: "somente_leitura",
+      motivoSomenteLeitura: "cancelada",
     });
   });
 });

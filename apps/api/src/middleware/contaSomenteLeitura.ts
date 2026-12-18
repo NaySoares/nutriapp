@@ -2,23 +2,34 @@ import type { FastifyReply, FastifyRequest } from "fastify";
 import { personaAlvoId } from "../utils/personaHeader.js";
 import type { NutritionistRepository } from "../repositories/nutritionistRepository.js";
 import type { SessionRepository } from "../repositories/sessionRepository.js";
-import { somenteLeituraRestaurada } from "../services/contaEstadoAssinatura.js";
+import {
+  avaliarAcessoAssinatura,
+  cobrancaAsaasConfigurada,
+  mensagemSomenteLeitura,
+} from "../services/acessoAssinatura.js";
 
 /**
- * Somente-leitura da conta restaurada sem assinatura vigente
- * (decisão de 2026-12-15): a conta que voltou de uma exclusão sem
- * período pago/teste/VIP vigente não ganha novo teste gratuito e só
- * confere os dados até assinar — a API recusa mutações e libera as
- * leituras. É uma antecipação do item 6 (imposição de assinatura)
- * restrita a este estado: conta comum com assinatura expirada NÃO é
- * bloqueada aqui.
+ * Somente-leitura por assinatura (bloqueio sem pagar, decisão de
+ * 2026-12-18; unifica a conta restaurada expirada de 2026-12-15):
+ * teste vencido, cancelada ou sem plano só conferem os dados até
+ * assinar; atraso tem 7 dias de tolerância; cancelou com período
+ * pago vigente usa até o fim; cancelamento do admin/VIP é imediato.
+ * O bloqueio geral só vale com o Asaas configurado (a restaurada
+ * sem assinatura vigente continua somente leitura mesmo sem ele).
+ * A regra por estado fica em services/acessoAssinatura.ts.
  *
- * Allowlist de mutações que continuam liberadas: assinar/pagar
- * (checkout, portal e forma de pagamento), cadastrar o CPF/endereço
- * para conseguir assinar (/me/cadastro — sem CPF o Asaas recusa a
- * cobrança), trocar a senha, encerrar outras sessões, pedir troca de
- * e-mail e deletar a conta de novo — nada disso cria/edita dado do
- * consultório.
+ * A API recusa mutações de verdade (403 `CONTA_SOMENTE_LEITURA`,
+ * mensagem em pt-BR) e libera as leituras. Allowlist de mutações
+ * que continuam liberadas: assinar/pagar (checkout, portal e forma
+ * de pagamento), cadastrar o CPF/endereço para conseguir assinar
+ * (/me/cadastro — sem CPF o Asaas recusa a cobrança), trocar a
+ * senha, encerrar outras sessões, pedir troca de e-mail e deletar
+ * a conta — nada disso cria/edita dado do consultório.
+ *
+ * Administrador não é bloqueado na própria conta (não tem
+ * assinatura) e as rotas /admin nem passam por este guard. Em modo
+ * persona vale o estado do alvo: o admin também não edita em nome
+ * de uma conta somente-leitura.
  */
 const MUTACOES_LIBERADAS = [
   "/me/subscription/checkout",
@@ -38,9 +49,12 @@ const MUTACOES_LIBERADAS = [
 export function createContaSomenteLeituraGuard({
   sessions,
   nutritionists,
+  cobrancaConfigurada = cobrancaAsaasConfigurada(),
 }: {
   sessions: SessionRepository;
   nutritionists: NutritionistRepository;
+  /** False sem ASAAS_API_KEY: sem cobrança, sem bloqueio geral. */
+  cobrancaConfigurada?: boolean;
 }) {
   return async function contaSomenteLeituraGuard(
     request: FastifyRequest,
@@ -52,8 +66,7 @@ export function createContaSomenteLeituraGuard({
     if (MUTACOES_LIBERADAS.includes(path)) return;
     if (!request.authSession) return;
 
-    // Em persona, o estado que vale é o do alvo (o admin também não
-    // edita em nome de uma conta somente-leitura). Persona inválida
+    // Em persona, o estado que vale é o do alvo. Persona inválida
     // continua sendo recusada pelos serviços, como antes.
     const personaAlvo = personaAlvoId(request);
     const donoId = personaAlvo
@@ -63,12 +76,19 @@ export function createContaSomenteLeituraGuard({
 
     const row = await nutritionists.findWithSubscription(donoId);
     if (!row || row.deletadoEm) return;
-    if (!somenteLeituraRestaurada(row.restauradaEm, row.assinatura)) return;
+    const acesso = avaliarAcessoAssinatura({
+      papel: row.papel,
+      restauradaEm: row.restauradaEm,
+      assinatura: row.assinatura,
+      cobrancaConfigurada,
+    });
+    if (!acesso.somenteLeitura) return;
 
     return reply.status(403).send({
       codigo: "CONTA_SOMENTE_LEITURA",
-      mensagem:
-        "Sua conta restaurada está somente para conferência até você assinar um plano. Assine em Configurações > Plano para voltar a criar e editar.",
+      mensagem: mensagemSomenteLeitura(acesso.motivo),
+      motivo: acesso.motivo,
+      toleranciaAteEm: acesso.toleranciaAteEm?.toISOString() ?? null,
     });
   };
 }

@@ -8,7 +8,11 @@ import { ChangePasswordInput, DEFAULT_SETTINGS, NutritionistUpdate, SettingsUpda
 import type { AuditRecorder } from "./auditService.js";
 import { descreverAlteracoesConfiguracoes } from "./auditDetails.js";
 import { resolvePersonaOwner, comDetalhesPersona } from "./personaService.js";
-import { somenteLeituraRestaurada } from "./contaEstadoAssinatura.js";
+import {
+  acessoAssinaturaParaResposta,
+  avaliarAcessoAssinatura,
+  cobrancaAsaasConfigurada,
+} from "./acessoAssinatura.js";
 
 const MAX_LOGO_BYTES = 5 * 1024 * 1024;
 const allowedTypes = new Map([
@@ -169,6 +173,9 @@ type ProfileServiceDependencies = {
   storage?: LogoStorage;
   // Opcional: sem ele o serviço funciona, só não registra auditoria.
   audit?: AuditRecorder;
+  // Opcional: sem ele vale a presença da chave do Asaas no ambiente
+  // (bloqueio sem pagar só com a cobrança configurada).
+  cobrancaConfigurada?: boolean;
 };
 
 export function createProfileService({
@@ -177,6 +184,7 @@ export function createProfileService({
   settings,
   storage = createS3LogoStorage(),
   audit,
+  cobrancaConfigurada = cobrancaAsaasConfigurada(),
 }: ProfileServiceDependencies) {
   return {
     // Espelho do modo persona (ver docs/decisoes.md): com o header, o
@@ -195,12 +203,14 @@ export function createProfileService({
     // GET /me a cada carregamento do app logado. O bloqueio vale mesmo
     // com sessão válida — a sessão de um usuário bloqueado é revogada
     // no bloqueio, e este é o segundo portão (corrida ou sessão antiga).
-    async getAcesso(sessionId: string, personaAlvoId?: string | null): Promise<{
-      bloqueado: boolean;
-      assinaturaCancelada: boolean;
-      deveTrocarSenha: boolean;
-      somenteLeitura: boolean;
-    } | null> {
+    async getAcesso(sessionId: string, personaAlvoId?: string | null): Promise<
+      | ({
+          bloqueado: boolean;
+          assinaturaCancelada: boolean;
+          deveTrocarSenha: boolean;
+        } & ReturnType<typeof acessoAssinaturaParaResposta>)
+      | null
+    > {
       const dono = await resolvePersonaOwner({ sessions, nutritionists }, sessionId, personaAlvoId);
       if (!dono.success) return null;
       const nutritionistId = dono.ownerId;
@@ -210,13 +220,17 @@ export function createProfileService({
         bloqueado: row.bloqueadoEm !== null,
         assinaturaCancelada: row.assinatura?.status === "cancelada",
         deveTrocarSenha: row.deveTrocarSenhaEm !== null,
-        // Conta restaurada sem assinatura vigente: somente-leitura
-        // até assinar (decisão de 2026-12-15, só este estado). Em
-        // persona vale o estado do alvo, para o admin ver o mesmo
-        // aviso (as mutações em nome dele também são recusadas).
-        somenteLeitura: somenteLeituraRestaurada(
-          row.restauradaEm,
-          row.assinatura,
+        // Somente-leitura por assinatura (bloqueio sem pagar,
+        // decisão de 2026-12-18): estado, motivo e tolerância para
+        // o aviso em tela. Em persona vale o estado do alvo (as
+        // mutações em nome dele também são recusadas no guard).
+        ...acessoAssinaturaParaResposta(
+          avaliarAcessoAssinatura({
+            papel: row.papel,
+            restauradaEm: row.restauradaEm,
+            assinatura: row.assinatura,
+            cobrancaConfigurada,
+          }),
         ),
       };
     },

@@ -1,11 +1,14 @@
-import { User } from "@salgaapp/shared";
+import { AcessoUsuario, User } from "@salgaapp/shared";
 import { create } from "zustand";
 
 type AuthStore = {
   user: User | null;
   isAuthenticated: boolean;
+  /** Acesso pela assinatura (GET /me), para o aviso em tela. */
+  acesso: AcessoUsuario | null;
 
   setUser: (user: User) => void;
+  setAcesso: (acesso: AcessoUsuario | null) => void;
   updateUser: (data: Partial<User>) => void;
   clearUser: () => void;
 };
@@ -13,12 +16,15 @@ type AuthStore = {
 export const useAuthStore = create<AuthStore>((set) => ({
   user: null,
   isAuthenticated: false,
+  acesso: null,
 
   setUser: (user) =>
     set({
       user,
       isAuthenticated: true,
     }),
+
+  setAcesso: (acesso) => set({ acesso }),
 
   updateUser: (data) =>
     set((state) => ({
@@ -29,5 +35,6 @@ export const useAuthStore = create<AuthStore>((set) => ({
     set({
       user: null,
       isAuthenticated: false,
+      acesso: null,
     }),
 }));
