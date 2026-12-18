@@ -17,12 +17,13 @@ function ehBloqueio(reason: unknown): boolean {
 export function AuthBoundary({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
-  // Modal de acesso (ver docs/decisoes.md): assinatura cancelada avisa
-  // e leva para a aba Plano; conta bloqueada só sai para a página
-  // pública. O /me é lido a cada carregamento do app logado, então o
-  // bloqueio vale mesmo com uma sessão que ainda parecia válida.
+  // Modal de acesso (ver docs/decisoes.md): conta somente-leitura por
+  // assinatura avisa e leva para a aba Plano; conta bloqueada só sai
+  // para a página pública. O /me é lido a cada carregamento do app
+  // logado, então o bloqueio vale mesmo com uma sessão que ainda
+  // parecia válida. Tolerância/cancelamento agendado não abrem modal:
+  // o aviso permanente é o AssinaturaBanner.
   const [aviso, setAviso] = useState<
-    | { tipo: "sem-assinatura" }
     | { tipo: "somente-leitura" }
     | { tipo: "bloqueado" }
     | null
@@ -53,17 +54,17 @@ export function AuthBoundary({ children }: { children: React.ReactNode }) {
       .then(({ nutricionista, acesso }) => {
         if (ignore) return;
         useAuthStore.getState().setUser(nutricionista);
+        useAuthStore.getState().setAcesso(acesso);
         if (acesso.somenteLeitura) {
-          // Conta restaurada sem assinatura vigente (decisão de
-          // 2026-12-15): ao entrar, vai para a área de assinaturas;
-          // o restante fica somente para conferência (a API recusa
-          // mutações). Não redireciona quem já está nas configurações.
+          // Somente-leitura por assinatura (bloqueio sem pagar,
+          // decisão de 2026-12-18): ao entrar, vai para a área de
+          // assinaturas; o restante fica somente para conferência
+          // (a API recusa mutações). Não redireciona quem já está
+          // nas configurações.
           setAviso({ tipo: "somente-leitura" });
           if (!pathname?.startsWith("/app/configuracoes")) {
             router.replace("/app/configuracoes?aba=Plano");
           }
-        } else if (acesso.assinaturaCancelada) {
-          setAviso({ tipo: "sem-assinatura" });
         }
         if (acesso.deveTrocarSenha) {
           setTrocaObrigatoria(true);
@@ -86,12 +87,6 @@ export function AuthBoundary({ children }: { children: React.ReactNode }) {
   return (
     <>
       {children}
-      {aviso?.tipo === "sem-assinatura" && (
-        <AvisoAcessoModal
-          tipo="sem-assinatura"
-          onFechar={() => setAviso(null)}
-        />
-      )}
       {aviso?.tipo === "somente-leitura" && (
         <AvisoAcessoModal
           tipo="somente-leitura"

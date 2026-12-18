@@ -3,7 +3,11 @@ import { createHash, createHmac, randomBytes } from "node:crypto";
 import { DURACAO_TESTE_DIAS } from "@salgaapp/shared";
 import type { AccountRestoreEmail, ExistingAccountNoticeEmail, PasswordResetEmail, VerificationEmail } from "../email.js";
 import type { ContaRepository } from "../repositories/contaRepository.js";
-import { somenteLeituraRestaurada } from "./contaEstadoAssinatura.js";
+import {
+  acessoAssinaturaParaResposta,
+  avaliarAcessoAssinatura,
+  cobrancaAsaasConfigurada,
+} from "./acessoAssinatura.js";
 import { NutritionistRepository } from "../repositories/nutritionistRepository.js";
 import type {
   AuthSessionRepository,
@@ -52,8 +56,7 @@ export type LoginResult =
         bloqueado: boolean;
         assinaturaCancelada: boolean;
         deveTrocarSenha: boolean;
-        somenteLeitura: boolean;
-      };
+      } & ReturnType<typeof acessoAssinaturaParaResposta>;
     };
 
 export type AuthEmailSenders = {
@@ -118,6 +121,9 @@ type AuthServiceDependencies = {
   // Opcional: sem ele, cadastro com e-mail de conta deletada cai no
   // aviso genérico ao dono (produção sempre passa — ver app.ts).
   conta?: Pick<ContaRepository, "createRestauracao">;
+  // Opcional: sem ele vale a presença da chave do Asaas no ambiente
+  // (bloqueio sem pagar só com a cobrança configurada).
+  cobrancaConfigurada?: boolean;
   /**
    * Limites por conta (e-mail alvo), complementares ao limite por IP
    * das rotas — ver accountRateLimit.ts. Injetáveis para os testes
@@ -130,7 +136,7 @@ type AuthServiceDependencies = {
   };
 };
 
-export function createAuthService({ nutritionists, sessions, passwordResets, emailVerifications, audit, subscriptions, conta, accountLimits }: AuthServiceDependencies, { sendResetEmail, sendVerificationEmail, sendExistingAccountEmail, sendAccountRestoreEmail }: AuthEmailSenders) {
+export function createAuthService({ nutritionists, sessions, passwordResets, emailVerifications, audit, subscriptions, conta, cobrancaConfigurada = cobrancaAsaasConfigurada(), accountLimits }: AuthServiceDependencies, { sendResetEmail, sendVerificationEmail, sendExistingAccountEmail, sendAccountRestoreEmail }: AuthEmailSenders) {
   const loginLimit = accountLimits?.login ?? new AccountRateLimiter(LOGIN_ACCOUNT_LIMIT);
   const forgotLimit = accountLimits?.forgotPassword ?? new AccountRateLimiter(EMAIL_ACCOUNT_LIMIT);
   const resendLimit = accountLimits?.resendVerification ?? new AccountRateLimiter(EMAIL_ACCOUNT_LIMIT);
@@ -338,11 +344,23 @@ export function createAuthService({ nutritionists, sessions, passwordResets, ema
           // e o usuário só usa o sistema depois de criar uma senha
           // própria (ver docs/decisoes.md).
           deveTrocarSenha: nutricionista.deveTrocarSenhaEm !== null,
-          // Conta restaurada sem assinatura vigente: somente-leitura
-          // até assinar (decisão de 2026-12-15, só este estado).
-          somenteLeitura: somenteLeituraRestaurada(
-            nutricionista.restauradaEm,
-            nutricionista.assinatura,
+          // Somente-leitura por assinatura (bloqueio sem pagar,
+          // decisão de 2026-12-18): estado, motivo e tolerância
+          // para o aviso em tela; a API recusa as mutações no guard.
+          ...acessoAssinaturaParaResposta(
+            avaliarAcessoAssinatura({
+              papel: nutricionista.papel,
+              restauradaEm: nutricionista.restauradaEm,
+              assinatura: nutricionista.assinatura
+                ? {
+                    ...nutricionista.assinatura,
+                    cobrancaVencidaEm:
+                      nutricionista.assinatura.cobrancas?.[0]?.vencimento ??
+                      null,
+                  }
+                : null,
+              cobrancaConfigurada,
+            }),
           ),
         },
       };

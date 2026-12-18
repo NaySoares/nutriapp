@@ -120,7 +120,8 @@ describe("AuthBoundary", () => {
     expect(screen.getByText("conteúdo")).toBeInTheDocument();
   });
 
-  it("mostra o modal da assinatura quando o /me diz que ela está cancelada", async () => {
+  it("cancelamento agendado não abre modal e guarda o acesso para o banner", async () => {
+    pathnameMock.atual = "/app/dashboard";
     apiMock.apiRequest.mockResolvedValue({
       nutricionista: user,
       acesso: {
@@ -128,6 +129,11 @@ describe("AuthBoundary", () => {
         assinaturaCancelada: true,
         deveTrocarSenha: false,
         somenteLeitura: false,
+        acessoAssinatura: "cancelamento_agendado",
+        motivoSomenteLeitura: null,
+        toleranciaAteEm: null,
+        diasRestantesTolerancia: null,
+        acessoAteEm: "2027-01-10T00:00:00.000Z",
       },
     });
 
@@ -137,25 +143,29 @@ describe("AuthBoundary", () => {
       </AuthBoundary>,
     );
 
-    expect(await screen.findByText("Assinatura cancelada")).toBeInTheDocument();
-    expect(
-      screen.getByText(/não possui mais uma assinatura ativa/)
-    ).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole("button", { name: "Ver assinatura" }));
-    expect(routerPushMock).toHaveBeenCalledWith(
-      "/app/configuracoes?aba=Plano"
+    await waitFor(() =>
+      expect(useAuthStore.getState().acesso?.acessoAssinatura).toBe(
+        "cancelamento_agendado",
+      ),
     );
+    expect(screen.queryByText("Assinatura cancelada")).not.toBeInTheDocument();
+    expect(routerReplaceMock).not.toHaveBeenCalled();
   });
 
-  it("fecha o modal da assinatura com Continuar", async () => {
+  it("tolerância de atraso não abre modal nem redireciona", async () => {
+    pathnameMock.atual = "/app/dashboard";
     apiMock.apiRequest.mockResolvedValue({
       nutricionista: user,
       acesso: {
         bloqueado: false,
-        assinaturaCancelada: true,
+        assinaturaCancelada: false,
         deveTrocarSenha: false,
         somenteLeitura: false,
+        acessoAssinatura: "tolerancia",
+        motivoSomenteLeitura: null,
+        toleranciaAteEm: "2026-12-22T00:00:00.000Z",
+        diasRestantesTolerancia: 4,
+        acessoAteEm: null,
       },
     });
 
@@ -165,11 +175,13 @@ describe("AuthBoundary", () => {
       </AuthBoundary>,
     );
 
-    expect(await screen.findByText("Assinatura cancelada")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
     await waitFor(() =>
-      expect(screen.queryByText("Assinatura cancelada")).not.toBeInTheDocument()
+      expect(useAuthStore.getState().acesso?.diasRestantesTolerancia).toBe(4),
     );
+    expect(
+      screen.queryByText("Conta somente para conferência"),
+    ).not.toBeInTheDocument();
+    expect(routerReplaceMock).not.toHaveBeenCalled();
   });
 
   it("mostra o modal de bloqueio sem o motivo quando o /me responde 403", async () => {
@@ -299,7 +311,7 @@ describe("AuthBoundary", () => {
   });
 
 
-  it("conta restaurada somente-leitura: modal e ida para Configurações > Plano", async () => {
+  it("somente-leitura por assinatura: modal e ida para Configurações > Plano", async () => {
     pathnameMock.atual = "/app/dashboard";
     apiMock.apiRequest.mockResolvedValue({
       nutricionista: user,

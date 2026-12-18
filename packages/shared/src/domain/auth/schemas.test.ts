@@ -16,6 +16,11 @@ describe("acesso do usuário — login e /me", () => {
         assinaturaCancelada: false,
         deveTrocarSenha: false,
         somenteLeitura: false,
+        acessoAssinatura: "liberado",
+        motivoSomenteLeitura: null,
+        toleranciaAteEm: null,
+        diasRestantesTolerancia: null,
+        acessoAteEm: null,
       }).success
     ).toBe(true);
   });
@@ -26,6 +31,11 @@ describe("acesso do usuário — login e /me", () => {
       assinaturaCancelada: false,
       deveTrocarSenha: false,
       somenteLeitura: false,
+      acessoAssinatura: "liberado",
+      motivoSomenteLeitura: null,
+      toleranciaAteEm: null,
+      diasRestantesTolerancia: null,
+      acessoAteEm: null,
     });
     expect(parsed.success).toBe(true);
     if (parsed.success) {
@@ -34,6 +44,11 @@ describe("acesso do usuário — login e /me", () => {
         assinaturaCancelada: false,
         deveTrocarSenha: false,
         somenteLeitura: false,
+        acessoAssinatura: "liberado",
+        motivoSomenteLeitura: null,
+        toleranciaAteEm: null,
+        diasRestantesTolerancia: null,
+        acessoAteEm: null,
       });
     }
   });
@@ -45,6 +60,11 @@ describe("acesso do usuário — login e /me", () => {
         assinaturaCancelada: true,
         deveTrocarSenha: false,
         somenteLeitura: false,
+        acessoAssinatura: "liberado",
+        motivoSomenteLeitura: null,
+        toleranciaAteEm: null,
+        diasRestantesTolerancia: null,
+        acessoAteEm: null,
       }).success
     ).toBe(true);
 
@@ -54,8 +74,40 @@ describe("acesso do usuário — login e /me", () => {
         assinaturaCancelada: false,
         deveTrocarSenha: true,
         somenteLeitura: false,
+        acessoAssinatura: "liberado",
+        motivoSomenteLeitura: null,
+        toleranciaAteEm: null,
+        diasRestantesTolerancia: null,
+        acessoAteEm: null,
       }).success
     ).toBe(true);
+  });
+
+  it("aceita tolerância e somente-leitura do bloqueio sem pagar", () => {
+    const tolerancia = acessoUsuarioSchema.safeParse({
+      bloqueado: false,
+      assinaturaCancelada: false,
+      deveTrocarSenha: false,
+      somenteLeitura: false,
+      acessoAssinatura: "tolerancia",
+      motivoSomenteLeitura: null,
+      toleranciaAteEm: "2026-12-22T00:00:00.000Z",
+      diasRestantesTolerancia: 4,
+      acessoAteEm: null,
+    });
+    expect(tolerancia.success).toBe(true);
+    const somenteLeitura = acessoUsuarioSchema.safeParse({
+      bloqueado: false,
+      assinaturaCancelada: true,
+      deveTrocarSenha: false,
+      somenteLeitura: true,
+      acessoAssinatura: "somente_leitura",
+      motivoSomenteLeitura: "cancelada",
+      toleranciaAteEm: null,
+      diasRestantesTolerancia: null,
+      acessoAteEm: null,
+    });
+    expect(somenteLeitura.success).toBe(true);
   });
 
   it("valida a resposta do login com o acesso", () => {
@@ -73,6 +125,11 @@ describe("acesso do usuário — login e /me", () => {
           assinaturaCancelada: true,
           deveTrocarSenha: false,
           somenteLeitura: false,
+          acessoAssinatura: "liberado",
+          motivoSomenteLeitura: null,
+          toleranciaAteEm: null,
+          diasRestantesTolerancia: null,
+          acessoAteEm: null,
         },
       }).success
     ).toBe(true);
@@ -110,6 +167,11 @@ describe("acesso do usuário — login e /me", () => {
           assinaturaCancelada: false,
           deveTrocarSenha: false,
           somenteLeitura: false,
+          acessoAssinatura: "liberado",
+          motivoSomenteLeitura: null,
+          toleranciaAteEm: null,
+          diasRestantesTolerancia: null,
+          acessoAteEm: null,
         },
       }).success
     ).toBe(true);

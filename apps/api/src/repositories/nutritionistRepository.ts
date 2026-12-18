@@ -29,6 +29,15 @@ const adminUserSelect = {
       cancelamentoMotivo: true,
       trialInicioEm: true,
       trialFimEm: true,
+      atualizadoEm: true,
+      // Cobrança vencida mais antiga: data do atraso para a
+      // tolerância de 7 dias do bloqueio sem pagar.
+      cobrancas: {
+        where: { status: "vencida" },
+        orderBy: { vencimento: "asc" },
+        take: 1,
+        select: { vencimento: true },
+      },
     },
   },
 } as const;
@@ -69,6 +78,10 @@ export type AdminUserRow = {
     /** Início/fim do teste gratuito (só quando status = teste). */
     trialInicioEm: Date | null;
     trialFimEm: Date | null;
+    /** Última atualização da linha (reserva para datar o atraso). */
+    atualizadoEm?: Date | null;
+    /** Vencimento da cobrança vencida mais antiga, quando registrada. */
+    cobrancaVencidaEm?: Date | null;
   } | null;
 };
 
@@ -128,6 +141,8 @@ function toAdminUserRow(row: AdminUserRowDb): AdminUserRow {
           cancelamentoMotivo: row.assinatura.cancelamentoMotivo,
           trialInicioEm: row.assinatura.trialInicioEm,
           trialFimEm: row.assinatura.trialFimEm,
+          atualizadoEm: row.assinatura.atualizadoEm,
+          cobrancaVencidaEm: row.assinatura.cobrancas?.[0]?.vencimento ?? null,
         }
       : null,
   };
@@ -218,6 +233,13 @@ export function createNutritionistRepository(db: Db) {
               currentPeriodEnd: true,
               trialFimEm: true,
               cancelAtPeriodEnd: true,
+              atualizadoEm: true,
+              cobrancas: {
+                where: { status: "vencida" },
+                orderBy: { vencimento: "asc" },
+                take: 1,
+                select: { vencimento: true },
+              },
             },
           },
         },

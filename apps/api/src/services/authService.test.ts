@@ -613,6 +613,11 @@ describe("authService.login", () => {
       assinaturaCancelada: false,
       deveTrocarSenha: false,
       somenteLeitura: false,
+      acessoAssinatura: "liberado",
+      motivoSomenteLeitura: null,
+      toleranciaAteEm: null,
+      diasRestantesTolerancia: null,
+      acessoAteEm: null,
     });
   });
 
@@ -654,6 +659,11 @@ describe("authService.login", () => {
       assinaturaCancelada: false,
       deveTrocarSenha: true,
       somenteLeitura: false,
+      acessoAssinatura: "liberado",
+      motivoSomenteLeitura: null,
+      toleranciaAteEm: null,
+      diasRestantesTolerancia: null,
+      acessoAteEm: null,
     });
   });
 
@@ -750,7 +760,7 @@ describe("authService.login", () => {
             ultimoLoginEm: null,
             restauradaEm: null,
             emailVerificadoEm: new Date(),
-            assinatura: { status: "cancelada" as const, currentPeriodEnd: null, trialFimEm: null, cancelAtPeriodEnd: false },
+            assinatura: { status: "cancelada" as const, currentPeriodEnd: null, trialFimEm: null, cancelAtPeriodEnd: false, atualizadoEm: new Date(), cobrancas: [] },
           }),
         }),
         sessions: sessionsMock(),
@@ -770,6 +780,11 @@ describe("authService.login", () => {
       assinaturaCancelada: true,
       deveTrocarSenha: false,
       somenteLeitura: false,
+      acessoAssinatura: "liberado",
+      motivoSomenteLeitura: null,
+      toleranciaAteEm: null,
+      diasRestantesTolerancia: null,
+      acessoAteEm: null,
     });
     expect(result.session.id).toBe(SESSION_ID);
   });

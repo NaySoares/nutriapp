@@ -4,6 +4,7 @@ import { SideBar } from "../../components/layout/sidebar";
 import { useEffect, useState } from "react";
 import { HeaderApp } from "../../components/layout/header";
 import { PersonaBanner } from "../../components/layout/persona-banner";
+import { AssinaturaBanner } from "../../components/layout/assinatura-banner";
 import { Toaster } from "sonner";
 import { AuthBoundary } from "../../components/auth-boundary";
 import { ModalHost } from "../../components/ui/modal/modal-host";
@@ -44,6 +45,7 @@ export default function AppLayout({ children }: Readonly<{ children: React.React
         <div>
           <HeaderApp onMenuClick={() => setSidebarOpen(!sidebarOpen)} />
           <PersonaBanner />
+          <AssinaturaBanner />
           {children}
         </div>
       </AuthBoundary>

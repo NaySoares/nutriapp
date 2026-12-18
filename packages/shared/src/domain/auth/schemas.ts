@@ -73,15 +73,39 @@ export const acessoUsuarioSchema = z.object({
   assinaturaCancelada: z.boolean(),
   deveTrocarSenha: z.boolean(),
   /**
-   * Conta restaurada/reiniciada depois de deletada e sem assinatura
-   * vigente (decisão de 2026-12-15): somente-leitura para conferência
-   * até assinar, sem novo teste gratuito — o web leva para
-   * Configurações > Plano e a API recusa mutações. Só este estado tem
-   * imposição; os demais usuários seguem sem bloqueio por assinatura
-   * (item 6 da categoria pagamento). Default false para respostas de
-   * uma API anterior a esta PR não quebrarem o web.
+   * Somente-leitura por assinatura (bloqueio sem pagar, decisão de
+   * 2026-12-18, unificando a conta restaurada expirada de
+   * 2026-12-15): teste vencido, cancelada ou sem plano só conferem
+   * os dados até assinar — o web leva para Configurações > Plano e
+   * a API recusa mutações. Atraso tem 7 dias de tolerância e
+   * cancelamento com período pago vigente vale até o fim (ver
+   * `acessoAssinatura`). O bloqueio geral só vale com o Asaas
+   * configurado.
    */
   somenteLeitura: z.boolean(),
+  /** Estado do acesso pela assinatura, para o aviso em tela. */
+  acessoAssinatura: z.enum([
+    "liberado",
+    "tolerancia",
+    "somente_leitura",
+    "cancelamento_agendado",
+  ]),
+  /** Motivo do somente-leitura (null fora dele), para o texto do aviso. */
+  motivoSomenteLeitura: z
+    .enum([
+      "sem_plano",
+      "teste_expirado",
+      "cancelada",
+      "atraso",
+      "restaurada_sem_assinatura",
+    ])
+    .nullable(),
+  /** Fim da tolerância do atraso (ISO), null fora dela. */
+  toleranciaAteEm: z.string().nullable(),
+  /** Dias de tolerância restantes, null fora dela. */
+  diasRestantesTolerancia: z.number().int().nullable(),
+  /** Acesso normal até esta data no cancelamento agendado (ISO). */
+  acessoAteEm: z.string().nullable(),
 });
 
 export type AcessoUsuario = z.infer<typeof acessoUsuarioSchema>;
