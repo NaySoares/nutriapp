@@ -644,3 +644,135 @@ export async function sendAccountRestoreEmail({
     ...montarEmailRestauracaoConta(link, emailSuporte()),
   });
 }
+
+/**
+ * Pedidos de direitos LGPD (ver docs/decisoes.md): o pedido aberto
+ * na aba "Termos e direitos" avisa o admin no e-mail de suporte
+ * (EMAIL_SUPORTE — o canal do encarregado AxiosLab) e a avaliação
+ * responde ao e-mail cadastrado do usuário. A exportação confirmada
+ * anexa os dados em JSON nesse mesmo e-mail de resposta.
+ */
+export type PedidoLgpdAdminEmail = {
+  nome: string;
+  email: string;
+  tipo: "exclusao" | "exportacao";
+};
+
+const ROTULO_PEDIDO_LGPD: Record<PedidoLgpdAdminEmail["tipo"], string> = {
+  exclusao: "exclusão da conta",
+  exportacao: "resgate das informações",
+};
+
+export function montarEmailPedidoLgpdAdmin(
+  input: PedidoLgpdAdminEmail,
+  adminLink: string,
+  suporte: string
+): EmailTransacionalMontado {
+  const rotulo = ROTULO_PEDIDO_LGPD[input.tipo];
+  const { html, texto } = montarEmailTemplate({
+    titulo: "Novo pedido LGPD para avaliar",
+    preheader: `${input.nome} pediu ${rotulo} pelo SalgaApp.`,
+    paragrafos: [
+      `${input.nome} (${input.email}) abriu um pedido de ${rotulo} em Configurações > Termos e direitos.`,
+      "Avalie o pedido na administração, aba Pedidos LGPD. A resposta será enviada ao e-mail cadastrado do usuário.",
+    ],
+    acao: { rotulo: "Abrir a administração", url: adminLink },
+    motivo:
+      "Você recebeu este e-mail porque um usuário abriu um pedido de direitos LGPD no SalgaApp e este é o e-mail de suporte/encarregado.",
+    suporte,
+  });
+  return {
+    subject: `Pedido LGPD de ${rotulo} — SalgaApp`,
+    text: texto,
+    html,
+  };
+}
+
+export async function sendPedidoLgpdAdminEmail(
+  input: PedidoLgpdAdminEmail
+): Promise<void> {
+  const adminLink = `${appUrl()}/app/admin`;
+  await sendEmail({
+    to: emailSuporte(),
+    ...montarEmailPedidoLgpdAdmin(input, adminLink, emailSuporte()),
+  });
+}
+
+export type PedidoLgpdRespostaEmail = {
+  to: string;
+  nome: string;
+  tipo: "exclusao" | "exportacao";
+  acao: "confirmar" | "recusar";
+  observacao?: string | null;
+  /** Dados exportados em JSON (só na exportação confirmada). */
+  dadosExportados?: Buffer;
+};
+
+export function montarEmailPedidoLgpdResposta(
+  input: Omit<PedidoLgpdRespostaEmail, "to" | "dadosExportados">,
+  suporte: string
+): EmailTransacionalMontado {
+  const primeiroNome = input.nome.trim().split(/\s+/)[0] ?? "";
+  const rotulo = ROTULO_PEDIDO_LGPD[input.tipo];
+  const paragrafos =
+    input.acao === "recusar"
+      ? [
+          `Olá, ${primeiroNome}! Avaliamos seu pedido de ${rotulo} e ele não foi confirmado.`,
+          `Motivo: ${input.observacao ?? ""}`,
+          "Se tiver dúvidas ou quiser fazer um novo pedido, fale com o suporte ou use Configurações > Termos e direitos.",
+        ]
+      : input.tipo === "exclusao"
+        ? [
+            `Olá, ${primeiroNome}! Seu pedido de exclusão foi confirmado e sua conta no SalgaApp foi encerrada, com todas as sessões desconectadas.`,
+            "Seus dados ficam guardados por 1 ano para você poder restaurar a conta como estava, cadastrando-se de novo com este mesmo e-mail. Depois desse prazo, eles são apagados de verdade. Registros financeiros e de auditoria são mantidos por 5 anos de forma anonimizada.",
+          ]
+        : [
+            `Olá, ${primeiroNome}! Seu pedido de resgate das informações foi confirmado.`,
+            "Suas informações estão no arquivo em anexo neste e-mail, em formato JSON. Guarde o arquivo em local seguro: ele contém dados do seu consultório, inclusive de pacientes.",
+          ];
+  const { html, texto } = montarEmailTemplate({
+    titulo:
+      input.acao === "recusar"
+        ? "Resposta ao seu pedido"
+        : input.tipo === "exclusao"
+          ? "Sua conta foi encerrada"
+          : "Suas informações do SalgaApp",
+    preheader:
+      input.acao === "recusar"
+        ? `Resposta ao seu pedido de ${rotulo}.`
+        : input.tipo === "exclusao"
+          ? "Sua conta no SalgaApp foi encerrada a seu pedido."
+          : "Suas informações do SalgaApp estão em anexo.",
+    paragrafos,
+    motivo: `Você recebeu este e-mail porque pediu ${rotulo} em Configurações > Termos e direitos no SalgaApp.`,
+    suporte,
+  });
+  return {
+    subject:
+      input.acao === "recusar"
+        ? "Resposta ao seu pedido — SalgaApp"
+        : input.tipo === "exclusao"
+          ? "Sua conta no SalgaApp foi encerrada"
+          : "Suas informações do SalgaApp",
+    text: texto,
+    html,
+  };
+}
+
+export async function sendPedidoLgpdRespostaEmail(
+  input: PedidoLgpdRespostaEmail
+): Promise<void> {
+  await sendEmail({
+    to: input.to,
+    ...montarEmailPedidoLgpdResposta(input, emailSuporte()),
+    attachments: input.dadosExportados
+      ? [
+          {
+            filename: "salgaapp-minhas-informacoes.json",
+            contentType: "application/json",
+            content: input.dadosExportados,
+          },
+        ]
+      : undefined,
+  });
+}

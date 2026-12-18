@@ -1,11 +1,16 @@
 "use client";
 import { useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { meResponseSchema, type MeResponse } from "@salgaapp/shared";
+import {
+  meResponseSchema,
+  termosStatusResponseSchema,
+  type MeResponse,
+} from "@salgaapp/shared";
 import { ApiError, apiRequest, setSessionExpiredHandler } from "../lib/api";
 import { useAuthStore } from "../stores/auth-store";
 import { AvisoAcessoModal } from "./acesso-modal";
 import { TrocaSenhaObrigatoriaModal } from "./troca-senha-obrigatoria-modal";
+import { ConsentimentoModal } from "./consentimento-modal";
 
 /** Resposta 403 USUARIO_BLOQUEADO (sem sessão e sem o motivo). */
 function ehBloqueio(reason: unknown): boolean {
@@ -32,6 +37,34 @@ export function AuthBoundary({ children }: { children: React.ReactNode }) {
   // a senha para a senha padrão e o usuário precisa criar uma senha
   // própria antes de usar o sistema. O modal não fecha sem a troca.
   const [trocaObrigatoria, setTrocaObrigatoria] = useState(false);
+  // Consentimento LGPD (ver docs/decisoes.md): sem o aceite da
+  // versão vigente do termo, o modal obrigatório aparece ao entrar
+  // (primeiro login e cada versão nova) e a API recusa o uso até
+  // consentir — ESC/Sair desloga, não libera.
+  const [consentimentoPendente, setConsentimentoPendente] = useState<
+    string | null
+  >(null);
+
+  useEffect(() => {
+    let ignore = false;
+    apiRequest("/me/termos", {
+      schema: termosStatusResponseSchema,
+      skipPersona: true,
+    })
+      .then((status) => {
+        if (ignore) return;
+        if (status.consentimentoPendente) {
+          setConsentimentoPendente(status.versaoAtual);
+        }
+      })
+      .catch(() => {
+        // Sem sessão ou falha de rede: o fluxo de sessão expirada já
+        // cuida do resto; não mostrar o modal sem confirmação da API.
+      });
+    return () => {
+      ignore = true;
+    };
+  }, []);
 
   useEffect(() => {
     setSessionExpiredHandler(() => router.replace("/login"));
@@ -97,6 +130,12 @@ export function AuthBoundary({ children }: { children: React.ReactNode }) {
       {trocaObrigatoria && (
         <TrocaSenhaObrigatoriaModal
           onConcluido={() => setTrocaObrigatoria(false)}
+        />
+      )}
+      {consentimentoPendente !== null && (
+        <ConsentimentoModal
+          versaoAtual={consentimentoPendente}
+          onConsentido={() => setConsentimentoPendente(null)}
         />
       )}
     </>

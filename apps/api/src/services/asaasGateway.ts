@@ -4,8 +4,20 @@ import type {
   PlanoAssinaturaId,
 } from "@salgaapp/shared";
 
-/** Base da API v3 do Asaas em sandbox (padrão sem ASAAS_API_URL). */
-const ASAAS_SANDBOX_API_URL = "https://sandbox.asaas.com/api/v3";
+/**
+ * Base da API v3 do Asaas em sandbox (padrão sem ASAAS_API_URL).
+ * É a URL atual da documentação (docs.asaas.com): a antiga
+ * `sandbox.asaas.com/api/v3` não é mais a base do ambiente de
+ * testes. Produção é `https://api.asaas.com/v3`, via ASAAS_API_URL.
+ */
+const ASAAS_SANDBOX_API_URL = "https://api-sandbox.asaas.com/v3";
+
+/**
+ * Identificação da aplicação no header `User-Agent`, exigido pelo
+ * Asaas para contas raiz criadas a partir de 13/06/2024
+ * (docs.asaas.com). Vai em todas as chamadas ao gateway.
+ */
+export const ASAAS_USER_AGENT = "SalgaApp";
 
 export type AsaasSubscriptionData = {
   id: string;
@@ -34,7 +46,9 @@ export function readAsaasConfig(
 ): AsaasGatewayConfig {
   return {
     apiKey: env.ASAAS_API_KEY,
-    apiUrl: env.ASAAS_API_URL ?? ASAAS_SANDBOX_API_URL,
+    // Vazia (como vem no .env.example) conta como ausente: sandbox
+    // não exige a variável, só produção precisa dela.
+    apiUrl: env.ASAAS_API_URL?.trim() || ASAAS_SANDBOX_API_URL,
     webhookToken: env.ASAAS_WEBHOOK_TOKEN,
     appUrl: env.APP_URL,
   };
@@ -150,6 +164,15 @@ export function createAsaasHttpGateway(
   const webhookToken = config.webhookToken;
   const apiUrl = config.apiUrl.replace(/\/$/, "");
 
+  /** Headers de toda chamada ao Asaas (chave, identificação e JSON). */
+  function headers(): Record<string, string> {
+    return {
+      access_token: apiKey ?? "",
+      "User-Agent": ASAAS_USER_AGENT,
+      "Content-Type": "application/json",
+    };
+  }
+
   /**
    * Erro da API do Asaas com status e códigos preservados, para o
    * checkout distinguir "cliente guardado foi removido" (recuperável:
@@ -210,10 +233,7 @@ export function createAsaasHttpGateway(
   ): Promise<Record<string, unknown>> {
     const response = await fetchFn(`${apiUrl}${path}`, {
       method,
-      headers: {
-        access_token: apiKey ?? "",
-        "Content-Type": "application/json",
-      },
+      headers: headers(),
       ...(body ? { body: JSON.stringify(body) } : {}),
     });
     const data = (await response.json()) as Record<string, unknown>;
@@ -407,10 +427,7 @@ export function createAsaasHttpGateway(
     async getSubscription(id) {
       const response = await fetchFn(`${apiUrl}/subscriptions/${id}`, {
         method: "GET",
-        headers: {
-          access_token: apiKey ?? "",
-          "Content-Type": "application/json",
-        },
+        headers: headers(),
       });
       if (response.status === 404) return null;
       const data = (await response.json()) as Record<string, unknown>;
@@ -431,10 +448,7 @@ export function createAsaasHttpGateway(
         `${apiUrl}/subscriptions/${subscriptionId}`,
         {
           method: "DELETE",
-          headers: {
-            access_token: apiKey ?? "",
-            "Content-Type": "application/json",
-          },
+          headers: headers(),
         },
       );
       // Já cancelada/inexistente no gateway: nada mais será cobrado.

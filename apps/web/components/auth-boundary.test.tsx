@@ -98,7 +98,49 @@ describe("AuthBoundary", () => {
     await waitFor(() => {
       expect(screen.getByText("conteúdo")).toBeInTheDocument();
     });
-    expect(apiMock.apiRequest).not.toHaveBeenCalled();
+    // /me não é buscado de novo; só a checagem do consentimento
+    // LGPD (/me/termos) roda ao entrar, mesmo com o usuário no store.
+    expect(apiMock.apiRequest).not.toHaveBeenCalledWith(
+      "/me",
+      expect.anything(),
+    );
+    expect(apiMock.apiRequest).toHaveBeenCalledWith(
+      "/me/termos",
+      expect.objectContaining({ schema: expect.anything() }),
+    );
+  });
+
+  it("mostra o modal de consentimento quando o termo está pendente", async () => {
+    apiMock.apiRequest.mockImplementation(async (path: string) => {
+      if (path === "/me/termos") {
+        return {
+          versaoAtual: "1",
+          consentimentoPendente: true,
+          aceite: null,
+        };
+      }
+      return {
+        nutricionista: user,
+        acesso: {
+          bloqueado: false,
+          assinaturaCancelada: false,
+          deveTrocarSenha: false,
+          somenteLeitura: false,
+        },
+      };
+    });
+
+    render(
+      <AuthBoundary>
+        <div>conteúdo</div>
+      </AuthBoundary>,
+    );
+
+    expect(
+      await screen.findByRole("dialog", {
+        name: "Termos de uso e privacidade",
+      }),
+    ).toBeInTheDocument();
   });
 
   it("não desloga quando o /me falha (ex.: rede fora)", async () => {

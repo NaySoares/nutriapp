@@ -78,6 +78,127 @@ export function createAccountService({
   storage,
   sendAccountDeletedEmail,
 }: AccountServiceDependencies) {
+  /**
+   * Encerramento da conta (soft-delete) compartilhado: o próprio
+   * usuário deletando (senha + EXCLUIR) e o admin confirmando um
+   * pedido LGPD de exclusão executam exatamente o mesmo caminho —
+   * cancela a renovação no gateway antes, marca `deletadoEm`,
+   * revoga sessões e audita. `origem` só muda o texto da auditoria
+   * e quem manda o e-mail de encerramento (no pedido LGPD é o
+   * e-mail de resposta do pedido, então aqui não se envia outro).
+   */
+  async function encerrarConta(
+    row: { id: string; nome: string; email: string },
+    origem: "usuario" | "pedido_lgpd",
+  ): Promise<AccountServiceResult<{ status: "ok" }>> {
+    const nutricionistaId = row.id;
+    const assinatura = await subscriptions.findByNutritionistId(
+      nutricionistaId,
+    );
+    const estado = estadoAssinaturaAoDeletar(assinatura);
+
+    // Cancela a renovação no gateway ANTES de deletar: se o Asaas
+    // falhar, a conta continua ativa e nada é perdido — tenta de
+    // novo. Sem gateway configurado, só o registro local.
+    let gatewayCancelado = false;
+    let gatewaySemConfiguracao = false;
+    if (
+      assinatura &&
+      (assinatura.status === "ativa" ||
+        assinatura.status === "inadimplente") &&
+      assinatura.asaasSubscriptionId
+    ) {
+      if (gateway.configured) {
+        try {
+          await gateway.cancelSubscription({
+            subscriptionId: assinatura.asaasSubscriptionId,
+          });
+          gatewayCancelado = true;
+        } catch (error) {
+          console.error(
+            "Falha ao cancelar a renovação no Asaas ao deletar a conta:",
+            error,
+          );
+          await audit?.record({
+            nutricionistaId,
+            acao: "CONTA_DELECAO_FALHA",
+            entidade: "nutricionista",
+            entidadeId: nutricionistaId,
+            sucesso: false,
+            detalhes:
+              "Gateway não cancelou a renovação; a conta não foi excluída",
+          });
+          return {
+            success: false,
+            reason: "GATEWAY_ERRO",
+            mensagem:
+              "Não foi possível cancelar a renovação da assinatura agora, então sua conta não foi excluída. Tente novamente em alguns minutos.",
+          };
+        }
+      } else {
+        gatewaySemConfiguracao = true;
+        console.error(
+          "Conta deletada com assinatura no gateway, mas sem ASAAS_API_KEY configurada: cancelamento registrado só localmente.",
+        );
+      }
+    }
+
+    await conta.deletarConta(nutricionistaId, estado);
+
+    const detalhesAssinatura = !assinatura
+      ? "sem assinatura"
+      : assinatura.status === "vip"
+        ? "VIP encerrado"
+        : assinatura.status === "teste"
+          ? "teste gratuito expira sozinho, sem prorrogação"
+          : assinatura.status === "cancelada"
+            ? "assinatura já cancelada"
+            : gatewayCancelado
+              ? "renovação cancelada no gateway, sem reembolso"
+              : gatewaySemConfiguracao
+                ? "renovação registrada como cancelada só localmente (gateway não configurado), sem reembolso"
+                : "renovação cancelada localmente, sem reembolso";
+    await audit?.record({
+      nutricionistaId,
+      acao: "CONTA_DELETADA",
+      entidade: "nutricionista",
+      entidadeId: nutricionistaId,
+      detalhes: `Conta deletada ${origem === "pedido_lgpd" ? "por pedido LGPD confirmado pelo admin" : "pelo usuário"} (soft-delete, dados mantidos); ${detalhesAssinatura}; sessões revogadas`,
+    });
+    if (estado && assinatura?.status !== "vip") {
+      await audit?.record({
+        nutricionistaId,
+        acao: "ASSINATURA_CANCELADA",
+        entidade: "nutricionista",
+        entidadeId: nutricionistaId,
+        detalhes: `Renovação cancelada pela exclusão da conta, sem reembolso${assinatura?.currentPeriodEnd ? `; período pago até ${assinatura.currentPeriodEnd.toISOString().slice(0, 10)}` : ""}`,
+      });
+    }
+
+    if (origem === "usuario") {
+      // E-mail de encerramento: best-effort — a conta já está
+      // deletada e a falha fica só no log do servidor.
+      try {
+        await sendAccountDeletedEmail?.({
+          to: row.email,
+          nome: row.nome,
+          periodoPagoAte:
+            assinatura &&
+            (assinatura.status === "ativa" ||
+              assinatura.status === "inadimplente") &&
+            assinatura.currentPeriodEnd &&
+            assinatura.currentPeriodEnd > new Date()
+              ? assinatura.currentPeriodEnd
+              : null,
+        });
+      } catch (error) {
+        console.error("Falha ao enviar o e-mail de encerramento da conta:", error);
+      }
+    }
+
+    return { success: true, data: { status: "ok" } };
+  }
+
   return {
     /**
      * Deleta a conta do dono da sessão. Administrador não deleta a
@@ -122,109 +243,33 @@ export function createAccountService({
         return { success: false, reason: "SENHA_INCORRETA" };
       }
 
-      const assinatura = await subscriptions.findByNutritionistId(
-        nutricionistaId,
-      );
-      const estado = estadoAssinaturaAoDeletar(assinatura);
+      return encerrarConta(row, "usuario");
+    },
 
-      // Cancela a renovação no gateway ANTES de deletar: se o Asaas
-      // falhar, a conta continua ativa e nada é perdido — o usuário
-      // tenta de novo. Sem gateway configurado, só o registro local.
-      let gatewayCancelado = false;
-      let gatewaySemConfiguracao = false;
-      if (
-        assinatura &&
-        (assinatura.status === "ativa" ||
-          assinatura.status === "inadimplente") &&
-        assinatura.asaasSubscriptionId
-      ) {
-        if (gateway.configured) {
-          try {
-            await gateway.cancelSubscription({
-              subscriptionId: assinatura.asaasSubscriptionId,
-            });
-            gatewayCancelado = true;
-          } catch (error) {
-            console.error(
-              "Falha ao cancelar a renovação no Asaas ao deletar a conta:",
-              error,
-            );
-            await audit?.record({
-              nutricionistaId,
-              acao: "CONTA_DELECAO_FALHA",
-              entidade: "nutricionista",
-              entidadeId: nutricionistaId,
-              sucesso: false,
-              detalhes:
-                "Gateway não cancelou a renovação; a conta não foi excluída",
-            });
-            return {
-              success: false,
-              reason: "GATEWAY_ERRO",
-              mensagem:
-                "Não foi possível cancelar a renovação da assinatura agora, então sua conta não foi excluída. Tente novamente em alguns minutos.",
-            };
-          }
-        } else {
-          gatewaySemConfiguracao = true;
-          console.error(
-            "Conta deletada com assinatura no gateway, mas sem ASAAS_API_KEY configurada: cancelamento registrado só localmente.",
-          );
-        }
+    /**
+     * Exclusão confirmada pelo admin num pedido LGPD: mesmo
+     * soft-delete do deletarConta, sem senha (quem pediu foi o dono
+     * logado e quem confirma é o admin avaliando o pedido) e sem o
+     * e-mail de encerramento padrão — a resposta ao pedido é o
+     * e-mail que o usuário recebe. Conta de administrador continua
+     * fora (mesma trava do deletarConta) e conta já deletada é
+     * sucesso idempotente (o pedido se cumpre).
+     */
+    async deletarContaPorPedidoLgpd(
+      nutricionistaId: string,
+    ): Promise<AccountServiceResult<{ status: "ok" }>> {
+      const row = await nutritionists.findWithSubscription(nutricionistaId);
+      if (!row) return { success: false, reason: "UNAUTHORIZED" };
+      if (row.deletadoEm) return { success: true, data: { status: "ok" } };
+      if (row.papel === "ADMINISTRADOR") {
+        return {
+          success: false,
+          reason: "INVALID_INPUT",
+          mensagem:
+            "Conta de administrador não pode ser excluída por pedido LGPD. Fale com o suporte.",
+        };
       }
-
-      await conta.deletarConta(nutricionistaId, estado);
-
-      const detalhesAssinatura = !assinatura
-        ? "sem assinatura"
-        : assinatura.status === "vip"
-          ? "VIP encerrado"
-          : assinatura.status === "teste"
-            ? "teste gratuito expira sozinho, sem prorrogação"
-            : assinatura.status === "cancelada"
-              ? "assinatura já cancelada"
-              : gatewayCancelado
-                ? "renovação cancelada no gateway, sem reembolso"
-                : gatewaySemConfiguracao
-                  ? "renovação registrada como cancelada só localmente (gateway não configurado), sem reembolso"
-                  : "renovação cancelada localmente, sem reembolso";
-      await audit?.record({
-        nutricionistaId,
-        acao: "CONTA_DELETADA",
-        entidade: "nutricionista",
-        entidadeId: nutricionistaId,
-        detalhes: `Conta deletada pelo usuário (soft-delete, dados mantidos); ${detalhesAssinatura}; sessões revogadas`,
-      });
-      if (estado && assinatura?.status !== "vip") {
-        await audit?.record({
-          nutricionistaId,
-          acao: "ASSINATURA_CANCELADA",
-          entidade: "nutricionista",
-          entidadeId: nutricionistaId,
-          detalhes: `Renovação cancelada pela exclusão da conta, sem reembolso${assinatura?.currentPeriodEnd ? `; período pago até ${assinatura.currentPeriodEnd.toISOString().slice(0, 10)}` : ""}`,
-        });
-      }
-
-      // E-mail de encerramento: best-effort — a conta já está
-      // deletada e a falha fica só no log do servidor.
-      try {
-        await sendAccountDeletedEmail?.({
-          to: row.email,
-          nome: row.nome,
-          periodoPagoAte:
-            assinatura &&
-            (assinatura.status === "ativa" ||
-              assinatura.status === "inadimplente") &&
-            assinatura.currentPeriodEnd &&
-            assinatura.currentPeriodEnd > new Date()
-              ? assinatura.currentPeriodEnd
-              : null,
-        });
-      } catch (error) {
-        console.error("Falha ao enviar o e-mail de encerramento da conta:", error);
-      }
-
-      return { success: true, data: { status: "ok" } };
+      return encerrarConta(row, "pedido_lgpd");
     },
 
     /**

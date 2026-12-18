@@ -25,6 +25,15 @@ let senhaHash = "";
 
 function prismaStub(): PrismaClient {
   const db = {
+    // Consentimento LGPD vigente: sem ele o guard recusa as rotas
+    // privadas/admin (ver middleware/consentimento.ts).
+    consentimento: {
+      findFirst: async () => ({
+        versaoTermo: "1",
+        aceitoEm: new Date("2026-12-18T10:00:00.000Z"),
+        ip: "127.0.0.1",
+      }),
+    },
     sessao: {
       findUnique: async (args: { where: { id: string } }) =>
         args.where.id === SESSION_ID
