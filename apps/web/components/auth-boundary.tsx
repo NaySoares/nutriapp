@@ -4,6 +4,7 @@ import { usePathname, useRouter } from "next/navigation";
 import {
   meResponseSchema,
   termosStatusResponseSchema,
+  tourStatusResponseSchema,
   type MeResponse,
 } from "@salgaapp/shared";
 import { ApiError, apiRequest, setSessionExpiredHandler } from "../lib/api";
@@ -11,6 +12,7 @@ import { useAuthStore } from "../stores/auth-store";
 import { AvisoAcessoModal } from "./acesso-modal";
 import { TrocaSenhaObrigatoriaModal } from "./troca-senha-obrigatoria-modal";
 import { ConsentimentoModal } from "./consentimento-modal";
+import { TourOnboarding } from "./tour-onboarding";
 
 /** Resposta 403 USUARIO_BLOQUEADO (sem sessão e sem o motivo). */
 function ehBloqueio(reason: unknown): boolean {
@@ -44,6 +46,23 @@ export function AuthBoundary({ children }: { children: React.ReactNode }) {
   const [consentimentoPendente, setConsentimentoPendente] = useState<
     string | null
   >(null);
+  // Tour de boas-vindas (ver docs/decisoes.md): passeio curto no
+  // primeiro login, só DEPOIS do consentimento dos termos — por isso
+  // a consulta espera o estado do consentimento e da sessão. Quem
+  // está somente-leitura, bloqueado ou com troca de senha obrigatória
+  // não recebe o tour agora (não trava quem precisa assinar/trocar a
+  // senha); como nada é gravado, ele é oferecido quando liberar.
+  // Administrador e persona não recebem o automático (o servidor
+  // decide em `mostrarAutomaticamente`; a consulta é skipPersona,
+  // então o estado é sempre o do dono da sessão).
+  const [consentimentoVerificado, setConsentimentoVerificado] =
+    useState(false);
+  const [sessaoVerificada, setSessaoVerificada] = useState(
+    () => useAuthStore.getState().user !== null,
+  );
+  const [tourBloqueado, setTourBloqueado] = useState(false);
+  const [tourConsultado, setTourConsultado] = useState(false);
+  const [tourAberto, setTourAberto] = useState(false);
 
   useEffect(() => {
     let ignore = false;
@@ -53,6 +72,7 @@ export function AuthBoundary({ children }: { children: React.ReactNode }) {
     })
       .then((status) => {
         if (ignore) return;
+        setConsentimentoVerificado(true);
         if (status.consentimentoPendente) {
           setConsentimentoPendente(status.versaoAtual);
         }
@@ -88,6 +108,14 @@ export function AuthBoundary({ children }: { children: React.ReactNode }) {
         if (ignore) return;
         useAuthStore.getState().setUser(nutricionista);
         useAuthStore.getState().setAcesso(acesso);
+        setSessaoVerificada(true);
+        if (
+          acesso.somenteLeitura ||
+          acesso.deveTrocarSenha ||
+          acesso.bloqueado
+        ) {
+          setTourBloqueado(true);
+        }
         if (acesso.somenteLeitura) {
           // Somente-leitura por assinatura (bloqueio sem pagar,
           // decisão de 2026-12-18): ao entrar, vai para a área de
@@ -107,6 +135,8 @@ export function AuthBoundary({ children }: { children: React.ReactNode }) {
         if (ignore) return;
         if (ehBloqueio(reason)) {
           setAviso({ tipo: "bloqueado" });
+          setTourBloqueado(true);
+          setSessaoVerificada(true);
           return;
         }
         // Sem usuário (ex.: sessão expirada), o interceptor de 401 já
@@ -116,6 +146,46 @@ export function AuthBoundary({ children }: { children: React.ReactNode }) {
       ignore = true;
     };
   }, [pathname, router]);
+
+  useEffect(() => {
+    if (
+      tourConsultado ||
+      !consentimentoVerificado ||
+      consentimentoPendente !== null ||
+      !sessaoVerificada ||
+      tourBloqueado ||
+      aviso !== null ||
+      trocaObrigatoria
+    ) {
+      return;
+    }
+    setTourConsultado(true);
+    let ignore = false;
+    apiRequest("/me/tour", {
+      schema: tourStatusResponseSchema,
+      skipPersona: true,
+    })
+      .then((status) => {
+        if (!ignore && status.mostrarAutomaticamente) {
+          setTourAberto(true);
+        }
+      })
+      .catch(() => {
+        // Sem confirmação da API não mostra o tour; na próxima
+        // entrada a consulta roda de novo.
+      });
+    return () => {
+      ignore = true;
+    };
+  }, [
+    tourConsultado,
+    consentimentoVerificado,
+    consentimentoPendente,
+    sessaoVerificada,
+    tourBloqueado,
+    aviso,
+    trocaObrigatoria,
+  ]);
 
   return (
     <>
@@ -137,6 +207,9 @@ export function AuthBoundary({ children }: { children: React.ReactNode }) {
           versaoAtual={consentimentoPendente}
           onConsentido={() => setConsentimentoPendente(null)}
         />
+      )}
+      {tourAberto && (
+        <TourOnboarding onFechar={() => setTourAberto(false)} />
       )}
     </>
   );

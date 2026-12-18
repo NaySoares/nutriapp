@@ -206,6 +206,11 @@ model Nutricionista {
    * A somente-leitura é derivada na leitura: restauradaEm não nulo +
    * assinatura não vigente. */
   restauradaEm DateTime?         @map("restaurada_em")
+  /** Tour de boas-vindas (onboarding, ver docs/decisoes.md): quando
+   * o nutricionista viu o passeio guiado do primeiro login — pular,
+   * concluir e ESC gravam. Null = ainda não viu; o tour automático
+   * só aparece depois do consentimento dos termos e não repete. */
+  tourVistoEm  DateTime?         @map("tour_visto_em")
   criadoEm     DateTime           @default(now()) @map("criado_em")
   atualizadoEm DateTime           @updatedAt @map("atualizado_em")
 

@@ -257,6 +257,9 @@ export function createContaRepository(db: Db) {
             restauradaEm: agora,
             emailVerificadoEm: agora,
             deveTrocarSenhaEm: null,
+            // Começar do zero é um primeiro uso de novo: o tour de
+            // boas-vindas volta a ser oferecido (depois do consentimento).
+            tourVistoEm: null,
             ultimoLoginEm: agora,
             criadoEm: agora,
           },
