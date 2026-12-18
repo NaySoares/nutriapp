@@ -6,8 +6,16 @@ import { AuthShell, FormMessage } from "../../components/auth-shell";
 import { Field } from "../../components/auth-forms";
 import { apiRequest } from "../../lib/api";
 import { avaliarSenhaNova, mensagemSenhaFraca, SENHA_REGRA_TEXTO } from "@salgaapp/shared";
+import {
+  useRedirecionarSeLogado,
+  VerificandoSessao,
+} from "../../components/redirecionar-se-logado";
 
 export default function RegisterPage() {
+  // Mesmo comportamento do login: quem já está logado vai direto para
+  // o dashboard, sem ver o formulário de cadastro (criar outra conta
+  // logado só geraria confusão). Sem sessão, o formulário aparece.
+  const verificandoSessao = useRedirecionarSeLogado();
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
@@ -50,6 +58,14 @@ export default function RegisterPage() {
     } finally {
       setLoading(false);
     }
+  }
+
+  if (verificandoSessao) {
+    return (
+      <AuthShell title="Crie sua conta" description="Comece a organizar seu atendimento nutricional.">
+        <VerificandoSessao />
+      </AuthShell>
+    );
   }
 
   return (
