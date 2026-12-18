@@ -62,6 +62,7 @@ import { createLgpdService } from "./services/lgpdService.js";
 import { createLgpdController } from "./controllers/lgpdController.js";
 import { createConsentimentoGuard } from "./middleware/consentimento.js";
 import { sendPedidoLgpdAdminEmail, sendPedidoLgpdRespostaEmail } from "./email.js";
+import { createSubscriptionEmailService } from "./services/subscriptionEmailService.js";
 
 export type BuildAppOptions = {
   /**
@@ -312,6 +313,17 @@ export async function buildApp(
   // Uma instância do gateway para assinatura, conta e admin (o admin
   // cancela no Asaas ao cancelar a assinatura/conceder VIP).
   const asaasGateway = createAsaasHttpGateway();
+  // E-mails transacionais da assinatura (cobrança gerada, pagamento
+  // confirmado, vencida, cancelamento, fim de teste/tolerância):
+  // disparados pelo webhook e pelo admin, com fim de teste/tolerância
+  // e reenvio de pendentes na varredura do agendador abaixo.
+  const subscriptionEmails = createSubscriptionEmailService({
+    emails: repositories.emailsAssinatura,
+    nutritionists: repositories.nutritionists,
+    subscriptions: repositories.subscriptions,
+    cobrancas: repositories.cobrancas,
+    log: app.log,
+  });
 
   const subscriptions = createSubscriptionController(createSubscriptionService({
     sessions: repositories.sessions,
@@ -319,6 +331,7 @@ export async function buildApp(
     gateway: asaasGateway,
     nutritionists: repositories.nutritionists,
     cobrancas: repositories.cobrancas,
+    emailsAssinatura: subscriptionEmails,
   }));
 
   const accountService = createAccountService({
@@ -371,6 +384,7 @@ export async function buildApp(
       broadcastsEmail: repositories.broadcastsEmail,
       audit: auditService,
       gateway: asaasGateway,
+      emailsAssinatura: subscriptionEmails,
     }),
     notificacoes: notificationService,
   });
@@ -378,10 +392,25 @@ export async function buildApp(
   // Agendador de notificações (ver notificationScheduler.ts): só quando
   // a opção é passada (o server.ts liga; os testes não).
   if (options.notificationScheduler?.enabled) {
-    const scheduler = createNotificationScheduler(notificationService, {
-      intervalMs: options.notificationScheduler.intervalMs,
-      log: app.log,
-    });
+    const scheduler = createNotificationScheduler(
+      {
+        rodarRegrasParaTodos: () =>
+          notificationService.rodarRegrasParaTodos(),
+        // No mesmo tick: lembretes por e-mail e a varredura dos
+        // e-mails de assinatura (fim de teste/tolerância e reenvio
+        // de pendentes). A varredura nunca lança.
+        enviarEmailsPendentes: async () => {
+          const resultado =
+            await notificationService.enviarEmailsPendentes();
+          await subscriptionEmails.varrerPrazos();
+          return resultado;
+        },
+      },
+      {
+        intervalMs: options.notificationScheduler.intervalMs,
+        log: app.log,
+      },
+    );
     scheduler.start();
     app.addHook("onClose", async () => {
       scheduler.stop();
