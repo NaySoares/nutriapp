@@ -222,9 +222,9 @@ os merges são manuais.
   genérico e detalhe só no log do servidor.
 - **Asaas**: assinatura única de R$ 35/mês, cartão ou Pix comum por
   ciclo (QR de cada mês; Pix Automático não é usado). Teste primeiro
-  no sandbox: chave do ambiente de testes em `ASAAS_API_KEY` e
-  `ASAAS_API_URL=https://api-sandbox.asaas.com/v3` — o padrão embutido
-  no código ainda é a URL antiga do sandbox, então defina a variável.
+  no sandbox: só a chave do ambiente de testes em `ASAAS_API_KEY` —
+  sem `ASAAS_API_URL`, o padrão embutido no código já é o sandbox
+  (`https://api-sandbox.asaas.com/v3`).
   Em produção, chave de produção com
   `ASAAS_API_URL=https://api.asaas.com/v3`. O webhook
   (`<APP_URL>/api/webhooks/asaas`, token em `ASAAS_WEBHOOK_TOKEN`) só
