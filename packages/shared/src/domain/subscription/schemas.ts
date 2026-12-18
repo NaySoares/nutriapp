@@ -139,6 +139,17 @@ export const checkoutResponseSchema = z.object({
 });
 export type CheckoutResponse = z.infer<typeof checkoutResponseSchema>;
 
+/** Resposta de POST /me/subscription/cancelar: o estado novo da
+ * assinatura (renovação cancelada, período pago até o fim) no mesmo
+ * formato da leitura, para a aba Plano atualizar sem recarregar. */
+export const cancelarMinhaAssinaturaResponseSchema = subscriptionResponseSchema.extend({
+  /** Confirmação em pt-BR para mostrar ao nutricionista. */
+  mensagem: z.string(),
+});
+export type CancelarMinhaAssinaturaResponse = z.infer<
+  typeof cancelarMinhaAssinaturaResponseSchema
+>;
+
 /** Corpo de POST /me/subscription/metodo-pagamento. */
 export const metodoPagamentoInputSchema = z.object({
   metodo: formaPagamentoAssinaturaSchema,

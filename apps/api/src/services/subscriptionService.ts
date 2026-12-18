@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import {
   PLANOS_ASSINATURA,
   mapAsaasBillingType,
@@ -27,6 +28,7 @@ import {
 } from "./asaasGateway.js";
 import type { NutritionistRepository } from "../repositories/nutritionistRepository.js";
 import { resolvePersonaOwner } from "./personaService.js";
+import type { AuditRecorder } from "./auditService.js";
 import type { SubscriptionEmailService } from "./subscriptionEmailService.js";
 
 export type SubscriptionResult<T> =
@@ -42,6 +44,8 @@ type SubscriptionServiceDependencies = {
   nutritionists?: NutritionistRepository;
   // Opcional: sem ele o histórico de cobranças vem vazio.
   cobrancas?: ChargeRepository;
+  // Opcional: auditoria do cancelamento pelo próprio nutricionista.
+  audit?: AuditRecorder;
   // Opcional: e-mails transacionais da assinatura (cobrança gerada,
   // pagamento confirmado, vencida, cancelamento). Sem ele, nenhum
   // e-mail é disparado pelo webhook. O serviço nunca lança: falha de
@@ -115,6 +119,7 @@ function toAssinatura(
   // valor é o do catálogo; a data é o fim do período sincronizado.
   const proximaCobranca =
     (status === "ativa" || status === "inadimplente") &&
+    !row.cancelAtPeriodEnd &&
     row.currentPeriodEnd
       ? {
           data: row.currentPeriodEnd.toISOString(),
@@ -138,7 +143,8 @@ function toAssinatura(
     trialFimEm: row.trialFimEm ? row.trialFimEm.toISOString() : null,
     testeExpirado,
     proximaFormaPagamento:
-      status === "ativa" || status === "inadimplente"
+      (status === "ativa" || status === "inadimplente") &&
+      !row.cancelAtPeriodEnd
         ? row.proximaFormaPagamento
         : null,
     proximaCobranca,
@@ -244,6 +250,7 @@ export function createSubscriptionService({
   gateway,
   nutritionists,
   cobrancas,
+  audit,
   emailsAssinatura,
 }: SubscriptionServiceDependencies) {
   /**
@@ -390,6 +397,21 @@ export function createSubscriptionService({
     // A conferência no gateway distingue reassinatura legítima
     // (assinatura encerrada lá) de duplicidade.
     const remoto = await estadoRemoto(row);
+    if (
+      (row?.status === "ativa" || row?.status === "inadimplente") &&
+      row.cancelAtPeriodEnd &&
+      row.currentPeriodEnd !== null &&
+      row.currentPeriodEnd > new Date()
+    ) {
+      // Período já pago com a renovação cancelada (pelo próprio
+      // nutricionista ou ao deletar a conta): assinar de novo agora
+      // cobraria duas vezes pelo mesmo período.
+      return {
+        success: false,
+        reason: "INVALID_INPUT",
+        mensagem: `Sua assinatura já está paga até ${formatarData(row.currentPeriodEnd)} e a renovação foi cancelada. Para não pagar duas vezes pelo mesmo período, assine novamente depois dessa data.`,
+      };
+    }
     if (row?.status === "ativa" || row?.status === "inadimplente") {
       if (remoto.tipo === "desconhecido") {
         return {
@@ -424,13 +446,6 @@ export function createSubscriptionService({
             reason: "INVALID_INPUT",
             mensagem:
               "Você já tem uma assinatura com cobrança em atraso. Assinar de novo criaria uma segunda assinatura e não quitaria o atraso: pague a cobrança aberta em Gerenciar cobrança, nesta mesma aba, para regularizar.",
-          };
-        }
-        if (row.cancelAtPeriodEnd && row.currentPeriodEnd) {
-          return {
-            success: false,
-            reason: "INVALID_INPUT",
-            mensagem: `Sua assinatura já está paga até ${formatarData(row.currentPeriodEnd)} e a renovação foi cancelada. Para não pagar duas vezes pelo mesmo período, assine novamente depois dessa data.`,
           };
         }
         return {
@@ -752,9 +767,9 @@ export function createSubscriptionService({
      * antiga; sem cobrança aberta, a fatura mais recente) — é o
      * caminho para regularizar um atraso, na tolerância e no
      * somente-leitura. O gateway não tem um portal do cliente:
-     * troca de cartão e cancelamento pelo nutricionista ficam para
-     * depois — o cancelamento hoje é feito pelo admin ou ao
-     * deletar a conta. VIP, teste e assinatura cancelada não têm
+     * trocar de cartão é trocar a forma de pagamento e cancelar é
+     * o botão da aba Plano (ver `cancelarAssinatura`). VIP, teste,
+     * assinatura cancelada e renovação já cancelada não têm
      * cobrança para abrir: a recusa explica o caminho de cada um
      * em vez de abrir a fatura de uma assinatura encerrada.
      */
@@ -796,6 +811,13 @@ export function createSubscriptionService({
             "Você está no período de teste gratuito: ainda não há cobrança para abrir. Ao assinar, a primeira fatura aparece aqui.",
         };
       }
+      if (row.cancelAtPeriodEnd) {
+        return {
+          success: false,
+          reason: "INVALID_INPUT",
+          mensagem: `A renovação da sua assinatura foi cancelada${row.currentPeriodEnd ? ` e o período já pago vale até ${formatarData(row.currentPeriodEnd)}` : ""}: não há cobrança aberta para pagar.`,
+        };
+      }
       try {
         const { url } = await gateway.createPortalSession({
           subscriptionId: row.asaasSubscriptionId,
@@ -808,6 +830,152 @@ export function createSubscriptionService({
           "Não foi possível abrir a cobrança agora. Tente novamente em alguns minutos.",
         );
       }
+    },
+
+    /**
+     * Cancelamento da renovação pelo próprio nutricionista (aba
+     * Plano em Configurações — a página de preços promete esse
+     * caminho). Só assinatura paga ativa ou com cobrança em atraso
+     * cancela: VIP não tem cobrança (a saída é o admin revogar) e o
+     * teste gratuito termina sozinho, sem cobrança nenhuma.
+     *
+     * Cancela ANTES no gateway, como o cancelamento pelo admin
+     * (#172): a remoção encerra a recorrência e exclui a cobrança
+     * aberta/vencida. Se o gateway falhar — ou houver assinatura lá
+     * e ele não estiver acessível aqui — nada muda no registro
+     * local e a resposta diz isso, para ninguém achar que parou uma
+     * cobrança que continua. Sem assinatura no gateway, o
+     * cancelamento é só o registro local.
+     *
+     * O registro local mantém o status e marca a renovação
+     * cancelada (`cancelAtPeriodEnd`): o período já pago vale até o
+     * fim, sem reembolso, e depois a conta fica somente leitura com
+     * os dados preservados (ver acessoAssinatura.ts). Com cobrança
+     * em atraso o período pago já venceu: o acesso de edição
+     * encerra e reassinar nesta aba é o caminho de volta. O webhook
+     * de assinatura encerrada pode depois marcar o status como
+     * cancelada, preservando o agendamento.
+     */
+    async cancelarAssinatura(
+      sessionId: string,
+    ): Promise<
+      SubscriptionResult<{
+        assinatura: Assinatura;
+        planos: PlanoAssinatura[];
+        mensagem: string;
+      }>
+    > {
+      const nutritionistId = await sessions.findSessionOwner(sessionId);
+      if (!nutritionistId) {
+        return { success: false, reason: "UNAUTHORIZED" };
+      }
+      const row = await subscriptions.findByNutritionistId(nutritionistId);
+      if (!row) {
+        return {
+          success: false,
+          reason: "SEM_ASSINATURA",
+          mensagem:
+            "Você não tem uma assinatura paga para cancelar. Para usar o plano pago, assine nesta aba.",
+        };
+      }
+      const agora = new Date();
+      const periodoVigente =
+        row.currentPeriodEnd !== null && row.currentPeriodEnd > agora;
+      if (row.status === "vip") {
+        return {
+          success: false,
+          reason: "INVALID_INPUT",
+          mensagem:
+            "Você tem acesso VIP sem cobrança: não há assinatura paga para cancelar. Para encerrar o VIP, peça a um administrador.",
+        };
+      }
+      if (row.status === "teste") {
+        return {
+          success: false,
+          reason: "INVALID_INPUT",
+          mensagem:
+            row.trialFimEm !== null && row.trialFimEm > agora
+              ? `Você está no teste gratuito, sem cobrança: não há o que cancelar. O teste termina sozinho em ${formatarData(row.trialFimEm)} e, se você não assinar, nenhuma cobrança é feita.`
+              : "Seu teste gratuito já terminou e não há assinatura paga para cancelar. Para voltar a usar tudo, assine nesta aba.",
+        };
+      }
+      if (row.status === "cancelada" || row.cancelAtPeriodEnd) {
+        return {
+          success: false,
+          reason: "INVALID_INPUT",
+          mensagem:
+            row.cancelAtPeriodEnd && periodoVigente
+              ? `A renovação da sua assinatura já foi cancelada. Você continua usando normalmente até ${formatarData(row.currentPeriodEnd as Date)}; depois a conta fica somente para conferência, com seus dados preservados.`
+              : "Sua assinatura já está cancelada. Para voltar a usar tudo no sistema, assine novamente nesta aba.",
+        };
+      }
+      // Daqui em diante: ativa ou inadimplente, sem cancelamento.
+      if (row.asaasSubscriptionId && !gateway.configured) {
+        // Há cobrança viva no gateway, mas ele não está acessível
+        // aqui: cancelar só o registro local diria "cancelado"
+        // enquanto a cobrança continua. Recusa sem alterar nada.
+        console.error(
+          "Cancelamento pelo nutricionista com assinatura no Asaas, mas sem gateway configurado: nada foi alterado.",
+        );
+        return {
+          success: false,
+          reason: "GATEWAY_ERRO",
+          mensagem:
+            "Não foi possível cancelar a renovação agora. Nada foi alterado e sua assinatura continua como está; tente novamente mais tarde ou fale com o suporte.",
+        };
+      }
+      if (row.asaasSubscriptionId) {
+        try {
+          await gateway.cancelSubscription({
+            subscriptionId: row.asaasSubscriptionId,
+          });
+        } catch (error) {
+          return erroGateway(
+            "cancelar renovação pelo nutricionista",
+            error,
+            "Não foi possível cancelar a renovação agora. Nada foi alterado e sua assinatura continua ativa; tente novamente em alguns minutos.",
+          );
+        }
+      }
+      const updated = await subscriptions.cancelarRenovacao(
+        nutritionistId,
+        "Renovação cancelada pelo próprio nutricionista, sem reembolso",
+      );
+      if (!updated) {
+        return { success: false, reason: "SEM_ASSINATURA" };
+      }
+      await audit?.record({
+        nutricionistaId: nutritionistId,
+        acao: "ASSINATURA_CANCELADA",
+        entidade: "nutricionista",
+        entidadeId: nutritionistId,
+        detalhes: `Renovação cancelada pelo próprio nutricionista, sem reembolso${updated.currentPeriodEnd ? `; período pago até ${formatarData(updated.currentPeriodEnd)}` : ""}.`,
+      });
+      // Mesmo e-mail de assinatura cancelada da #176 (moldura e
+      // idempotência dela): o período pago vai no texto quando ainda
+      // vigente. Falha de e-mail não desfaz o cancelamento.
+      if (emailsAssinatura) {
+        await avisarPorEmail(() =>
+          emailsAssinatura.notificarAssinaturaCancelada({
+            nutricionistaId: nutritionistId,
+            chave: `assinatura-cancelada:proprio:${randomUUID()}`,
+            periodoPagoAte: updated.currentPeriodEnd,
+            vip: false,
+          }),
+        );
+      }
+      const historico = await carregarCobrancas(updated);
+      return {
+        success: true,
+        data: {
+          assinatura: toAssinatura(updated, historico, gateway.configured),
+          planos: planosPublicos(),
+          mensagem:
+            periodoVigente && updated.currentPeriodEnd
+              ? `Renovação cancelada. Você continua usando normalmente até ${formatarData(updated.currentPeriodEnd)}; depois a conta fica somente para conferência, com seus dados preservados. Para voltar, assine novamente nesta aba depois dessa data.`
+              : "Assinatura cancelada. A conta fica somente para conferência, com seus dados preservados. Para voltar a usar tudo no sistema, assine novamente nesta aba.",
+        },
+      };
     },
 
     /**
@@ -874,7 +1042,11 @@ export function createSubscriptionService({
         if (row.status === "vip") {
           return { success: true, data: { handled: true } };
         }
-        const jaCancelada = row.status === "cancelada";
+        // Renovação já cancelada (pelo próprio nutricionista ou ao
+        // deletar a conta) também já foi avisada naquela ação: o
+        // evento do gateway é só a confirmação do encerramento.
+        const jaCancelada =
+          row.status === "cancelada" || row.cancelAtPeriodEnd;
         await subscriptions.upsertByNutritionistId(row.nutricionistaId, {
           planoId: row.planoId as PlanoAssinaturaId,
           status: "cancelada",

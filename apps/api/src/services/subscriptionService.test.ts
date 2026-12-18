@@ -128,6 +128,16 @@ function subscriptionsMock(
       };
       return current;
     },
+    cancelarRenovacao: async (nutricionistaId: string, motivo: string) => {
+      if (!current || current.nutricionistaId !== nutricionistaId) return null;
+      current = {
+        ...current,
+        cancelAtPeriodEnd: true,
+        cancelamentoMotivo: motivo,
+        proximaFormaPagamento: null,
+      };
+      return current;
+    },
     concederVip: async (nutricionistaId: string) => {
       current = {
         ...(current ?? subscriptionRow({ asaasCustomerId: null, asaasSubscriptionId: null })),
@@ -298,7 +308,8 @@ describe("subscriptionService.getSubscription", () => {
       trialFimEm: null,
       testeExpirado: false,
       proximaFormaPagamento: null,
-      proximaCobranca: { data: "2026-02-09T00:00:00.000Z", valor: 35 },
+      // Renovação cancelada: não há próxima cobrança para anunciar.
+      proximaCobranca: null,
       cobrancas: [],
     });
   });
@@ -1503,6 +1514,31 @@ describe("subscriptionService.handleWebhook", () => {
     });
   });
 
+  it("SUBSCRIPTION_DELETED depois do cancelamento pelo nutricionista não avisa de novo", async () => {
+    // A renovação já foi cancelada na aba Plano (e o e-mail já saiu
+    // naquela ação): o evento do gateway só confirma o encerramento.
+    const subscriptions = subscriptionsMock(
+      subscriptionRow({ cancelAtPeriodEnd: true }),
+    );
+    const emailsAssinatura = emailsAssinaturaMock();
+    const service = createSubscriptionService({
+      sessions: sessionsMock(OWNER_ID),
+      subscriptions,
+      gateway: gatewayMock(),
+      emailsAssinatura,
+    });
+
+    const result = await service.handleWebhook(
+      { event: "SUBSCRIPTION_DELETED", subscription: { id: "sub_123" } },
+      WEBHOOK_TOKEN,
+    );
+
+    expect(result).toEqual({ success: true, data: { handled: true } });
+    expect(
+      emailsAssinatura.notificarAssinaturaCancelada,
+    ).not.toHaveBeenCalled();
+  });
+
   it("VIP não recebe e-mail de cobrança nem de cancelamento pelo webhook", async () => {
     const subscriptions = subscriptionsMock(
       subscriptionRow({ status: "vip", currentPeriodEnd: null }),
@@ -1618,5 +1654,224 @@ describe("subscriptionService.handleWebhook", () => {
     );
 
     expect(result).toEqual({ success: true, data: { handled: false } });
+  });
+});
+
+describe("subscriptionService.cancelarAssinatura", () => {
+  const emDias = (dias: number) =>
+    new Date(Date.now() + dias * 24 * 60 * 60 * 1000);
+
+  it("cancela no gateway antes do registro local e mantém o período pago", async () => {
+    const ordem: string[] = [];
+    const cancelSubscription = vi.fn(async () => {
+      ordem.push("gateway");
+    });
+    const subscriptions = subscriptionsMock(
+      subscriptionRow({ currentPeriodEnd: emDias(10) }),
+      {
+        cancelarRenovacao: async () => {
+          ordem.push("local");
+          return subscriptionRow({
+            currentPeriodEnd: emDias(10),
+            cancelAtPeriodEnd: true,
+          });
+        },
+      },
+    );
+    const record = vi.fn(async () => undefined);
+    const service = createSubscriptionService({
+      sessions: sessionsMock(OWNER_ID),
+      subscriptions,
+      gateway: gatewayMock({ cancelSubscription }),
+      audit: { record },
+    });
+
+    const result = await service.cancelarAssinatura(SESSION_ID);
+
+    expect(result.success).toBe(true);
+    if (!result.success) return;
+    expect(ordem).toEqual(["gateway", "local"]);
+    expect(cancelSubscription).toHaveBeenCalledWith({
+      subscriptionId: "sub_123",
+    });
+    expect(result.data.assinatura.cancelamentoAgendado).toBe(true);
+    expect(result.data.assinatura.status).toBe("ativa");
+    expect(result.data.assinatura.proximaCobranca).toBeNull();
+    expect(result.data.mensagem).toContain("Renovação cancelada");
+    expect(result.data.mensagem).toContain("somente para conferência");
+    expect(record).toHaveBeenCalledWith(
+      expect.objectContaining({ acao: "ASSINATURA_CANCELADA" }),
+    );
+  });
+
+  it("falha no gateway não cancela o registro local", async () => {
+    const subscriptions = subscriptionsMock(
+      subscriptionRow({ currentPeriodEnd: emDias(10) }),
+    );
+    const service = createSubscriptionService({
+      sessions: sessionsMock(OWNER_ID),
+      subscriptions,
+      gateway: gatewayMock({
+        cancelSubscription: async () => {
+          throw new Error("gateway fora do ar");
+        },
+      }),
+    });
+
+    const result = await service.cancelarAssinatura(SESSION_ID);
+
+    expect(result.success).toBe(false);
+    if (result.success) return;
+    expect(result.reason).toBe("GATEWAY_ERRO");
+    expect(result.mensagem).toContain("Nada foi alterado");
+    const row = await subscriptions.findByNutritionistId(OWNER_ID);
+    expect(row?.cancelAtPeriodEnd).toBe(false);
+  });
+
+  it("com assinatura no gateway mas sem gateway configurado, recusa sem alterar", async () => {
+    const subscriptions = subscriptionsMock(
+      subscriptionRow({ currentPeriodEnd: emDias(10) }),
+    );
+    const service = createSubscriptionService({
+      sessions: sessionsMock(OWNER_ID),
+      subscriptions,
+      gateway: gatewayMock({ configured: false }),
+    });
+
+    const result = await service.cancelarAssinatura(SESSION_ID);
+
+    expect(result.success).toBe(false);
+    if (result.success) return;
+    expect(result.mensagem).toContain("Nada foi alterado");
+    const row = await subscriptions.findByNutritionistId(OWNER_ID);
+    expect(row?.cancelAtPeriodEnd).toBe(false);
+  });
+
+  it("sem assinatura no gateway, cancela só o registro local", async () => {
+    const cancelSubscription = vi.fn(async () => {});
+    const service = createSubscriptionService({
+      sessions: sessionsMock(OWNER_ID),
+      subscriptions: subscriptionsMock(
+        subscriptionRow({
+          asaasSubscriptionId: null,
+          currentPeriodEnd: emDias(10),
+        }),
+      ),
+      gateway: gatewayMock({ configured: false, cancelSubscription }),
+    });
+
+    const result = await service.cancelarAssinatura(SESSION_ID);
+
+    expect(result.success).toBe(true);
+    expect(cancelSubscription).not.toHaveBeenCalled();
+  });
+
+  it("inadimplente cancela e a conta fica somente para conferência", async () => {
+    const service = createSubscriptionService({
+      sessions: sessionsMock(OWNER_ID),
+      subscriptions: subscriptionsMock(
+        subscriptionRow({
+          status: "inadimplente",
+          currentPeriodEnd: emDias(-3),
+        }),
+      ),
+      gateway: gatewayMock(),
+    });
+
+    const result = await service.cancelarAssinatura(SESSION_ID);
+
+    expect(result.success).toBe(true);
+    if (!result.success) return;
+    expect(result.data.assinatura.cancelamentoAgendado).toBe(true);
+    expect(result.data.mensagem).toContain("somente para conferência");
+    expect(result.data.mensagem).toContain("assine novamente");
+  });
+
+  it("VIP e teste gratuito são recusados sem chamar o gateway", async () => {
+    for (const row of [
+      subscriptionRow({ status: "vip", currentPeriodEnd: null }),
+      subscriptionRow({
+        status: "teste",
+        currentPeriodEnd: null,
+        trialInicioEm: emDias(-5),
+        trialFimEm: emDias(10),
+      }),
+    ]) {
+      const cancelSubscription = vi.fn(async () => {});
+      const service = createSubscriptionService({
+        sessions: sessionsMock(OWNER_ID),
+        subscriptions: subscriptionsMock(row),
+        gateway: gatewayMock({ cancelSubscription }),
+      });
+
+      const result = await service.cancelarAssinatura(SESSION_ID);
+
+      expect(result.success).toBe(false);
+      if (result.success) return;
+      expect(result.mensagem).toContain(
+        row.status === "vip" ? "VIP sem cobrança" : "teste gratuito",
+      );
+      expect(cancelSubscription).not.toHaveBeenCalled();
+    }
+  });
+
+  it("renovação já cancelada e assinatura já cancelada são recusadas com o caminho", async () => {
+    for (const row of [
+      subscriptionRow({ cancelAtPeriodEnd: true, currentPeriodEnd: emDias(10) }),
+      subscriptionRow({ status: "cancelada", currentPeriodEnd: emDias(-1) }),
+      null,
+    ]) {
+      const service = createSubscriptionService({
+        sessions: sessionsMock(OWNER_ID),
+        subscriptions: subscriptionsMock(row),
+        gateway: gatewayMock(),
+      });
+
+      const result = await service.cancelarAssinatura(SESSION_ID);
+
+      expect(result.success).toBe(false);
+      if (result.success) return;
+      expect(result.mensagem).toBeTruthy();
+    }
+  });
+
+  it("dispara o e-mail de assinatura cancelada da #176 com o período pago", async () => {
+    const periodoPagoAte = emDias(10);
+    const notificarAssinaturaCancelada = vi.fn(async () => undefined);
+    const service = createSubscriptionService({
+      sessions: sessionsMock(OWNER_ID),
+      subscriptions: subscriptionsMock(
+        subscriptionRow({ currentPeriodEnd: periodoPagoAte }),
+      ),
+      gateway: gatewayMock(),
+      emailsAssinatura: {
+        notificarCobrancaGerada: vi.fn(async () => undefined),
+        notificarPagamentoConfirmado: vi.fn(async () => undefined),
+        notificarCobrancaVencida: vi.fn(async () => undefined),
+        notificarAssinaturaCancelada,
+      },
+    });
+
+    const result = await service.cancelarAssinatura(SESSION_ID);
+
+    expect(result.success).toBe(true);
+    expect(notificarAssinaturaCancelada).toHaveBeenCalledWith({
+      nutricionistaId: OWNER_ID,
+      chave: expect.stringMatching(/^assinatura-cancelada:proprio:/),
+      periodoPagoAte,
+      vip: false,
+    });
+  });
+
+  it("sem sessão recusa", async () => {
+    const service = createSubscriptionService({
+      sessions: sessionsMock(null),
+      subscriptions: subscriptionsMock(subscriptionRow()),
+      gateway: gatewayMock(),
+    });
+
+    const result = await service.cancelarAssinatura(SESSION_ID);
+
+    expect(result).toEqual({ success: false, reason: "UNAUTHORIZED" });
   });
 });

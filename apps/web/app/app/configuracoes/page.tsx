@@ -53,6 +53,7 @@ import {
   formatarTelefone,
   somenteDigitosCadastro,
   UFS,
+  cancelarMinhaAssinaturaResponseSchema,
   deletarContaResponseSchema,
   metodoPagamentoResponseSchema,
   SENHA_REGRA_TEXTO,
@@ -288,12 +289,21 @@ function CatalogoPlanos({
           // "Assinar plano" — quem está no teste pode
           // assinar já, com confirmação (ver
           // handleCheckout).
+          // Renovação cancelada com o período já vencido não é mais
+          // "plano atual": o botão volta a ser "Assinar plano", que é
+          // o caminho de volta depois do cancelamento.
+          const renovacaoCanceladaVencida =
+            assinatura !== null &&
+            assinatura.cancelamentoAgendado &&
+            (assinatura.renovacaoEm === null ||
+              diasAte(assinatura.renovacaoEm) < 0);
           const isCurrent =
             assinatura !== null &&
             assinatura.planoId === plano.id &&
             assinatura.status !== 'sem_plano' &&
             assinatura.status !== 'cancelada' &&
-            assinatura.status !== 'teste';
+            assinatura.status !== 'teste' &&
+            !renovacaoCanceladaVencida;
           return (
             <div
               key={plano.id}
@@ -633,6 +643,10 @@ function SettingsPageContent() {
   // guarda o plano aguardando o "Assinar agora" do modal.
   const [confirmarAssinaturaPlanoId, setConfirmarAssinaturaPlanoId] =
     useState<PlanoAssinatura['id'] | null>(null);
+  // Cancelar a renovação (aba Plano): o clique só abre a
+  // confirmação; a chamada sai do "Cancelar renovação" do modal.
+  const [confirmarCancelamento, setConfirmarCancelamento] =
+    useState(false);
   // Forma de pagamento escolhida ao assinar; cartão é o padrão por
   // ser o único com cobrança automática todo mês.
   const [metodoAssinatura, setMetodoAssinatura] =
@@ -658,6 +672,18 @@ function SettingsPageContent() {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [confirmarAssinaturaPlanoId, planoAction]);
+
+  // Modal fecha com ESC (regra do projeto), exceto durante o envio.
+  useEffect(() => {
+    if (!confirmarCancelamento) return;
+    function onKey(event: KeyboardEvent) {
+      if (event.key === 'Escape' && planoAction === null) {
+        setConfirmarCancelamento(false);
+      }
+    }
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [confirmarCancelamento, planoAction]);
 
   const setConfig = useHeaderStore((state) => state.setConfig);
   const reset = useHeaderStore((state) => state.reset);
@@ -908,7 +934,7 @@ function SettingsPageContent() {
       toast.error(
         reason instanceof Error
           ? reason.message
-          : 'Não foi possível abrir o portal de cobrança.',
+          : 'Não foi possível abrir a cobrança.',
       );
     } finally {
       setPlanoAction(null);
@@ -947,6 +973,38 @@ function SettingsPageContent() {
         reason instanceof Error
           ? reason.message
           : 'Não foi possível trocar a forma de pagamento.',
+      );
+    } finally {
+      setPlanoAction(null);
+    }
+  }
+
+  /**
+   * Cancela a renovação da assinatura paga. A API cancela antes na
+   * cobrança e só então registra aqui; se falhar lá, nada muda e a
+   * mensagem diz isso — o modal continua aberto para tentar de novo.
+   * No sucesso a aba já mostra o estado novo (renovação cancelada,
+   * uso até o fim do período pago) com a resposta validada.
+   */
+  async function handleCancelarAssinatura() {
+    if (planoAction !== null) return;
+    setPlanoAction('cancelar');
+    try {
+      const { assinatura: atualizada, planos, mensagem } =
+        await apiRequest('/me/subscription/cancelar', {
+          method: 'POST',
+          data: {},
+          schema: cancelarMinhaAssinaturaResponseSchema,
+        });
+      setAssinatura(atualizada);
+      setPlanosAssinatura(planos);
+      setConfirmarCancelamento(false);
+      toast.success(mensagem);
+    } catch (reason) {
+      toast.error(
+        reason instanceof Error
+          ? reason.message
+          : 'Não foi possível cancelar a renovação agora. Nada foi alterado; tente novamente em alguns minutos.',
       );
     } finally {
       setPlanoAction(null);
@@ -2758,17 +2816,32 @@ function SettingsPageContent() {
                                     tudo no sistema.
                                   </div>
                                 )}
-                              {assinatura.status === 'inadimplente' && (
-                                <div className="mt-1 text-[11px] text-[var(--red-text)]">
-                                  O pagamento está em atraso. Regularize no
-                                  portal de cobrança para não perder o acesso.
-                                </div>
-                              )}
+                              {assinatura.status === 'inadimplente' &&
+                                !assinatura.cancelamentoAgendado && (
+                                  <div className="mt-1 text-[11px] text-[var(--red-text)]">
+                                    O pagamento está em atraso. Regularize
+                                    em Gerenciar cobrança para não perder o
+                                    acesso.
+                                  </div>
+                                )}
                             </div>
                             <span
-                              className={`pill ${STATUS_ASSINATURA_LABELS[assinatura.status].className}`}
+                              className={`pill ${
+                                assinatura.cancelamentoAgendado &&
+                                (assinatura.status === 'ativa' ||
+                                  assinatura.status === 'inadimplente')
+                                  ? 'bg-[var(--amber-soft)] text-[var(--amber-text)]'
+                                  : STATUS_ASSINATURA_LABELS[
+                                      assinatura.status
+                                    ].className
+                              }`}
                             >
-                              {STATUS_ASSINATURA_LABELS[assinatura.status].label}
+                              {assinatura.cancelamentoAgendado &&
+                              (assinatura.status === 'ativa' ||
+                                assinatura.status === 'inadimplente')
+                                ? 'Renovação cancelada'
+                                : STATUS_ASSINATURA_LABELS[assinatura.status]
+                                    .label}
                             </span>
                           </div>
                           {!assinatura.cobrancaConfigurada && (
@@ -2789,6 +2862,7 @@ function SettingsPageContent() {
                           {assinatura.cobrancaConfigurada &&
                             (assinatura.status === 'ativa' ||
                               assinatura.status === 'inadimplente') &&
+                            !assinatura.cancelamentoAgendado &&
                             !persona && (
                               <div className="flex flex-col gap-3 py-5 sm:flex-row sm:items-center sm:justify-between">
                                 <div>
@@ -2813,6 +2887,7 @@ function SettingsPageContent() {
                             )}
                           {(assinatura.status === 'ativa' ||
                             assinatura.status === 'inadimplente') &&
+                            !assinatura.cancelamentoAgendado &&
                             !persona && (
                               <div className="py-5">
                                 <div className="text-[12px] font-semibold text-[var(--ink)]">
@@ -2859,6 +2934,63 @@ function SettingsPageContent() {
                                     próxima cobrança.
                                   </p>
                                 )}
+                              </div>
+                            )}
+                          {assinatura.cancelamentoAgendado &&
+                            (assinatura.status === 'ativa' ||
+                              assinatura.status === 'inadimplente' ||
+                              assinatura.status === 'cancelada') && (
+                              <div className="py-5">
+                                <div
+                                  className="flex items-start gap-2 rounded-xl border border-[var(--line)] bg-[var(--amber-soft)] p-4"
+                                  role="status"
+                                >
+                                  <Info
+                                    size={15}
+                                    className="mt-0.5 shrink-0 text-[var(--amber-text)]"
+                                  />
+                                  <div>
+                                    <div className="text-[12px] font-semibold text-[var(--ink)]">
+                                      {assinatura.renovacaoEm &&
+                                      diasAte(assinatura.renovacaoEm) >= 0
+                                        ? 'Renovação cancelada'
+                                        : 'Assinatura encerrada'}
+                                    </div>
+                                    <p className="mt-1 text-[11px] leading-5 text-[var(--ink-soft)]">
+                                      {assinatura.renovacaoEm &&
+                                      diasAte(assinatura.renovacaoEm) >= 0
+                                        ? `Nenhuma cobrança nova será feita. Você continua usando tudo normalmente até ${formatarData(assinatura.renovacaoEm)}, sem reembolso do período já pago. Depois dessa data a conta fica somente para conferência, com seus dados preservados. Para voltar, assine novamente nesta aba depois dessa data.`
+                                        : `O período já pago terminou${assinatura.renovacaoEm ? ` em ${formatarData(assinatura.renovacaoEm)}` : ''} e nenhuma cobrança nova será feita. A conta está somente para conferência, com seus dados preservados. Para voltar a usar tudo no sistema, assine novamente nesta aba.`}
+                                    </p>
+                                  </div>
+                                </div>
+                              </div>
+                            )}
+                          {(assinatura.status === 'ativa' ||
+                            assinatura.status === 'inadimplente') &&
+                            !assinatura.cancelamentoAgendado &&
+                            !persona && (
+                              <div className="flex flex-col gap-3 py-5 sm:flex-row sm:items-center sm:justify-between">
+                                <div>
+                                  <div className="text-[12px] font-semibold text-[var(--ink)]">
+                                    Cancelar assinatura
+                                  </div>
+                                  <div className="mt-1 text-[11px] text-[var(--muted)]">
+                                    Cancela a renovação: nenhuma cobrança
+                                    nova é feita e você continua usando até
+                                    o fim do período já pago.
+                                  </div>
+                                </div>
+                                <button
+                                  type="button"
+                                  className="shrink-0 rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2 text-[11px] font-semibold text-[var(--red-text)] disabled:cursor-not-allowed disabled:opacity-50"
+                                  onClick={() =>
+                                    setConfirmarCancelamento(true)
+                                  }
+                                  disabled={planoAction !== null}
+                                >
+                                  Cancelar assinatura
+                                </button>
                               </div>
                             )}
                           {assinatura.status !== 'sem_plano' && (
@@ -3444,6 +3576,56 @@ function SettingsPageContent() {
           </div>
         </div>
       )}
+      {confirmarCancelamento && assinatura && (
+        <div
+          className="fixed inset-0 z-[70] flex items-end justify-center bg-slate-950/55 p-4 sm:items-center"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Cancelar a renovação da assinatura"
+        >
+          <div className="w-full max-w-md rounded-2xl border border-[var(--line)] bg-[var(--panel)] p-5 shadow-2xl">
+            <div className="flex items-start gap-3">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--amber-soft)] text-[var(--amber-text)]">
+                <CircleAlert size={18} />
+              </span>
+              <div>
+                <h2 className="text-[13px] font-semibold text-[var(--ink)]">
+                  Cancelar a renovação da assinatura?
+                </h2>
+                <p className="mt-1 text-[11px] leading-relaxed text-[var(--muted)]">
+                  {assinatura.status === 'inadimplente'
+                    ? 'A cobrança em atraso é encerrada junto com a assinatura e nenhuma cobrança nova será feita. '
+                    : 'Nenhuma cobrança nova será feita. '}
+                  {assinatura.renovacaoEm &&
+                  diasAte(assinatura.renovacaoEm) >= 0
+                    ? `Você continua usando tudo normalmente até ${formatarData(assinatura.renovacaoEm)}, o fim do período já pago, sem reembolso. Depois dessa data a conta fica somente para conferência — seus dados ficam preservados e você pode assinar de novo quando quiser.`
+                    : 'O período já pago terminou, então a conta fica somente para conferência — seus dados ficam preservados e você pode assinar de novo quando quiser, sem reembolso do que já foi pago.'}
+                </p>
+              </div>
+            </div>
+            <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+              <button
+                type="button"
+                className="btn-secondary justify-center text-[11px]"
+                onClick={() => setConfirmarCancelamento(false)}
+                disabled={planoAction !== null}
+              >
+                Manter assinatura
+              </button>
+              <button
+                type="button"
+                className="justify-center rounded-lg bg-[var(--red)] px-3 py-2 text-[11px] font-semibold text-[var(--on-red)] disabled:cursor-not-allowed disabled:opacity-50"
+                onClick={() => void handleCancelarAssinatura()}
+                disabled={planoAction !== null}
+              >
+                {planoAction === 'cancelar'
+                  ? 'Cancelando...'
+                  : 'Cancelar renovação'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
       {deletarAberto && (
         <div
           className="fixed inset-0 z-[70] flex items-end justify-center bg-slate-950/55 p-4 sm:items-center"
@@ -3467,8 +3649,17 @@ function SettingsPageContent() {
                   escolha restaurar como estava ou começar do zero.
                   {assinatura &&
                   (assinatura.status === 'ativa' ||
-                    assinatura.status === 'inadimplente')
-                    ? ` A renovação da assinatura será cancelada, sem reembolso${
+                    assinatura.status === 'inadimplente') &&
+                  assinatura.cancelamentoAgendado
+                    ? ` A renovação da assinatura já está cancelada, sem reembolso${
+                        assinatura.renovacaoEm
+                          ? `; o período já pago vale até ${formatarData(assinatura.renovacaoEm)}`
+                          : ''
+                      }.`
+                    : assinatura &&
+                        (assinatura.status === 'ativa' ||
+                          assinatura.status === 'inadimplente')
+                      ? ` A renovação da assinatura será cancelada, sem reembolso${
                         assinatura.renovacaoEm
                           ? `; o período já pago vale até ${formatarData(assinatura.renovacaoEm)}`
                           : ''

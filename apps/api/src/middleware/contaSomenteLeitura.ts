@@ -20,8 +20,10 @@ import {
  *
  * A API recusa mutações de verdade (403 `CONTA_SOMENTE_LEITURA`,
  * mensagem em pt-BR) e libera as leituras. Allowlist de mutações
- * que continuam liberadas: assinar/pagar (checkout, portal e forma
- * de pagamento), cadastrar o CPF/endereço para conseguir assinar
+ * que continuam liberadas: assinar/pagar/cancelar (checkout, portal,
+ * forma de pagamento e cancelar a renovação — quem está somente
+ * leitura por atraso ainda pode encerrar a assinatura), cadastrar o
+ * CPF/endereço para conseguir assinar
  * (/me/cadastro — sem CPF o Asaas recusa a cobrança), trocar a
  * senha, encerrar outras sessões, pedir troca de e-mail e deletar
  * a conta — nada disso cria/edita dado do consultório.
@@ -35,6 +37,7 @@ const MUTACOES_LIBERADAS = [
   "/me/subscription/checkout",
   "/me/subscription/portal",
   "/me/subscription/metodo-pagamento",
+  "/me/subscription/cancelar",
   "/me/cadastro",
   "/me/password",
   "/me/sessions/revoke-others",

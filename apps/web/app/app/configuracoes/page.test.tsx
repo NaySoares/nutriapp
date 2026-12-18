@@ -811,6 +811,18 @@ describe("SettingsPage — plano e cobrança", () => {
           options?.method === "POST"
         )
           return { metodo: "cartao", gatewaySincronizado: true };
+        if (path === "/me/subscription/cancelar" && options?.method === "POST")
+          return {
+            assinatura: {
+              ...(assinatura ?? semPlano),
+              cancelamentoAgendado: true,
+              proximaCobranca: null,
+              proximaFormaPagamento: null,
+            },
+            planos,
+            mensagem:
+              "Renovação cancelada. Você continua usando normalmente até o fim do período já pago.",
+          };
         throw new Error(`rota não mockada: ${path}`);
       },
     );
@@ -904,6 +916,123 @@ describe("SettingsPage — plano e cobrança", () => {
         screen.getByRole("button", { name: "Gerenciar cobrança" }),
       ).not.toBeDisabled(),
     );
+  });
+
+  it("assinatura ativa cancela a renovação com confirmação e mostra o estado novo", async () => {
+    const fimPeriodo = new Date(
+      Date.now() + 10 * 24 * 60 * 60 * 1000,
+    ).toISOString();
+    mockApi({
+      ...unicoAtivo,
+      renovacaoEm: fimPeriodo,
+      proximaCobranca: { data: fimPeriodo, valor: 35 },
+    });
+    await openPlanoTab();
+    const fimBr = new Date(fimPeriodo).toLocaleDateString("pt-BR");
+
+    // Botão discreto no bloco próprio; o clique só abre a confirmação.
+    fireEvent.click(
+      screen.getByRole("button", { name: "Cancelar assinatura" }),
+    );
+    const dialog = await screen.findByRole("dialog", {
+      name: "Cancelar a renovação da assinatura",
+    });
+    expect(dialog).toHaveTextContent("Nenhuma cobrança nova será feita");
+    expect(dialog).toHaveTextContent(`até ${fimBr}`);
+    expect(dialog).toHaveTextContent("sem reembolso");
+    expect(dialog).toHaveTextContent("somente para conferência");
+    expect(dialog).toHaveTextContent("dados ficam preservados");
+
+    // Manter fecha sem chamar a API.
+    fireEvent.click(
+      screen.getByRole("button", { name: "Manter assinatura" }),
+    );
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("dialog", {
+          name: "Cancelar a renovação da assinatura",
+        }),
+      ).not.toBeInTheDocument(),
+    );
+    expect(apiMock.apiRequest).not.toHaveBeenCalledWith(
+      "/me/subscription/cancelar",
+      expect.anything(),
+    );
+
+    // Confirmar cancela e a aba mostra o estado pós-cancelamento.
+    fireEvent.click(
+      screen.getByRole("button", { name: "Cancelar assinatura" }),
+    );
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Cancelar renovação" }),
+    );
+    await waitFor(() =>
+      expect(apiMock.apiRequest).toHaveBeenCalledWith(
+        "/me/subscription/cancelar",
+        expect.objectContaining({ method: "POST", data: {} }),
+      ),
+    );
+    expect(
+      await screen.findByText(
+        `Nenhuma cobrança nova será feita. Você continua usando tudo normalmente até ${fimBr}, sem reembolso do período já pago. Depois dessa data a conta fica somente para conferência, com seus dados preservados. Para voltar, assine novamente nesta aba depois dessa data.`,
+      ),
+    ).toBeInTheDocument();
+    // Selo e título do bloco dizem o estado; controles mortos somem.
+    expect(screen.getAllByText("Renovação cancelada").length).toBeGreaterThan(0);
+    expect(
+      screen.queryByRole("button", { name: "Cancelar assinatura" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Gerenciar cobrança" }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText("Forma de pagamento")).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(/Próxima cobrança:/),
+    ).not.toBeInTheDocument();
+  });
+
+  it("inadimplente também pode cancelar; VIP, teste e sem plano não mostram o botão", async () => {
+    mockApi({ ...unicoAtivo, status: "inadimplente" });
+    await openPlanoTab();
+    expect(
+      screen.getByRole("button", { name: "Cancelar assinatura" }),
+    ).toBeInTheDocument();
+  });
+
+  it("teste gratuito não mostra botão de cancelar assinatura paga", async () => {
+    mockApi(assinaturaTeste());
+    await openPlanoTab();
+    expect(
+      screen.queryByRole("button", { name: "Cancelar assinatura" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("renovação cancelada com período vencido mostra o encerramento e libera assinar de novo", async () => {
+    const fimPeriodo = new Date(
+      Date.now() - 2 * 24 * 60 * 60 * 1000,
+    ).toISOString();
+    mockApi({
+      ...unicoAtivo,
+      renovacaoEm: fimPeriodo,
+      cancelamentoAgendado: true,
+      proximaCobranca: null,
+      proximaFormaPagamento: null,
+    });
+    await openPlanoTab();
+    const fimBr = new Date(fimPeriodo).toLocaleDateString("pt-BR");
+
+    expect(screen.getByText("Assinatura encerrada")).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        `O período já pago terminou em ${fimBr} e nenhuma cobrança nova será feita. A conta está somente para conferência, com seus dados preservados. Para voltar a usar tudo no sistema, assine novamente nesta aba.`,
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Assinar plano" }),
+    ).not.toBeDisabled();
+    expect(
+      screen.queryByRole("button", { name: "Cancelar assinatura" }),
+    ).not.toBeInTheDocument();
   });
 
   it("assinar o plano único abre o checkout", async () => {

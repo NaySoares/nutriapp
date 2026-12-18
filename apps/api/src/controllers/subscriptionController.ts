@@ -79,6 +79,20 @@ export function createSubscriptionController(service: SubscriptionService) {
     },
 
     /**
+     * Cancelamento da renovação pelo próprio nutricionista.
+     * Bloqueado em modo persona, como checkout e portal: o admin
+     * nunca movimenta a assinatura do nutricionista-alvo — para
+     * cancelar a de outra pessoa existe a ação do admin.
+     */
+    cancelar: async (request: FastifyRequest, reply: FastifyReply) => {
+      const sessionId = requireSession(request);
+      if (bloquearEmPersona(request, reply)) return;
+      const result = await service.cancelarAssinatura(sessionId);
+      if (!result.success) return sendErrorReply(result, reply);
+      return reply.send(result.data);
+    },
+
+    /**
      * Webhook do Asaas (rota pública, sem sessão). A autenticação é o
      * token do webhook (`asaas-access-token`, configurado no painel do
      * Asaas) — sem ele, qualquer um poderia forjar eventos. O corpo já

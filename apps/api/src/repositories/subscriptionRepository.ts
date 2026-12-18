@@ -211,6 +211,36 @@ export function createSubscriptionRepository(db: Db) {
     },
 
     /**
+     * Cancelamento da renovação pelo próprio nutricionista: mantém o
+     * status (ativa/inadimplente) e marca `cancelAtPeriodEnd` — o
+     * período já pago vale até o fim, sem reembolso, e depois a conta
+     * fica somente leitura (ver acessoAssinatura.ts). Quem chama
+     * (subscriptionService) cancela antes no gateway; aqui é só o
+     * registro local. A forma de pagamento da próxima cobrança é
+     * limpa: não há próxima cobrança. Devolve null sem assinatura.
+     */
+    cancelarRenovacao: async (
+      nutricionistaId: string,
+      motivo: string,
+    ): Promise<SubscriptionRow | null> => {
+      const existing = await db.assinatura.findUnique({
+        where: { nutricionistaId },
+        select: { id: true },
+      });
+      if (!existing) return null;
+      const row = await db.assinatura.update({
+        where: { nutricionistaId },
+        data: {
+          cancelAtPeriodEnd: true,
+          cancelamentoMotivo: motivo,
+          proximaFormaPagamento: null,
+        },
+        select: subscriptionSelect,
+      });
+      return toRow(row);
+    },
+
+    /**
      * Concede o VIP a um usuário: acesso como plano pago, sem cobrança.
      * Substitui qualquer assinatura anterior (paga ou teste). Quem
      * chama (adminService) cancela antes a assinatura paga no
