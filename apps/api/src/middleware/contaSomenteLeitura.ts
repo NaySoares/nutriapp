@@ -29,6 +29,10 @@ const MUTACOES_LIBERADAS = [
   "/me/sessions/revoke-others",
   "/me/email/change-request",
   "/me/deletar-conta",
+  // Consentir com os termos e pedir exclusão/exportação (LGPD) são
+  // direitos da conta, não edição do consultório.
+  "/me/consentimento",
+  "/me/pedidos-lgpd",
 ];
 
 export function createContaSomenteLeituraGuard({

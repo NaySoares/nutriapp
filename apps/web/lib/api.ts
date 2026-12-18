@@ -43,6 +43,11 @@ const ACOES_BLOQUEADAS_EM_PERSONA: { method: string; url: string }[] = [
   { method: "delete", url: "/me/logo" },
   { method: "get", url: "/me/cadastro" },
   { method: "patch", url: "/me/cadastro" },
+  // LGPD: consentir e pedir exclusão/exportação são atos do dono.
+  { method: "get", url: "/me/termos" },
+  { method: "post", url: "/me/consentimento" },
+  { method: "get", url: "/me/pedidos-lgpd" },
+  { method: "post", url: "/me/pedidos-lgpd" },
   { method: "post", url: "/me/subscription/checkout" },
   { method: "post", url: "/me/subscription/portal" },
 ];

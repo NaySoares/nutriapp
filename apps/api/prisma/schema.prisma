@@ -206,6 +206,7 @@ model Nutricionista {
   restauracoesConta RestauracaoConta[]
   pacientes      Paciente[]
   consentimentos Consentimento[]
+  pedidosLgpd    PedidoLgpd[]
   auditorias     AuditoriaAcesso[]
   agendamentos   Agendamento[]
   alimentos      Alimento[]
@@ -749,6 +750,45 @@ model Consentimento {
 
   @@index([nutricionistaId, versaoTermo])
   @@map("consentimentos")
+}
+
+enum TipoPedidoLgpd {
+  exclusao
+  exportacao
+}
+
+enum StatusPedidoLgpd {
+  pendente
+  confirmado
+  recusado
+}
+
+/**
+ * Pedido de direitos LGPD aberto pelo usuário em Configurações >
+ * Termos e direitos (ver docs/decisoes.md): exclusão da conta ou
+ * resgate/exportação das informações. O pedido é registrado aqui e
+ * avisado ao admin por e-mail; a avaliação também é do admin —
+ * confirmar exclusão executa o soft-delete existente (sem exclusão
+ * permanente automática) e confirmar exportação gera os dados e
+ * envia ao e-mail cadastrado. `avaliadoPorId` é o admin que avaliou
+ * (sem relação: o registro sobrevive à conta dele, como a
+ * auditoria); `observacaoAvaliacao` guarda o motivo da recusa.
+ */
+model PedidoLgpd {
+  id                   String           @id @default(uuid()) @db.Uuid
+  nutricionistaId      String           @map("nutricionista_id") @db.Uuid
+  tipo                 TipoPedidoLgpd
+  status               StatusPedidoLgpd @default(pendente)
+  avaliadoEm           DateTime?        @map("avaliado_em")
+  avaliadoPorId        String?          @map("avaliado_por_id") @db.Uuid
+  observacaoAvaliacao  String?          @map("observacao_avaliacao")
+  criadoEm             DateTime         @default(now()) @map("criado_em")
+  atualizadoEm         DateTime         @updatedAt @map("atualizado_em")
+  nutricionista        Nutricionista    @relation(fields: [nutricionistaId], references: [id], onDelete: Cascade)
+
+  @@index([nutricionistaId, criadoEm])
+  @@index([status, criadoEm])
+  @@map("pedidos_lgpd")
 }
 
 model AuditoriaAcesso {

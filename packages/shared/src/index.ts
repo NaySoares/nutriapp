@@ -11,6 +11,7 @@ export * from "./domain/subscription/index.js";
 export * from "./domain/notification/index.js";
 export * from "./domain/prontuario/index.js";
 export * from "./domain/lembrete/index.js";
+export * from "./domain/lgpd/index.js";
 
 export type { User, Papel, PrefixoNome, Uf, CadastroNutricionista, CadastroUpdate } from "./domain/nutritionist/index.js";
 export {
