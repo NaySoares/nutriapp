@@ -259,8 +259,8 @@ describe("asaasGateway — checkout", () => {
     ).rejects.toThrow("Pagamento: Cliente inválido.");
   });
 
-  it("lança erro amigável sem JSON cru quando a cobrança não tem link", async () => {
-    const { fetchFn } = fetchStub({
+  it("lança erro amigável sem JSON cru quando a cobrança não tem link e desfaz a assinatura criada", async () => {
+    const { calls, fetchFn } = fetchStub({
       "PUT https://api-sandbox.asaas.com/v3/customers/cus_123": {
         id: "cus_123",
       },
@@ -280,6 +280,16 @@ describe("asaasGateway — checkout", () => {
         metodo: "pix",
       }),
     ).rejects.toThrow("link de pagamento");
+    // Sem o link, a assinatura recém-criada é removida: ela não
+    // fica cobrando órfã e a nova tentativa não duplica.
+    expect(
+      calls.some(
+        (call) =>
+          call.init.method === "DELETE" &&
+          call.url ===
+            "https://api-sandbox.asaas.com/v3/subscriptions/sub_123",
+      ),
+    ).toBe(true);
   });
 
   it.each([
@@ -472,13 +482,61 @@ describe("asaasGateway — checkout", () => {
 });
 
 describe("asaasGateway — portal e leitura", () => {
-  it("devolve o link da cobrança mais recente da assinatura", async () => {
+  it("devolve o link da cobrança aberta mais antiga, não o da mais recente", async () => {
+    // A do próximo ciclo já foi gerada (pendente) e a vencida
+    // continua aberta: pagar a mais recente não quitaria o atraso.
     const { calls, fetchFn } = fetchStub({
-      "GET https://api-sandbox.asaas.com/v3/subscriptions/sub_123/payments":
-        paymentsPayload([
-          "https://asaas.com/fatura/antiga",
-          "https://asaas.com/fatura/atual",
-        ]),
+      "GET https://api-sandbox.asaas.com/v3/subscriptions/sub_123/payments": {
+        data: [
+          {
+            id: "pay_vencida",
+            status: "OVERDUE",
+            dueDate: "2026-01-09",
+            value: 35,
+            invoiceUrl: "https://asaas.com/fatura/vencida",
+          },
+          {
+            id: "pay_proxima",
+            status: "PENDING",
+            dueDate: "2026-02-09",
+            value: 35,
+            invoiceUrl: "https://asaas.com/fatura/proxima",
+          },
+        ],
+      },
+    });
+    const gateway = createAsaasHttpGateway(config(), fetchFn);
+
+    const result = await gateway.createPortalSession({
+      subscriptionId: "sub_123",
+    });
+
+    expect(result.url).toBe("https://asaas.com/fatura/vencida");
+    expect(calls[0]!.url).toBe(
+      "https://api-sandbox.asaas.com/v3/subscriptions/sub_123/payments",
+    );
+  });
+
+  it("sem cobrança aberta, devolve o link da fatura mais recente", async () => {
+    const { fetchFn } = fetchStub({
+      "GET https://api-sandbox.asaas.com/v3/subscriptions/sub_123/payments": {
+        data: [
+          {
+            id: "pay_antiga",
+            status: "RECEIVED",
+            dueDate: "2026-01-09",
+            value: 35,
+            invoiceUrl: "https://asaas.com/fatura/antiga",
+          },
+          {
+            id: "pay_atual",
+            status: "RECEIVED",
+            dueDate: "2026-02-09",
+            value: 35,
+            invoiceUrl: "https://asaas.com/fatura/atual",
+          },
+        ],
+      },
     });
     const gateway = createAsaasHttpGateway(config(), fetchFn);
 
@@ -487,9 +545,6 @@ describe("asaasGateway — portal e leitura", () => {
     });
 
     expect(result.url).toBe("https://asaas.com/fatura/atual");
-    expect(calls[0]!.url).toBe(
-      "https://api-sandbox.asaas.com/v3/subscriptions/sub_123/payments",
-    );
   });
 
   it("lê a assinatura com status, vencimento e valor", async () => {
@@ -542,8 +597,11 @@ describe("asaasGateway — portal e leitura", () => {
     expect(calls[0]!.url).toBe(
       "https://api-sandbox.asaas.com/v3/subscriptions/sub_123",
     );
+    // updatePendingPayments: a troca também vale para a cobrança já
+    // gerada e pendente (a do próximo ciclo nasce com antecedência).
     expect(JSON.parse(String(calls[0]!.init.body))).toEqual({
       billingType: "CREDIT_CARD",
+      updatePendingPayments: true,
     });
   });
 });

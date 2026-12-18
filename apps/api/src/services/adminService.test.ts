@@ -878,19 +878,26 @@ describe("adminService.cancelarAssinatura", () => {
   const TARGET_ID = "00000000-0000-4000-8000-000000000101";
   const MOTIVO = "Inadimplência reiterada.";
 
-  function setup(overrides: Partial<NutritionistRepository> = {}) {
+  function setup(
+    overrides: Partial<NutritionistRepository> = {},
+    extras: {
+      gateway?: { configured: boolean; cancelSubscription: (input: { subscriptionId: string }) => Promise<void> };
+      subscriptions?: Partial<SubscriptionRepository>;
+    } = {}
+  ) {
     const record = vi.fn(async () => undefined);
     const audit: AuditRecorder = { record };
     const cancelar = vi.fn(async () => null);
     const service = createAdminService({
       sessions: sessionsMock(OWNER_ID),
       nutritionists: nutritionistsMock(overrides),
-      subscriptions: subscriptionsMock({ cancelar }),
+      subscriptions: subscriptionsMock({ cancelar, ...extras.subscriptions }),
       cobrancas: cobrancasMock(),
       plataforma: plataformaMock(),
       configuracoesSistema: configuracoesSistemaMock(),
       broadcastsEmail: broadcastsEmailMock(),
       audit,
+      gateway: extras.gateway,
     });
     return { service, record, cancelar };
   }
@@ -1052,11 +1059,211 @@ describe("adminService.cancelarAssinatura", () => {
   });
 });
 
+describe("adminService — dinheiro no gateway (cancelar e VIP)", () => {
+  const TARGET_ID = "00000000-0000-4000-8000-000000000101";
+  const MOTIVO = "Pedido do usuário.";
+
+  function assinaturaPagaRow(): SubscriptionRow {
+    return {
+      id: "assinatura-1",
+      nutricionistaId: TARGET_ID,
+      asaasCustomerId: "cus_123",
+      asaasSubscriptionId: "sub_123",
+      planoId: "unico",
+      status: "inadimplente",
+      currentPeriodEnd: new Date("2027-01-01T00:00:00.000Z"),
+      cancelAtPeriodEnd: false,
+      cancelamentoMotivo: null,
+      trialInicioEm: null,
+      trialFimEm: null,
+      proximaFormaPagamento: "pix",
+      criadoEm: new Date("2026-12-01T10:00:00.000Z"),
+      atualizadoEm: new Date("2026-12-01T10:00:00.000Z"),
+    };
+  }
+
+  function alvo(status: "inadimplente" | "cancelada" | "vip"): AdminUserRow {
+    return adminRow({
+      id: TARGET_ID,
+      assinatura: {
+        planoId: "unico",
+        status,
+        currentPeriodEnd:
+          status === "vip" ? null : new Date("2027-01-01T00:00:00.000Z"),
+        cancelAtPeriodEnd: false,
+        cancelamentoMotivo: null,
+        trialInicioEm: null,
+        trialFimEm: null,
+      },
+    });
+  }
+
+  it("cancelar com cobrança aberta cancela antes no Asaas e só então no sistema", async () => {
+    const ordem: string[] = [];
+    const cancelSubscription = vi.fn(async () => {
+      ordem.push("gateway");
+    });
+    const cancelar = vi.fn(async () => {
+      ordem.push("local");
+      return null;
+    });
+    const record = vi.fn(async () => undefined);
+    const service = createAdminService({
+      sessions: sessionsMock(OWNER_ID),
+      nutritionists: nutritionistsMock({
+        findWithSubscription: vi
+          .fn()
+          .mockResolvedValueOnce(alvo("inadimplente"))
+          .mockResolvedValueOnce(alvo("cancelada")),
+      }),
+      subscriptions: subscriptionsMock({
+        cancelar,
+        findByNutritionistId: async () => assinaturaPagaRow(),
+      }),
+      cobrancas: cobrancasMock(),
+      plataforma: plataformaMock(),
+      configuracoesSistema: configuracoesSistemaMock(),
+      broadcastsEmail: broadcastsEmailMock(),
+      audit: { record },
+      gateway: { configured: true, cancelSubscription },
+    });
+
+    const result = await service.cancelarAssinatura(SESSION_ID, TARGET_ID, {
+      observacoes: MOTIVO,
+    });
+
+    expect(result.success).toBe(true);
+    expect(cancelSubscription).toHaveBeenCalledWith({
+      subscriptionId: "sub_123",
+    });
+    expect(ordem).toEqual(["gateway", "local"]);
+  });
+
+  it("se o Asaas falhar, cancelar não altera nada e avisa o admin", async () => {
+    const cancelar = vi.fn(async () => null);
+    const record = vi.fn(async () => undefined);
+    const service = createAdminService({
+      sessions: sessionsMock(OWNER_ID),
+      nutritionists: nutritionistsMock({
+        findWithSubscription: async () => alvo("inadimplente"),
+      }),
+      subscriptions: subscriptionsMock({
+        cancelar,
+        findByNutritionistId: async () => assinaturaPagaRow(),
+      }),
+      cobrancas: cobrancasMock(),
+      plataforma: plataformaMock(),
+      configuracoesSistema: configuracoesSistemaMock(),
+      broadcastsEmail: broadcastsEmailMock(),
+      audit: { record },
+      gateway: {
+        configured: true,
+        cancelSubscription: async () => {
+          throw new Error("Pagamento: erro interno XYZ");
+        },
+      },
+    });
+
+    const result = await service.cancelarAssinatura(SESSION_ID, TARGET_ID, {
+      observacoes: MOTIVO,
+    });
+
+    expect(result.success).toBe(false);
+    if (result.success) return;
+    expect(result.reason).toBe("GATEWAY_ERRO");
+    expect(result.mensagem).not.toContain("XYZ");
+    expect(cancelar).not.toHaveBeenCalled();
+    expect(record).not.toHaveBeenCalled();
+  });
+
+  it("conceder VIP sobre assinatura paga cancela a cobrança no Asaas e desfaz o vínculo", async () => {
+    const cancelSubscription = vi.fn(async () => {});
+    const concederVip = vi.fn(
+      async () =>
+        null as unknown as import("../repositories/subscriptionRepository.js").SubscriptionRow,
+    );
+    const record = vi.fn(async () => undefined);
+    const service = createAdminService({
+      sessions: sessionsMock(OWNER_ID),
+      nutritionists: nutritionistsMock({
+        findWithSubscription: vi
+          .fn()
+          .mockResolvedValueOnce(alvo("inadimplente"))
+          .mockResolvedValueOnce(alvo("vip")),
+      }),
+      subscriptions: subscriptionsMock({
+        concederVip,
+        findByNutritionistId: async () => assinaturaPagaRow(),
+      }),
+      cobrancas: cobrancasMock(),
+      plataforma: plataformaMock(),
+      configuracoesSistema: configuracoesSistemaMock(),
+      broadcastsEmail: broadcastsEmailMock(),
+      audit: { record },
+      gateway: { configured: true, cancelSubscription },
+    });
+
+    const result = await service.concederVip(SESSION_ID, TARGET_ID, {
+      observacoes: MOTIVO,
+    });
+
+    expect(result.success).toBe(true);
+    expect(cancelSubscription).toHaveBeenCalledWith({
+      subscriptionId: "sub_123",
+    });
+    // true = vínculo com o gateway desfeito (cobrança cancelada lá).
+    expect(concederVip).toHaveBeenCalledWith(TARGET_ID, true);
+  });
+
+  it("se o Asaas falhar, conceder VIP não acontece e a cobrança atual continua", async () => {
+    const concederVip = vi.fn(
+      async () =>
+        null as unknown as import("../repositories/subscriptionRepository.js").SubscriptionRow,
+    );
+    const service = createAdminService({
+      sessions: sessionsMock(OWNER_ID),
+      nutritionists: nutritionistsMock({
+        findWithSubscription: async () => alvo("inadimplente"),
+      }),
+      subscriptions: subscriptionsMock({
+        concederVip,
+        findByNutritionistId: async () => assinaturaPagaRow(),
+      }),
+      cobrancas: cobrancasMock(),
+      plataforma: plataformaMock(),
+      configuracoesSistema: configuracoesSistemaMock(),
+      broadcastsEmail: broadcastsEmailMock(),
+      audit: { record: async () => undefined },
+      gateway: {
+        configured: true,
+        cancelSubscription: async () => {
+          throw new Error("rede fora");
+        },
+      },
+    });
+
+    const result = await service.concederVip(SESSION_ID, TARGET_ID, {
+      observacoes: MOTIVO,
+    });
+
+    expect(result.success).toBe(false);
+    if (result.success) return;
+    expect(result.reason).toBe("GATEWAY_ERRO");
+    expect(concederVip).not.toHaveBeenCalled();
+  });
+});
+
 describe("adminService.concederVip e revogarVip", () => {
   const TARGET_ID = "00000000-0000-4000-8000-000000000101";
   const MOTIVO = "Parceira do lançamento.";
 
-  function setup(overrides: Partial<NutritionistRepository> = {}) {
+  function setup(
+    overrides: Partial<NutritionistRepository> = {},
+    extras: {
+      gateway?: { configured: boolean; cancelSubscription: (input: { subscriptionId: string }) => Promise<void> };
+      subscriptions?: Partial<SubscriptionRepository>;
+    } = {}
+  ) {
     const record = vi.fn(async () => undefined);
     const audit: AuditRecorder = { record };
     const concederVip = vi.fn(
@@ -1066,12 +1273,17 @@ describe("adminService.concederVip e revogarVip", () => {
     const service = createAdminService({
       sessions: sessionsMock(OWNER_ID),
       nutritionists: nutritionistsMock(overrides),
-      subscriptions: subscriptionsMock({ concederVip, cancelar }),
+      subscriptions: subscriptionsMock({
+        concederVip,
+        cancelar,
+        ...extras.subscriptions,
+      }),
       cobrancas: cobrancasMock(),
       plataforma: plataformaMock(),
       configuracoesSistema: configuracoesSistemaMock(),
       broadcastsEmail: broadcastsEmailMock(),
       audit,
+      gateway: extras.gateway,
     });
     return { service, record, concederVip, cancelar };
   }
@@ -1108,7 +1320,7 @@ describe("adminService.concederVip e revogarVip", () => {
     expect(result.success).toBe(true);
     if (!result.success) return;
     expect(result.data.usuario.statusPagamento).toBe("vip");
-    expect(concederVip).toHaveBeenCalledWith(TARGET_ID);
+    expect(concederVip).toHaveBeenCalledWith(TARGET_ID, true);
     expect(record).toHaveBeenCalledWith({
       nutricionistaId: OWNER_ID,
       acao: "VIP_CONCEDIDO",
@@ -1978,6 +2190,122 @@ describe("calcularFinanceiroAdmin", () => {
     expect(financeiro.evolucao.every((item) => item.recebido === 0)).toBe(true);
     expect(financeiro.porNutricionista).toEqual([]);
     expect(financeiro.cobrancasRecentes).toEqual([]);
+    expect(financeiro.cobrancasFiltradasTotal).toBe(0);
+    expect(financeiro.totalCobrancasRegistradas).toBe(0);
+  });
+
+  it("não conta administradores nas contagens nem na receita prevista", () => {
+    const usuarios = [
+      ...usuariosFinanceiro(),
+      adminRow({
+        id: "00000000-0000-4000-8000-000000000207",
+        nome: "Admin",
+        email: "admin@example.com",
+        papel: "ADMINISTRADOR",
+        assinatura: null,
+      }),
+    ];
+    const financeiro = calcularFinanceiroAdmin(
+      {
+        usuarios,
+        assinaturas: assinaturasFinanceiro(),
+        cobrancas: cobrancasFinanceiro(),
+      },
+      "2026-12",
+      AGORA_FINANCEIRO
+    );
+
+    const porStatus = new Map(
+      financeiro.porStatus.map((item) => [item.status, item.total])
+    );
+    expect(porStatus.get("sem_plano")).toBe(2);
+    expect(financeiro.porNutricionista).toHaveLength(6);
+    expect(financeiro.totalCobrancasRegistradas).toBe(4);
+  });
+
+  it("inadimplente sem cobrança vencida registrada não ganha data inventada", () => {
+    const financeiro = calcularFinanceiroAdmin(
+      {
+        usuarios: usuariosFinanceiro(),
+        assinaturas: assinaturasFinanceiro(),
+        cobrancas: [],
+      },
+      "2026-12",
+      AGORA_FINANCEIRO
+    );
+
+    expect(financeiro.inadimplentes).toEqual([
+      {
+        id: DIEGO_ID,
+        nome: "Diego",
+        email: "diego@example.com",
+        valorVencido: 0,
+        vencimentoMaisAntigo: null,
+      },
+    ]);
+    expect(financeiro.totalCobrancasRegistradas).toBe(0);
+  });
+
+  it("cobrança vencida coloca na inadimplência mesmo sem status marcado", () => {
+    const usuarios = usuariosFinanceiro().map((row) =>
+      row.id === DIEGO_ID && row.assinatura
+        ? { ...row, assinatura: { ...row.assinatura, status: "ativa" as const } }
+        : row
+    );
+    const financeiro = calcularFinanceiroAdmin(
+      {
+        usuarios,
+        assinaturas: assinaturasFinanceiro(),
+        cobrancas: cobrancasFinanceiro(),
+      },
+      "2026-12",
+      AGORA_FINANCEIRO
+    );
+
+    expect(financeiro.inadimplentes).toEqual([
+      expect.objectContaining({ id: DIEGO_ID, valorVencido: 35 }),
+    ]);
+  });
+
+  it("filtra as cobranças por situação e busca sem mexer nos KPIs", () => {
+    const base = {
+      usuarios: usuariosFinanceiro(),
+      assinaturas: assinaturasFinanceiro(),
+      cobrancas: cobrancasFinanceiro(),
+    };
+
+    const vencidas = calcularFinanceiroAdmin(base, "2026-12", AGORA_FINANCEIRO, {
+      cobrancaStatus: "vencida",
+    });
+    expect(vencidas.cobrancasRecentes).toHaveLength(1);
+    expect(vencidas.cobrancasRecentes[0]).toMatchObject({
+      nutricionistaNome: "Diego",
+      nutricionistaEmail: "diego@example.com",
+      status: "vencida",
+    });
+    expect(vencidas.cobrancasFiltradasTotal).toBe(1);
+    expect(vencidas.totalCobrancasRegistradas).toBe(4);
+    expect(vencidas.receitaRecebida).toBe(35);
+
+    const porBusca = calcularFinanceiroAdmin(base, "2026-12", AGORA_FINANCEIRO, {
+      busca: "ANA@EXAMPLE",
+    });
+    expect(porBusca.cobrancasRecentes).toHaveLength(2);
+    expect(
+      porBusca.cobrancasRecentes.every(
+        (item) => item.nutricionistaId === ANA_ID
+      )
+    ).toBe(true);
+
+    const semResultado = calcularFinanceiroAdmin(
+      base,
+      "2026-12",
+      AGORA_FINANCEIRO,
+      { busca: "ninguem" }
+    );
+    expect(semResultado.cobrancasRecentes).toEqual([]);
+    expect(semResultado.cobrancasFiltradasTotal).toBe(0);
+    expect(semResultado.totalCobrancasRegistradas).toBe(4);
   });
 });
 

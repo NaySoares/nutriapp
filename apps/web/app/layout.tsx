@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Salga App",
-  description: "Gestão nutricional para profissionais"
+  title: "SalgaApp — o consultório digital do nutricionista",
+  description: "Pacientes, agenda, planos alimentares e financeiro em um só lugar. Plano único de R$ 35/mês, com 15 dias grátis."
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {

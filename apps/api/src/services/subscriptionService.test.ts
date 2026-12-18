@@ -440,7 +440,7 @@ describe("subscriptionService.createCheckout", () => {
     );
   });
 
-  it("cria o checkout com o cliente existente quando há assinatura e grava a assinatura", async () => {
+  it("reassina com o cliente existente quando a assinatura anterior está cancelada e grava a nova", async () => {
     const createCheckoutSession = vi.fn(async () => ({
       url: "https://asaas.com/fatura/abc",
       subscription: {
@@ -451,11 +451,24 @@ describe("subscriptionService.createCheckout", () => {
         value: 35,
       },
     }));
-    const subscriptions = subscriptionsMock(subscriptionRow());
+    const subscriptions = subscriptionsMock(
+      subscriptionRow({ status: "cancelada" }),
+    );
     const service = createSubscriptionService({
       sessions: sessionsMock(OWNER_ID),
       subscriptions,
-      gateway: gatewayMock({ createCheckoutSession }),
+      gateway: gatewayMock({
+        createCheckoutSession,
+        // A anterior já está encerrada no gateway: reassinatura sem
+        // duplicidade, reusando o mesmo cliente.
+        getSubscription: async (id: string) => ({
+          id,
+          status: "INACTIVE",
+          customerId: "cus_123",
+          nextDueDate: null,
+          value: 35,
+        }),
+      }),
       nutritionists: nutritionistsMock(),
     });
 
@@ -558,10 +571,10 @@ describe("subscriptionService.createCheckout", () => {
     expect(subscriptions.upserts).toHaveLength(0);
   });
 
-  it("devolve GATEWAY_ERRO com mensagem amigável quando o gateway falha", async () => {
+  it("devolve GATEWAY_ERRO com mensagem clara, sem o erro cru do gateway", async () => {
     const service = createSubscriptionService({
       sessions: sessionsMock(OWNER_ID),
-      subscriptions: subscriptionsMock(subscriptionRow()),
+      subscriptions: subscriptionsMock(null),
       gateway: gatewayMock({
         createCheckoutSession: async () => {
           throw new Error("Pagamento: Cliente inválido.");
@@ -572,11 +585,11 @@ describe("subscriptionService.createCheckout", () => {
 
     const result = await service.createCheckout(SESSION_ID, "unico");
 
-    expect(result).toEqual({
-      success: false,
-      reason: "GATEWAY_ERRO",
-      mensagem: "Pagamento: Cliente inválido.",
-    });
+    expect(result.success).toBe(false);
+    if (result.success) return;
+    expect(result.reason).toBe("GATEWAY_ERRO");
+    expect(result.mensagem).toContain("Não foi possível criar a cobrança");
+    expect(result.mensagem).not.toContain("Cliente inválido");
   });
 
   it("recusa o checkout de quem já tem VIP", async () => {
@@ -723,6 +736,278 @@ describe("subscriptionService.createCheckout", () => {
   );
 });
 
+describe("subscriptionService.createCheckout — casos de borda de dinheiro", () => {
+  it("recusa assinar de novo quem já tem assinatura ativa, sem criar cobrança", async () => {
+    const createCheckoutSession = vi.fn(async () => ({
+      url: "https://asaas.com/fatura/abc",
+      subscription: {
+        id: "sub_nova",
+        status: "ACTIVE",
+        customerId: "cus_123",
+        nextDueDate: new Date("2027-01-09T00:00:00.000Z"),
+        value: 35,
+      },
+    }));
+    const service = createSubscriptionService({
+      sessions: sessionsMock(OWNER_ID),
+      subscriptions: subscriptionsMock(
+        subscriptionRow({
+          status: "ativa",
+          currentPeriodEnd: new Date("2027-01-09T00:00:00.000Z"),
+        }),
+      ),
+      gateway: gatewayMock({ createCheckoutSession }),
+      nutritionists: nutritionistsMock(),
+    });
+
+    const result = await service.createCheckout(SESSION_ID, "unico");
+
+    expect(result.success).toBe(false);
+    if (result.success) return;
+    expect(result.reason).toBe("INVALID_INPUT");
+    expect(result.mensagem).toContain("já tem uma assinatura ativa");
+    expect(createCheckoutSession).not.toHaveBeenCalled();
+  });
+
+  it("recusa assinar de novo com cobrança em atraso e aponta para pagar a cobrança aberta", async () => {
+    const createCheckoutSession = vi.fn();
+    const service = createSubscriptionService({
+      sessions: sessionsMock(OWNER_ID),
+      subscriptions: subscriptionsMock(
+        subscriptionRow({ status: "inadimplente" }),
+      ),
+      gateway: gatewayMock({
+        createCheckoutSession,
+        getSubscription: async (id: string) => ({
+          id,
+          status: "OVERDUE",
+          customerId: "cus_123",
+          nextDueDate: new Date("2026-12-09T00:00:00.000Z"),
+          value: 35,
+        }),
+      }),
+      nutritionists: nutritionistsMock(),
+    });
+
+    const result = await service.createCheckout(SESSION_ID, "unico");
+
+    expect(result.success).toBe(false);
+    if (result.success) return;
+    expect(result.mensagem).toContain("cobrança em atraso");
+    expect(result.mensagem).toContain("Gerenciar cobrança");
+    expect(createCheckoutSession).not.toHaveBeenCalled();
+  });
+
+  it("recusa assinar durante o período já pago com renovação cancelada, dizendo a data", async () => {
+    const createCheckoutSession = vi.fn();
+    const service = createSubscriptionService({
+      sessions: sessionsMock(OWNER_ID),
+      subscriptions: subscriptionsMock(
+        subscriptionRow({
+          status: "ativa",
+          cancelAtPeriodEnd: true,
+          currentPeriodEnd: new Date(Date.now() + 10 * 24 * 60 * 60 * 1000),
+        }),
+      ),
+      gateway: gatewayMock({ createCheckoutSession }),
+      nutritionists: nutritionistsMock(),
+    });
+
+    const result = await service.createCheckout(SESSION_ID, "unico");
+
+    expect(result.success).toBe(false);
+    if (result.success) return;
+    expect(result.mensagem).toContain("renovação foi cancelada");
+    expect(result.mensagem).toContain("pagar duas vezes");
+    expect(createCheckoutSession).not.toHaveBeenCalled();
+  });
+
+  it("reassina quando a assinatura ativa aqui já foi encerrada no gateway, sem novo teste", async () => {
+    const subscriptions = subscriptionsMock(
+      subscriptionRow({ status: "ativa" }),
+    );
+    const service = createSubscriptionService({
+      sessions: sessionsMock(OWNER_ID),
+      subscriptions,
+      gateway: gatewayMock({
+        getSubscription: async () => null,
+      }),
+      nutritionists: nutritionistsMock(),
+    });
+
+    const result = await service.createCheckout(SESSION_ID, "unico");
+
+    expect(result.success).toBe(true);
+    expect(subscriptions.upserts.at(-1)).toMatchObject({
+      status: "ativa",
+      trialInicioEm: null,
+      trialFimEm: null,
+    });
+  });
+
+  it("cancela a assinatura anterior viva no gateway antes de reassinar após cancelamento só local", async () => {
+    const ordem: string[] = [];
+    const cancelSubscription = vi.fn(async () => {
+      ordem.push("cancelar-antiga");
+    });
+    const createCheckoutSession = vi.fn(async () => {
+      ordem.push("criar-nova");
+      return {
+        url: "https://asaas.com/fatura/nova",
+        subscription: {
+          id: "sub_nova",
+          status: "ACTIVE",
+          customerId: "cus_123",
+          nextDueDate: new Date("2027-01-09T00:00:00.000Z"),
+          value: 35,
+        },
+      };
+    });
+    const service = createSubscriptionService({
+      sessions: sessionsMock(OWNER_ID),
+      subscriptions: subscriptionsMock(
+        subscriptionRow({ status: "cancelada" }),
+      ),
+      gateway: gatewayMock({ cancelSubscription, createCheckoutSession }),
+      nutritionists: nutritionistsMock(),
+    });
+
+    const result = await service.createCheckout(SESSION_ID, "unico");
+
+    expect(result.success).toBe(true);
+    expect(cancelSubscription).toHaveBeenCalledWith({
+      subscriptionId: "sub_123",
+    });
+    expect(ordem).toEqual(["cancelar-antiga", "criar-nova"]);
+  });
+
+  it("não cria assinatura nova se não conseguir cancelar a anterior viva no gateway", async () => {
+    const createCheckoutSession = vi.fn();
+    const service = createSubscriptionService({
+      sessions: sessionsMock(OWNER_ID),
+      subscriptions: subscriptionsMock(
+        subscriptionRow({ status: "cancelada" }),
+      ),
+      gateway: gatewayMock({
+        createCheckoutSession,
+        cancelSubscription: async () => {
+          throw new Error("Pagamento: erro interno XYZ");
+        },
+      }),
+      nutritionists: nutritionistsMock(),
+    });
+
+    const result = await service.createCheckout(SESSION_ID, "unico");
+
+    expect(result.success).toBe(false);
+    if (result.success) return;
+    expect(result.reason).toBe("GATEWAY_ERRO");
+    expect(result.mensagem).not.toContain("XYZ");
+    expect(createCheckoutSession).not.toHaveBeenCalled();
+  });
+
+  it("não assina sem confirmar o estado da assinatura atual quando o gateway não responde", async () => {
+    const createCheckoutSession = vi.fn();
+    const service = createSubscriptionService({
+      sessions: sessionsMock(OWNER_ID),
+      subscriptions: subscriptionsMock(
+        subscriptionRow({ status: "ativa" }),
+      ),
+      gateway: gatewayMock({
+        createCheckoutSession,
+        getSubscription: async () => {
+          throw new Error("rede fora");
+        },
+      }),
+      nutritionists: nutritionistsMock(),
+    });
+
+    const result = await service.createCheckout(SESSION_ID, "unico");
+
+    expect(result.success).toBe(false);
+    if (result.success) return;
+    expect(result.reason).toBe("GATEWAY_ERRO");
+    expect(result.mensagem).toContain("cobrança duplicada");
+    expect(createCheckoutSession).not.toHaveBeenCalled();
+  });
+
+  it("recusa um segundo checkout simultâneo do mesmo nutricionista", async () => {
+    let liberar!: () => void;
+    const createCheckoutSession = vi.fn(
+      () =>
+        new Promise<{
+          url: string;
+          subscription: {
+            id: string;
+            status: string;
+            customerId: string;
+            nextDueDate: Date;
+            value: number;
+          };
+        }>((resolve) => {
+          liberar = () =>
+            resolve({
+              url: "https://asaas.com/fatura/abc",
+              subscription: {
+                id: "sub_nova",
+                status: "ACTIVE",
+                customerId: "cus_123",
+                nextDueDate: new Date("2027-01-09T00:00:00.000Z"),
+                value: 35,
+              },
+            });
+        }),
+    );
+    const service = createSubscriptionService({
+      sessions: sessionsMock(OWNER_ID),
+      subscriptions: subscriptionsMock(null),
+      gateway: gatewayMock({ createCheckoutSession }),
+      nutritionists: nutritionistsMock(),
+    });
+
+    const primeiro = service.createCheckout(SESSION_ID, "unico");
+    // Espera o primeiro chegar ao gateway antes do segundo clique.
+    await vi.waitFor(() =>
+      expect(createCheckoutSession).toHaveBeenCalledTimes(1),
+    );
+    const segundo = await service.createCheckout(SESSION_ID, "unico");
+    liberar();
+    const resultadoPrimeiro = await primeiro;
+
+    expect(segundo.success).toBe(false);
+    if (!segundo.success) {
+      expect(segundo.mensagem).toContain("em andamento");
+    }
+    expect(resultadoPrimeiro.success).toBe(true);
+    expect(createCheckoutSession).toHaveBeenCalledTimes(1);
+  });
+
+  it("desfaz a assinatura criada no gateway se o registro local falhar", async () => {
+    const cancelSubscription = vi.fn(async () => {});
+    const subscriptions = subscriptionsMock(null, {
+      upsertByNutritionistId: async () => {
+        throw new Error("banco fora");
+      },
+    });
+    const service = createSubscriptionService({
+      sessions: sessionsMock(OWNER_ID),
+      subscriptions,
+      gateway: gatewayMock({ cancelSubscription }),
+      nutritionists: nutritionistsMock(),
+    });
+
+    const result = await service.createCheckout(SESSION_ID, "unico");
+
+    expect(result.success).toBe(false);
+    if (result.success) return;
+    expect(result.reason).toBe("GATEWAY_ERRO");
+    expect(result.mensagem).toContain("nenhuma cobrança nova ficou ativa");
+    expect(cancelSubscription).toHaveBeenCalledWith({
+      subscriptionId: "sub_123",
+    });
+  });
+});
+
 describe("subscriptionService.updatePaymentMethod", () => {
   it("troca a forma no gateway e salva no sistema", async () => {
     const updateBillingType = vi.fn(async () => {});
@@ -803,12 +1088,68 @@ describe("subscriptionService.updatePaymentMethod", () => {
 
     const result = await service.updatePaymentMethod(SESSION_ID, "cartao");
 
-    expect(result).toEqual({
-      success: false,
-      reason: "GATEWAY_ERRO",
-      mensagem: "Pagamento: Assinatura inválida.",
-    });
+    expect(result.success).toBe(false);
+    if (result.success) return;
+    expect(result.reason).toBe("GATEWAY_ERRO");
+    expect(result.mensagem).toContain(
+      "Não foi possível trocar a forma de pagamento",
+    );
+    expect(result.mensagem).not.toContain("Assinatura inválida");
     expect(subscriptions.upserts).toHaveLength(0);
+  });
+});
+
+describe("subscriptionService.updatePaymentMethod — casos de borda", () => {
+  it("com cobrança vencida, troca para as próximas e avisa que a vencida continua na forma original", async () => {
+    const updateBillingType = vi.fn(async () => {});
+    const subscriptions = subscriptionsMock(
+      subscriptionRow({
+        status: "inadimplente",
+        proximaFormaPagamento: "pix",
+      }),
+    );
+    const service = createSubscriptionService({
+      sessions: sessionsMock(OWNER_ID),
+      subscriptions,
+      gateway: gatewayMock({ updateBillingType }),
+    });
+
+    const result = await service.updatePaymentMethod(SESSION_ID, "cartao");
+
+    expect(result.success).toBe(true);
+    if (!result.success) return;
+    expect(result.data.mensagem).toContain("cobrança vencida continua");
+    expect(result.data.mensagem).toContain("Gerenciar cobrança");
+    expect(updateBillingType).toHaveBeenCalledWith({
+      subscriptionId: "sub_123",
+      billingType: "CREDIT_CARD",
+    });
+    expect(subscriptions.upserts[0]).toMatchObject({
+      proximaFormaPagamento: "cartao",
+    });
+  });
+
+  it("recusa trocar a forma com a renovação cancelada, dizendo até quando o período vale", async () => {
+    const updateBillingType = vi.fn(async () => {});
+    const service = createSubscriptionService({
+      sessions: sessionsMock(OWNER_ID),
+      subscriptions: subscriptionsMock(
+        subscriptionRow({
+          status: "ativa",
+          cancelAtPeriodEnd: true,
+          currentPeriodEnd: new Date("2027-01-09T00:00:00.000Z"),
+        }),
+      ),
+      gateway: gatewayMock({ updateBillingType }),
+    });
+
+    const result = await service.updatePaymentMethod(SESSION_ID, "pix");
+
+    expect(result.success).toBe(false);
+    if (result.success) return;
+    expect(result.mensagem).toContain("renovação");
+    expect(result.mensagem).toContain("09/01/2027");
+    expect(updateBillingType).not.toHaveBeenCalled();
   });
 });
 
@@ -845,6 +1186,43 @@ describe("subscriptionService.createPortal", () => {
     expect(createPortalSession).toHaveBeenCalledWith({
       subscriptionId: "sub_123",
     });
+  });
+
+  it("abre a cobrança para quem está em atraso regularizar", async () => {
+    const service = createSubscriptionService({
+      sessions: sessionsMock(OWNER_ID),
+      subscriptions: subscriptionsMock(
+        subscriptionRow({ status: "inadimplente" }),
+      ),
+      gateway: gatewayMock(),
+    });
+
+    const result = await service.createPortal(SESSION_ID);
+
+    expect(result.success).toBe(true);
+  });
+
+  it("recusa abrir cobrança de VIP, cancelada e teste, explicando o caminho", async () => {
+    const createPortalSession = vi.fn(async () => ({
+      url: "https://asaas.com/fatura/atual",
+    }));
+    for (const status of ["vip", "cancelada", "teste"] as const) {
+      const service = createSubscriptionService({
+        sessions: sessionsMock(OWNER_ID),
+        subscriptions: subscriptionsMock(
+          subscriptionRow({ status, currentPeriodEnd: null }),
+        ),
+        gateway: gatewayMock({ createPortalSession }),
+      });
+
+      const result = await service.createPortal(SESSION_ID);
+
+      expect(result.success).toBe(false);
+      if (result.success) continue;
+      expect(result.reason).toBe("INVALID_INPUT");
+      expect(result.mensagem).toBeTruthy();
+    }
+    expect(createPortalSession).not.toHaveBeenCalled();
   });
 });
 

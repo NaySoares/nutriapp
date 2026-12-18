@@ -168,7 +168,13 @@ export function createSubscriptionRepository(db: Db) {
           ...(data.proximaFormaPagamento !== undefined
             ? { proximaFormaPagamento: data.proximaFormaPagamento }
             : {}),
-          cancelamentoMotivo: null,
+          // O motivo do cancelamento só é limpo quando a assinatura
+          // volta a valer (nova assinatura, sincronização ativa): uma
+          // sincronização que mantém/confirma "cancelada" não apaga o
+          // motivo registrado pelo admin.
+          ...(data.status === "cancelada"
+            ? {}
+            : { cancelamentoMotivo: null }),
         },
         select: subscriptionSelect,
       });
@@ -178,9 +184,10 @@ export function createSubscriptionRepository(db: Db) {
     /**
      * Cancelamento feito por um administrador: marca a assinatura como
      * cancelada e guarda o motivo. Devolve null quando o usuário não
-     * tem assinatura. Não toca no gateway — a cobrança é demonstrativa
-     * (ver docs/decisoes.md). Também é o que revoga um VIP: sem
-     * assinatura paga por trás, o usuário volta a ficar sem plano.
+     * tem assinatura. Quem chama (adminService) cancela antes a
+     * assinatura no gateway quando ela existe lá — aqui é só o
+     * registro local. Também é o que revoga um VIP: sem assinatura
+     * paga por trás, o usuário volta a ficar sem plano.
      */
     cancelar: async (
       nutricionistaId: string,
@@ -204,14 +211,20 @@ export function createSubscriptionRepository(db: Db) {
     },
 
     /**
-     * Concede o VIP a um usuário: acesso como plano pago, sem cobrança
-     * e sem vínculo com o gateway. Substitui qualquer assinatura
-     * anterior (paga ou teste) — o vínculo com o gateway é mantido
-     * gravado, mas a sincronização nunca sobrescreve um VIP (ver
-     * subscriptionService.ts). Devolve a linha atualizada.
+     * Concede o VIP a um usuário: acesso como plano pago, sem cobrança.
+     * Substitui qualquer assinatura anterior (paga ou teste). Quem
+     * chama (adminService) cancela antes a assinatura paga no
+     * gateway; `limparVinculoGateway` diz se esse cancelamento
+     * aconteceu (ou não havia assinatura lá) e o vínculo pode ser
+     * desfeito. Sem limpar, o ID antigo fica gravado de propósito:
+     * se o gateway não estava configurado, a cobrança antiga pode
+     * continuar existindo lá e o vínculo é a única pista dela (a
+     * sincronização nunca sobrescreve um VIP). O cliente do gateway
+     * é sempre mantido, para reuso numa assinatura futura.
      */
     concederVip: async (
       nutricionistaId: string,
+      limparVinculoGateway = false,
     ): Promise<SubscriptionRow> => {
       const row = await db.assinatura.upsert({
         where: { nutricionistaId },
@@ -235,6 +248,7 @@ export function createSubscriptionRepository(db: Db) {
           trialInicioEm: null,
           trialFimEm: null,
           proximaFormaPagamento: null,
+          ...(limparVinculoGateway ? { asaasSubscriptionId: null } : {}),
         },
         select: subscriptionSelect,
       });

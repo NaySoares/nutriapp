@@ -62,7 +62,23 @@ const STATUS_COBRANCA_LABELS: Record<
 const FORMA_PAGAMENTO_LABELS: Record<string, string> = {
   pix: 'Pix',
   cartao: 'Cartão',
+  boleto: 'Boleto',
 };
+
+type StatusCobrancaFiltro =
+  | ''
+  | AdminFinanceiroResponse['financeiro']['cobrancasRecentes'][number]['status'];
+
+type StatusPagamentoFiltro =
+  | ''
+  | AdminFinanceiroResponse['financeiro']['porNutricionista'][number]['statusPagamento'];
+
+/** Busca sem acento/caixa, igual à da API, para o filtro local. */
+const normalizarBusca = (texto: string) =>
+  texto
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
 
 export default function AdminFinanceiroPage() {
   const [user, setUser] = useState<User | null>(null);
@@ -77,6 +93,14 @@ export default function AdminFinanceiroPage() {
   const [loading, setLoading] = useState(false);
   const [erro, setErro] = useState('');
   const [recarregar, setRecarregar] = useState(0);
+  // Filtros da lista de cobranças (vão para a API; os KPIs não mudam).
+  const [cobrancaStatus, setCobrancaStatus] =
+    useState<StatusCobrancaFiltro>('');
+  const [cobrancaBusca, setCobrancaBusca] = useState('');
+  const [cobrancaBuscaAplicada, setCobrancaBuscaAplicada] = useState('');
+  // Filtros locais de "Por nutricionista" (a lista já vem completa).
+  const [nutriBusca, setNutriBusca] = useState('');
+  const [nutriStatus, setNutriStatus] = useState<StatusPagamentoFiltro>('');
   const router = useRouter();
 
   const setConfig = useHeaderStore((state) => state.setConfig);
@@ -135,11 +159,23 @@ export default function AdminFinanceiroPage() {
     setMonthOptions(ultimosMeses(12));
   }, []);
 
+  // A busca de cobranças espera a digitação parar antes de ir à API.
+  useEffect(() => {
+    const timer = setTimeout(
+      () => setCobrancaBuscaAplicada(cobrancaBusca.trim()),
+      400
+    );
+    return () => clearTimeout(timer);
+  }, [cobrancaBusca]);
+
   useEffect(() => {
     if (!isAdmin || !month) return;
     setLoading(true);
     setErro('');
-    apiRequest(`/admin/financeiro?mes=${month}`, {
+    const params = new URLSearchParams({ mes: month });
+    if (cobrancaStatus) params.set('cobrancaStatus', cobrancaStatus);
+    if (cobrancaBuscaAplicada) params.set('busca', cobrancaBuscaAplicada);
+    apiRequest(`/admin/financeiro?${params.toString()}`, {
       schema: adminFinanceiroResponseSchema,
     })
       .then((response) => setFinanceiro(response.financeiro))
@@ -153,7 +189,7 @@ export default function AdminFinanceiroPage() {
       })
       .finally(() => setLoading(false));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isAdmin, month, recarregar]);
+  }, [isAdmin, month, recarregar, cobrancaStatus, cobrancaBuscaAplicada]);
 
   if (accessDenied) {
     return (
@@ -178,6 +214,19 @@ export default function AdminFinanceiroPage() {
       </div>
     );
   }
+
+  const filtrandoCobrancas = Boolean(cobrancaStatus || cobrancaBuscaAplicada);
+  const porNutricionistaFiltrado = (financeiro?.porNutricionista ?? []).filter(
+    (item) => {
+      if (nutriStatus && item.statusPagamento !== nutriStatus) return false;
+      const termo = normalizarBusca(nutriBusca.trim());
+      if (!termo) return true;
+      return (
+        normalizarBusca(item.nome).includes(termo) ||
+        normalizarBusca(item.email).includes(termo)
+      );
+    }
+  );
 
   const maxEvolucao = Math.max(
     0,
@@ -330,6 +379,21 @@ export default function AdminFinanceiroPage() {
                 </div>
               </div>
             </section>
+
+            {financeiro.totalCobrancasRegistradas === 0 && (
+              <div className="mb-5 flex items-start gap-2 rounded-xl border border-[var(--line)] bg-[var(--amber-soft)] px-4 py-3">
+                <div className="mt-0.5 text-[var(--amber-text)]">
+                  <CircleAlert size={15} />
+                </div>
+                <p className="text-[11px] leading-5 text-[var(--amber-text)]">
+                  Histórico de cobranças ainda vazio: nenhuma cobrança foi
+                  registrada até agora. Os valores acima só passam a refletir
+                  pagamentos quando o gateway registrar as cobranças (o
+                  webhook entra no deploy) — a receita prevista continua
+                  sendo a estimativa das assinaturas ativas.
+                </p>
+              </div>
+            )}
 
             <section className="panel mb-5 p-4 sm:p-5">
               <div className="flex flex-wrap items-start justify-between gap-3">
@@ -530,12 +594,14 @@ export default function AdminFinanceiroPage() {
                           {item.nome}
                         </span>
                         <span className="mt-0.5 block text-[10px] text-[var(--muted)]">
-                          {item.email} · vencimento mais antigo{' '}
-                          {formatarData(item.vencimentoMaisAntigo)}
+                          {item.email} ·{' '}
+                          {item.vencimentoMaisAntigo
+                            ? `vencimento mais antigo ${formatarData(item.vencimentoMaisAntigo)}`
+                            : 'sem cobrança vencida registrada'}
                         </span>
                       </span>
                       <span className="text-[13px] font-bold text-[var(--red-text)]">
-                        {money(item.valorVencido)}
+                        {item.valorVencido > 0 ? money(item.valorVencido) : '—'}
                       </span>
                     </li>
                   ))}
@@ -544,12 +610,51 @@ export default function AdminFinanceiroPage() {
             </section>
 
             <section className="panel mb-5 overflow-hidden">
-              <div className="border-b border-[var(--line)] p-4 sm:p-5">
-                <h2 className="section-title">Por nutricionista</h2>
-                <p className="section-subtitle">
-                  Recebido no mês, a receber no mês, vencido total e próxima
-                  cobrança de cada nutricionista
-                </p>
+              <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[var(--line)] p-4 sm:p-5">
+                <div>
+                  <h2 className="section-title">Por nutricionista</h2>
+                  <p className="section-subtitle">
+                    Recebido no mês, a receber no mês, vencido total e
+                    próxima cobrança de cada nutricionista
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <label className="flex items-center gap-2 rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2 text-[11px] text-[var(--muted)]">
+                    <Search size={13} />
+                    <input
+                      aria-label="Buscar nutricionista"
+                      value={nutriBusca}
+                      onChange={(event) => setNutriBusca(event.target.value)}
+                      placeholder="Nome ou e-mail"
+                      className="w-36 bg-transparent text-[12px] text-[var(--ink)] outline-none"
+                    />
+                  </label>
+                  <label className="flex items-center gap-2 rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2 text-[11px] text-[var(--muted)]">
+                    <select
+                      aria-label="Filtrar por situação do plano"
+                      value={nutriStatus}
+                      onChange={(event) =>
+                        setNutriStatus(
+                          event.target.value as StatusPagamentoFiltro
+                        )
+                      }
+                      className="bg-transparent text-[12px] outline-none"
+                    >
+                      <option value="">Todas as situações</option>
+                      {(
+                        Object.entries(STATUS_PAGAMENTO_LABELS) as [
+                          Exclude<StatusPagamentoFiltro, ''>,
+                          { label: string },
+                        ][]
+                      ).map(([valor, item]) => (
+                        <option key={valor} value={valor}>
+                          {item.label}
+                        </option>
+                      ))}
+                    </select>
+                    <ChevronDown size={13} />
+                  </label>
+                </div>
               </div>
               <div className="overflow-x-auto">
                 <table className="w-full min-w-[760px] border-collapse text-left">
@@ -564,7 +669,7 @@ export default function AdminFinanceiroPage() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[var(--line)]">
-                    {financeiro.porNutricionista.map((item) => (
+                    {porNutricionistaFiltrado.map((item) => (
                       <tr
                         key={item.id}
                         className="transition-colors hover:bg-[var(--panel-soft)]"
@@ -602,17 +707,20 @@ export default function AdminFinanceiroPage() {
                     ))}
                   </tbody>
                 </table>
-                {financeiro.porNutricionista.length === 0 && (
+                {porNutricionistaFiltrado.length === 0 && (
                   <div className="flex flex-col items-center px-6 py-14 text-center">
                     <div className="mb-3 grid h-12 w-12 place-items-center rounded-2xl bg-[var(--panel-soft)] text-[var(--green-text)]">
                       <Users size={20} />
                     </div>
                     <h3 className="text-[14px] font-semibold text-[var(--ink)]">
-                      Nenhum nutricionista
+                      {financeiro.porNutricionista.length === 0
+                        ? 'Nenhum nutricionista'
+                        : 'Nenhum nutricionista neste filtro'}
                     </h3>
                     <p className="mt-1 max-w-sm text-[12px] leading-5 text-[var(--muted)]">
-                      Quando houver nutricionistas cadastrados, o financeiro
-                      de cada um aparece aqui.
+                      {financeiro.porNutricionista.length === 0
+                        ? 'Quando houver nutricionistas cadastrados, o financeiro de cada um aparece aqui.'
+                        : 'Ajuste a busca ou a situação do plano para ver outros nutricionistas.'}
                     </p>
                   </div>
                 )}
@@ -620,12 +728,54 @@ export default function AdminFinanceiroPage() {
             </section>
 
             <section className="panel mb-5 overflow-hidden">
-              <div className="border-b border-[var(--line)] p-4 sm:p-5">
-                <h2 className="section-title">Cobranças recentes</h2>
-                <p className="section-subtitle">
-                  Últimas 10 cobranças da plataforma, vencimento mais recente
-                  primeiro
-                </p>
+              <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[var(--line)] p-4 sm:p-5">
+                <div>
+                  <h2 className="section-title">Cobranças recentes</h2>
+                  <p className="section-subtitle">
+                    {filtrandoCobrancas
+                      ? `Mostrando ${financeiro.cobrancasRecentes.length} de ${financeiro.cobrancasFiltradasTotal} cobranças neste filtro, vencimento mais recente primeiro`
+                      : 'Últimas 10 cobranças da plataforma — filtre por situação ou busque por nome ou e-mail'}
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <label className="flex items-center gap-2 rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2 text-[11px] text-[var(--muted)]">
+                    <Search size={13} />
+                    <input
+                      aria-label="Buscar cobrança por nome ou e-mail"
+                      value={cobrancaBusca}
+                      onChange={(event) =>
+                        setCobrancaBusca(event.target.value)
+                      }
+                      placeholder="Buscar por nome ou e-mail"
+                      className="w-44 bg-transparent text-[12px] text-[var(--ink)] outline-none"
+                    />
+                  </label>
+                  <label className="flex items-center gap-2 rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2 text-[11px] text-[var(--muted)]">
+                    <select
+                      aria-label="Filtrar cobranças por situação"
+                      value={cobrancaStatus}
+                      onChange={(event) =>
+                        setCobrancaStatus(
+                          event.target.value as StatusCobrancaFiltro
+                        )
+                      }
+                      className="bg-transparent text-[12px] outline-none"
+                    >
+                      <option value="">Todas as situações</option>
+                      {(
+                        Object.entries(STATUS_COBRANCA_LABELS) as [
+                          Exclude<StatusCobrancaFiltro, ''>,
+                          { label: string },
+                        ][]
+                      ).map(([valor, item]) => (
+                        <option key={valor} value={valor}>
+                          {item.label}
+                        </option>
+                      ))}
+                    </select>
+                    <ChevronDown size={13} />
+                  </label>
+                </div>
               </div>
               {financeiro.cobrancasRecentes.length === 0 ? (
                 <div className="flex flex-col items-center px-6 py-14 text-center">
@@ -660,8 +810,13 @@ export default function AdminFinanceiroPage() {
                           key={item.id}
                           className="transition-colors hover:bg-[var(--panel-soft)]"
                         >
-                          <td className="px-5 py-3.5 text-[12px] font-semibold text-[var(--ink)]">
-                            {item.nutricionistaNome}
+                          <td className="px-5 py-3.5">
+                            <span className="block text-[12px] font-semibold text-[var(--ink)]">
+                              {item.nutricionistaNome}
+                            </span>
+                            <span className="mt-0.5 block text-[10px] text-[var(--muted)]">
+                              {item.nutricionistaEmail}
+                            </span>
                           </td>
                           <td className="whitespace-nowrap px-4 py-3.5 text-[11px] text-[var(--muted)]">
                             {formatarData(item.vencimento)}
@@ -671,7 +826,9 @@ export default function AdminFinanceiroPage() {
                           </td>
                           <td className="px-4 py-3.5 text-[11px] text-[var(--muted)]">
                             {item.formaPagamento
-                              ? FORMA_PAGAMENTO_LABELS[item.formaPagamento]
+                              ? (FORMA_PAGAMENTO_LABELS[
+                                  item.formaPagamento
+                                ] ?? item.formaPagamento)
                               : '—'}
                           </td>
                           <td className="px-4 py-3.5">

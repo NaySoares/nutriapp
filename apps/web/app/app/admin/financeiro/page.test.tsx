@@ -140,6 +140,7 @@ const financeiroResponse: AdminFinanceiroResponse = {
         id: "00000000-0000-4000-8000-000000000401",
         nutricionistaId: "00000000-0000-4000-8000-000000000201",
         nutricionistaNome: "Ana Souza",
+        nutricionistaEmail: "ana@example.com",
         valor: 35,
         vencimento: "2026-12-05",
         formaPagamento: "pix",
@@ -147,6 +148,8 @@ const financeiroResponse: AdminFinanceiroResponse = {
         pagoEm: "2026-12-05T10:00:00.000Z",
       },
     ],
+    cobrancasFiltradasTotal: 1,
+    totalCobrancasRegistradas: 1,
   },
 };
 
@@ -180,6 +183,7 @@ describe("AdminFinanceiroPage", () => {
     expect(screen.getByText("Diego")).toBeInTheDocument();
     expect(screen.getByText("Por nutricionista")).toBeInTheDocument();
     expect(screen.getAllByText("Ana Souza")).toHaveLength(2);
+    expect(screen.getAllByText("ana@example.com")).toHaveLength(2);
     expect(screen.getByText("Cobranças recentes")).toBeInTheDocument();
     expect(screen.getAllByText("05/12/2026")).toHaveLength(2);
   });
@@ -203,6 +207,140 @@ describe("AdminFinanceiroPage", () => {
         })
       );
     });
+  });
+
+  it("filtrar cobranças por situação recarrega com o filtro na query", async () => {
+    render(<AdminFinanceiroPage />);
+    await screen.findByText("Receita da plataforma");
+
+    fireEvent.change(
+      screen.getByLabelText("Filtrar cobranças por situação"),
+      { target: { value: "vencida" } }
+    );
+
+    await waitFor(() => {
+      expect(apiMock.apiRequest).toHaveBeenCalledWith(
+        expect.stringContaining("cobrancaStatus=vencida"),
+        expect.objectContaining({ schema: expect.anything() })
+      );
+    });
+  });
+
+  it("buscar cobrança por nome recarrega com a busca na query", async () => {
+    render(<AdminFinanceiroPage />);
+    await screen.findByText("Receita da plataforma");
+
+    fireEvent.change(
+      screen.getByLabelText("Buscar cobrança por nome ou e-mail"),
+      { target: { value: "ana" } }
+    );
+
+    await waitFor(
+      () => {
+        expect(apiMock.apiRequest).toHaveBeenCalledWith(
+          expect.stringContaining("busca=ana"),
+          expect.objectContaining({ schema: expect.anything() })
+        );
+      },
+      { timeout: 2000 }
+    );
+  });
+
+  it("mostra Boleto como forma de pagamento da cobrança", async () => {
+    apiMock.apiRequest.mockImplementation(async (url: string) => {
+      if (url.startsWith("/admin/financeiro")) {
+        return {
+          financeiro: {
+            ...financeiroResponse.financeiro,
+            cobrancasRecentes: [
+              {
+                ...financeiroResponse.financeiro.cobrancasRecentes[0],
+                formaPagamento: "boleto" as const,
+              },
+            ],
+          },
+        };
+      }
+      throw new Error(`URL não mockada: ${url}`);
+    });
+
+    render(<AdminFinanceiroPage />);
+
+    expect(await screen.findByText("Boleto")).toBeInTheDocument();
+  });
+
+  it("avisa quando o histórico de cobranças ainda está vazio", async () => {
+    apiMock.apiRequest.mockImplementation(async (url: string) => {
+      if (url.startsWith("/admin/financeiro")) {
+        return {
+          financeiro: {
+            ...financeiroResponse.financeiro,
+            cobrancasRecentes: [],
+            cobrancasFiltradasTotal: 0,
+            totalCobrancasRegistradas: 0,
+          },
+        };
+      }
+      throw new Error(`URL não mockada: ${url}`);
+    });
+
+    render(<AdminFinanceiroPage />);
+
+    expect(
+      await screen.findByText(/Histórico de cobranças ainda vazio/)
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("Nenhuma cobrança registrada")
+    ).toBeInTheDocument();
+  });
+
+  it("inadimplente sem cobrança registrada não mostra data inventada", async () => {
+    apiMock.apiRequest.mockImplementation(async (url: string) => {
+      if (url.startsWith("/admin/financeiro")) {
+        return {
+          financeiro: {
+            ...financeiroResponse.financeiro,
+            inadimplentes: [
+              {
+                ...financeiroResponse.financeiro.inadimplentes[0],
+                valorVencido: 0,
+                vencimentoMaisAntigo: null,
+              },
+            ],
+          },
+        };
+      }
+      throw new Error(`URL não mockada: ${url}`);
+    });
+
+    render(<AdminFinanceiroPage />);
+
+    expect(
+      await screen.findByText(/sem cobrança vencida registrada/)
+    ).toBeInTheDocument();
+  });
+
+  it("filtra por nutricionista localmente por busca e situação", async () => {
+    render(<AdminFinanceiroPage />);
+    await screen.findByText("Receita da plataforma");
+
+    fireEvent.change(screen.getByLabelText("Buscar nutricionista"), {
+      target: { value: "ninguem" },
+    });
+    expect(
+      await screen.findByText("Nenhum nutricionista neste filtro")
+    ).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("Buscar nutricionista"), {
+      target: { value: "" },
+    });
+    fireEvent.change(
+      screen.getByLabelText("Filtrar por situação do plano"),
+      { target: { value: "vip" } }
+    );
+    expect(
+      await screen.findByText("Nenhum nutricionista neste filtro")
+    ).toBeInTheDocument();
   });
 
   it("mostra acesso restrito para nutricionista", async () => {

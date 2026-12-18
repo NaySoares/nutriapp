@@ -97,10 +97,14 @@ export type AsaasGateway = {
     metodo: FormaPagamentoAssinatura;
   }) => Promise<{ url: string; subscription: AsaasSubscriptionData }>;
   /**
-   * Devolve a URL da cobrança mais recente da assinatura (página do
-   * Asaas para ver e pagar a fatura). O Asaas não tem um portal do
-   * cliente como o do Stripe — não há troca de cartão pelo
-   * nutricionista nesta versão.
+   * Devolve a URL da cobrança que o nutricionista precisa pagar:
+   * a aberta mais antiga (pendente ou vencida) quando existe uma —
+   * é ela que regulariza um atraso — e, sem cobrança aberta, a mais
+   * recente (para ver a fatura atual). O Asaas gera a cobrança do
+   * próximo ciclo com antecedência, então "a mais recente" sozinha
+   * abriria a fatura do mês seguinte e deixaria a vencida aberta.
+   * O Asaas não tem um portal do cliente como o do Stripe — não há
+   * troca de cartão pelo nutricionista nesta versão.
    */
   createPortalSession: (input: {
     subscriptionId: string;
@@ -108,9 +112,13 @@ export type AsaasGateway = {
   getSubscription: (id: string) => Promise<AsaasSubscriptionData | null>;
   /**
    * Troca a forma de pagamento da assinatura (`PIX`, `CREDIT_CARD`
-   * ou `BOLETO`):
-   * vale para a próxima cobrança em diante. Sem teste real sem
-   * credenciais (ver docs/decisoes.md).
+   * ou `BOLETO`): vale para a próxima cobrança em diante, inclusive
+   * a já gerada e ainda pendente (`updatePendingPayments` — sem ele
+   * o Asaas só mudaria as cobranças ainda não geradas, e como a do
+   * próximo ciclo nasce com antecedência, a troca só valeria um mês
+   * depois do prometido na tela). Cobrança já vencida não é
+   * alterada: continua pagável na forma original. Sem teste real
+   * contra o Asaas nesta frente (ver docs/decisoes.md).
    */
   updateBillingType: (input: {
     subscriptionId: string;
@@ -118,9 +126,15 @@ export type AsaasGateway = {
   }) => Promise<void>;
   /**
    * Cancela a assinatura no gateway (DELETE /subscriptions/:id): para
-   * as próximas cobranças, sem reembolso do período já pago. Usado ao
-   * deletar a conta. Assinatura já inexistente no gateway (404) conta
-   * como cancelada — o objetivo (não cobrar de novo) já está cumprido.
+   * as próximas cobranças, sem reembolso do período já pago. Pela
+   * documentação do Asaas, a remoção também exclui as cobranças
+   * pendentes ou vencidas da assinatura — cobrança aberta não
+   * continua cobrável depois do cancelamento. Usado ao deletar a
+   * conta, no cancelamento pelo admin, ao conceder VIP sobre uma
+   * assinatura paga e para desfazer uma assinatura recém-criada que
+   * não pôde ser concluída. Assinatura já inexistente no gateway
+   * (404) conta como cancelada — o objetivo (não cobrar de novo) já
+   * está cumprido.
    */
   cancelSubscription: (input: { subscriptionId: string }) => Promise<void>;
   /**
@@ -262,6 +276,7 @@ export function createAsaasHttpGateway(
   function paymentsOf(data: Record<string, unknown>): {
     invoiceUrl: string | null;
     dueDate: string | null;
+    status: string | null;
   }[] {
     const list = Array.isArray(data.data)
       ? (data.data as Record<string, unknown>[])
@@ -271,7 +286,33 @@ export function createAsaasHttpGateway(
         typeof payment.invoiceUrl === "string" ? payment.invoiceUrl : null,
       dueDate:
         typeof payment.dueDate === "string" ? payment.dueDate : null,
+      status: typeof payment.status === "string" ? payment.status : null,
     }));
+  }
+
+  /**
+   * DELETE /subscriptions/:id (ver `cancelSubscription` na
+   * interface). Função interna para o checkout também desfazer uma
+   * assinatura recém-criada que não devolveu link de pagamento —
+   * sem isso ela ficaria cobrando órfã, sem registro no sistema, e
+   * uma nova tentativa de assinar criaria uma segunda.
+   */
+  async function cancelRemoteSubscription(
+    subscriptionId: string,
+  ): Promise<void> {
+    const response = await fetchFn(
+      `${apiUrl}/subscriptions/${subscriptionId}`,
+      {
+        method: "DELETE",
+        headers: headers(),
+      },
+    );
+    // Já cancelada/inexistente no gateway: nada mais será cobrado.
+    if (response.status === 404) return;
+    const data = (await response.json()) as Record<string, unknown>;
+    if (!response.ok) {
+      throw apiError(data, response.status);
+    }
   }
 
   /** Data de hoje (AAAA-MM-DD) como primeiro vencimento da assinatura. */
@@ -390,19 +431,34 @@ export function createAsaasHttpGateway(
         });
       }
       const subscriptionData = toSubscriptionData(subscription);
-      const payments = await request(
-        "GET",
-        `/subscriptions/${subscriptionData.id}/payments`,
-      );
-      const first = paymentsOf(payments).find(
-        (payment) => payment.invoiceUrl !== null,
-      );
-      if (!first?.invoiceUrl) {
+      let firstUrl: string | null = null;
+      try {
+        const payments = await request(
+          "GET",
+          `/subscriptions/${subscriptionData.id}/payments`,
+        );
+        firstUrl =
+          paymentsOf(payments).find(
+            (payment) => payment.invoiceUrl !== null,
+          )?.invoiceUrl ?? null;
+      } catch (error) {
+        // A assinatura já existe no gateway: sem o link, desfaz a
+        // criação para ela não cobrar órfã (sem registro local) e a
+        // nova tentativa não duplicar a assinatura.
+        await cancelRemoteSubscription(subscriptionData.id).catch(
+          () => undefined,
+        );
+        throw error;
+      }
+      if (!firstUrl) {
+        await cancelRemoteSubscription(subscriptionData.id).catch(
+          () => undefined,
+        );
         throw new Error(
           "A assinatura foi criada, mas a cobrança não devolveu um link de pagamento.",
         );
       }
-      return { url: first.invoiceUrl, subscription: subscriptionData };
+      return { url: firstUrl, subscription: subscriptionData };
     },
 
     async createPortalSession({ subscriptionId }) {
@@ -413,15 +469,27 @@ export function createAsaasHttpGateway(
       const list = paymentsOf(payments).filter(
         (payment) => payment.invoiceUrl !== null,
       );
-      // A lista vem em ordem de vencimento; a cobrança mais recente é a
-      // última com link (a atual, paga ou a vencer).
-      const latest = list[list.length - 1];
-      if (!latest?.invoiceUrl) {
+      // Cobrança aberta (pendente ou vencida): a mais antiga é a que
+      // precisa ser paga — pagar a do próximo ciclo não quita o
+      // atraso. A lista vem em ordem de vencimento, mas ordena de
+      // novo para não depender disso.
+      const aberta = list
+        .filter(
+          (payment) =>
+            payment.status === "PENDING" || payment.status === "OVERDUE",
+        )
+        .sort((a, b) =>
+          (a.dueDate ?? "").localeCompare(b.dueDate ?? ""),
+        )[0];
+      // Sem cobrança aberta, a mais recente com link (a fatura atual,
+      // já paga ou a vencer).
+      const escolhida = aberta ?? list[list.length - 1];
+      if (!escolhida?.invoiceUrl) {
         throw new Error(
           "A assinatura não tem nenhuma cobrança com link de pagamento.",
         );
       }
-      return { url: latest.invoiceUrl };
+      return { url: escolhida.invoiceUrl };
     },
 
     async getSubscription(id) {
@@ -440,23 +508,15 @@ export function createAsaasHttpGateway(
     async updateBillingType({ subscriptionId, billingType }) {
       await request("PUT", `/subscriptions/${subscriptionId}`, {
         billingType,
+        // Aplica também à cobrança já gerada e pendente (a do
+        // próximo ciclo nasce com antecedência no Asaas): sem isto,
+        // a troca só valeria para as cobranças ainda não geradas.
+        updatePendingPayments: true,
       });
     },
 
     async cancelSubscription({ subscriptionId }) {
-      const response = await fetchFn(
-        `${apiUrl}/subscriptions/${subscriptionId}`,
-        {
-          method: "DELETE",
-          headers: headers(),
-        },
-      );
-      // Já cancelada/inexistente no gateway: nada mais será cobrado.
-      if (response.status === 404) return;
-      const data = (await response.json()) as Record<string, unknown>;
-      if (!response.ok) {
-        throw apiError(data, response.status);
-      }
+      await cancelRemoteSubscription(subscriptionId);
     },
 
     verifyWebhookToken(token) {

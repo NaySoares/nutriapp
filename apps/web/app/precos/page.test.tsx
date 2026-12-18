@@ -55,7 +55,7 @@ describe("Página pública de preços — plano único de R$ 35", () => {
   it("o botão do plano leva ao cadastro sem o parâmetro ?plano=", () => {
     render(<PricingPage />);
 
-    const botao = screen.getByRole("link", { name: "Tenho interesse neste plano" });
+    const botao = screen.getAllByRole("link", { name: "Testar 15 dias grátis" })[0];
     expect(botao).toHaveAttribute("href", "/cadastro");
   });
 
@@ -68,5 +68,9 @@ describe("Página pública de preços — plano único de R$ 35", () => {
     expect(screen.getByText("Posso conhecer a plataforma antes de pagar?")).toBeInTheDocument();
     expect(screen.getByText("O que está incluído no plano único?")).toBeInTheDocument();
     expect(screen.getByText("Posso cancelar quando quiser?")).toBeInTheDocument();
+    expect(screen.getByText("Como pago?")).toBeInTheDocument();
+    expect(container.textContent).toMatch(/cartão, Pix ou boleto/);
+    expect(container.textContent).not.toMatch(/quando a cobrança estiver disponível/);
+    expect(container.textContent).not.toMatch(/Pix Automático/);
   });
 });

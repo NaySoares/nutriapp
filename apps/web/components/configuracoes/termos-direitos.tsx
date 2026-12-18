@@ -329,7 +329,16 @@ export function TermosDireitos() {
         </div>
 
         <p className="text-[11px] leading-4 text-[var(--muted)]">
-          Encarregado de proteção de dados: AxiosLab —{' '}
+          Encarregado de proteção de dados:{" "}
+          <a
+            href="https://axioslab.com.br"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="font-semibold text-[var(--green-text)] underline"
+          >
+            AxiosLab
+          </a>{" "}
+          —{" "}
           <a
             href={`mailto:${EMAIL_SUPORTE}`}
             className="font-semibold text-[var(--green-text)] underline"

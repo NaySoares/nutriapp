@@ -62,14 +62,14 @@ export default function RegisterPage() {
 
   if (verificandoSessao) {
     return (
-      <AuthShell title="Crie sua conta" description="Comece a organizar seu atendimento nutricional.">
+      <AuthShell title="Crie sua conta" description="15 dias grátis, com tudo incluído e sem pedir cartão.">
         <VerificandoSessao />
       </AuthShell>
     );
   }
 
   return (
-    <AuthShell title="Crie sua conta" description="Comece a organizar seu atendimento nutricional.">
+    <AuthShell title="Crie sua conta" description="15 dias grátis, com tudo incluído e sem pedir cartão.">
       <form
         onSubmit={submit}
         className="space-y-5"
@@ -83,6 +83,13 @@ export default function RegisterPage() {
         <button disabled={loading} className="w-full rounded-xl bg-emerald-600 px-4 py-3 font-semibold text-white hover:bg-emerald-700 disabled:opacity-60">
           {loading ? "Criando..." : "Criar conta"}
         </button>
+        <p className="text-center text-[11px] leading-4 text-[var(--muted)]">
+          Ao criar a conta, você poderá ler e aceitar os{" "}
+          <Link className="font-semibold text-[var(--green-text)] hover:underline" href="/termos/">
+            termos e a privacidade
+          </Link>{" "}
+          no primeiro acesso.
+        </p>
         <p className="text-center text-sm text-[var(--muted)]">
           Já possui uma conta?
           <Link className="font-semibold text-[var(--green-text)] hover:underline" href="/login/">

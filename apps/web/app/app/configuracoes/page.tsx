@@ -915,7 +915,7 @@ function SettingsPageContent() {
     if (planoAction !== null) return;
     setPlanoAction('metodo');
     try {
-      const { gatewaySincronizado } = await apiRequest(
+      const { gatewaySincronizado, mensagem } = await apiRequest(
         '/me/subscription/metodo-pagamento',
         {
           method: 'POST',
@@ -928,10 +928,14 @@ function SettingsPageContent() {
           ? { ...current, proximaFormaPagamento: metodo }
           : current,
       );
+      // Com cobrança vencida, a API avisa que ela continua na forma
+      // original e precisa ser paga na fatura — esse aviso tem
+      // prioridade sobre a confirmação comum da troca.
       toast.success(
-        gatewaySincronizado
-          ? 'Forma de pagamento atualizada para a próxima cobrança.'
-          : 'Forma de pagamento salva no sistema. Ela vale para a próxima cobrança.',
+        mensagem ??
+          (gatewaySincronizado
+            ? 'Forma de pagamento atualizada para a próxima cobrança.'
+            : 'Forma de pagamento salva no sistema. Ela vale para a próxima cobrança.'),
       );
     } catch (reason) {
       toast.error(
@@ -2790,7 +2794,9 @@ function SettingsPageContent() {
                                   Forma de pagamento
                                 </div>
                                 <p className="mt-1 text-[11px] text-[var(--muted)]">
-                                  Vale para a próxima cobrança.
+                                  {assinatura.status === 'inadimplente'
+                                    ? 'Vale para as próximas cobranças. A cobrança vencida continua na forma original: pague-a em Gerenciar cobrança para regularizar.'
+                                    : 'Vale para a próxima cobrança.'}
                                 </p>
                                 <div className="mt-3 flex flex-wrap gap-2">
                                   {(['cartao', 'pix', 'boleto'] as const).map(

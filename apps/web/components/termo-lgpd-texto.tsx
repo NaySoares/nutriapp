@@ -22,13 +22,36 @@ export function TermoLgpdTexto() {
               key={paragrafo.slice(0, 40)}
               className="mt-2 text-[12px] leading-5 text-[var(--ink-soft)]"
             >
-              {paragrafo}
+              {paragrafo.split("AxiosLab").map((parte, indice, partes) => (
+                <span key={indice}>
+                  {parte}
+                  {indice < partes.length - 1 && (
+                    <a
+                      href="https://axioslab.com.br"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="font-semibold text-[var(--green-text)] underline"
+                    >
+                      AxiosLab
+                    </a>
+                  )}
+                </span>
+              ))}
             </p>
           ))}
         </div>
       ))}
       <p className="text-[12px] leading-5 text-[var(--ink-soft)]">
-        Encarregado de proteção de dados: <strong>AxiosLab</strong> —{' '}
+        Encarregado de proteção de dados:{" "}
+        <a
+          href="https://axioslab.com.br"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="font-semibold text-[var(--green-text)] underline"
+        >
+          AxiosLab
+        </a>{" "}
+        —{" "}
         <a
           href={`mailto:${EMAIL_SUPORTE}`}
           className="font-semibold text-[var(--green-text)] underline"
