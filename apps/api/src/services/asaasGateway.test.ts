@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  ASAAS_USER_AGENT,
   createAsaasHttpGateway,
   readAsaasConfig,
   type AsaasGatewayConfig,
@@ -13,7 +14,7 @@ function config(
 ): AsaasGatewayConfig {
   return {
     apiKey: API_KEY,
-    apiUrl: "https://sandbox.asaas.com/api/v3",
+    apiUrl: "https://api-sandbox.asaas.com/v3",
     webhookToken: WEBHOOK_TOKEN,
     appUrl: "https://app.exemplo.com",
     ...overrides,
@@ -109,7 +110,15 @@ describe("asaasGateway — configuração", () => {
 
   it("usa a URL do sandbox quando ASAAS_API_URL não está definida", () => {
     const parsed = readAsaasConfig({ ASAAS_API_KEY: API_KEY } as NodeJS.ProcessEnv);
-    expect(parsed.apiUrl).toBe("https://sandbox.asaas.com/api/v3");
+    expect(parsed.apiUrl).toBe("https://api-sandbox.asaas.com/v3");
+  });
+
+  it("usa a URL do sandbox quando ASAAS_API_URL está vazia (como no .env.example)", () => {
+    const parsed = readAsaasConfig({
+      ASAAS_API_KEY: API_KEY,
+      ASAAS_API_URL: "",
+    } as NodeJS.ProcessEnv);
+    expect(parsed.apiUrl).toBe("https://api-sandbox.asaas.com/v3");
   });
 
   it("não está configurado sem ASAAS_API_KEY", () => {
@@ -131,10 +140,10 @@ describe("asaasGateway — configuração", () => {
 describe("asaasGateway — checkout", () => {
   it("cria o cliente quando não há um, a assinatura Pix e devolve o link da cobrança", async () => {
     const { calls, fetchFn } = fetchStub({
-      "POST https://sandbox.asaas.com/api/v3/customers": { id: "cus_123" },
-      "POST https://sandbox.asaas.com/api/v3/subscriptions":
+      "POST https://api-sandbox.asaas.com/v3/customers": { id: "cus_123" },
+      "POST https://api-sandbox.asaas.com/v3/subscriptions":
         subscriptionPayload(),
-      "GET https://sandbox.asaas.com/api/v3/subscriptions/sub_123/payments":
+      "GET https://api-sandbox.asaas.com/v3/subscriptions/sub_123/payments":
         paymentsPayload(["https://asaas.com/fatura/abc"]),
     });
     const gateway = createAsaasHttpGateway(config(), fetchFn);
@@ -157,7 +166,7 @@ describe("asaasGateway — checkout", () => {
     });
     expect(calls).toHaveLength(3);
     expect(calls[0]!.url).toBe(
-      "https://sandbox.asaas.com/api/v3/customers",
+      "https://api-sandbox.asaas.com/v3/customers",
     );
     expect(
       (calls[0]!.init.headers as Record<string, string>).access_token,
@@ -189,12 +198,12 @@ describe("asaasGateway — checkout", () => {
 
   it("reutiliza o cliente existente, atualiza os dados dele e não o cria de novo", async () => {
     const { calls, fetchFn } = fetchStub({
-      "PUT https://sandbox.asaas.com/api/v3/customers/cus_123": {
+      "PUT https://api-sandbox.asaas.com/v3/customers/cus_123": {
         id: "cus_123",
       },
-      "POST https://sandbox.asaas.com/api/v3/subscriptions":
+      "POST https://api-sandbox.asaas.com/v3/subscriptions":
         subscriptionPayload(),
-      "GET https://sandbox.asaas.com/api/v3/subscriptions/sub_123/payments":
+      "GET https://api-sandbox.asaas.com/v3/subscriptions/sub_123/payments":
         paymentsPayload(["https://asaas.com/fatura/abc"]),
     });
     const gateway = createAsaasHttpGateway(config(), fetchFn);
@@ -213,7 +222,7 @@ describe("asaasGateway — checkout", () => {
     // Conta vale para a nova cobrança), sem criar outro cliente.
     expect(calls[0]!.init.method).toBe("PUT");
     expect(calls[0]!.url).toBe(
-      "https://sandbox.asaas.com/api/v3/customers/cus_123",
+      "https://api-sandbox.asaas.com/v3/customers/cus_123",
     );
     const updateBody = JSON.parse(calls[0]!.init.body as string) as Record<
       string,
@@ -221,16 +230,16 @@ describe("asaasGateway — checkout", () => {
     >;
     expect(updateBody.cpfCnpj).toBe("52998224725");
     expect(calls[1]!.url).toBe(
-      "https://sandbox.asaas.com/api/v3/subscriptions",
+      "https://api-sandbox.asaas.com/v3/subscriptions",
     );
   });
 
   it("lança erro amigável com a descrição do gateway quando a assinatura falha", async () => {
     const { fetchFn } = fetchStub({
-      "PUT https://sandbox.asaas.com/api/v3/customers/cus_123": {
+      "PUT https://api-sandbox.asaas.com/v3/customers/cus_123": {
         id: "cus_123",
       },
-      "POST https://sandbox.asaas.com/api/v3/subscriptions": {
+      "POST https://api-sandbox.asaas.com/v3/subscriptions": {
         body: {
           errors: [{ code: "invalid", description: "Cliente inválido." }],
         },
@@ -252,12 +261,12 @@ describe("asaasGateway — checkout", () => {
 
   it("lança erro amigável sem JSON cru quando a cobrança não tem link", async () => {
     const { fetchFn } = fetchStub({
-      "PUT https://sandbox.asaas.com/api/v3/customers/cus_123": {
+      "PUT https://api-sandbox.asaas.com/v3/customers/cus_123": {
         id: "cus_123",
       },
-      "POST https://sandbox.asaas.com/api/v3/subscriptions":
+      "POST https://api-sandbox.asaas.com/v3/subscriptions":
         subscriptionPayload(),
-      "GET https://sandbox.asaas.com/api/v3/subscriptions/sub_123/payments":
+      "GET https://api-sandbox.asaas.com/v3/subscriptions/sub_123/payments":
         paymentsPayload([null]),
     });
     const gateway = createAsaasHttpGateway(config(), fetchFn);
@@ -281,12 +290,12 @@ describe("asaasGateway — checkout", () => {
     "cria a assinatura com billingType %s conforme a forma escolhida",
     async (metodo, billingType) => {
       const { calls, fetchFn } = fetchStub({
-        "PUT https://sandbox.asaas.com/api/v3/customers/cus_123": {
+        "PUT https://api-sandbox.asaas.com/v3/customers/cus_123": {
           id: "cus_123",
         },
-        "POST https://sandbox.asaas.com/api/v3/subscriptions":
+        "POST https://api-sandbox.asaas.com/v3/subscriptions":
           subscriptionPayload(),
-        "GET https://sandbox.asaas.com/api/v3/subscriptions/sub_123/payments":
+        "GET https://api-sandbox.asaas.com/v3/subscriptions/sub_123/payments":
           paymentsPayload(["https://asaas.com/fatura/abc"]),
       });
       const gateway = createAsaasHttpGateway(config(), fetchFn);
@@ -309,7 +318,7 @@ describe("asaasGateway — checkout", () => {
 
   it("recria o cliente quando o guardado foi removido no Asaas e assina com o novo", async () => {
     const { calls, fetchFn } = fetchStub({
-      "PUT https://sandbox.asaas.com/api/v3/customers/cus_removido": {
+      "PUT https://api-sandbox.asaas.com/v3/customers/cus_removido": {
         body: {
           errors: [
             {
@@ -321,10 +330,10 @@ describe("asaasGateway — checkout", () => {
         },
         status: 400,
       },
-      "POST https://sandbox.asaas.com/api/v3/customers": { id: "cus_novo" },
-      "POST https://sandbox.asaas.com/api/v3/subscriptions":
+      "POST https://api-sandbox.asaas.com/v3/customers": { id: "cus_novo" },
+      "POST https://api-sandbox.asaas.com/v3/subscriptions":
         subscriptionPayload({ customer: "cus_novo" }),
-      "GET https://sandbox.asaas.com/api/v3/subscriptions/sub_123/payments":
+      "GET https://api-sandbox.asaas.com/v3/subscriptions/sub_123/payments":
         paymentsPayload(["https://asaas.com/fatura/abc"]),
     });
     const gateway = createAsaasHttpGateway(config(), fetchFn);
@@ -394,7 +403,7 @@ describe("asaasGateway — checkout", () => {
 
   it("não recria o cliente em erro comum de validação", async () => {
     const { calls, fetchFn } = fetchStub({
-      "PUT https://sandbox.asaas.com/api/v3/customers/cus_123": {
+      "PUT https://api-sandbox.asaas.com/v3/customers/cus_123": {
         body: {
           errors: [{ description: "O CPF informado é inválido." }],
         },
@@ -465,7 +474,7 @@ describe("asaasGateway — checkout", () => {
 describe("asaasGateway — portal e leitura", () => {
   it("devolve o link da cobrança mais recente da assinatura", async () => {
     const { calls, fetchFn } = fetchStub({
-      "GET https://sandbox.asaas.com/api/v3/subscriptions/sub_123/payments":
+      "GET https://api-sandbox.asaas.com/v3/subscriptions/sub_123/payments":
         paymentsPayload([
           "https://asaas.com/fatura/antiga",
           "https://asaas.com/fatura/atual",
@@ -479,13 +488,13 @@ describe("asaasGateway — portal e leitura", () => {
 
     expect(result.url).toBe("https://asaas.com/fatura/atual");
     expect(calls[0]!.url).toBe(
-      "https://sandbox.asaas.com/api/v3/subscriptions/sub_123/payments",
+      "https://api-sandbox.asaas.com/v3/subscriptions/sub_123/payments",
     );
   });
 
   it("lê a assinatura com status, vencimento e valor", async () => {
     const { fetchFn } = fetchStub({
-      "GET https://sandbox.asaas.com/api/v3/subscriptions/sub_123":
+      "GET https://api-sandbox.asaas.com/v3/subscriptions/sub_123":
         subscriptionPayload({ status: "OVERDUE" }),
     });
     const gateway = createAsaasHttpGateway(config(), fetchFn);
@@ -504,7 +513,7 @@ describe("asaasGateway — portal e leitura", () => {
   it("devolve null quando a assinatura não existe (404)", async () => {
     const { fetchFn } = fetchStub(
       {
-        "GET https://sandbox.asaas.com/api/v3/subscriptions/sub_ausente": {
+        "GET https://api-sandbox.asaas.com/v3/subscriptions/sub_ausente": {
           errors: [{ description: "Não encontrado." }],
         },
       },
@@ -519,7 +528,7 @@ describe("asaasGateway — portal e leitura", () => {
 
   it("troca a forma de pagamento da assinatura com PUT", async () => {
     const { calls, fetchFn } = fetchStub({
-      "PUT https://sandbox.asaas.com/api/v3/subscriptions/sub_123": {},
+      "PUT https://api-sandbox.asaas.com/v3/subscriptions/sub_123": {},
     });
     const gateway = createAsaasHttpGateway(config(), fetchFn);
 
@@ -531,7 +540,7 @@ describe("asaasGateway — portal e leitura", () => {
     expect(calls).toHaveLength(1);
     expect(calls[0]!.init.method).toBe("PUT");
     expect(calls[0]!.url).toBe(
-      "https://sandbox.asaas.com/api/v3/subscriptions/sub_123",
+      "https://api-sandbox.asaas.com/v3/subscriptions/sub_123",
     );
     expect(JSON.parse(String(calls[0]!.init.body))).toEqual({
       billingType: "CREDIT_CARD",
@@ -560,7 +569,7 @@ describe("asaasGateway — verificação do webhook", () => {
 describe("asaasGateway — cancelar assinatura (deletar conta)", () => {
   it("faz DELETE na assinatura", async () => {
     const { calls, fetchFn } = fetchStub({
-      "DELETE https://sandbox.asaas.com/api/v3/subscriptions/sub_123": {
+      "DELETE https://api-sandbox.asaas.com/v3/subscriptions/sub_123": {
         deleted: true,
       },
     });
@@ -584,5 +593,48 @@ describe("asaasGateway — cancelar assinatura (deletar conta)", () => {
     await expect(
       gateway.cancelSubscription({ subscriptionId: "sub_123" }),
     ).rejects.toThrow();
+  });
+});
+
+describe("asaasGateway — User-Agent", () => {
+  it("identifica o SalgaApp em todas as chamadas ao Asaas", async () => {
+    const { calls, fetchFn } = fetchStub({
+      "POST https://api-sandbox.asaas.com/v3/customers": { id: "cus_123" },
+      "POST https://api-sandbox.asaas.com/v3/subscriptions":
+        subscriptionPayload(),
+      "GET https://api-sandbox.asaas.com/v3/subscriptions/sub_123/payments":
+        paymentsPayload(["https://asaas.com/fatura/abc"]),
+      "GET https://api-sandbox.asaas.com/v3/subscriptions/sub_123":
+        subscriptionPayload(),
+      "PUT https://api-sandbox.asaas.com/v3/subscriptions/sub_123": {},
+      "DELETE https://api-sandbox.asaas.com/v3/subscriptions/sub_123": {
+        deleted: true,
+      },
+    });
+    const gateway = createAsaasHttpGateway(config(), fetchFn);
+
+    await gateway.createCheckoutSession({
+      customerId: null,
+      customer: customerData(),
+      value: 35,
+      nutricionistaId: "nutri-1",
+      metodo: "pix",
+    });
+    await gateway.createPortalSession({ subscriptionId: "sub_123" });
+    await gateway.getSubscription("sub_123");
+    await gateway.updateBillingType({
+      subscriptionId: "sub_123",
+      billingType: "CREDIT_CARD",
+    });
+    await gateway.cancelSubscription({ subscriptionId: "sub_123" });
+
+    // Checkout (3) + portal + leitura + troca de forma + cancelamento.
+    expect(calls).toHaveLength(7);
+    for (const call of calls) {
+      const headers = call.init.headers as Record<string, string>;
+      expect(headers["User-Agent"]).toBe(ASAAS_USER_AGENT);
+      expect(headers["User-Agent"]).toContain("SalgaApp");
+      expect(headers.access_token).toBe(API_KEY);
+    }
   });
 });
