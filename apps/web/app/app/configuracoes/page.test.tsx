@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, cleanup } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
 import {
   DEFAULT_SETTINGS,
@@ -893,12 +893,35 @@ describe("SettingsPage — plano e cobrança", () => {
     await waitFor(() =>
       expect(apiMock.apiRequest).toHaveBeenCalledWith(
         "/me/subscription/checkout",
-        { method: "POST", data: { planoId: "unico" } },
+        { method: "POST", data: { planoId: "unico", metodo: "cartao" } },
       ),
     );
     expect(assignMock).toHaveBeenCalledWith(
       "https://asaas.com/fatura/abc",
     );
+  });
+
+
+  it("escolher Pix ou boleto ao assinar envia a forma escolhida", async () => {
+    for (const [rotulo, metodo] of [
+      [/Pix/, "pix"],
+      [/Boleto/, "boleto"],
+    ] as const) {
+      mockApi(semPlanoConfigurado);
+      await openPlanoTab();
+      fireEvent.click(screen.getByRole("radio", { name: rotulo }));
+      fireEvent.click(
+        screen.getByRole("button", { name: "Assinar plano" }),
+      );
+      await waitFor(() =>
+        expect(apiMock.apiRequest).toHaveBeenCalledWith(
+          "/me/subscription/checkout",
+          { method: "POST", data: { planoId: "unico", metodo } },
+        ),
+      );
+      cleanup();
+      vi.clearAllMocks();
+    }
   });
 
   it("mostra o VIP sem cobrança, sem fatura e sem troca de pagamento", async () => {
@@ -1051,7 +1074,11 @@ describe("SettingsPage — plano e cobrança", () => {
         "/me/subscription/checkout",
         {
           method: "POST",
-          data: { planoId: "unico", confirmarInicioImediato: true },
+          data: {
+            planoId: "unico",
+            metodo: "cartao",
+            confirmarInicioImediato: true,
+          },
         },
       ),
     );

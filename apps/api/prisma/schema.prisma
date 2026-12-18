@@ -29,6 +29,7 @@ enum StatusAssinatura {
 enum FormaPagamentoAssinatura {
   pix
   cartao
+  boleto
 }
 
 enum StatusCobrancaAssinatura {

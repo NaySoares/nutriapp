@@ -20,9 +20,10 @@ import type {
   SubscriptionRepository,
   SubscriptionRow,
 } from "../repositories/subscriptionRepository.js";
-import type {
-  AsaasGateway,
-  AsaasSubscriptionData,
+import {
+  billingTypeDeMetodo,
+  type AsaasGateway,
+  type AsaasSubscriptionData,
 } from "./asaasGateway.js";
 import type { NutritionistRepository } from "../repositories/nutritionistRepository.js";
 import { resolvePersonaOwner } from "./personaService.js";
@@ -288,7 +289,9 @@ export function createSubscriptionService({
     },
 
     /**
-     * Cria a assinatura no gateway (Pix, cobrança mensal) e devolve a
+     * Cria a assinatura no gateway na forma de pagamento escolhida
+     * ao assinar (cartão recorrente automático; Pix/boleto mês a
+     * mês; sem escolha, Pix) e devolve a
      * URL da primeira cobrança para o nutricionista pagar. O cliente
      * do gateway é criado quando ainda não existe (nome/e-mail do
      * perfil + CPF/telefone/endereço dos dados de cadastro) e
@@ -311,6 +314,7 @@ export function createSubscriptionService({
       sessionId: string,
       planoId: PlanoAssinaturaId,
       confirmarInicioImediato = false,
+      metodo: FormaPagamentoAssinatura = "pix",
     ): Promise<SubscriptionResult<{ url: string }>> {
       const nutritionistId = await sessions.findSessionOwner(sessionId);
       if (!nutritionistId) {
@@ -391,6 +395,7 @@ export function createSubscriptionService({
           },
           value: plano.valorMensal,
           nutricionistaId: nutritionistId,
+          metodo,
         });
         const status = toStoredStatus(subscription.status);
         await subscriptions.upsertByNutritionistId(nutritionistId, {
@@ -402,8 +407,9 @@ export function createSubscriptionService({
           cancelAtPeriodEnd: false,
           trialInicioEm: null,
           trialFimEm: null,
-          // O checkout cria a assinatura com Pix.
-          proximaFormaPagamento: "pix",
+          // A forma escolhida ao assinar vale para a próxima
+          // cobrança em diante, até uma troca posterior.
+          proximaFormaPagamento: metodo,
         });
         return { success: true, data: { url } };
       } catch (error) {
@@ -420,7 +426,8 @@ export function createSubscriptionService({
     },
 
     /**
-     * Troca a forma de pagamento da próxima cobrança (cartão ou Pix).
+     * Troca a forma de pagamento da próxima cobrança (cartão, Pix
+     * ou boleto).
      * Só em assinatura paga: VIP não tem cobrança e teste ainda não
      * tem. Com o gateway configurado e assinatura nele, a troca é
      * aplicada lá também; sem ele, só fica salva no sistema e vale
@@ -455,7 +462,7 @@ export function createSubscriptionService({
         try {
           await gateway.updateBillingType({
             subscriptionId: row.asaasSubscriptionId,
-            billingType: metodo === "pix" ? "PIX" : "CREDIT_CARD",
+            billingType: billingTypeDeMetodo(metodo),
           });
           gatewaySincronizado = true;
         } catch (error) {

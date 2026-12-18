@@ -55,9 +55,8 @@ export function mapAsaasPaymentStatus(
 
 /**
  * Mapeia a forma de pagamento de uma cobrança do gateway (`PIX`,
- * `BOLETO`, `CREDIT_CARD`, ...) para a forma exibida na aba. Boleto
- * não é forma de assinatura (a assinatura é Pix ou cartão); devolve
- * null para ele e para valores desconhecidos.
+ * `BOLETO`, `CREDIT_CARD`, ...) para a forma exibida na aba. Devolve
+ * null para valores desconhecidos.
  */
 export function mapAsaasBillingType(
   billingType: string | null | undefined,
@@ -67,6 +66,8 @@ export function mapAsaasBillingType(
       return "pix";
     case "CREDIT_CARD":
       return "cartao";
+    case "BOLETO":
+      return "boleto";
     default:
       return null;
   }

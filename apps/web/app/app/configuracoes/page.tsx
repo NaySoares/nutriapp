@@ -127,7 +127,20 @@ const FORMA_PAGAMENTO_LABELS: Record<
 > = {
   pix: 'Pix',
   cartao: 'Cartão',
+  boleto: 'Boleto',
 };
+
+/** Opções ao assinar, na ordem da tela: cartão primeiro porque é o
+ * único com cobrança automática todo mês; Pix e boleto são pagos
+ * mês a mês pela página de pagamento. */
+const METODOS_ASSINATURA: {
+  id: FormaPagamentoAssinatura;
+  descricao: string;
+}[] = [
+  { id: 'cartao', descricao: 'Cobrança automática todo mês' },
+  { id: 'pix', descricao: 'Você paga o QR Code todo mês' },
+  { id: 'boleto', descricao: 'Você paga o boleto todo mês' },
+];
 
 function formatarReais(valor: number): string {
   return valor.toLocaleString('pt-BR', {
@@ -234,6 +247,8 @@ function CatalogoPlanos({
   assinatura,
   planoAction,
   emPersona,
+  metodoAssinatura,
+  onMetodoAssinaturaChange,
   onCheckout,
 }: {
   planos: PlanoAssinatura[];
@@ -242,6 +257,9 @@ function CatalogoPlanos({
   assinatura: Assinatura | null;
   planoAction: string | null;
   emPersona: boolean;
+  /** Forma de pagamento escolhida para assinar. */
+  metodoAssinatura: FormaPagamentoAssinatura;
+  onMetodoAssinaturaChange: (metodo: FormaPagamentoAssinatura) => void;
   onCheckout: (planoId: PlanoAssinatura['id']) => void;
 }) {
   return (
@@ -301,6 +319,50 @@ function CatalogoPlanos({
                   </li>
                 ))}
               </ul>
+              {!emPersona && !isCurrent && (
+                <fieldset className="mt-4">
+                  <legend className="text-[12px] font-semibold text-[var(--ink)]">
+                    Forma de pagamento
+                  </legend>
+                  <div className="mt-2 grid gap-2">
+                    {METODOS_ASSINATURA.map((metodo) => {
+                      const selecionado = metodoAssinatura === metodo.id;
+                      return (
+                        <label
+                          key={metodo.id}
+                          className={`flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 ${
+                            selecionado
+                              ? 'border-[var(--green)] bg-[var(--green-soft)]'
+                              : 'border-[var(--line)] bg-[var(--panel)]'
+                          }`}
+                        >
+                          <input
+                            type="radio"
+                            name={`forma-pagamento-${plano.id}`}
+                            value={metodo.id}
+                            checked={selecionado}
+                            onChange={() =>
+                              onMetodoAssinaturaChange(metodo.id)
+                            }
+                            disabled={
+                              assinatura === null ||
+                              !assinatura.cobrancaConfigurada ||
+                              planoAction !== null
+                            }
+                            className="accent-[var(--green)]"
+                          />
+                          <span className="text-[12px] font-semibold text-[var(--ink)]">
+                            {FORMA_PAGAMENTO_LABELS[metodo.id]}
+                          </span>
+                          <span className="text-[11px] text-[var(--muted)]">
+                            {metodo.descricao}
+                          </span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                </fieldset>
+              )}
               {!emPersona && (
                 <button
                   type="button"
@@ -557,6 +619,10 @@ function SettingsPageContent() {
   // guarda o plano aguardando o "Assinar agora" do modal.
   const [confirmarAssinaturaPlanoId, setConfirmarAssinaturaPlanoId] =
     useState<PlanoAssinatura['id'] | null>(null);
+  // Forma de pagamento escolhida ao assinar; cartão é o padrão por
+  // ser o único com cobrança automática todo mês.
+  const [metodoAssinatura, setMetodoAssinatura] =
+    useState<FormaPagamentoAssinatura>('cartao');
 
   // Modal fecha com ESC (regra do projeto), exceto durante o envio.
   useEffect(() => {
@@ -743,8 +809,12 @@ function SettingsPageContent() {
         {
           method: 'POST',
           data: confirmarInicioImediato
-            ? { planoId, confirmarInicioImediato: true }
-            : { planoId },
+            ? {
+                planoId,
+                metodo: metodoAssinatura,
+                confirmarInicioImediato: true,
+              }
+            : { planoId, metodo: metodoAssinatura },
         },
       );
       window.location.assign(url);
@@ -787,7 +857,7 @@ function SettingsPageContent() {
     }
   }
 
-  /** Troca a forma de pagamento da próxima cobrança (cartão ou Pix). */
+  /** Troca a forma de pagamento da próxima cobrança. */
   async function handleMetodoPagamento(metodo: FormaPagamentoAssinatura) {
     if (planoAction !== null) return;
     setPlanoAction('metodo');
@@ -2462,6 +2532,8 @@ function SettingsPageContent() {
                             assinatura={null}
                             planoAction={planoAction}
                             emPersona={!!persona}
+                            metodoAssinatura={metodoAssinatura}
+                            onMetodoAssinaturaChange={setMetodoAssinatura}
                             onCheckout={(planoId) =>
                               void handleCheckout(planoId)
                             }
@@ -2609,7 +2681,7 @@ function SettingsPageContent() {
                                   Vale para a próxima cobrança.
                                 </p>
                                 <div className="mt-3 flex flex-wrap gap-2">
-                                  {(['pix', 'cartao'] as const).map(
+                                  {(['cartao', 'pix', 'boleto'] as const).map(
                                     (metodo) => {
                                       const isCurrent =
                                         assinatura.proximaFormaPagamento ===
@@ -2743,6 +2815,8 @@ function SettingsPageContent() {
                                 assinatura={assinatura}
                                 planoAction={planoAction}
                                 emPersona={!!persona}
+                                metodoAssinatura={metodoAssinatura}
+                                onMetodoAssinaturaChange={setMetodoAssinatura}
                                 onCheckout={(planoId) =>
                                   void handleCheckout(planoId)
                                 }
@@ -2754,6 +2828,8 @@ function SettingsPageContent() {
                               assinatura={assinatura}
                               planoAction={planoAction}
                               emPersona={!!persona}
+                              metodoAssinatura={metodoAssinatura}
+                              onMetodoAssinaturaChange={setMetodoAssinatura}
                               onCheckout={(planoId) =>
                                 void handleCheckout(planoId)
                               }

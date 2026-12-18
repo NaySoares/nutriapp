@@ -32,7 +32,7 @@ export type AssinaturaEstadoUpdate = {
   currentPeriodEnd?: Date | null;
   trialInicioEm?: Date | null;
   trialFimEm?: Date | null;
-  proximaFormaPagamento?: "pix" | "cartao" | null;
+  proximaFormaPagamento?: "pix" | "cartao" | "boleto" | null;
 };
 
 export const MOTIVO_CONTA_DELETADA =

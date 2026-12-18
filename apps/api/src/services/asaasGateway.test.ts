@@ -144,6 +144,7 @@ describe("asaasGateway — checkout", () => {
       customer: customerData(),
       value: 35,
       nutricionistaId: "nutri-1",
+      metodo: "pix",
     });
 
     expect(result.url).toBe("https://asaas.com/fatura/abc");
@@ -203,6 +204,7 @@ describe("asaasGateway — checkout", () => {
       customer: customerData(),
       value: 35,
       nutricionistaId: "nutri-1",
+      metodo: "pix",
     });
 
     expect(result.url).toBe("https://asaas.com/fatura/abc");
@@ -243,6 +245,7 @@ describe("asaasGateway — checkout", () => {
         customer: customerData(),
         value: 35,
         nutricionistaId: "nutri-1",
+        metodo: "pix",
       }),
     ).rejects.toThrow("Pagamento: Cliente inválido.");
   });
@@ -265,9 +268,44 @@ describe("asaasGateway — checkout", () => {
         customer: customerData(),
         value: 35,
         nutricionistaId: "nutri-1",
+        metodo: "pix",
       }),
     ).rejects.toThrow("link de pagamento");
   });
+
+  it.each([
+    ["cartao", "CREDIT_CARD"],
+    ["pix", "PIX"],
+    ["boleto", "BOLETO"],
+  ] as const)(
+    "cria a assinatura com billingType %s conforme a forma escolhida",
+    async (metodo, billingType) => {
+      const { calls, fetchFn } = fetchStub({
+        "PUT https://sandbox.asaas.com/api/v3/customers/cus_123": {
+          id: "cus_123",
+        },
+        "POST https://sandbox.asaas.com/api/v3/subscriptions":
+          subscriptionPayload(),
+        "GET https://sandbox.asaas.com/api/v3/subscriptions/sub_123/payments":
+          paymentsPayload(["https://asaas.com/fatura/abc"]),
+      });
+      const gateway = createAsaasHttpGateway(config(), fetchFn);
+
+      await gateway.createCheckoutSession({
+        customerId: "cus_123",
+        customer: customerData(),
+        value: 35,
+        nutricionistaId: "nutri-1",
+        metodo,
+      });
+
+      const body = JSON.parse(calls[1]!.init.body as string) as Record<
+        string,
+        unknown
+      >;
+      expect(body.billingType).toBe(billingType);
+    },
+  );
 });
 
 describe("asaasGateway — portal e leitura", () => {

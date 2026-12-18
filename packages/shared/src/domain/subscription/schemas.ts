@@ -31,8 +31,12 @@ export const tipoPlanoAssinaturaSchema = z.enum([
   "vip",
 ]);
 
-/** Forma de pagamento da próxima cobrança (cartão ou Pix). */
-export const formaPagamentoAssinaturaSchema = z.enum(["pix", "cartao"]);
+/** Forma de pagamento da assinatura: cartão (recorrente automático), Pix ou boleto (pagos mês a mês). */
+export const formaPagamentoAssinaturaSchema = z.enum([
+  "pix",
+  "cartao",
+  "boleto",
+]);
 
 /** Status de uma cobrança da assinatura. */
 export const statusCobrancaAssinaturaSchema = z.enum([
@@ -109,6 +113,14 @@ export type SubscriptionResponse = z.infer<typeof subscriptionResponseSchema>;
 /** Corpo de POST /me/subscription/checkout. */
 export const checkoutInputSchema = z.object({
   planoId: planoAssinaturaIdSchema,
+  /**
+   * Forma de pagamento escolhida ao assinar. A assinatura nasce no
+   * gateway já com essa forma (cartão recorrente automático; Pix e
+   * boleto pagos mês a mês) e ela fica gravada como forma da próxima
+   * cobrança. Opcional por compatibilidade: sem ela, vale Pix, o
+   * comportamento anterior a esta escolha existir.
+   */
+  metodo: formaPagamentoAssinaturaSchema.optional(),
   /**
    * Confirmação explícita de iniciar a assinatura paga agora mesmo
    * tendo dias de teste gratuito ainda válidos. Obrigatória (true)
