@@ -69,6 +69,12 @@ import {
   type User,
 } from '@salgaapp/shared';
 import { parsearRespostaAssinatura } from '../../../lib/assinatura-legada';
+import {
+  abrirAbaPagamento,
+  fecharAbaPagamento,
+  navegarAbaPagamento,
+  type AbaPagamento,
+} from '../../../lib/abrir-pagamento';
 import { somenteDigitos } from '../../../utils/crn';
 
 type TabName =
@@ -271,7 +277,7 @@ function CatalogoPlanos({
         Plano disponível
       </div>
       <p className="mt-1 text-[11px] text-[var(--muted)]">
-        Assinatura única com acesso a tudo no sistema.
+        Assinatura única com acesso a tudo no sistema. O pagamento abre em outra aba e o SalgaApp continua aberto aqui.
       </p>
       <div className="mt-4 grid gap-3">
         {planos.map((plano) => {
@@ -626,6 +632,15 @@ function SettingsPageContent() {
   // ser o único com cobrança automática todo mês.
   const [metodoAssinatura, setMetodoAssinatura] =
     useState<FormaPagamentoAssinatura>('cartao');
+  // Aviso da página de pagamento em outra aba: 'aberta' confirma que
+  // ela abriu e pede para voltar ao concluir; 'bloqueada' guarda a
+  // URL já preparada para o link clicável, sem repetir a chamada que
+  // cria a assinatura.
+  const [avisoPagamento, setAvisoPagamento] = useState<{
+    tipo: 'aberta' | 'bloqueada';
+    url: string;
+    acao: 'assinatura' | 'cobranca';
+  } | null>(null);
 
   // Modal fecha com ESC (regra do projeto), exceto durante o envio.
   useEffect(() => {
@@ -779,16 +794,39 @@ function SettingsPageContent() {
   }, [persona?.nutricionistaId]);
 
   /**
-   * Abre o checkout para assinar. Em teste vigente, o primeiro
-   * clique só abre o modal de confirmação (dias restantes e o
-   * destino deles); o checkout sai com `confirmarInicioImediato`
-   * depois do "Assinar agora" — a API também recusa sem a
-   * confirmação. Fora do teste, assina direto como antes.
+   * Entrega a URL da cobrança para a aba provisória aberta no
+   * clique. Se o navegador bloqueou a aba (ou ela foi fechada antes
+   * da resposta), guarda a URL no aviso com link clicável — a
+   * assinatura/cobrança já existe, então nada é chamado de novo.
+   */
+  function concluirAberturaPagamento(
+    aba: AbaPagamento,
+    url: string,
+    acao: 'assinatura' | 'cobranca',
+  ) {
+    if (navegarAbaPagamento(aba, url)) {
+      setAvisoPagamento({ tipo: 'aberta', url, acao });
+      toast.success(
+        'A página de pagamento abriu em outra aba. Conclua por lá e volte para esta aba do SalgaApp ao terminar.',
+      );
+    } else {
+      setAvisoPagamento({ tipo: 'bloqueada', url, acao });
+    }
+  }
+
+  /**
+   * Abre o checkout para assinar, em outra aba: o SalgaApp continua
+   * aberto nesta aba. Em teste vigente, o primeiro clique só abre o
+   * modal de confirmação (dias restantes e o destino deles); o
+   * checkout sai com `confirmarInicioImediato` depois do "Assinar
+   * agora" — a API também recusa sem a confirmação. Fora do teste,
+   * assina direto como antes.
    */
   async function handleCheckout(
     planoId: PlanoAssinatura['id'],
     confirmarInicioImediato = false,
   ) {
+    if (planoAction !== null) return;
     // Sem CPF cadastrado não há checkout: a cobrança exige o CPF e a
     // API recusaria. Leva direto para a aba Conta, onde ele é
     // cadastrado, em vez de deixar o erro do pagamento aparecer. Só
@@ -805,6 +843,9 @@ function SettingsPageContent() {
       setConfirmarAssinaturaPlanoId(planoId);
       return;
     }
+    // A aba abre agora, ainda no clique: a URL só vem da chamada
+    // assíncrona e abrir depois dela cairia no bloqueador de pop-up.
+    const aba = abrirAbaPagamento();
     setPlanoAction(`checkout:${planoId}`);
     try {
       const { url } = await apiRequest<{ url: string }>(
@@ -820,14 +861,15 @@ function SettingsPageContent() {
             : { planoId, metodo: metodoAssinatura },
         },
       );
-      window.location.assign(url);
+      setConfirmarAssinaturaPlanoId(null);
+      concluirAberturaPagamento(aba, url, 'assinatura');
     } catch (reason) {
+      fecharAbaPagamento(aba);
       toast.error(
         reason instanceof Error
           ? reason.message
           : 'Não foi possível abrir a página de pagamento.',
       );
-      setPlanoAction(null);
       // A API recusou por falta de CPF (cadastro não carregou aqui):
       // mesmo caminho do pré-cheque, direto para a aba Conta.
       const codigo =
@@ -838,24 +880,32 @@ function SettingsPageContent() {
         setConfirmarAssinaturaPlanoId(null);
         setActiveTab('Conta');
       }
+    } finally {
+      // A página não navega mais para o pagamento: sem liberar a
+      // ação, os botões ficariam presos em "Abrindo...".
+      setPlanoAction(null);
     }
   }
 
-  /** Abre a cobrança mais recente para ver e pagar a fatura. */
+  /** Abre a cobrança mais recente em outra aba, para ver e pagar a fatura. */
   async function handlePortal() {
+    if (planoAction !== null) return;
+    const aba = abrirAbaPagamento();
     setPlanoAction('portal');
     try {
       const { url } = await apiRequest<{ url: string }>(
         '/me/subscription/portal',
         { method: 'POST', data: {} },
       );
-      window.location.assign(url);
+      concluirAberturaPagamento(aba, url, 'cobranca');
     } catch (reason) {
+      fecharAbaPagamento(aba);
       toast.error(
         reason instanceof Error
           ? reason.message
           : 'Não foi possível abrir o portal de cobrança.',
       );
+    } finally {
       setPlanoAction(null);
     }
   }
@@ -2512,6 +2562,65 @@ function SettingsPageContent() {
                       </p>
                     </div>
                     <div className="divide-y divide-[var(--line)] px-5">
+                      {avisoPagamento && (
+                        <div className="py-5">
+                          <div
+                            className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--line)] p-4 ${
+                              avisoPagamento.tipo === 'bloqueada'
+                                ? 'bg-[var(--amber-soft)]'
+                                : 'bg-[var(--green-soft)]'
+                            }`}
+                            role="status"
+                          >
+                            <div className="flex items-start gap-2">
+                              {avisoPagamento.tipo === 'bloqueada' ? (
+                                <CircleAlert
+                                  size={15}
+                                  className="mt-0.5 shrink-0 text-[var(--amber-text)]"
+                                />
+                              ) : (
+                                <CheckCircle2
+                                  size={15}
+                                  className="mt-0.5 shrink-0 text-[var(--green-text)]"
+                                />
+                              )}
+                              <div>
+                                <div className="text-[12px] font-semibold text-[var(--ink)]">
+                                  {avisoPagamento.tipo === 'bloqueada'
+                                    ? 'O navegador bloqueou a nova aba'
+                                    : 'Pagamento aberto em outra aba'}
+                                </div>
+                                <p className="mt-1 text-[11px] leading-5 text-[var(--ink-soft)]">
+                                  {avisoPagamento.tipo === 'bloqueada'
+                                    ? avisoPagamento.acao === 'assinatura'
+                                      ? 'Sua assinatura já foi preparada — não clique em assinar de novo. Abra a página de pagamento pelo botão ao lado, conclua por lá e volte para esta aba do SalgaApp ao terminar.'
+                                      : 'Abra a página de pagamento pelo botão ao lado, conclua por lá e volte para esta aba do SalgaApp ao terminar.'
+                                    : 'Conclua o pagamento na outra aba e volte para esta aba do SalgaApp ao terminar. Esta página continua aberta aqui.'}
+                                </p>
+                              </div>
+                            </div>
+                            <div className="flex shrink-0 flex-wrap items-center gap-2">
+                              <a
+                                href={avisoPagamento.url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="btn-primary"
+                              >
+                                {avisoPagamento.tipo === 'bloqueada'
+                                  ? 'Abrir página de pagamento'
+                                  : 'Abrir de novo'}
+                              </a>
+                              <button
+                                type="button"
+                                className="btn-secondary text-[11px]"
+                                onClick={() => setAvisoPagamento(null)}
+                              >
+                                Fechar aviso
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                      )}
                       {planoLoading ? (
                         <div className="py-8 text-center text-[12px] text-[var(--muted)]">
                           Carregando plano...
@@ -2658,7 +2767,7 @@ function SettingsPageContent() {
                                     Cobrança
                                   </div>
                                   <div className="mt-1 text-[11px] text-[var(--muted)]">
-                                    Veja e pague a fatura atual.
+                                    Veja e pague a fatura atual. Abre em outra aba e o SalgaApp continua aberto aqui.
                                   </div>
                                 </div>
                                 <button

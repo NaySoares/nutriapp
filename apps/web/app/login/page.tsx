@@ -8,6 +8,10 @@ import { Field } from "../../components/auth-forms";
 import { ApiError, apiRequest } from "../../lib/api";
 import { AuthShell, FormMessage } from "../../components/auth-shell";
 import { AvisoAcessoModal } from "../../components/acesso-modal";
+import {
+  useRedirecionarSeLogado,
+  VerificandoSessao,
+} from "../../components/redirecionar-se-logado";
 
 /** Resposta 403 USUARIO_BLOQUEADO (sem sessão e sem o motivo). */
 function ehBloqueio(reason: unknown): boolean {
@@ -33,6 +37,21 @@ function LoginForm() {
   // Vindo da exclusão/restauração da conta: confirma o que aconteceu
   // sem revelar nada a terceiros (quem chega aqui acabou de agir).
   const contaParam = useSearchParams()?.get("conta");
+  // Quem já está logado vai direto para o dashboard, sem ver o
+  // formulário. A conferência é desligada quando a chegada traz um
+  // aviso para ler antes de entrar: conta deletada/restaurada/
+  // reiniciada (`?conta=...`, sessões revogadas — a pessoa acabou de
+  // agir e precisa entrar com a senha nova ou se cadastrar de novo) e
+  // cadastro recém-enviado (`?cadastro=ok`, confirmar o e-mail antes
+  // de entrar; uma sessão antiga de outra conta não deve engolir o
+  // aviso). Sem parâmetro, sessão expirada/deletada/bloqueada só
+  // libera o formulário, sem loop (ver redirecionar-se-logado).
+  const chegouComAviso =
+    veioDoCadastro ||
+    contaParam === "deletada" ||
+    contaParam === "restaurada" ||
+    contaParam === "reiniciada";
+  const verificandoSessao = useRedirecionarSeLogado(!chegouComAviso);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   // Conta bloqueada (ver docs/decisoes.md): o login não cria sessão e
@@ -90,6 +109,14 @@ function LoginForm() {
     } finally {
       setLoading(false);
     }
+  }
+
+  if (verificandoSessao) {
+    return (
+      <AuthShell title="Bem-vindo de volta" description="Entre para acessar seu espaço de atendimento.">
+        <VerificandoSessao />
+      </AuthShell>
+    );
   }
 
   return (
