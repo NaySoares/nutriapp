@@ -12,7 +12,7 @@ export * from "./domain/notification/index.js";
 export * from "./domain/prontuario/index.js";
 export * from "./domain/lembrete/index.js";
 
-export type { User, Papel, PrefixoNome } from "./domain/nutritionist/index.js";
+export type { User, Papel, PrefixoNome, Uf, CadastroNutricionista, CadastroUpdate } from "./domain/nutritionist/index.js";
 export {
   PAPEL_NUTRICIONISTA,
   PAPEL_ADMINISTRADOR,
@@ -23,6 +23,20 @@ export {
   PREFIXO_NOME_LABELS,
   nomeComPrefixo,
   prefixoNomeSchema,
+  UFS,
+  cpfValido,
+  formatarCpf,
+  formatarCep,
+  formatarTelefone,
+  somenteDigitosCadastro,
+  cpfSchema,
+  cepSchema,
+  telefoneCadastroSchema,
+  anoNascimentoSchema,
+  ufSchema,
+  cadastroNutricionistaSchema,
+  cadastroResponseSchema,
+  cadastroUpdateSchema,
 } from "./domain/nutritionist/index.js";
 export type {
   Atendimentos,

@@ -143,6 +143,24 @@ model Nutricionista {
    * existentes nascem sem prefixo e o nome gravado não muda. */
   prefixoNome  PrefixoNome?       @map("prefixo_nome")
   crn          String?
+  /** Dados de cadastro (Configurações > Conta, bloco "Dados de
+   * cadastro"; ver docs/decisoes.md). Todos opcionais no cadastro
+   * geral — só o CPF é exigido, e só para assinar: o Asaas exige
+   * `cpfCnpj` para criar o cliente da cobrança. CPF/CEP/telefone são
+   * guardados só com dígitos (máscara é só exibição). Nascimento é só
+   * o ano: o Asaas não exige data de nascimento, então não se coleta
+   * a data completa. Estes campos não vão no GET /me nem para o
+   * admin/persona — só nas rotas /me/cadastro do próprio dono. */
+  cpf          String?
+  anoNascimento Int?              @map("ano_nascimento")
+  telefone     String?
+  enderecoCep  String?            @map("endereco_cep")
+  enderecoRua  String?            @map("endereco_rua")
+  enderecoNumero String?          @map("endereco_numero")
+  enderecoComplemento String?     @map("endereco_complemento")
+  enderecoBairro String?          @map("endereco_bairro")
+  enderecoCidade String?          @map("endereco_cidade")
+  enderecoUf   String?            @map("endereco_uf")
   /** Chave do arquivo da logo no S3 (ver `POST /me/logo`). Null sem logo. */
   logoPath     String?            @map("logo_path")
   papel        PapelNutricionista @default(NUTRICIONISTA)

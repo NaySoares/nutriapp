@@ -193,6 +193,14 @@ export function sendErrorReply(
     case "SEM_ASSINATURA":
       return noSubscription(reply);
 
+    case "CPF_NAO_CADASTRADO":
+      return reply.status(422).send({
+        codigo: "CPF_NAO_CADASTRADO",
+        mensagem:
+          result.mensagem ??
+          "Para assinar, cadastre seu CPF em Configurações > Conta, no bloco Dados de cadastro.",
+      });
+
     case "INVALID_WEBHOOK_SIGNATURE":
       return invalidWebhookSignature(reply);
 

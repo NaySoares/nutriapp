@@ -151,8 +151,9 @@ export function createContaRepository(db: Db) {
      * Apaga: pacientes (com medições, prontuários e planos deles),
      * agendamentos, lançamentos e despesas recorrentes, lembretes,
      * notificações, sessões e tokens; configurações voltam ao
-     * padrão; nome/senha são os novos; CRN, prefixo e logo são
-     * limpos; `criadoEm` recomeça (conta nova).
+     * padrão; nome/senha são os novos; CRN, prefixo, logo e dados de
+     * cadastro (CPF, nascimento, telefone, endereço) são limpos;
+     * `criadoEm` recomeça (conta nova).
      *
      * Mantém, por auditoria/fiscal: a linha da conta (id e e-mail),
      * a auditoria, os consentimentos, a assinatura (cancelada, sem
@@ -241,6 +242,16 @@ export function createContaRepository(db: Db) {
             senhaHash: input.senhaHash,
             prefixoNome: null,
             crn: null,
+            cpf: null,
+            anoNascimento: null,
+            telefone: null,
+            enderecoCep: null,
+            enderecoRua: null,
+            enderecoNumero: null,
+            enderecoComplemento: null,
+            enderecoBairro: null,
+            enderecoCidade: null,
+            enderecoUf: null,
             logoPath: null,
             deletadoEm: null,
             restauradaEm: agora,

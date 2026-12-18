@@ -442,6 +442,8 @@ export async function buildApp(
     privateApp.post("/me/logo", profile.uploadLogo);
     privateApp.get("/me/logo", profile.getLogo);
     privateApp.delete("/me/logo", profile.removeLogo);
+    privateApp.get("/me/cadastro", profile.getCadastro);
+    privateApp.patch("/me/cadastro", profile.updateCadastro);
     privateApp.get("/me/settings", profile.getSettings);
     privateApp.patch("/me/settings", profile.updateSettings);
     privateApp.get("/me/subscription", subscriptions.get);

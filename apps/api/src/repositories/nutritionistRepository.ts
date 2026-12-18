@@ -1,5 +1,5 @@
 
-import { DEFAULT_ACTIVITY_FACTORS, NutritionistCreate, NutritionistUpdate } from "@salgaapp/shared";
+import { DEFAULT_ACTIVITY_FACTORS, type CadastroNutricionista, type CadastroUpdate, type NutritionistCreate, type NutritionistUpdate } from "@salgaapp/shared";
 import type { Prisma, PrismaClient } from "@prisma/client";
 
 type Db = Pick<PrismaClient, "nutricionista">;
@@ -147,6 +147,22 @@ const profileSelect = {
   restauradaEm: true,
 } as const;
 
+/** Dados de cadastro (CPF, nascimento, telefone, endereço): select
+ * próprio, fora do perfil — CPF não circula no GET /me, no admin nem
+ * em persona; só o dono lê/altera, nas rotas /me/cadastro. */
+const cadastroSelect = {
+  cpf: true,
+  anoNascimento: true,
+  telefone: true,
+  enderecoCep: true,
+  enderecoRua: true,
+  enderecoNumero: true,
+  enderecoComplemento: true,
+  enderecoBairro: true,
+  enderecoCidade: true,
+  enderecoUf: true,
+} as const;
+
 const createSelect = {
   id: true,
   nome: true,
@@ -218,6 +234,8 @@ export function createNutritionistRepository(db: Db) {
       db.nutricionista.update({
         where: { id },
         data: { senhaHash },
+        // Só o id: a linha inteira traria senhaHash e CPF à toa.
+        select: { id: true },
       }),
 
     /** Troca de e-mail confirmada (PR 2 — B7): só chamada depois de o token ser confirmado no endereço novo. */
@@ -276,6 +294,26 @@ export function createNutritionistRepository(db: Db) {
 
       return row;
     },
+
+    /** Dados de cadastro do próprio nutricionista (null se não existe). */
+    findCadastro: async (
+      id: string
+    ): Promise<CadastroNutricionista | null> =>
+      db.nutricionista.findUnique({
+        where: { id },
+        select: cadastroSelect,
+      }),
+
+    /** Atualiza os dados de cadastro (parcial; null limpa o campo). */
+    updateCadastro: async (
+      id: string,
+      data: CadastroUpdate
+    ): Promise<CadastroNutricionista> =>
+      db.nutricionista.update({
+        where: { id },
+        data,
+        select: cadastroSelect,
+      }),
 
     /** Grava a chave da logo no S3 (null remove a logo). */
     updateLogoPath: async (id: string, logoPath: string | null) =>

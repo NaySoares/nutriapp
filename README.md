@@ -54,7 +54,8 @@ de R$ 35/mês e 15 dias de teste gratuito.
   e auditoria de eventos.
 - **Configurações** — expediente, valores de consulta, formas de
   pagamento, fórmula e fatores de atividade, fuso horário, lembretes,
-  dados da conta (nome com prefixo Dr./Dra., CRN, senha) e logo do
+  dados da conta (nome com prefixo Dr./Dra., CRN, dados de cadastro
+  com CPF/endereço para a cobrança, senha) e logo do
   consultório com recorte antes do upload, exibida nos PDFs.
 
 Tema claro e escuro na área logada; login e cadastro ficam fora do

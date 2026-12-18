@@ -30,8 +30,9 @@ const ROTAS_SEM_PERSONA = ["/auth", "/admin", "/webhooks", "/public"];
 
 // Ações bloqueadas em persona na API (ver docs/decisoes.md): o header
 // não vai nelas — a API responde 403 se ele chegar por outro caminho.
-// São as ações que mexem na identidade (senha, logo) ou no dinheiro
-// (checkout e portal da assinatura) do nutricionista-alvo.
+// São as ações que mexem na identidade (senha, logo, dados de
+// cadastro com CPF/endereço) ou no dinheiro (checkout e portal da
+// assinatura) do nutricionista-alvo.
 const ACOES_BLOQUEADAS_EM_PERSONA: { method: string; url: string }[] = [
   { method: "post", url: "/me/password" },
   { method: "post", url: "/me/sessions/revoke-others" },
@@ -40,6 +41,8 @@ const ACOES_BLOQUEADAS_EM_PERSONA: { method: string; url: string }[] = [
   { method: "post", url: "/me/email/cancel" },
   { method: "post", url: "/me/logo" },
   { method: "delete", url: "/me/logo" },
+  { method: "get", url: "/me/cadastro" },
+  { method: "patch", url: "/me/cadastro" },
   { method: "post", url: "/me/subscription/checkout" },
   { method: "post", url: "/me/subscription/portal" },
 ];

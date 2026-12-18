@@ -176,7 +176,25 @@ function gatewayMock(overrides: Partial<AsaasGateway> = {}): AsaasGateway {
   };
 }
 
-function nutritionistsMock(): NutritionistRepository {
+function cadastroMock(overrides: Record<string, unknown> = {}) {
+  return {
+    cpf: "52998224725",
+    anoNascimento: 1990,
+    telefone: "91988881001",
+    enderecoCep: "66000000",
+    enderecoRua: "Av. Exemplo",
+    enderecoNumero: "123",
+    enderecoComplemento: null,
+    enderecoBairro: "Centro",
+    enderecoCidade: "Belém",
+    enderecoUf: "PA",
+    ...overrides,
+  };
+}
+
+function nutritionistsMock(
+  cadastro: ReturnType<typeof cadastroMock> | null = cadastroMock(),
+): NutritionistRepository {
   return {
     findProfile: async () => ({
       id: OWNER_ID,
@@ -186,6 +204,7 @@ function nutritionistsMock(): NutritionistRepository {
       logoPath: null,
       papel: "NUTRICIONISTA",
     }),
+    findCadastro: async () => cadastro,
   } as unknown as NutritionistRepository;
 }
 
@@ -448,8 +467,19 @@ describe("subscriptionService.createCheckout", () => {
     });
     expect(createCheckoutSession).toHaveBeenCalledWith({
       customerId: "cus_123",
-      customerName: null,
-      customerEmail: null,
+      customer: {
+        nome: "Nutri Exemplo",
+        email: "nutri@exemplo.com",
+        cpf: "52998224725",
+        telefone: "91988881001",
+        enderecoCep: "66000000",
+        enderecoRua: "Av. Exemplo",
+        enderecoNumero: "123",
+        enderecoComplemento: null,
+        enderecoBairro: "Centro",
+        enderecoCidade: "Belém",
+        enderecoUf: "PA",
+      },
       value: 35,
       nutricionistaId: OWNER_ID,
     });
@@ -487,11 +517,43 @@ describe("subscriptionService.createCheckout", () => {
     });
     expect(createCheckoutSession).toHaveBeenCalledWith({
       customerId: null,
-      customerName: "Nutri Exemplo",
-      customerEmail: "nutri@exemplo.com",
+      customer: expect.objectContaining({
+        nome: "Nutri Exemplo",
+        email: "nutri@exemplo.com",
+        cpf: "52998224725",
+      }),
       value: 35,
       nutricionistaId: OWNER_ID,
     });
+  });
+
+  it("recusa assinar sem CPF cadastrado, sem chamar o gateway", async () => {
+    const createCheckoutSession = vi.fn(async () => ({
+      url: "https://asaas.com/fatura/abc",
+      subscription: {
+        id: "sub_123",
+        status: "ACTIVE",
+        customerId: "cus_123",
+        nextDueDate: new Date("2026-02-09T00:00:00.000Z"),
+        value: 35,
+      },
+    }));
+    const subscriptions = subscriptionsMock(null);
+    const service = createSubscriptionService({
+      sessions: sessionsMock(OWNER_ID),
+      subscriptions,
+      gateway: gatewayMock({ createCheckoutSession }),
+      nutritionists: nutritionistsMock(cadastroMock({ cpf: null })),
+    });
+
+    const result = await service.createCheckout(SESSION_ID, "unico");
+
+    expect(result.success).toBe(false);
+    if (result.success) return;
+    expect(result.reason).toBe("CPF_NAO_CADASTRADO");
+    expect(result.mensagem).toContain("Configurações > Conta");
+    expect(createCheckoutSession).not.toHaveBeenCalled();
+    expect(subscriptions.upserts).toHaveLength(0);
   });
 
   it("devolve GATEWAY_ERRO com mensagem amigável quando o gateway falha", async () => {

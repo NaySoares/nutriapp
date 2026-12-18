@@ -23,21 +23,49 @@ function config(
 type FetchCall = { url: string; init: RequestInit };
 
 function fetchStub(
-  responses: Record<string, Record<string, unknown>>,
+  responses: Record<
+    string,
+    Record<string, unknown> | { body: Record<string, unknown>; status: number }
+  >,
   status = 200,
 ): { calls: FetchCall[]; fetchFn: typeof fetch } {
   const calls: FetchCall[] = [];
   const fetchFn = (async (url: string, init: RequestInit) => {
     calls.push({ url, init });
     const key = `${init.method ?? "GET"} ${url}`;
-    const body = responses[key] ?? {};
+    const entry = responses[key] ?? {};
+    const isWrapped =
+      "body" in entry && "status" in entry && typeof entry.status === "number";
+    const body = isWrapped
+      ? (entry as { body: Record<string, unknown> }).body
+      : entry;
+    const responseStatus = isWrapped
+      ? (entry as { status: number }).status
+      : status;
     return {
-      ok: status >= 200 && status < 300,
-      status,
+      ok: responseStatus >= 200 && responseStatus < 300,
+      status: responseStatus,
       json: async () => body,
     };
   }) as unknown as typeof fetch;
   return { calls, fetchFn };
+}
+
+function customerData(overrides: Record<string, unknown> = {}) {
+  return {
+    nome: "Nutri Exemplo",
+    email: "nutri@exemplo.com",
+    cpf: "52998224725",
+    telefone: "91988881001",
+    enderecoCep: "66000000",
+    enderecoRua: "Av. Exemplo",
+    enderecoNumero: "123",
+    enderecoComplemento: "Sala 4",
+    enderecoBairro: "Centro",
+    enderecoCidade: "Belém",
+    enderecoUf: "PA",
+    ...overrides,
+  };
 }
 
 function subscriptionPayload(overrides: Record<string, unknown> = {}) {
@@ -113,8 +141,7 @@ describe("asaasGateway — checkout", () => {
 
     const result = await gateway.createCheckoutSession({
       customerId: null,
-      customerName: "Nutri Exemplo",
-      customerEmail: "nutri@exemplo.com",
+      customer: customerData(),
       value: 35,
       nutricionistaId: "nutri-1",
     });
@@ -140,6 +167,15 @@ describe("asaasGateway — checkout", () => {
     >;
     expect(customerBody.name).toBe("Nutri Exemplo");
     expect(customerBody.email).toBe("nutri@exemplo.com");
+    // O Asaas exige cpfCnpj para criar o cliente; telefone e endereço
+    // do cadastro vão junto nos campos do cliente.
+    expect(customerBody.cpfCnpj).toBe("52998224725");
+    expect(customerBody.mobilePhone).toBe("91988881001");
+    expect(customerBody.address).toBe("Av. Exemplo");
+    expect(customerBody.addressNumber).toBe("123");
+    expect(customerBody.complement).toBe("Sala 4");
+    expect(customerBody.province).toBe("Centro");
+    expect(customerBody.postalCode).toBe("66000000");
     const subscriptionBody = JSON.parse(
       calls[1]!.init.body as string,
     ) as Record<string, unknown>;
@@ -150,8 +186,11 @@ describe("asaasGateway — checkout", () => {
     expect(subscriptionBody.nextDueDate).toMatch(/^\d{4}-\d{2}-\d{2}$/);
   });
 
-  it("reutiliza o cliente existente e não o cria de novo", async () => {
+  it("reutiliza o cliente existente, atualiza os dados dele e não o cria de novo", async () => {
     const { calls, fetchFn } = fetchStub({
+      "PUT https://sandbox.asaas.com/api/v3/customers/cus_123": {
+        id: "cus_123",
+      },
       "POST https://sandbox.asaas.com/api/v3/subscriptions":
         subscriptionPayload(),
       "GET https://sandbox.asaas.com/api/v3/subscriptions/sub_123/payments":
@@ -161,35 +200,47 @@ describe("asaasGateway — checkout", () => {
 
     const result = await gateway.createCheckoutSession({
       customerId: "cus_123",
-      customerName: null,
-      customerEmail: null,
+      customer: customerData(),
       value: 35,
       nutricionistaId: "nutri-1",
     });
 
     expect(result.url).toBe("https://asaas.com/fatura/abc");
-    expect(calls).toHaveLength(2);
+    expect(calls).toHaveLength(3);
+    // Atualiza o cliente com o cadastro atual (CPF corrigido na aba
+    // Conta vale para a nova cobrança), sem criar outro cliente.
+    expect(calls[0]!.init.method).toBe("PUT");
     expect(calls[0]!.url).toBe(
+      "https://sandbox.asaas.com/api/v3/customers/cus_123",
+    );
+    const updateBody = JSON.parse(calls[0]!.init.body as string) as Record<
+      string,
+      unknown
+    >;
+    expect(updateBody.cpfCnpj).toBe("52998224725");
+    expect(calls[1]!.url).toBe(
       "https://sandbox.asaas.com/api/v3/subscriptions",
     );
   });
 
   it("lança erro amigável com a descrição do gateway quando a assinatura falha", async () => {
-    const { fetchFn } = fetchStub(
-      {
-        "POST https://sandbox.asaas.com/api/v3/subscriptions": {
+    const { fetchFn } = fetchStub({
+      "PUT https://sandbox.asaas.com/api/v3/customers/cus_123": {
+        id: "cus_123",
+      },
+      "POST https://sandbox.asaas.com/api/v3/subscriptions": {
+        body: {
           errors: [{ code: "invalid", description: "Cliente inválido." }],
         },
+        status: 400,
       },
-      400,
-    );
+    });
     const gateway = createAsaasHttpGateway(config(), fetchFn);
 
     await expect(
       gateway.createCheckoutSession({
         customerId: "cus_123",
-        customerName: null,
-        customerEmail: null,
+        customer: customerData(),
         value: 35,
         nutricionistaId: "nutri-1",
       }),
@@ -198,6 +249,9 @@ describe("asaasGateway — checkout", () => {
 
   it("lança erro amigável sem JSON cru quando a cobrança não tem link", async () => {
     const { fetchFn } = fetchStub({
+      "PUT https://sandbox.asaas.com/api/v3/customers/cus_123": {
+        id: "cus_123",
+      },
       "POST https://sandbox.asaas.com/api/v3/subscriptions":
         subscriptionPayload(),
       "GET https://sandbox.asaas.com/api/v3/subscriptions/sub_123/payments":
@@ -208,8 +262,7 @@ describe("asaasGateway — checkout", () => {
     await expect(
       gateway.createCheckoutSession({
         customerId: "cus_123",
-        customerName: null,
-        customerEmail: null,
+        customer: customerData(),
         value: 35,
         nutricionistaId: "nutri-1",
       }),

@@ -59,6 +59,8 @@ describe("contaSomenteLeituraGuard", () => {
     const guard = montarGuard(restauradaExpirada);
     for (const path of [
       "/me/subscription/checkout",
+      // Cadastrar o CPF é pré-requisito para assinar (o Asaas exige).
+      "/me/cadastro",
       "/me/password",
       "/me/deletar-conta",
     ]) {
