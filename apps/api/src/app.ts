@@ -331,6 +331,7 @@ export async function buildApp(
     gateway: asaasGateway,
     nutritionists: repositories.nutritionists,
     cobrancas: repositories.cobrancas,
+    audit: auditService,
     emailsAssinatura: subscriptionEmails,
   }));
 
@@ -518,6 +519,7 @@ export async function buildApp(
       "/me/subscription/metodo-pagamento",
       subscriptions.metodoPagamento,
     );
+    privateApp.post("/me/subscription/cancelar", subscriptions.cancelar);
 
     privateApp.get("/patients", patients.list);
     privateApp.post("/patients", patients.create);

@@ -55,6 +55,39 @@ describe("avaliarAcessoAssinatura — estados liberados", () => {
     }
   });
 
+  it("inadimplente que cancelou a renovação não é mais atraso", () => {
+    // Período pago já vencido: somente leitura como cancelada, sem
+    // tolerância de atraso (a cobrança aberta foi encerrada junto).
+    expect(
+      avaliar(
+        row({
+          status: "inadimplente",
+          cancelAtPeriodEnd: true,
+          currentPeriodEnd: emDias(-3),
+          cobrancaVencidaEm: emDias(-3),
+        }),
+      ),
+    ).toMatchObject({ somenteLeitura: true, motivo: "cancelada" });
+    // Período ainda vigente: usa até o fim, como a ativa.
+    const acesso = avaliar(
+      row({
+        status: "inadimplente",
+        cancelAtPeriodEnd: true,
+        currentPeriodEnd: emDias(10),
+      }),
+    );
+    expect(acesso.estado).toBe("cancelamento_agendado");
+    expect(acesso.acessoAteEm).toEqual(emDias(10));
+  });
+
+  it("renovação cancelada sem data de fim de período é somente leitura", () => {
+    expect(
+      avaliar(
+        row({ status: "ativa", cancelAtPeriodEnd: true, currentPeriodEnd: null }),
+      ),
+    ).toMatchObject({ somenteLeitura: true, motivo: "cancelada" });
+  });
+
   it("administrador nunca bloqueia por assinatura", () => {
     expect(avaliar(null, { papel: "ADMINISTRADOR" }).somenteLeitura).toBe(false);
     expect(

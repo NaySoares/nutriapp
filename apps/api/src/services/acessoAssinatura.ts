@@ -152,6 +152,11 @@ function acessoVigente(row: AssinaturaAcessoRow, agora: Date): boolean {
     case "teste":
       return row.trialFimEm !== null && row.trialFimEm > agora;
     case "ativa":
+      // Com a renovação cancelada, só o período pago ainda vigente
+      // conta — sem data de fim não há período a cumprir.
+      if (row.cancelAtPeriodEnd) {
+        return row.currentPeriodEnd !== null && row.currentPeriodEnd > agora;
+      }
       return row.currentPeriodEnd === null || row.currentPeriodEnd > agora;
     case "cancelada":
       return (
@@ -200,6 +205,11 @@ export function avaliarAcessoAssinatura(input: {
         ? liberado()
         : somenteLeitura("teste_expirado");
     case "ativa": {
+      if (row.cancelAtPeriodEnd && row.currentPeriodEnd === null) {
+        // Renovação cancelada sem data de fim de período registrada:
+        // não há período pago a cumprir.
+        return somenteLeitura("cancelada");
+      }
       if (row.currentPeriodEnd === null || row.currentPeriodEnd > agora) {
         return row.cancelAtPeriodEnd && row.currentPeriodEnd !== null
           ? cancelamentoAgendado(row.currentPeriodEnd)
@@ -212,6 +222,16 @@ export function avaliarAcessoAssinatura(input: {
         : acessoPorAtraso(row.cobrancaVencidaEm ?? row.currentPeriodEnd, agora);
     }
     case "inadimplente": {
+      // Renovação cancelada pelo próprio nutricionista com cobrança
+      // em atraso: a cobrança aberta foi excluída no gateway junto
+      // com a assinatura, então não é mais atraso — vale o período
+      // já pago (se ainda vigente) e depois somente leitura.
+      if (row.cancelAtPeriodEnd) {
+        return row.currentPeriodEnd !== null &&
+          row.currentPeriodEnd > agora
+          ? cancelamentoAgendado(row.currentPeriodEnd)
+          : somenteLeitura("cancelada");
+      }
       // Vencimento do atraso: a cobrança vencida mais antiga; sem
       // ela, o fim do período já vencido; sem os dois, a última
       // atualização da linha (quando o atraso foi registrado).

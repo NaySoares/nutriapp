@@ -116,10 +116,11 @@ function gatewayError(result: ServiceError, reply: FastifyReply) {
   });
 }
 
-function noSubscription(reply: FastifyReply) {
+function noSubscription(result: ServiceError, reply: FastifyReply) {
   return reply.status(404).send({
     codigo: "SEM_ASSINATURA",
-    mensagem: "Você ainda não tem uma assinatura para gerenciar.",
+    mensagem:
+      result.mensagem ?? "Você ainda não tem uma assinatura para gerenciar.",
   });
 }
 
@@ -191,7 +192,7 @@ export function sendErrorReply(
       return gatewayError(result, reply);
 
     case "SEM_ASSINATURA":
-      return noSubscription(reply);
+      return noSubscription(result, reply);
 
     case "CPF_NAO_CADASTRADO":
       return reply.status(422).send({

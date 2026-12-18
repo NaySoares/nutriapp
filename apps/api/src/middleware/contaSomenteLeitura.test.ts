@@ -71,6 +71,9 @@ describe("contaSomenteLeituraGuard", () => {
     const guard = montarGuard(restauradaExpirada);
     for (const path of [
       "/me/subscription/checkout",
+      // Cancelar a renovação também: quem está somente leitura por
+      // atraso ainda pode encerrar a assinatura.
+      "/me/subscription/cancelar",
       // Cadastrar o CPF é pré-requisito para assinar (o Asaas exige).
       "/me/cadastro",
       "/me/password",
