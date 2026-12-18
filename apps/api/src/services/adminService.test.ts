@@ -960,14 +960,14 @@ describe("adminService.cancelarAssinatura", () => {
 
   it("avisa o cancelamento por e-mail, sem o motivo interno", async () => {
     const alvo = alvoComAssinatura();
-    const notificarAssinaturaCancelada = vi.fn(
-      async (_dados: {
+    const notificarAssinaturaCancelada = vi.fn<
+      (dados: {
         nutricionistaId: string;
         chave: string;
         periodoPagoAte: Date | null;
         vip: boolean;
-      }) => undefined,
-    );
+      }) => Promise<void>
+    >(async () => undefined);
     const { service } = setup(
       {
         findWithSubscription: vi
@@ -1264,14 +1264,14 @@ describe("adminService.concederVip e revogarVip", () => {
 
   it("avisa a revogação do VIP por e-mail", async () => {
     const vip = alvoVip();
-    const notificarAssinaturaCancelada = vi.fn(
-      async (_dados: {
+    const notificarAssinaturaCancelada = vi.fn<
+      (dados: {
         nutricionistaId: string;
         chave: string;
         periodoPagoAte: Date | null;
         vip: boolean;
-      }) => undefined,
-    );
+      }) => Promise<void>
+    >(async () => undefined);
     const { service } = setup(
       {
         findWithSubscription: vi
