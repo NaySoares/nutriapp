@@ -58,6 +58,10 @@ import { createLembreteController } from "./controllers/lembreteController.js";
 import { createAccountService } from "./services/accountService.js";
 import { createAccountController } from "./controllers/accountController.js";
 import { createContaSomenteLeituraGuard } from "./middleware/contaSomenteLeitura.js";
+import { createLgpdService } from "./services/lgpdService.js";
+import { createLgpdController } from "./controllers/lgpdController.js";
+import { createConsentimentoGuard } from "./middleware/consentimento.js";
+import { sendPedidoLgpdAdminEmail, sendPedidoLgpdRespostaEmail } from "./email.js";
 
 export type BuildAppOptions = {
   /**
@@ -311,7 +315,7 @@ export async function buildApp(
     cobrancas: repositories.cobrancas,
   }));
 
-  const account = createAccountController(createAccountService({
+  const accountService = createAccountService({
     sessions: repositories.sessions,
     nutritionists: repositories.nutritionists,
     subscriptions: repositories.subscriptions,
@@ -320,7 +324,25 @@ export async function buildApp(
     audit: auditService,
     storage: createS3LogoStorage(),
     sendAccountDeletedEmail,
+  });
+  const account = createAccountController(accountService);
+
+  // LGPD: consentimento obrigatório (modal no primeiro login e a
+  // cada versão nova do termo) e pedidos de direitos avaliados pelo
+  // admin (ver docs/decisoes.md).
+  const lgpd = createLgpdController(createLgpdService({
+    sessions: repositories.sessions,
+    nutritionists: repositories.nutritionists,
+    lgpd: repositories.lgpd,
+    account: accountService,
+    audit: auditService,
+    sendPedidoAdminEmail: sendPedidoLgpdAdminEmail,
+    sendPedidoRespostaEmail: sendPedidoLgpdRespostaEmail,
   }));
+  const consentimento = createConsentimentoGuard({
+    sessions: repositories.sessions,
+    lgpd: repositories.lgpd,
+  });
 
   // Somente-leitura da conta restaurada sem assinatura vigente
   // (decisão de 2026-12-15): recusa mutações nas rotas privadas,
@@ -431,12 +453,17 @@ export async function buildApp(
   app.register(async (privateApp) => {
     privateApp.addHook("preHandler", authenticate);
     privateApp.addHook("preHandler", requireCsrf);
+    privateApp.addHook("preHandler", consentimento);
     privateApp.addHook("preHandler", contaSomenteLeitura);
 
     privateApp.get("/me", profile.get);
     privateApp.patch("/me", profile.update);
     privateApp.post("/me/password", profile.changePassword);
     privateApp.post("/me/deletar-conta", { config: { rateLimit: AUTH_RATE_LIMITS.deletarConta } }, account.deletarConta);
+    privateApp.get("/me/termos", lgpd.statusTermos);
+    privateApp.post("/me/consentimento", lgpd.consentir);
+    privateApp.get("/me/pedidos-lgpd", lgpd.meusPedidos);
+    privateApp.post("/me/pedidos-lgpd", lgpd.criarPedido);
     privateApp.post("/me/sessions/revoke-others", auth.revokeOtherSessions);
     privateApp.post("/me/email/change-request", emailChange.request);
     privateApp.post("/me/logo", profile.uploadLogo);
@@ -556,6 +583,7 @@ export async function buildApp(
     adminApp.addHook("preHandler", authenticate);
     adminApp.addHook("preHandler", requireAdmin);
     adminApp.addHook("preHandler", requireCsrf);
+    adminApp.addHook("preHandler", consentimento);
 
     adminApp.get("/admin/auditoria", audit.list);
     adminApp.post("/admin/foods/import", foods.importFoods);
@@ -587,6 +615,8 @@ export async function buildApp(
     adminApp.get("/admin/email/status", admin.emailStatus);
     adminApp.post("/admin/email/broadcasts", admin.criarBroadcastEmail);
     adminApp.get("/admin/email/broadcasts", admin.listarBroadcastsEmail);
+    adminApp.get("/admin/pedidos-lgpd", lgpd.listarPedidosAdmin);
+    adminApp.post("/admin/pedidos-lgpd/:id/avaliar", lgpd.avaliarPedido);
   });
 
 

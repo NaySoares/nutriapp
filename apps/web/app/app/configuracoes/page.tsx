@@ -29,6 +29,7 @@ import { useSettingsStore } from '../../../stores/settings-store';
 import { usePersonaStore } from '../../../stores/persona-store';
 import { useModalStore } from '../../../stores/modal-store';
 import { LogoRecorteModal } from '../../../components/configuracoes/logo-recorte-modal';
+import { TermosDireitos } from '../../../components/configuracoes/termos-direitos';
 import { confirmarAcaoEmPersona } from '../../../lib/persona';
 import { ApiError, apiRequest } from '../../../lib/api';
 import { toast } from 'sonner';
@@ -76,6 +77,7 @@ type TabName =
   | 'Conta'
   | 'Plano'
   | 'Lembretes'
+  | 'Termos e direitos'
   | 'Importação de dados';
 
 const TABS_MINHAS: { name: TabName; icon: typeof SlidersHorizontal; desc: string }[] = [
@@ -84,6 +86,7 @@ const TABS_MINHAS: { name: TabName; icon: typeof SlidersHorizontal; desc: string
   { name: 'Conta', icon: LockKeyhole, desc: 'Nome, CRN, cadastro e senha' },
   { name: 'Plano', icon: CreditCard, desc: 'Plano ativo e cobrança' },
   { name: 'Lembretes', icon: Bell, desc: 'Avisos de consulta, retorno e fechamento' },
+  { name: 'Termos e direitos', icon: ShieldCheck, desc: 'Termo aceito, exclusão e resgate de dados' },
 ];
 
 /** Rótulo e cor do status da assinatura na aba Plano. */
@@ -2973,6 +2976,7 @@ function SettingsPageContent() {
                     </div>
                   </>
                 )}
+                {activeTab === 'Termos e direitos' && <TermosDireitos />}
                 {activeTab === 'Importação de dados' && (
                   <>
                     {!isAdmin ? (
