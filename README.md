@@ -69,6 +69,7 @@ Monorepo pnpm com TypeScript em tudo:
 /
 ├─ apps/
 │  ├─ web/            # Next.js (output: 'export', estático) + React + Tailwind
+│  ├─ mobile/         # aplicativo do paciente (em construção; ver o README dele)
 │  └─ api/            # Fastify + Zod + Prisma (PostgreSQL)
 │     ├─ src/         # controllers, services, repositories
 │     └─ prisma/      # schema, migrations e seeds
