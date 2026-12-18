@@ -307,10 +307,14 @@ export async function buildApp(
     medidas: repositories.medidasCaseiras,
   }));
 
+  // Uma instância do gateway para assinatura, conta e admin (o admin
+  // cancela no Asaas ao cancelar a assinatura/conceder VIP).
+  const asaasGateway = createAsaasHttpGateway();
+
   const subscriptions = createSubscriptionController(createSubscriptionService({
     sessions: repositories.sessions,
     subscriptions: repositories.subscriptions,
-    gateway: createAsaasHttpGateway(),
+    gateway: asaasGateway,
     nutritionists: repositories.nutritionists,
     cobrancas: repositories.cobrancas,
   }));
@@ -320,7 +324,7 @@ export async function buildApp(
     nutritionists: repositories.nutritionists,
     subscriptions: repositories.subscriptions,
     conta: repositories.conta,
-    gateway: createAsaasHttpGateway(),
+    gateway: asaasGateway,
     audit: auditService,
     storage: createS3LogoStorage(),
     sendAccountDeletedEmail,
@@ -362,6 +366,7 @@ export async function buildApp(
       configuracoesSistema: repositories.configuracoesSistema,
       broadcastsEmail: repositories.broadcastsEmail,
       audit: auditService,
+      gateway: asaasGateway,
     }),
     notificacoes: notificationService,
   });

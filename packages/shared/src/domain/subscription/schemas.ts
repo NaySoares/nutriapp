@@ -153,6 +153,10 @@ export const metodoPagamentoResponseSchema = z.object({
    * assinatura nele — a troca vale para a próxima cobrança assim que a
    * cobrança existir). */
   gatewaySincronizado: z.boolean(),
+  /** Aviso para mostrar ao nutricionista quando a troca tem um porém
+   * (ex.: cobrança vencida continua na forma original e precisa ser
+   * paga na fatura). Ausente quando é só a troca comum. */
+  mensagem: z.string().optional(),
 });
 export type MetodoPagamentoResponse = z.infer<
   typeof metodoPagamentoResponseSchema
