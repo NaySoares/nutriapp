@@ -7,6 +7,7 @@ const navItems = [
   { href: "/#produto", label: "Produto" },
   { href: "/#recursos", label: "Recursos" },
   { href: "/precos", label: "Preços" },
+  { href: "/baixar", label: "Baixar app" },
 ];
 
 function BrandMark() {

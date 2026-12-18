@@ -20,16 +20,23 @@ vi.mock("next/link", () => ({
 }));
 
 describe("Landing pública — verdades do produto", () => {
-  it("não promete aplicativo do paciente e mostra preço, teste e formas de pagamento", () => {
+  it("anuncia o aplicativo do paciente em breve e mostra preço, teste e formas de pagamento", () => {
     const { container } = render(<HomePage />);
 
-    expect(container.textContent).not.toMatch(/aplicativo do paciente aproxima|Conhecer o app do paciente/);
-    expect(container.textContent).toMatch(/Ainda não há aplicativo para o paciente/);
+    expect(container.textContent).toMatch(
+      /o aplicativo do paciente chega em breve/,
+    );
+    expect(container.textContent).toMatch(
+      /o plano já chega ao paciente em PDF por e-mail, organizado e sem cadastro/,
+    );
+    expect(container.textContent).not.toMatch(
+      /Ainda não há aplicativo para o paciente|Peça o plano ao seu nutricionista/,
+    );
     expect(container.textContent).toMatch(/R\$ 35 por mês/);
     expect(container.textContent).toMatch(/15 dias grátis, sem cartão no cadastro/);
     expect(container.textContent).toMatch(/cartão, Pix ou boleto/);
     expect(container.textContent).not.toMatch(/Pix Automático/);
-    expect(container.innerHTML).not.toMatch(/href="\/baixar"/);
+    expect(container.innerHTML).toMatch(/href="\/baixar"/);
     expect(
       screen.getAllByRole("link", { name: /Testar 15 dias grátis/ }).length,
     ).toBeGreaterThan(0);

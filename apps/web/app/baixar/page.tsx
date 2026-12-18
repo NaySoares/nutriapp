@@ -3,11 +3,11 @@ import MarketingHeader from "../../components/marketing/MarketingHeader";
 import MarketingFooter from "../../components/marketing/MarketingFooter";
 
 /**
- * Página do aplicativo do paciente. O aplicativo ainda não foi
- * lançado (decisão futura, sem data): esta página existe para quem
- * chega por links antigos e diz isso com clareza, sem botões de loja
- * nem promessa de disponibilidade. Hoje o paciente recebe o plano
- * alimentar em PDF por e-mail.
+ * Página do aplicativo do paciente: ele está a caminho e chega em
+ * breve (sem data anunciada). Enquanto isso, o paciente já recebe o
+ * plano alimentar em PDF por e-mail, sem cadastro, e o consultório
+ * do nutricionista funciona pelo site. Sem botões de loja até o
+ * lançamento.
  */
 export default function DownloadPage() {
   return (
@@ -25,17 +25,23 @@ export default function DownloadPage() {
               Aplicativo do paciente
             </p>
             <h1 className="mt-6 text-4xl font-semibold leading-[1.08] tracking-[-0.045em] text-slate-950 sm:text-5xl">
-              Ainda não há aplicativo para baixar.
+              O aplicativo do paciente está a caminho.
             </h1>
             <p className="mt-6 max-w-xl text-base leading-7 text-slate-600 sm:text-lg sm:leading-8">
-              O aplicativo do paciente ainda não foi lançado. Hoje, o plano
-              alimentar chega ao paciente em PDF por e-mail, em versão
-              simples para seguir no dia a dia.
+              O SalgaApp está crescendo: o aplicativo do paciente chega em
+              breve, para acompanhar o plano alimentar de perto, direto do
+              celular.
             </p>
             <p className="mt-4 max-w-xl text-sm leading-6 text-slate-600">
-              Você é paciente? Peça o plano ao seu nutricionista. Você é
-              nutricionista? A gestão do consultório é pelo site, com 15
-              dias grátis para testar.
+              Você é paciente? Seu plano já chega até você em PDF, direto
+              do seu nutricionista — organizado refeição por refeição,
+              para abrir no celular quando quiser, sem cadastro e sem
+              aplicativo para baixar.
+            </p>
+            <p className="mt-4 max-w-xl text-sm leading-6 text-slate-600">
+              Você é nutricionista? O consultório já funciona pelo site,
+              com pacientes, planos, agenda e financeiro em um só lugar —
+              e 15 dias grátis para testar.
             </p>
             <div className="mt-8 flex flex-col gap-3 sm:flex-row">
               <Link href="/cadastro" className="inline-flex min-h-12 items-center justify-center gap-2 rounded-full bg-emerald-700 px-6 py-3 text-sm font-semibold text-white shadow-lg shadow-emerald-900/15 transition motion-safe:hover:-translate-y-0.5 hover:bg-emerald-800 focus:outline-none focus:ring-4 focus:ring-emerald-700/20">

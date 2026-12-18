@@ -37,7 +37,7 @@ const features = [
   {
     number: "06",
     title: "Plano para o paciente",
-    description: "Envie o plano alimentar em PDF por e-mail, em versão simples para o paciente seguir no dia a dia.",
+    description: "Envie o plano alimentar em PDF por e-mail, em versão simples para o paciente seguir no dia a dia — sem cadastro nem aplicativo para ele baixar.",
     icon: "mobile",
   },
 ];
@@ -219,7 +219,7 @@ export default function HomePage() {
               <div className="max-w-2xl">
                 <p className="text-xs font-bold uppercase tracking-[0.18em] text-emerald-200">Para o paciente</p>
                 <h2 className="mt-4 text-3xl font-semibold tracking-tight sm:text-4xl">O cuidado continua entre uma consulta e outra.</h2>
-                <p className="mt-4 max-w-xl text-sm leading-7 text-emerald-50/80 sm:text-base">O paciente recebe o plano alimentar em PDF por e-mail, em versão simples, sem macros. Você fica com a versão completa, com todas as informações.</p>
+                <p className="mt-4 max-w-xl text-sm leading-7 text-emerald-50/80 sm:text-base">Seu paciente recebe o plano em PDF por e-mail, organizado refeição por refeição, em versão simples para seguir no dia a dia — sem cadastro e sem aplicativo para baixar. Você fica com a versão completa, com todas as informações. E o aplicativo do paciente chega em breve, para deixar esse cuidado ainda mais perto.</p>
               </div>
               <Link href="/cadastro" className="inline-flex min-h-12 items-center justify-center gap-2 rounded-full bg-white px-6 py-3 text-sm font-semibold text-emerald-950 transition hover:bg-emerald-50">
                 Testar 15 dias grátis
@@ -238,7 +238,7 @@ export default function HomePage() {
           </div>
           <div className="mt-9 space-y-3">
             {[
-              { q: "O SalgaApp é um aplicativo?", a: "A gestão do consultório é pelo site, no navegador. Ainda não há aplicativo para o paciente: ele recebe o plano alimentar em PDF por e-mail." },
+              { q: "O SalgaApp é um aplicativo?", a: "O consultório funciona pelo site, no navegador, sem instalar nada. E o aplicativo do paciente chega em breve: enquanto isso, o plano já chega ao paciente em PDF por e-mail, organizado e sem cadastro." },
               { q: "Quanto custa?", a: "Um plano único de R$ 35 por mês, com tudo incluído. Toda conta nova testa grátis por 15 dias, sem pedir cartão no cadastro." },
               { q: "Como pago a assinatura?", a: "Com cartão, Pix ou boleto, em Configurações > Plano. No cartão a cobrança é automática todo mês; no Pix e no boleto, você paga todo mês." },
             ].map((item) => (

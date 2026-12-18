@@ -19,16 +19,27 @@ vi.mock("next/link", () => ({
   ),
 }));
 
-describe("Página pública /baixar — aplicativo do paciente ainda não lançado", () => {
-  it("diz com clareza que ainda não há aplicativo, sem botões de loja nem links mortos", () => {
+describe("Página pública /baixar — aplicativo do paciente em breve", () => {
+  it("comunica o aplicativo em breve com confiança e acolhe o paciente, sem lojas nem data", () => {
     const { container } = render(<DownloadPage />);
 
     expect(
       screen.getByRole("heading", {
-        name: "Ainda não há aplicativo para baixar.",
+        name: "O aplicativo do paciente está a caminho.",
       }),
     ).toBeInTheDocument();
-    expect(container.textContent).toMatch(/plano alimentar chega ao paciente em PDF por e-mail/);
+    expect(container.textContent).toMatch(
+      /o aplicativo do paciente chega em breve/,
+    );
+    expect(container.textContent).toMatch(
+      /Você é paciente\? Seu plano já chega até você em PDF, direto do seu nutricionista/,
+    );
+    expect(container.textContent).toMatch(
+      /sem cadastro e sem aplicativo para baixar/,
+    );
+    expect(container.textContent).not.toMatch(
+      /Peça o plano ao seu nutricionista|Ainda não há aplicativo|não foi lançado/,
+    );
     expect(container.textContent).not.toMatch(/App Store|Google Play/);
     expect(container.innerHTML).not.toMatch(/example\.com/);
     expect(
@@ -47,7 +58,7 @@ describe("Página pública /baixar — aplicativo do paciente ainda não lançad
       screen.getByRole("link", { name: "Termos e privacidade" }),
     ).toHaveAttribute("href", "/termos");
     expect(
-      screen.queryByRole("link", { name: /App do paciente|App para pacientes/ }),
-    ).not.toBeInTheDocument();
+      screen.getAllByRole("link", { name: "Baixar app" }).length,
+    ).toBeGreaterThan(0);
   });
 });

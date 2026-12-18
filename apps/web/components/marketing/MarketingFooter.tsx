@@ -19,6 +19,7 @@ export default function MarketingFooter() {
           <div className="mt-4 flex flex-col gap-3 text-sm text-slate-600">
             <Link href="/#recursos" className="hover:text-emerald-800">Recursos</Link>
             <Link href="/precos" className="hover:text-emerald-800">Planos e preços</Link>
+            <Link href="/baixar" className="hover:text-emerald-800">Baixar app</Link>
             <Link href="/termos" className="hover:text-emerald-800">Termos e privacidade</Link>
           </div>
         </div>
