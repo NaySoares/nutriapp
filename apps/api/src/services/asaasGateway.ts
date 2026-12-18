@@ -150,18 +150,57 @@ export function createAsaasHttpGateway(
   const webhookToken = config.webhookToken;
   const apiUrl = config.apiUrl.replace(/\/$/, "");
 
-  function friendlyError(
+  /**
+   * Erro da API do Asaas com status e códigos preservados, para o
+   * checkout distinguir "cliente guardado foi removido" (recuperável:
+   * recria o cliente) de qualquer outra recusa (CPF inválido, rede,
+   * autenticação), que não deve recriar nada.
+   */
+  class AsaasApiError extends Error {
+    constructor(
+      readonly status: number,
+      readonly codes: string[],
+      message: string,
+    ) {
+      super(message);
+      this.name = "AsaasApiError";
+    }
+  }
+
+  function apiError(
     data: Record<string, unknown>,
     status: number,
-  ): string {
+  ): AsaasApiError {
     const errors = data.errors as
-      | { description?: string }[]
+      | { code?: string; description?: string }[]
       | undefined;
+    const codes = (errors ?? [])
+      .map((error) => error.code)
+      .filter((code): code is string => typeof code === "string");
     const description = errors?.[0]?.description;
-    if (typeof description === "string" && description.trim() !== "") {
-      return `Pagamento: ${description}`;
-    }
-    return `Pagamento: a requisição falhou (${status}). Tente novamente mais tarde.`;
+    const message =
+      typeof description === "string" && description.trim() !== ""
+        ? `Pagamento: ${description}`
+        : `Pagamento: a requisição falhou (${status}). Tente novamente mais tarde.`;
+    return new AsaasApiError(status, codes, message);
+  }
+
+  /**
+   * O cliente guardado não existe mais no Asaas (removido no painel
+   * ou de outra conta/ambiente). Não há código de erro estável
+   * documentado para isso: a detecção é pelo status 404 ao mexer no
+   * cliente guardado ou pela descrição de cliente/usuário removido,
+   * excluído ou não encontrado — a mensagem vista na prática foi
+   * "não é possível criar uma cobrança para um usuário removido".
+   */
+  function isCustomerGone(error: unknown): boolean {
+    if (!(error instanceof AsaasApiError)) return false;
+    if (error.status === 404) return true;
+    const text = error.message.toLowerCase();
+    const mentionsCustomer = /cliente|usu[aá]rio|customer/.test(text);
+    const mentionsGone =
+      /removid|exclu[ií]d|deletad|n[aã]o encontrad|inexistente/.test(text);
+    return mentionsCustomer && mentionsGone;
   }
 
   async function request(
@@ -179,7 +218,7 @@ export function createAsaasHttpGateway(
     });
     const data = (await response.json()) as Record<string, unknown>;
     if (!response.ok) {
-      throw new Error(friendlyError(data, response.status));
+      throw apiError(data, response.status);
     }
     return data;
   }
@@ -262,30 +301,74 @@ export function createAsaasHttpGateway(
       if (customerData.enderecoCep) {
         customerBody.postalCode = customerData.enderecoCep;
       }
-      let customer = customerId;
-      if (!customer) {
+      async function createCustomer(): Promise<string> {
         const created = await request("POST", "/customers", customerBody);
         if (typeof created.id !== "string") {
           throw new Error(
             "A criação do cliente não devolveu um identificador.",
           );
         }
-        customer = created.id;
+        return created.id;
+      }
+
+      // Recuperação de cliente removido: o ID guardado pode apontar
+      // para um cliente deletado no painel do Asaas (ou de outra
+      // conta/ambiente). Nesse caso recria o cliente com os dados de
+      // cadastro e segue — uma única vez, sem loop. Quem chama grava
+      // o novo ID a partir da assinatura criada, substituindo o
+      // vínculo órfão. Outros erros não recriam nada.
+      let recreated = false;
+      async function recreateCustomer(): Promise<string> {
+        recreated = true;
+        const id = await createCustomer();
+        console.error(
+          "Cliente do Asaas guardado não existia mais (removido); cliente recriado para o checkout.",
+        );
+        return id;
+      }
+
+      let customer = customerId;
+      if (!customer) {
+        customer = await createCustomer();
       } else {
         // Cliente já existe no Asaas: atualiza CPF/telefone/endereço
         // com o cadastro atual antes de assinar de novo, para a
         // cobrança e a nota saírem com os dados corrigidos na aba
         // Conta (e não com um CPF antigo ou ausente).
-        await request("PUT", `/customers/${customer}`, customerBody);
+        try {
+          await request("PUT", `/customers/${customer}`, customerBody);
+        } catch (error) {
+          if (!isCustomerGone(error)) throw error;
+          customer = await recreateCustomer();
+        }
       }
-      const subscription = await request("POST", "/subscriptions", {
-        customer,
-        billingType: billingTypeDeMetodo(metodo),
-        value,
-        nextDueDate: today(),
-        cycle: "MONTHLY",
-        description: "Assinatura SalgaApp — plano Único",
-      });
+      let subscription: Record<string, unknown>;
+      try {
+        subscription = await request("POST", "/subscriptions", {
+          customer,
+          billingType: billingTypeDeMetodo(metodo),
+          value,
+          nextDueDate: today(),
+          cycle: "MONTHLY",
+          description: "Assinatura SalgaApp — plano Único",
+        });
+      } catch (error) {
+        // A atualização do cliente passou, mas a criação da
+        // assinatura recusou o cliente removido: recria e retenta
+        // uma única vez. Se já recriou acima, não tenta de novo.
+        if (recreated || !customerId || !isCustomerGone(error)) {
+          throw error;
+        }
+        customer = await recreateCustomer();
+        subscription = await request("POST", "/subscriptions", {
+          customer,
+          billingType: billingTypeDeMetodo(metodo),
+          value,
+          nextDueDate: today(),
+          cycle: "MONTHLY",
+          description: "Assinatura SalgaApp — plano Único",
+        });
+      }
       const subscriptionData = toSubscriptionData(subscription);
       const payments = await request(
         "GET",
@@ -332,7 +415,7 @@ export function createAsaasHttpGateway(
       if (response.status === 404) return null;
       const data = (await response.json()) as Record<string, unknown>;
       if (!response.ok) {
-        throw new Error(friendlyError(data, response.status));
+        throw apiError(data, response.status);
       }
       return toSubscriptionData(data);
     },
@@ -358,7 +441,7 @@ export function createAsaasHttpGateway(
       if (response.status === 404) return;
       const data = (await response.json()) as Record<string, unknown>;
       if (!response.ok) {
-        throw new Error(friendlyError(data, response.status));
+        throw apiError(data, response.status);
       }
     },
 
