@@ -680,8 +680,20 @@ describe("SettingsPage — sessões", () => {
 });
 
 describe("SettingsPage — plano e cobrança", () => {
-  const assignMock = vi.fn();
-  const originalLocation = window.location;
+  // Aba provisória do pagamento: aberta no clique (about:blank) e
+  // navegada para a URL da cobrança quando a API responde.
+  const replaceAbaMock = vi.fn();
+  const fecharAbaMock = vi.fn();
+  const openMock = vi.fn();
+  function abaProvisoria() {
+    return {
+      closed: false,
+      opener: {} as unknown,
+      document: { open: vi.fn(), write: vi.fn(), close: vi.fn() },
+      location: { replace: replaceAbaMock },
+      close: fecharAbaMock,
+    };
+  }
 
   const planos = PLANOS_ASSINATURA.map(
     ({ id, nome, descricao, recursos, preco }) => ({
@@ -808,17 +820,12 @@ describe("SettingsPage — plano e cobrança", () => {
     vi.clearAllMocks();
     useAuthStore.setState({ user, isAuthenticated: true });
     mockApi(semPlano);
-    Object.defineProperty(window, "location", {
-      configurable: true,
-      value: { ...originalLocation, assign: assignMock },
-    });
+    openMock.mockImplementation(() => abaProvisoria());
+    vi.stubGlobal("open", openMock);
   });
 
   afterEach(() => {
-    Object.defineProperty(window, "location", {
-      configurable: true,
-      value: originalLocation,
-    });
+    vi.unstubAllGlobals();
   });
 
   async function openPlanoTab() {
@@ -878,9 +885,21 @@ describe("SettingsPage — plano e cobrança", () => {
         { method: "POST", data: {} },
       ),
     );
-    expect(assignMock).toHaveBeenCalledWith(
+    // Abre em outra aba: aba provisória no clique, navegação para a
+    // fatura, aviso para voltar e botão liberado (não fica preso).
+    expect(openMock).toHaveBeenCalledWith("about:blank", "_blank");
+    expect(replaceAbaMock).toHaveBeenCalledWith(
       "https://asaas.com/fatura/atual",
     );
+    expect(
+      screen.getByText("Pagamento aberto em outra aba"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/volte para esta aba do SalgaApp ao terminar/),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Gerenciar cobrança" }),
+    ).not.toBeDisabled();
   });
 
   it("assinar o plano único abre o checkout", async () => {
@@ -896,11 +915,75 @@ describe("SettingsPage — plano e cobrança", () => {
         { method: "POST", data: { planoId: "unico", metodo: "cartao" } },
       ),
     );
-    expect(assignMock).toHaveBeenCalledWith(
+    expect(openMock).toHaveBeenCalledWith("about:blank", "_blank");
+    expect(replaceAbaMock).toHaveBeenCalledWith(
       "https://asaas.com/fatura/abc",
     );
+    expect(
+      screen.getByText("Pagamento aberto em outra aba"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Assinar plano" }),
+    ).not.toBeDisabled();
   });
 
+  it("pop-up bloqueado ao assinar mostra link clicável sem repetir o checkout", async () => {
+    mockApi(semPlanoConfigurado);
+    openMock.mockReturnValue(null);
+    await openPlanoTab();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Assinar plano" }),
+    );
+
+    expect(
+      await screen.findByText("O navegador bloqueou a nova aba"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/não clique em assinar de novo/),
+    ).toBeInTheDocument();
+    const link = screen.getByRole("link", {
+      name: "Abrir página de pagamento",
+    });
+    expect(link).toHaveAttribute("href", "https://asaas.com/fatura/abc");
+    expect(link).toHaveAttribute("target", "_blank");
+    expect(link.getAttribute("rel")).toContain("noopener");
+    expect(link.getAttribute("rel")).toContain("noreferrer");
+    // A assinatura foi criada uma vez só: o fallback reaproveita a URL.
+    const chamadasCheckout = apiMock.apiRequest.mock.calls.filter(
+      ([path]) => path === "/me/subscription/checkout",
+    );
+    expect(chamadasCheckout).toHaveLength(1);
+    expect(
+      screen.getByRole("button", { name: "Assinar plano" }),
+    ).not.toBeDisabled();
+  });
+
+  it("erro no checkout fecha a aba provisória e libera o botão", async () => {
+    mockApi(semPlanoConfigurado);
+    const implementacao = apiMock.apiRequest.getMockImplementation();
+    apiMock.apiRequest.mockImplementation(
+      async (path: string, options?: { method?: string }) => {
+        if (path === "/me/subscription/checkout")
+          throw new Error("Não foi possível abrir a página de pagamento.");
+        return implementacao?.(path, options);
+      },
+    );
+    await openPlanoTab();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Assinar plano" }),
+    );
+
+    await waitFor(() => expect(fecharAbaMock).toHaveBeenCalled());
+    expect(replaceAbaMock).not.toHaveBeenCalled();
+    expect(
+      screen.queryByText("Pagamento aberto em outra aba"),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Assinar plano" }),
+    ).not.toBeDisabled();
+  });
 
   it("escolher Pix ou boleto ao assinar envia a forma escolhida", async () => {
     for (const [rotulo, metodo] of [
@@ -1082,9 +1165,18 @@ describe("SettingsPage — plano e cobrança", () => {
         },
       ),
     );
-    expect(assignMock).toHaveBeenCalledWith(
+    expect(replaceAbaMock).toHaveBeenCalledWith(
       "https://asaas.com/fatura/abc",
     );
+    // O modal fecha e o aviso de outra aba aparece nesta página.
+    expect(
+      screen.queryByRole("dialog", {
+        name: "Assinar durante o teste gratuito",
+      }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByText("Pagamento aberto em outra aba"),
+    ).toBeInTheDocument();
   });
 
   it("mostra quando o teste terminou sem assinatura paga", async () => {
