@@ -140,6 +140,7 @@ function cobrancasMock(
     upsertByGatewayPaymentId: async () => {
       throw new Error("upsert não mockado neste teste");
     },
+    findByGatewayPaymentId: async () => null,
     listByAssinaturaId: async () => [],
     findAll: async () => [],
     ...overrides,
@@ -883,7 +884,10 @@ describe("adminService.cancelarAssinatura", () => {
     extras: {
       gateway?: { configured: boolean; cancelSubscription: (input: { subscriptionId: string }) => Promise<void> };
       subscriptions?: Partial<SubscriptionRepository>;
-    } = {}
+    } = {},
+    emailsAssinatura?: {
+      notificarAssinaturaCancelada: ReturnType<typeof vi.fn>;
+    },
   ) {
     const record = vi.fn(async () => undefined);
     const audit: AuditRecorder = { record };
@@ -898,6 +902,7 @@ describe("adminService.cancelarAssinatura", () => {
       broadcastsEmail: broadcastsEmailMock(),
       audit,
       gateway: extras.gateway,
+      emailsAssinatura,
     });
     return { service, record, cancelar };
   }
@@ -956,6 +961,65 @@ describe("adminService.cancelarAssinatura", () => {
       entidadeId: TARGET_ID,
       detalhes: `Assinatura cancelada. Motivo: ${MOTIVO}`,
     });
+  });
+
+  it("avisa o cancelamento por e-mail, sem o motivo interno", async () => {
+    const alvo = alvoComAssinatura();
+    const notificarAssinaturaCancelada = vi.fn<
+      (dados: {
+        nutricionistaId: string;
+        chave: string;
+        periodoPagoAte: Date | null;
+        vip: boolean;
+      }) => Promise<void>
+    >(async () => undefined);
+    const { service } = setup(
+      {
+        findWithSubscription: vi
+          .fn()
+          .mockResolvedValueOnce(alvo)
+          .mockResolvedValueOnce(alvo),
+      },
+      {},
+      { notificarAssinaturaCancelada },
+    );
+
+    const result = await service.cancelarAssinatura(SESSION_ID, TARGET_ID, {
+      observacoes: MOTIVO,
+    });
+
+    expect(result.success).toBe(true);
+    expect(notificarAssinaturaCancelada).toHaveBeenCalledTimes(1);
+    const aviso = notificarAssinaturaCancelada.mock.calls[0]![0];
+    expect(aviso.nutricionistaId).toBe(TARGET_ID);
+    expect(aviso.chave).toMatch(/^assinatura-cancelada:admin:/);
+    // Cancelamento pelo admin é imediato: sem promessa de período.
+    expect(aviso.periodoPagoAte).toBeNull();
+    expect(aviso.vip).toBe(false);
+    expect(JSON.stringify(aviso)).not.toContain(MOTIVO);
+  });
+
+  it("falha no e-mail de cancelamento não derruba a ação do admin", async () => {
+    const alvo = alvoComAssinatura();
+    const notificarAssinaturaCancelada = vi.fn(async () => {
+      throw new Error("SES fora do ar");
+    });
+    const { service } = setup(
+      {
+        findWithSubscription: vi
+          .fn()
+          .mockResolvedValueOnce(alvo)
+          .mockResolvedValueOnce(alvo),
+      },
+      {},
+      { notificarAssinaturaCancelada },
+    );
+
+    const result = await service.cancelarAssinatura(SESSION_ID, TARGET_ID, {
+      observacoes: MOTIVO,
+    });
+
+    expect(result.success).toBe(true);
   });
 
   it("recusa cancelar quando o usuário não tem assinatura", async () => {
@@ -1262,7 +1326,10 @@ describe("adminService.concederVip e revogarVip", () => {
     extras: {
       gateway?: { configured: boolean; cancelSubscription: (input: { subscriptionId: string }) => Promise<void> };
       subscriptions?: Partial<SubscriptionRepository>;
-    } = {}
+    } = {},
+    emailsAssinatura?: {
+      notificarAssinaturaCancelada: ReturnType<typeof vi.fn>;
+    },
   ) {
     const record = vi.fn(async () => undefined);
     const audit: AuditRecorder = { record };
@@ -1284,6 +1351,7 @@ describe("adminService.concederVip e revogarVip", () => {
       broadcastsEmail: broadcastsEmailMock(),
       audit,
       gateway: extras.gateway,
+      emailsAssinatura,
     });
     return { service, record, concederVip, cancelar };
   }
@@ -1402,6 +1470,38 @@ describe("adminService.concederVip e revogarVip", () => {
       entidadeId: TARGET_ID,
       detalhes: `Assinatura VIP revogada de Ana Souza. Motivo: ${MOTIVO}`,
     });
+  });
+
+  it("avisa a revogação do VIP por e-mail", async () => {
+    const vip = alvoVip();
+    const notificarAssinaturaCancelada = vi.fn<
+      (dados: {
+        nutricionistaId: string;
+        chave: string;
+        periodoPagoAte: Date | null;
+        vip: boolean;
+      }) => Promise<void>
+    >(async () => undefined);
+    const { service } = setup(
+      {
+        findWithSubscription: vi
+          .fn()
+          .mockResolvedValueOnce(vip)
+          .mockResolvedValueOnce(vip),
+      },
+      {},
+      { notificarAssinaturaCancelada },
+    );
+
+    const result = await service.revogarVip(SESSION_ID, TARGET_ID, {
+      observacoes: MOTIVO,
+    });
+
+    expect(result.success).toBe(true);
+    expect(notificarAssinaturaCancelada).toHaveBeenCalledTimes(1);
+    const aviso = notificarAssinaturaCancelada.mock.calls[0]![0];
+    expect(aviso.vip).toBe(true);
+    expect(aviso.periodoPagoAte).toBeNull();
   });
 
   it("recusa revogar VIP de quem não tem VIP", async () => {
