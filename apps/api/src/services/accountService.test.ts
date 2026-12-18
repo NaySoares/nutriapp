@@ -215,6 +215,26 @@ describe("accountService restauração", () => {
     expect(result.data.assinatura.periodoPagoAte).toBe(FUTURO.toISOString());
   });
 
+  it("passado 1 ano da exclusão, restauração não é mais oferecida (retenção)", async () => {
+    const haMaisDeUmAno = new Date(Date.now() - 366 * 24 * 60 * 60 * 1000);
+    const { service, conta } = await montarService({
+      deletadoEm: haMaisDeUmAno,
+    });
+    expect(await service.consultarRestauracao("token")).toEqual({
+      success: false,
+      reason: "TOKEN_INVALIDO",
+    });
+    expect(
+      await service.confirmarRestauracao({
+        token: "token",
+        acao: "restaurar",
+        novaSenha: "senha-nova1!",
+      }),
+    ).toEqual({ success: false, reason: "TOKEN_INVALIDO" });
+    expect(conta.restaurarConta).not.toHaveBeenCalled();
+    expect(conta.reiniciarConta).not.toHaveBeenCalled();
+  });
+
   it("token inválido não revela nada", async () => {
     const { service } = await montarService({ tokenValido: false });
     const result = await service.consultarRestauracao("token");

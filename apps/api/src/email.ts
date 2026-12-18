@@ -569,7 +569,7 @@ export function montarEmailContaDeletada(
       "Sua conta no SalgaApp foi encerrada e suas sessões foram desconectadas.",
     paragrafos: [
       `Olá, ${primeiroNome}! Sua conta no SalgaApp foi encerrada a seu pedido e todas as sessões foram desconectadas.${periodo}`,
-      "Seus dados não foram apagados neste momento. Se mudar de ideia, cadastre-se de novo com este mesmo e-mail: enviaremos um link para você escolher entre restaurar a conta como estava (com uma senha nova) ou começar do zero.",
+      "Seus dados não foram apagados neste momento. Você tem 1 ano para voltar: cadastre-se de novo com este mesmo e-mail e enviaremos um link para você escolher entre restaurar a conta como estava (com uma senha nova) ou começar do zero. Passado esse prazo, os dados são apagados de verdade e não há como restaurar.",
     ],
     acao: { rotulo: "Cadastrar de novo", url: cadastroLink },
     paragrafosFinais: [

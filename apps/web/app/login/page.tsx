@@ -124,7 +124,7 @@ function LoginForm() {
       <form onSubmit={submit} className="space-y-5">
         <FormMessage message={error} error />
         {contaParam === "deletada" && (
-          <FormMessage message="Sua conta foi encerrada e suas sessões foram desconectadas. Enviamos um e-mail de confirmação. Para voltar, cadastre-se de novo com o mesmo e-mail." />
+          <FormMessage message="Sua conta foi encerrada e suas sessões foram desconectadas. Enviamos um e-mail de confirmação. Para voltar em até 1 ano, cadastre-se de novo com o mesmo e-mail; depois desse prazo, os dados são apagados de verdade." />
         )}
         {contaParam === "restaurada" && (
           <FormMessage message="Conta restaurada. Entre com a senha nova que você acabou de definir." />

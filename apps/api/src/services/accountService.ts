@@ -15,6 +15,7 @@ import {
   somenteLeituraRestaurada,
 } from "./contaEstadoAssinatura.js";
 import type { LogoStorage } from "./profileService.js";
+import { prazoRestauracaoVencido } from "./retencaoService.js";
 
 /**
  * Deletar/restaurar a própria conta (ver docs/decisoes.md).
@@ -301,7 +302,16 @@ export function createAccountService({
       const row = await nutritionists.findWithSubscription(
         restauracao.nutricionistaId,
       );
-      if (!row || !row.deletadoEm) {
+      // Retenção (2026-12-18): passado 1 ano da exclusão a conta é
+      // apagada de verdade e a restauração não é mais oferecida —
+      // vale mesmo se a rotina diária ainda não rodou, e a lápide
+      // anonimizada nunca é restaurável.
+      if (
+        !row ||
+        !row.deletadoEm ||
+        row.apagadoDefinitivamenteEm ||
+        prazoRestauracaoVencido(row.deletadoEm, new Date())
+      ) {
         return { success: false, reason: "TOKEN_INVALIDO" };
       }
       const assinatura = await subscriptions.findByNutritionistId(row.id);
@@ -364,7 +374,16 @@ export function createAccountService({
       const row = await nutritionists.findWithSubscription(
         restauracao.nutricionistaId,
       );
-      if (!row || !row.deletadoEm) {
+      // Retenção (2026-12-18): passado 1 ano da exclusão a conta é
+      // apagada de verdade e a restauração não é mais oferecida —
+      // vale mesmo se a rotina diária ainda não rodou, e a lápide
+      // anonimizada nunca é restaurável.
+      if (
+        !row ||
+        !row.deletadoEm ||
+        row.apagadoDefinitivamenteEm ||
+        prazoRestauracaoVencido(row.deletadoEm, new Date())
+      ) {
         return { success: false, reason: "TOKEN_INVALIDO" };
       }
       if (
