@@ -8,6 +8,7 @@ import {
   avaliarAcessoAssinatura,
   cobrancaAsaasConfigurada,
 } from "./acessoAssinatura.js";
+import { prazoRestauracaoVencido } from "./retencaoService.js";
 import { NutritionistRepository } from "../repositories/nutritionistRepository.js";
 import type {
   AuthSessionRepository,
@@ -178,7 +179,19 @@ export function createAuthService({ nutritionists, sessions, passwordResets, ema
         // cadastro são descartados nos dois casos.
         try {
           const existente = await nutritionists.findNutritionistByEmail(email);
-          if (existente?.deletadoEm && conta && sendAccountRestoreEmail) {
+          // Retenção (2026-12-18): o link de restauração só vai
+          // dentro do ano após a exclusão. Passado o ano, a rotina
+          // diária apaga a conta e libera o e-mail — até ela rodar
+          // (no máximo um dia), o cadastro responde o genérico sem
+          // enviar link que já nasceria inválido. Depois do
+          // apagamento o e-mail nem é encontrado aqui e o cadastro é
+          // novo, normal.
+          if (
+            existente?.deletadoEm &&
+            !prazoRestauracaoVencido(existente.deletadoEm, new Date()) &&
+            conta &&
+            sendAccountRestoreEmail
+          ) {
             const token = randomBytes(32).toString("base64url");
             await conta.createRestauracao({
               nutricionistaId: existente.id,
@@ -192,9 +205,11 @@ export function createAuthService({ nutritionists, sessions, passwordResets, ema
               entidadeId: existente.id,
             });
             await sendAccountRestoreEmail({ to: email, token });
-          } else {
+          } else if (!existente?.deletadoEm) {
             await sendExistingAccountEmail?.({ to: email });
           }
+          // Conta deletada com o ano vencido: nenhum e-mail (ver o
+          // comentário da retenção acima).
         } catch (sendError) {
           console.error("Falha ao avisar o dono do e-mail sobre tentativa de cadastro duplicado:", sendError);
         }

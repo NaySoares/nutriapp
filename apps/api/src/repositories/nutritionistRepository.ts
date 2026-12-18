@@ -16,6 +16,7 @@ const adminUserSelect = {
   bloqueioMotivo: true,
   deveTrocarSenhaEm: true,
   deletadoEm: true,
+  apagadoDefinitivamenteEm: true,
   ultimoLoginEm: true,
   restauradaEm: true,
   criadoEm: true,
@@ -61,6 +62,12 @@ export type AdminUserRow = {
   deveTrocarSenhaEm: Date | null;
   /** Conta deletada pelo usuário (soft-delete; null = conta ativa). */
   deletadoEm: Date | null;
+  /**
+   * Conta apagada de verdade pela retenção (lápide anonimizada;
+   * null = ainda não). Opcional no tipo para os fixtures antigos;
+   * o repositório sempre preenche.
+   */
+  apagadoDefinitivamenteEm?: Date | null;
   /** Último login com sucesso (null = nenhum registrado ainda). */
   ultimoLoginEm: Date | null;
   /** Conta restaurada/reiniciada após exclusão (null = nunca). */
@@ -128,6 +135,7 @@ function toAdminUserRow(row: AdminUserRowDb): AdminUserRow {
     bloqueioMotivo: row.bloqueioMotivo,
     deveTrocarSenhaEm: row.deveTrocarSenhaEm,
     deletadoEm: row.deletadoEm,
+    apagadoDefinitivamenteEm: row.apagadoDefinitivamenteEm,
     ultimoLoginEm: row.ultimoLoginEm,
     restauradaEm: row.restauradaEm,
     criadoEm: row.criadoEm,
@@ -409,12 +417,16 @@ export function createNutritionistRepository(db: Db) {
 
     /**
      * Contas apagadas para o admin, da exclusão mais recente para a
-     * mais antiga. Sem exclusão permanente nesta versão: a lista é
-     * só de conferência (dias desde a exclusão).
+     * mais antiga: só as ainda restauráveis (dentro do ano da
+     * retenção). A lápide anonimizada sai da lista — não há mais
+     * pessoa para conferir, só o placeholder.
      */
     listContasApagadas: async (): Promise<AdminUserRow[]> => {
       const rows = await db.nutricionista.findMany({
-        where: { deletadoEm: { not: null } },
+        where: {
+          deletadoEm: { not: null },
+          apagadoDefinitivamenteEm: null,
+        },
         select: adminUserSelect,
         orderBy: { deletadoEm: "desc" },
       });

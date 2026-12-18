@@ -65,6 +65,8 @@ import { createTourService } from "./services/tourService.js";
 import { createTourController } from "./controllers/tourController.js";
 import { sendPedidoLgpdAdminEmail, sendPedidoLgpdRespostaEmail } from "./email.js";
 import { createSubscriptionEmailService } from "./services/subscriptionEmailService.js";
+import { createRetencaoService } from "./services/retencaoService.js";
+import { createRetencaoScheduler } from "./services/retencaoScheduler.js";
 
 export type BuildAppOptions = {
   /**
@@ -337,6 +339,7 @@ export async function buildApp(
     emailsAssinatura: subscriptionEmails,
   }));
 
+  const logoStorage = createS3LogoStorage();
   const accountService = createAccountService({
     sessions: repositories.sessions,
     nutritionists: repositories.nutritionists,
@@ -344,7 +347,7 @@ export async function buildApp(
     conta: repositories.conta,
     gateway: asaasGateway,
     audit: auditService,
-    storage: createS3LogoStorage(),
+    storage: logoStorage,
     sendAccountDeletedEmail,
   });
   const account = createAccountController(accountService);
@@ -401,7 +404,9 @@ export async function buildApp(
   });
 
   // Agendador de notificações (ver notificationScheduler.ts): só quando
-  // a opção é passada (o server.ts liga; os testes não).
+  // a opção é passada (o server.ts liga; os testes não). O agendador
+  // diário da retenção de dados (ver retencaoScheduler.ts) liga junto,
+  // no mesmo interruptor: quem roda a API de verdade roda os dois.
   if (options.notificationScheduler?.enabled) {
     const scheduler = createNotificationScheduler(
       {
@@ -423,8 +428,18 @@ export async function buildApp(
       },
     );
     scheduler.start();
+    const retencaoScheduler = createRetencaoScheduler(
+      createRetencaoService({
+        retencao: repositories.retencao,
+        storage: logoStorage,
+        logger: app.log,
+      }),
+      { log: app.log },
+    );
+    retencaoScheduler.start();
     app.addHook("onClose", async () => {
       scheduler.stop();
+      retencaoScheduler.stop();
     });
   }
 
