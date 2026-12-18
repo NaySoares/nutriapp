@@ -1,5 +1,8 @@
 import { timingSafeEqual } from "node:crypto";
-import type { PlanoAssinaturaId } from "@salgaapp/shared";
+import type {
+  FormaPagamentoAssinatura,
+  PlanoAssinaturaId,
+} from "@salgaapp/shared";
 
 /** Base da API v3 do Asaas em sandbox (padrão sem ASAAS_API_URL). */
 const ASAAS_SANDBOX_API_URL = "https://sandbox.asaas.com/api/v3";
@@ -64,16 +67,20 @@ export type AsaasGateway = {
   /** Plano do valor da assinatura; null quando o valor não é o nosso. */
   planIdForValue: (value: number | null) => PlanoAssinaturaId | null;
   /**
-   * Cria a assinatura no Asaas e devolve a URL da primeira cobrança
-   * (página do Asaas onde o nutricionista paga por Pix, boleto ou
-   * cartão). Sem Pix Automático: o Pix é o QR comum de cada ciclo,
-   * pago mês a mês — decisão do usuário, ver docs/decisoes.md.
+   * Cria a assinatura no Asaas já com a forma de pagamento escolhida
+   * ao assinar e devolve a URL da primeira cobrança. A escolha é
+   * feita no SalgaApp (não `UNDEFINED` no Asaas) para a recorrência
+   * ficar definida desde a primeira cobrança e gravada no sistema:
+   * cartão cobra automático todo mês; Pix e boleto são pagos mês a
+   * mês. Sem Pix Automático: o Pix é o QR comum de cada ciclo —
+   * decisão do usuário, ver docs/decisoes.md.
    */
   createCheckoutSession: (input: {
     customerId: string | null;
     customer: AsaasCustomerData;
     value: number;
     nutricionistaId: string;
+    metodo: FormaPagamentoAssinatura;
   }) => Promise<{ url: string; subscription: AsaasSubscriptionData }>;
   /**
    * Devolve a URL da cobrança mais recente da assinatura (página do
@@ -86,13 +93,14 @@ export type AsaasGateway = {
   }) => Promise<{ url: string }>;
   getSubscription: (id: string) => Promise<AsaasSubscriptionData | null>;
   /**
-   * Troca a forma de pagamento da assinatura (`PIX` ou `CREDIT_CARD`):
+   * Troca a forma de pagamento da assinatura (`PIX`, `CREDIT_CARD`
+   * ou `BOLETO`):
    * vale para a próxima cobrança em diante. Sem teste real sem
    * credenciais (ver docs/decisoes.md).
    */
   updateBillingType: (input: {
     subscriptionId: string;
-    billingType: "PIX" | "CREDIT_CARD";
+    billingType: "PIX" | "CREDIT_CARD" | "BOLETO";
   }) => Promise<void>;
   /**
    * Cancela a assinatura no gateway (DELETE /subscriptions/:id): para
@@ -113,6 +121,20 @@ type FetchFn = (
   url: string,
   init: RequestInit,
 ) => Promise<{ ok: boolean; status: number; json: () => Promise<unknown> }>;
+
+/** Forma escolhida no SalgaApp -> `billingType` do Asaas. */
+export function billingTypeDeMetodo(
+  metodo: FormaPagamentoAssinatura,
+): "PIX" | "CREDIT_CARD" | "BOLETO" {
+  switch (metodo) {
+    case "cartao":
+      return "CREDIT_CARD";
+    case "boleto":
+      return "BOLETO";
+    default:
+      return "PIX";
+  }
+}
 
 /**
  * Gateway do Asaas sobre a API REST v3, sem SDK: não há SDK oficial e a
@@ -208,6 +230,7 @@ export function createAsaasHttpGateway(
       customer: customerData,
       value,
       nutricionistaId,
+      metodo,
     }) {
       // Campos do cliente na API do Asaas (docs.asaas.com): `cpfCnpj`
       // é exigido na criação; endereço usa address/addressNumber/
@@ -257,7 +280,7 @@ export function createAsaasHttpGateway(
       }
       const subscription = await request("POST", "/subscriptions", {
         customer,
-        billingType: "PIX",
+        billingType: billingTypeDeMetodo(metodo),
         value,
         nextDueDate: today(),
         cycle: "MONTHLY",

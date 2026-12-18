@@ -482,6 +482,7 @@ describe("subscriptionService.createCheckout", () => {
       },
       value: 35,
       nutricionistaId: OWNER_ID,
+      metodo: "pix",
     });
     expect(subscriptions.upserts).toHaveLength(1);
     expect(subscriptions.upserts[0]!).toMatchObject({
@@ -524,6 +525,7 @@ describe("subscriptionService.createCheckout", () => {
       }),
       value: 35,
       nutricionistaId: OWNER_ID,
+      metodo: "pix",
     });
   });
 
@@ -681,6 +683,44 @@ describe("subscriptionService.createCheckout", () => {
       expect(result.success).toBe(true);
     }
   });
+
+  it.each(["cartao", "pix", "boleto"] as const)(
+    "assina com a forma escolhida (%s) e grava como próxima forma",
+    async (metodo) => {
+      const createCheckoutSession = vi.fn(async () => ({
+        url: "https://asaas.com/fatura/abc",
+        subscription: {
+          id: "sub_123",
+          status: "ACTIVE",
+          customerId: "cus_123",
+          nextDueDate: new Date("2026-02-09T00:00:00.000Z"),
+          value: 35,
+        },
+      }));
+      const subscriptions = subscriptionsMock(null);
+      const service = createSubscriptionService({
+        sessions: sessionsMock(OWNER_ID),
+        subscriptions,
+        gateway: gatewayMock({ createCheckoutSession }),
+        nutritionists: nutritionistsMock(),
+      });
+
+      const result = await service.createCheckout(
+        SESSION_ID,
+        "unico",
+        false,
+        metodo,
+      );
+
+      expect(result.success).toBe(true);
+      expect(createCheckoutSession).toHaveBeenCalledWith(
+        expect.objectContaining({ metodo }),
+      );
+      expect(subscriptions.upserts[0]).toMatchObject({
+        proximaFormaPagamento: metodo,
+      });
+    },
+  );
 });
 
 describe("subscriptionService.updatePaymentMethod", () => {

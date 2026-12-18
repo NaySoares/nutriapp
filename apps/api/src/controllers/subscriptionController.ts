@@ -34,6 +34,7 @@ export function createSubscriptionController(service: SubscriptionService) {
         sessionId,
         input.data.planoId,
         input.data.confirmarInicioImediato ?? false,
+        input.data.metodo ?? "pix",
       );
       if (!result.success) return sendErrorReply(result, reply);
       return reply.send(result.data);
@@ -48,7 +49,7 @@ export function createSubscriptionController(service: SubscriptionService) {
     },
 
     /**
-     * Troca a forma de pagamento da próxima cobrança (cartão ou Pix).
+     * Troca a forma de pagamento da próxima cobrança (cartão, Pix ou boleto).
      * Bloqueado em modo persona, como checkout e portal: o admin nunca
      * movimenta dinheiro na assinatura do nutricionista-alvo.
      */

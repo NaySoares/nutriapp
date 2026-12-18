@@ -101,14 +101,32 @@ describe("subscription — mapeamento de cobranças", () => {
   it("mapeia a forma de pagamento da cobrança", () => {
     expect(mapAsaasBillingType("PIX")).toBe("pix");
     expect(mapAsaasBillingType("CREDIT_CARD")).toBe("cartao");
-    expect(mapAsaasBillingType("BOLETO")).toBeNull();
+    expect(mapAsaasBillingType("BOLETO")).toBe("boleto");
     expect(mapAsaasBillingType(null)).toBeNull();
   });
 
-  it("aceita só pix ou cartao na troca de forma de pagamento", () => {
+  it("aceita pix, cartao ou boleto na forma de pagamento", () => {
     expect(metodoPagamentoInputSchema.safeParse({ metodo: "pix" }).success).toBe(true);
     expect(metodoPagamentoInputSchema.safeParse({ metodo: "cartao" }).success).toBe(true);
-    expect(metodoPagamentoInputSchema.safeParse({ metodo: "boleto" }).success).toBe(false);
+    expect(metodoPagamentoInputSchema.safeParse({ metodo: "boleto" }).success).toBe(true);
+    expect(metodoPagamentoInputSchema.safeParse({ metodo: "dinheiro" }).success).toBe(false);
+    // Checkout aceita a forma escolhida e recusa forma inválida;
+    // sem forma, vale o comportamento anterior (Pix na API).
+    expect(
+      checkoutInputSchema.safeParse({ planoId: "unico", metodo: "cartao" })
+        .success,
+    ).toBe(true);
+    expect(
+      checkoutInputSchema.safeParse({ planoId: "unico", metodo: "boleto" })
+        .success,
+    ).toBe(true);
+    expect(checkoutInputSchema.safeParse({ planoId: "unico" }).success).toBe(
+      true,
+    );
+    expect(
+      checkoutInputSchema.safeParse({ planoId: "unico", metodo: "dinheiro" })
+        .success,
+    ).toBe(false);
   });
 });
 
