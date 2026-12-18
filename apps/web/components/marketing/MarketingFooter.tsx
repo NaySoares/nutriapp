@@ -19,7 +19,8 @@ export default function MarketingFooter() {
           <div className="mt-4 flex flex-col gap-3 text-sm text-slate-600">
             <Link href="/#recursos" className="hover:text-emerald-800">Recursos</Link>
             <Link href="/precos" className="hover:text-emerald-800">Planos e preços</Link>
-            <Link href="/baixar" className="hover:text-emerald-800">App para pacientes</Link>
+            <Link href="/baixar" className="hover:text-emerald-800">Baixar app</Link>
+            <Link href="/termos" className="hover:text-emerald-800">Termos e privacidade</Link>
           </div>
         </div>
         <div>
@@ -32,9 +33,12 @@ export default function MarketingFooter() {
       </div>
       <div className="border-t border-slate-200/80">
         <div className="mx-auto flex flex-col items-center gap-2 px-5 py-5 text-xs leading-5 text-slate-500 sm:px-8 md:items-center md:justify-between lg:px-10">
-          <Link href="/" target="_blank" rel="noopener noreferrer" className="hover:text-emerald-800 font-semibold">
-            Feito por AxiosLab
-          </Link>
+          <span>
+            Feito por{" "}
+            <a href="https://axioslab.com.br" target="_blank" rel="noopener noreferrer" className="font-semibold hover:text-emerald-800">
+              AxiosLab
+            </a>
+          </span>
           <span>© {new Date().getFullYear()} SalgaApp. Todos os direitos reservados.</span>
         </div>
       </div>

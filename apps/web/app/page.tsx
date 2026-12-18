@@ -7,7 +7,7 @@ const features = [
   {
     number: "01",
     title: "Pacientes e histórico",
-    description: "Encontre dados importantes, avaliações e evolução clínica sem procurar em várias planilhas.",
+    description: "Dados, histórico e medições de cada paciente em um só lugar, sem planilhas espalhadas.",
     icon: "people",
   },
   {
@@ -36,8 +36,8 @@ const features = [
   },
   {
     number: "06",
-    title: "Paciente mais próximo",
-    description: "O aplicativo do paciente aproxima o plano alimentar da rotina entre as consultas.",
+    title: "Plano para o paciente",
+    description: "Envie o plano alimentar em PDF por e-mail, em versão simples para o paciente seguir no dia a dia — sem cadastro nem aplicativo para ele baixar.",
     icon: "mobile",
   },
 ];
@@ -113,7 +113,7 @@ export default function HomePage() {
           <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-emerald-900/10 to-transparent" />
         </div>
         <div className="relative mx-auto grid max-w-7xl items-center gap-14 px-5 pb-20 pt-14 sm:px-8 sm:pb-24 sm:pt-20 lg:grid-cols-[.92fr_1.08fr] lg:gap-12 lg:px-10 lg:pb-28 lg:pt-24">
-          <div className="max-w-2xl">
+          <div className="entrada-suave max-w-2xl">
             <div className="inline-flex items-center gap-2 rounded-full border border-emerald-900/10 bg-white/80 px-3.5 py-2 text-xs font-semibold text-emerald-900 shadow-sm">
               <span className="h-2 w-2 rounded-full bg-emerald-600" />
               Gestão para nutricionistas, do seu jeito
@@ -122,11 +122,11 @@ export default function HomePage() {
               Seu consultório em ordem. <span className="text-emerald-800">Seu cuidado em primeiro lugar.</span>
             </h1>
             <p className="mt-6 max-w-xl text-base leading-7 text-slate-600 sm:text-lg sm:leading-8">
-              Organize pacientes, agenda, planos alimentares e financeiro em uma plataforma web feita para simplificar a rotina do nutricionista.
+              Pacientes, agenda, planos alimentares e financeiro em um só lugar, pelo navegador. Teste grátis por 15 dias.
             </p>
             <div className="mt-8 flex flex-col gap-3 sm:flex-row">
-              <Link href="/cadastro" className="inline-flex min-h-12 items-center justify-center gap-2 rounded-full bg-emerald-700 px-6 py-3 text-sm font-semibold text-white shadow-lg shadow-emerald-900/15 transition hover:-translate-y-0.5 hover:bg-emerald-800 focus:outline-none focus:ring-4 focus:ring-emerald-700/20">
-                Quero organizar meu consultório
+              <Link href="/cadastro" className="inline-flex min-h-12 items-center justify-center gap-2 rounded-full bg-emerald-700 px-6 py-3 text-sm font-semibold text-white shadow-lg shadow-emerald-900/15 transition motion-safe:hover:-translate-y-0.5 hover:bg-emerald-800 focus:outline-none focus:ring-4 focus:ring-emerald-700/20">
+                Testar 15 dias grátis
                 <svg viewBox="0 0 20 20" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M4 10h12m-5-5 5 5-5 5" strokeLinecap="round" strokeLinejoin="round" /></svg>
               </Link>
               <Link href="/precos" className="inline-flex min-h-12 items-center justify-center rounded-full border border-slate-200 bg-white/80 px-6 py-3 text-sm font-semibold text-slate-800 transition hover:border-emerald-300 hover:bg-white">
@@ -136,10 +136,10 @@ export default function HomePage() {
             <div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-slate-500">
               <span className="inline-flex items-center gap-2"><Check /> Agenda e pacientes</span>
               <span className="inline-flex items-center gap-2"><Check /> Planos alimentares</span>
-              <span className="inline-flex items-center gap-2"><Check /> Visão financeira</span>
+              <span className="inline-flex items-center gap-2"><Check /> 15 dias grátis, sem cartão no cadastro</span>
             </div>
           </div>
-          <div id="produto" className="scroll-mt-24">
+          <div id="produto" className="entrada-suave entrada-suave-atraso scroll-mt-24">
             <ProductPreview />
           </div>
         </div>
@@ -150,7 +150,7 @@ export default function HomePage() {
           {[
             { title: "Menos tarefas espalhadas", copy: "Centralize informações importantes da rotina." },
             { title: "Mais clareza para decidir", copy: "Enxergue agenda, atendimentos e recebimentos." },
-            { title: "Continuidade no cuidado", copy: "Mantenha o plano alimentar próximo do paciente." },
+            { title: "Continuidade no cuidado", copy: "Envie o plano em PDF para o paciente seguir entre as consultas." },
           ].map((item, index) => (
             <div key={item.title} className={`flex gap-4 ${index ? "sm:border-l sm:border-slate-200 sm:pl-6" : ""}`}>
               <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-800">
@@ -167,11 +167,11 @@ export default function HomePage() {
           <div className="mx-auto max-w-2xl text-center">
             <p className="text-xs font-bold uppercase tracking-[0.18em] text-emerald-800">Uma rotina conectada</p>
             <h2 className="mt-4 text-3xl font-semibold tracking-tight text-slate-950 sm:text-4xl">O essencial do consultório, em um só lugar.</h2>
-            <p className="mt-4 text-base leading-7 text-slate-600">Ferramentas que acompanham o trabalho clínico e administrativo sem transformar a rotina em mais uma tarefa.</p>
+            <p className="mt-4 text-base leading-7 text-slate-600">O trabalho clínico e o administrativo juntos, sem virar mais uma tarefa.</p>
           </div>
           <div className="mt-12 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {features.map((feature) => (
-              <article key={feature.number} className="group rounded-3xl border border-slate-200/80 bg-white p-6 transition duration-200 hover:-translate-y-1 hover:border-emerald-200 hover:shadow-xl hover:shadow-emerald-950/5 sm:p-7">
+              <article key={feature.number} className="group rounded-3xl border border-slate-200/80 bg-white p-6 transition duration-200 motion-safe:hover:-translate-y-1 hover:border-emerald-200 hover:shadow-xl hover:shadow-emerald-950/5 sm:p-7">
                 <div className="flex items-start justify-between">
                   <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-800 transition group-hover:bg-emerald-700 group-hover:text-white"><FeatureIcon name={feature.icon} /></span>
                   <span className="text-xs font-semibold tracking-wider text-slate-300">{feature.number}</span>
@@ -189,7 +189,7 @@ export default function HomePage() {
           <div className="max-w-xl">
             <p className="text-xs font-bold uppercase tracking-[0.18em] text-emerald-800">Um fluxo mais simples</p>
             <h2 className="mt-4 text-3xl font-semibold tracking-tight text-slate-950 sm:text-4xl">Do agendamento ao acompanhamento, com menos atrito.</h2>
-            <p className="mt-5 text-base leading-7 text-slate-600">O SalgaApp conecta as etapas que fazem parte do trabalho do nutricionista para você gastar menos energia organizando informações e mais energia usando-as no atendimento.</p>
+            <p className="mt-5 text-base leading-7 text-slate-600">Menos tempo organizando informações, mais tempo no atendimento.</p>
             <Link href="/precos" className="mt-7 inline-flex items-center gap-2 text-sm font-semibold text-emerald-800 hover:text-emerald-950">
               Conhecer o plano
               <svg viewBox="0 0 20 20" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M4 10h12m-5-5 5 5-5 5" strokeLinecap="round" strokeLinejoin="round" /></svg>
@@ -199,7 +199,7 @@ export default function HomePage() {
             {[
               { step: "01", title: "Organize", copy: "Cadastre pacientes e mantenha a agenda em dia." },
               { step: "02", title: "Planeje", copy: "Registre avaliações e monte planos alimentares." },
-              { step: "03", title: "Acompanhe", copy: "Consulte a evolução e mantenha o paciente por perto." },
+              { step: "03", title: "Acompanhe", copy: "Veja as medições ao longo do tempo e envie o plano ao paciente." },
             ].map((item) => (
               <div key={item.step} className="rounded-3xl border border-white/80 bg-white/80 p-5 shadow-sm">
                 <span className="text-xs font-bold tracking-wider text-emerald-700">{item.step}</span>
@@ -217,12 +217,12 @@ export default function HomePage() {
             <div aria-hidden="true" className="absolute -right-20 -top-32 h-80 w-80 rounded-full border-[50px] border-white/5" />
             <div className="relative grid items-center gap-7 lg:grid-cols-[1fr_auto]">
               <div className="max-w-2xl">
-                <p className="text-xs font-bold uppercase tracking-[0.18em] text-emerald-200">Para quem você acompanha</p>
+                <p className="text-xs font-bold uppercase tracking-[0.18em] text-emerald-200">Para o paciente</p>
                 <h2 className="mt-4 text-3xl font-semibold tracking-tight sm:text-4xl">O cuidado continua entre uma consulta e outra.</h2>
-                <p className="mt-4 max-w-xl text-sm leading-7 text-emerald-50/80 sm:text-base">O aplicativo SalgaApp é pensado para pacientes consultarem as orientações do nutricionista no dia a dia. A gestão profissional continua no site.</p>
+                <p className="mt-4 max-w-xl text-sm leading-7 text-emerald-50/80 sm:text-base">Seu paciente recebe o plano em PDF por e-mail, organizado refeição por refeição, em versão simples para seguir no dia a dia — sem cadastro e sem aplicativo para baixar. Você fica com a versão completa, com todas as informações. E o aplicativo do paciente chega em breve, para deixar esse cuidado ainda mais perto.</p>
               </div>
-              <Link href="/baixar" className="inline-flex min-h-12 items-center justify-center gap-2 rounded-full bg-white px-6 py-3 text-sm font-semibold text-emerald-950 transition hover:bg-emerald-50">
-                Conhecer o app do paciente
+              <Link href="/cadastro" className="inline-flex min-h-12 items-center justify-center gap-2 rounded-full bg-white px-6 py-3 text-sm font-semibold text-emerald-950 transition hover:bg-emerald-50">
+                Testar 15 dias grátis
                 <svg viewBox="0 0 20 20" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M4 10h12m-5-5 5 5-5 5" strokeLinecap="round" strokeLinejoin="round" /></svg>
               </Link>
             </div>
@@ -238,8 +238,9 @@ export default function HomePage() {
           </div>
           <div className="mt-9 space-y-3">
             {[
-              { q: "O SalgaApp é um aplicativo para nutricionistas?", a: "A gestão do consultório é feita pelo site, no computador ou navegador. O aplicativo móvel é destinado aos pacientes acompanhados pelo nutricionista." },
-              { q: "Posso organizar a agenda e o financeiro?", a: "A proposta do SalgaApp é reunir pacientes, agenda, planos alimentares e visão financeira na mesma plataforma." },
+              { q: "O SalgaApp é um aplicativo?", a: "O consultório funciona pelo site, no navegador, sem instalar nada. E o aplicativo do paciente chega em breve: enquanto isso, o plano já chega ao paciente em PDF por e-mail, organizado e sem cadastro." },
+              { q: "Quanto custa?", a: "Um plano único de R$ 35 por mês, com tudo incluído. Toda conta nova testa grátis por 15 dias, sem pedir cartão no cadastro." },
+              { q: "Como pago a assinatura?", a: "Com cartão, Pix ou boleto, em Configurações > Plano. No cartão a cobrança é automática todo mês; no Pix e no boleto, você paga todo mês." },
             ].map((item) => (
               <details key={item.q} className="group rounded-2xl border border-slate-200 bg-white px-5 py-4 open:border-emerald-200 open:bg-emerald-50/40">
                 <summary className="flex cursor-pointer list-none items-center justify-between gap-4 text-sm font-semibold text-slate-900">
