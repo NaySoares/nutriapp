@@ -79,6 +79,8 @@ function cobrancasMock(
       upserts.push({ asaasPaymentId, data });
       return chargeRow({ assinaturaId, asaasPaymentId, ...data });
     },
+    findByGatewayPaymentId: async (asaasPaymentId: string) =>
+      initial.find((row) => row.asaasPaymentId === asaasPaymentId) ?? null,
     listByAssinaturaId: async () => initial,
     findAll: async () => initial,
   };
@@ -992,6 +994,237 @@ describe("subscriptionService.handleWebhook", () => {
 
     expect(result).toEqual({ success: true, data: { handled: true } });
     expect(subscriptions.upserts).toHaveLength(0);
+  });
+
+  function emailsAssinaturaMock() {
+    return {
+      notificarCobrancaGerada: vi.fn(async () => undefined),
+      notificarPagamentoConfirmado: vi.fn(async () => undefined),
+      notificarCobrancaVencida: vi.fn(async () => undefined),
+      notificarAssinaturaCancelada: vi.fn(async () => undefined),
+    };
+  }
+
+  it("PAYMENT_CREATED registra a cobrança pendente e avisa por e-mail", async () => {
+    const subscriptions = subscriptionsMock(subscriptionRow());
+    const cobrancas = cobrancasMock();
+    const emailsAssinatura = emailsAssinaturaMock();
+    const service = createSubscriptionService({
+      sessions: sessionsMock(OWNER_ID),
+      subscriptions,
+      gateway: gatewayMock(),
+      cobrancas,
+      emailsAssinatura,
+    });
+
+    const result = await service.handleWebhook(
+      {
+        event: "PAYMENT_CREATED",
+        payment: {
+          id: "pay_123",
+          subscription: "sub_123",
+          value: 35,
+          dueDate: "2026-02-09",
+          billingType: "BOLETO",
+          status: "PENDING",
+        },
+      },
+      WEBHOOK_TOKEN,
+    );
+
+    expect(result).toEqual({ success: true, data: { handled: true } });
+    expect(cobrancas.upserts).toHaveLength(1);
+    expect(cobrancas.upserts[0]!.data.status).toBe("pendente");
+    expect(emailsAssinatura.notificarCobrancaGerada).toHaveBeenCalledWith({
+      nutricionistaId: OWNER_ID,
+      asaasPaymentId: "pay_123",
+      valor: 35,
+      vencimento: new Date("2026-02-09T00:00:00.000Z"),
+      formaPagamento: "boleto",
+    });
+  });
+
+  it("PAYMENT_CONFIRMED e PAYMENT_OVERDUE avisam por e-mail", async () => {
+    const subscriptions = subscriptionsMock(subscriptionRow());
+    const emailsAssinatura = emailsAssinaturaMock();
+    const service = createSubscriptionService({
+      sessions: sessionsMock(OWNER_ID),
+      subscriptions,
+      gateway: gatewayMock(),
+      cobrancas: cobrancasMock(),
+      emailsAssinatura,
+    });
+    const payment = {
+      id: "pay_123",
+      subscription: "sub_123",
+      value: 35,
+      dueDate: "2026-01-09",
+      billingType: "PIX",
+    };
+
+    await service.handleWebhook(
+      {
+        event: "PAYMENT_CONFIRMED",
+        payment: {
+          ...payment,
+          status: "CONFIRMED",
+          confirmedDate: "2026-01-09T10:00:00.000Z",
+        },
+      },
+      WEBHOOK_TOKEN,
+    );
+    expect(
+      emailsAssinatura.notificarPagamentoConfirmado,
+    ).toHaveBeenCalledWith(
+      expect.objectContaining({
+        asaasPaymentId: "pay_123",
+        pagoEm: new Date("2026-01-09T10:00:00.000Z"),
+      }),
+    );
+
+    await service.handleWebhook(
+      {
+        event: "PAYMENT_OVERDUE",
+        payment: { ...payment, id: "pay_456", status: "OVERDUE" },
+      },
+      WEBHOOK_TOKEN,
+    );
+    expect(emailsAssinatura.notificarCobrancaVencida).toHaveBeenCalledWith(
+      expect.objectContaining({ asaasPaymentId: "pay_456" }),
+    );
+  });
+
+  it("SUBSCRIPTION_DELETED avisa o cancelamento uma vez só", async () => {
+    const subscriptions = subscriptionsMock(subscriptionRow());
+    const emailsAssinatura = emailsAssinaturaMock();
+    const service = createSubscriptionService({
+      sessions: sessionsMock(OWNER_ID),
+      subscriptions,
+      gateway: gatewayMock(),
+      emailsAssinatura,
+    });
+    const evento = {
+      event: "SUBSCRIPTION_DELETED",
+      subscription: { id: "sub_123" },
+    };
+
+    await service.handleWebhook(evento, WEBHOOK_TOKEN);
+    // Repetição do gateway: já está cancelada, sem segundo aviso.
+    await service.handleWebhook(evento, WEBHOOK_TOKEN);
+
+    expect(
+      emailsAssinatura.notificarAssinaturaCancelada,
+    ).toHaveBeenCalledTimes(1);
+    expect(
+      emailsAssinatura.notificarAssinaturaCancelada,
+    ).toHaveBeenCalledWith({
+      nutricionistaId: OWNER_ID,
+      chave: "assinatura-cancelada:gateway:sub_123",
+      periodoPagoAte: new Date("2026-02-09T00:00:00.000Z"),
+      vip: false,
+    });
+  });
+
+  it("VIP não recebe e-mail de cobrança nem de cancelamento pelo webhook", async () => {
+    const subscriptions = subscriptionsMock(
+      subscriptionRow({ status: "vip", currentPeriodEnd: null }),
+    );
+    const emailsAssinatura = emailsAssinaturaMock();
+    const service = createSubscriptionService({
+      sessions: sessionsMock(OWNER_ID),
+      subscriptions,
+      gateway: gatewayMock(),
+      cobrancas: cobrancasMock(),
+      emailsAssinatura,
+    });
+
+    await service.handleWebhook(
+      {
+        event: "PAYMENT_CREATED",
+        payment: {
+          id: "pay_123",
+          subscription: "sub_123",
+          value: 35,
+          dueDate: "2026-02-09",
+          billingType: "PIX",
+          status: "PENDING",
+        },
+      },
+      WEBHOOK_TOKEN,
+    );
+    await service.handleWebhook(
+      { event: "SUBSCRIPTION_DELETED", subscription: { id: "sub_123" } },
+      WEBHOOK_TOKEN,
+    );
+
+    expect(emailsAssinatura.notificarCobrancaGerada).not.toHaveBeenCalled();
+    expect(
+      emailsAssinatura.notificarAssinaturaCancelada,
+    ).not.toHaveBeenCalled();
+  });
+
+  it("falha do serviço de e-mail não derruba o webhook", async () => {
+    const subscriptions = subscriptionsMock(subscriptionRow());
+    const emailsAssinatura = emailsAssinaturaMock();
+    emailsAssinatura.notificarPagamentoConfirmado.mockRejectedValue(
+      new Error("SES fora do ar"),
+    );
+    const service = createSubscriptionService({
+      sessions: sessionsMock(OWNER_ID),
+      subscriptions,
+      gateway: gatewayMock(),
+      cobrancas: cobrancasMock(),
+      emailsAssinatura,
+    });
+
+    const result = await service.handleWebhook(
+      {
+        event: "PAYMENT_RECEIVED",
+        payment: {
+          id: "pay_123",
+          subscription: "sub_123",
+          value: 35,
+          dueDate: "2026-01-09",
+          billingType: "PIX",
+          status: "RECEIVED",
+        },
+      },
+      WEBHOOK_TOKEN,
+    );
+
+    expect(result).toEqual({ success: true, data: { handled: true } });
+  });
+
+  it("evento fora de ordem não rebaixa cobrança paga nem avisa cobrança gerada", async () => {
+    const subscriptions = subscriptionsMock(subscriptionRow());
+    const cobrancas = cobrancasMock([chargeRow({ status: "paga" })]);
+    const emailsAssinatura = emailsAssinaturaMock();
+    const service = createSubscriptionService({
+      sessions: sessionsMock(OWNER_ID),
+      subscriptions,
+      gateway: gatewayMock(),
+      cobrancas,
+      emailsAssinatura,
+    });
+
+    const result = await service.handleWebhook(
+      {
+        event: "PAYMENT_CREATED",
+        payment: {
+          id: "pay_123",
+          subscription: "sub_123",
+          value: 35,
+          dueDate: "2026-01-09",
+          billingType: "PIX",
+          status: "PENDING",
+        },
+      },
+      WEBHOOK_TOKEN,
+    );
+
+    expect(result).toEqual({ success: true, data: { handled: true } });
+    expect(cobrancas.upserts).toHaveLength(0);
+    expect(emailsAssinatura.notificarCobrancaGerada).not.toHaveBeenCalled();
   });
 
   it("ignora eventos desconhecidos sem erro", async () => {

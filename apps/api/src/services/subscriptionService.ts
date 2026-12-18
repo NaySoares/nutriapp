@@ -27,6 +27,7 @@ import {
 } from "./asaasGateway.js";
 import type { NutritionistRepository } from "../repositories/nutritionistRepository.js";
 import { resolvePersonaOwner } from "./personaService.js";
+import type { SubscriptionEmailService } from "./subscriptionEmailService.js";
 
 export type SubscriptionResult<T> =
   | { success: true; data: T }
@@ -41,6 +42,17 @@ type SubscriptionServiceDependencies = {
   nutritionists?: NutritionistRepository;
   // Opcional: sem ele o histórico de cobranças vem vazio.
   cobrancas?: ChargeRepository;
+  // Opcional: e-mails transacionais da assinatura (cobrança gerada,
+  // pagamento confirmado, vencida, cancelamento). Sem ele, nenhum
+  // e-mail é disparado pelo webhook. O serviço nunca lança: falha de
+  // e-mail não derruba o webhook.
+  emailsAssinatura?: Pick<
+    SubscriptionEmailService,
+    | "notificarCobrancaGerada"
+    | "notificarPagamentoConfirmado"
+    | "notificarCobrancaVencida"
+    | "notificarAssinaturaCancelada"
+  >;
 };
 
 function planosPublicos(): PlanoAssinatura[] {
@@ -232,7 +244,24 @@ export function createSubscriptionService({
   gateway,
   nutritionists,
   cobrancas,
+  emailsAssinatura,
 }: SubscriptionServiceDependencies) {
+  /**
+   * Dispara um e-mail de assinatura sem nunca derrubar o webhook: o
+   * serviço de e-mail já trata as próprias falhas, e esta proteção
+   * cobre qualquer falha inesperada — o gateway não deve reenviar o
+   * evento por causa de e-mail.
+   */
+  async function avisarPorEmail(
+    aviso: (() => Promise<void>) | undefined,
+  ): Promise<void> {
+    try {
+      await aviso?.();
+    } catch {
+      // Best-effort: pendências são reenviadas pela varredura.
+    }
+  }
+
   async function carregarCobrancas(
     row: SubscriptionRow | null,
   ): Promise<ChargeRow[]> {
@@ -588,14 +617,30 @@ export function createSubscriptionService({
         if (row.status === "vip") {
           return { success: true, data: { handled: true } };
         }
+        const jaCancelada = row.status === "cancelada";
         await subscriptions.upsertByNutritionistId(row.nutricionistaId, {
           planoId: row.planoId as PlanoAssinaturaId,
           status: "cancelada",
         });
+        // E-mail de cancelamento só na transição: se já estava
+        // cancelada (ex.: pelo admin, que já avisou), o evento do
+        // gateway não gera um segundo aviso. A chave pelo id da
+        // assinatura também barra a repetição do mesmo evento.
+        if (!jaCancelada && emailsAssinatura) {
+          await avisarPorEmail(() =>
+            emailsAssinatura.notificarAssinaturaCancelada({
+              nutricionistaId: row.nutricionistaId,
+              chave: `assinatura-cancelada:gateway:${subscriptionId}`,
+              periodoPagoAte: row.currentPeriodEnd,
+              vip: false,
+            }),
+          );
+        }
         return { success: true, data: { handled: true } };
       }
 
       if (
+        type === "PAYMENT_CREATED" ||
         type === "PAYMENT_RECEIVED" ||
         type === "PAYMENT_CONFIRMED" ||
         type === "PAYMENT_OVERDUE"
@@ -608,14 +653,35 @@ export function createSubscriptionService({
         if (!subscriptionId) {
           return { success: true, data: { handled: false } };
         }
-        const handled = await syncSubscriptionById(
-          { sessions, subscriptions, gateway },
-          subscriptionId,
-          type === "PAYMENT_OVERDUE" ? "inadimplente" : "ativa",
-        );
+        // PAYMENT_CREATED não diz o status da assinatura (cobrança
+        // nova não é pagamento nem atraso): sincroniza se a API
+        // responder, mas sem fallback — e o registro da cobrança e o
+        // e-mail acontecem mesmo sem resposta da API, a partir da
+        // linha local. Os demais eventos têm fallback do próprio
+        // evento, como antes.
+        let handled: boolean;
+        if (type === "PAYMENT_CREATED") {
+          const row =
+            await subscriptions.findByAsaasSubscriptionId(subscriptionId);
+          if (!row) return { success: true, data: { handled: false } };
+          await syncSubscriptionById(
+            { sessions, subscriptions, gateway },
+            subscriptionId,
+          );
+          handled = true;
+        } else {
+          handled = await syncSubscriptionById(
+            { sessions, subscriptions, gateway },
+            subscriptionId,
+            type === "PAYMENT_OVERDUE" ? "inadimplente" : "ativa",
+          );
+        }
         // Registra a cobrança no histórico (idempotente pelo id do
-        // pagamento; o webhook pode reenviar o mesmo evento).
-        if (handled && cobrancas && payment) {
+        // pagamento; o webhook pode reenviar o mesmo evento) e
+        // dispara o e-mail do evento (idempotente pela chave do
+        // pagamento — ver subscriptionEmailService.ts). VIP não
+        // recebe e-mail de cobrança: não há cobrança no VIP.
+        if (handled && payment) {
           const row =
             await subscriptions.findByAsaasSubscriptionId(subscriptionId);
           const paymentId =
@@ -635,25 +701,71 @@ export function createSubscriptionService({
                 : typeof payment.paymentDate === "string"
                   ? payment.paymentDate
                   : null;
-            try {
-              await cobrancas.upsertByGatewayPaymentId(
-                row.id,
-                paymentId,
-                {
-                  valor,
-                  vencimento,
-                  formaPagamento: mapAsaasBillingType(
-                    typeof payment.billingType === "string"
-                      ? payment.billingType
-                      : null,
-                  ),
-                  status: mapAsaasPaymentStatus(statusPagamento),
-                  pagoEm: pagoEmRaw ? new Date(pagoEmRaw) : null,
-                },
-              );
-            } catch {
-              // O histórico não pode derrubar o webhook: o status já
-              // foi sincronizado acima.
+            const formaPagamento = mapAsaasBillingType(
+              typeof payment.billingType === "string"
+                ? payment.billingType
+                : null,
+            );
+            const pagoEm = pagoEmRaw ? new Date(pagoEmRaw) : null;
+            const novoStatus = mapAsaasPaymentStatus(statusPagamento);
+            // Evento fora de ordem (retry do PAYMENT_CREATED depois
+            // do pagamento, por exemplo) não rebaixa uma cobrança já
+            // paga nem gera aviso atrasado de cobrança gerada/vencida.
+            let existente: ChargeRow | null = null;
+            if (cobrancas) {
+              try {
+                existente =
+                  await cobrancas.findByGatewayPaymentId(paymentId);
+                const rebaixaPaga =
+                  existente?.status === "paga" && novoStatus !== "paga";
+                if (!rebaixaPaga) {
+                  await cobrancas.upsertByGatewayPaymentId(
+                    row.id,
+                    paymentId,
+                    {
+                      valor,
+                      vencimento,
+                      formaPagamento,
+                      status: novoStatus,
+                      pagoEm,
+                    },
+                  );
+                }
+              } catch {
+                // O histórico não pode derrubar o webhook: o status já
+                // foi sincronizado acima.
+              }
+            }
+            const avisoAtrasado =
+              (type === "PAYMENT_CREATED" &&
+                existente !== null &&
+                existente.status !== "pendente") ||
+              (type === "PAYMENT_OVERDUE" &&
+                existente?.status === "paga");
+            if (emailsAssinatura && row.status !== "vip" && !avisoAtrasado) {
+              const dados = {
+                nutricionistaId: row.nutricionistaId,
+                asaasPaymentId: paymentId,
+                valor,
+                vencimento,
+                formaPagamento,
+              };
+              if (type === "PAYMENT_CREATED") {
+                await avisarPorEmail(() =>
+                  emailsAssinatura.notificarCobrancaGerada(dados),
+                );
+              } else if (type === "PAYMENT_OVERDUE") {
+                await avisarPorEmail(() =>
+                  emailsAssinatura.notificarCobrancaVencida(dados),
+                );
+              } else {
+                await avisarPorEmail(() =>
+                  emailsAssinatura.notificarPagamentoConfirmado({
+                    ...dados,
+                    pagoEm,
+                  }),
+                );
+              }
             }
           }
         }

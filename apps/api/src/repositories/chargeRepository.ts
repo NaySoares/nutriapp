@@ -90,6 +90,17 @@ export function createChargeRepository(db: Db) {
       return toRow(row);
     },
 
+    /** Uma cobrança pelo id do pagamento no gateway (null se nova). */
+    findByGatewayPaymentId: async (
+      asaasPaymentId: string,
+    ): Promise<ChargeRow | null> => {
+      const row = await db.cobrancaAssinatura.findUnique({
+        where: { asaasPaymentId },
+        select: chargeSelect,
+      });
+      return row ? toRow(row) : null;
+    },
+
     /** Cobranças de uma assinatura, vencimento mais recente primeiro. */
     listByAssinaturaId: async (
       assinaturaId: string,

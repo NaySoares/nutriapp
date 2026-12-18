@@ -24,6 +24,7 @@ import {
   type StatusAssinatura,
   type StatusCobrancaAssinatura,
 } from "@salgaapp/shared";
+import { randomUUID } from "node:crypto";
 import argon2 from "argon2";
 import { sendSimpleEmail, type SimpleEmail } from "../email.js";
 import type { SessionRepository } from "../repositories/sessionRepository.js";
@@ -43,6 +44,7 @@ import type {
 import type { SystemSettingsRepository } from "../repositories/systemSettingsRepository.js";
 import type { EmailBroadcastRepository } from "../repositories/emailBroadcastRepository.js";
 import type { AuditRecorder } from "./auditService.js";
+import type { SubscriptionEmailService } from "./subscriptionEmailService.js";
 
 export type AdminServiceResult<T> =
   | { success: true; data: T }
@@ -63,6 +65,11 @@ type AdminServiceDependencies = {
   audit: AuditRecorder;
   /** Envio de e-mail injetável (testes usam um fake; produção usa o SES). */
   enviarEmail?: (email: SimpleEmail) => Promise<void>;
+  /** E-mail de cancelamento/revogação de VIP ao usuário (opcional). */
+  emailsAssinatura?: Pick<
+    SubscriptionEmailService,
+    "notificarAssinaturaCancelada"
+  >;
 };
 
 /** SES configurado para envio: remetente + região (mesma regra do
@@ -783,8 +790,33 @@ export function createAdminService({
   broadcastsEmail,
   audit,
   enviarEmail: enviarEmailInjetado,
+  emailsAssinatura,
 }: AdminServiceDependencies) {
   const enviarEmail = enviarEmailInjetado ?? sendSimpleEmail;
+
+  /**
+   * Avisa o usuário do cancelamento/revogação por e-mail. Nunca
+   * derruba a ação do admin: o serviço de e-mail já não lança, e a
+   * proteção aqui cobre qualquer falha inesperada. O motivo interno
+   * (observações) não vai no e-mail.
+   */
+  async function avisarCancelamento(dados: {
+    nutricionistaId: string;
+    periodoPagoAte: Date | null;
+    vip: boolean;
+  }): Promise<void> {
+    try {
+      await emailsAssinatura?.notificarAssinaturaCancelada({
+        nutricionistaId: dados.nutricionistaId,
+        chave: `assinatura-cancelada:admin:${randomUUID()}`,
+        periodoPagoAte: dados.periodoPagoAte,
+        vip: dados.vip,
+      });
+    } catch {
+      // A ação do admin já concluiu; o aviso é best-effort aqui
+      // (o reenvio de pendentes é da varredura do agendador).
+    }
+  }
 
   /**
    * Defesa em profundidade (M9): o papel ADMINISTRADOR é revalidado
@@ -1028,6 +1060,13 @@ export function createAdminService({
         entidadeId: targetId,
         detalhes: `Assinatura cancelada. Motivo: ${input.observacoes}`,
       });
+      // Cancelamento pelo admin é imediato (item 6): o e-mail não
+      // promete o restante do período pago.
+      await avisarCancelamento({
+        nutricionistaId: targetId,
+        periodoPagoAte: null,
+        vip: target.assinatura.status === "vip",
+      });
 
       const updated = await nutritionists.findWithSubscription(targetId);
       if (!updated) return { success: false, reason: "NOT_FOUND" };
@@ -1121,6 +1160,11 @@ export function createAdminService({
         entidade: "nutricionista",
         entidadeId: targetId,
         detalhes: `Assinatura VIP revogada de ${target.nome}. Motivo: ${input.observacoes}`,
+      });
+      await avisarCancelamento({
+        nutricionistaId: targetId,
+        periodoPagoAte: null,
+        vip: true,
       });
 
       const updated = await nutritionists.findWithSubscription(targetId);

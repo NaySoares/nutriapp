@@ -39,6 +39,16 @@ enum StatusCobrancaAssinatura {
   cancelada
 }
 
+/** Tipos de e-mail transacional da assinatura (ver EmailAssinatura). */
+enum TipoEmailAssinatura {
+  cobranca_gerada
+  pagamento_confirmado
+  cobranca_vencida
+  assinatura_cancelada
+  fim_teste
+  fim_tolerancia
+}
+
 enum FormulaPadrao {
   mifflin
   harris_benedict
@@ -226,6 +236,7 @@ model Nutricionista {
   notificacoesDispensadas NotificacaoDispensada[]
   broadcastsEmailEnviados    BroadcastEmail[]              @relation("BroadcastEmailRemetente")
   broadcastsEmailRecebidos   BroadcastEmailDestinatario[]  @relation("BroadcastEmailDestinatario")
+  emailsAssinatura       EmailAssinatura[]
   lembretes              Lembrete[]
 
   @@map("nutricionistas")
@@ -1153,4 +1164,42 @@ model BroadcastEmailDestinatario {
   @@unique([broadcastId, nutricionistaId])
   @@index([broadcastId])
   @@map("broadcasts_email_destinatarios")
+}
+
+/**
+ * E-mail transacional da assinatura (cobrança gerada, pagamento
+ * confirmado, cobrança vencida, cancelamento, fim de teste e fim de
+ * tolerância). É o marcador de idempotência e a fila de reenvio num
+ * registro só: `chave` é única por evento (ex.:
+ * "pagamento-confirmado:<id do pagamento no gateway>"), então webhook
+ * repetido — ou PAYMENT_CONFIRMED seguido de PAYMENT_RECEIVED da
+ * mesma cobrança — nunca gera um segundo e-mail. O corpo montado
+ * (assunto/texto/html) só fica guardado enquanto o envio está
+ * pendente: o agendador reenvia os pendentes recentes se o SES
+ * falhar, e no envio o corpo é apagado, restando só tipo, chave e
+ * `enviadoEm` como prova de que aquele evento já foi avisado.
+ * `tentativaEm` é a reivindicação do envio: quem reivindica envia, e
+ * uma reivindicação velha (processo caiu no meio) libera o reenvio.
+ * Ver subscriptionEmailService.ts.
+ */
+model EmailAssinatura {
+  id              String              @id @default(uuid()) @db.Uuid
+  nutricionistaId String              @map("nutricionista_id") @db.Uuid
+  tipo            TipoEmailAssinatura
+  chave           String              @unique
+  /** Corpo montado, só enquanto pendente (null depois do envio). */
+  assunto         String?
+  texto           String?
+  html            String?
+  /** Última reivindicação de envio (null = ninguém tentando agora). */
+  tentativaEm     DateTime?           @map("tentativa_em")
+  enviadoEm       DateTime?           @map("enviado_em")
+  criadoEm        DateTime            @default(now()) @map("criado_em")
+  atualizadoEm    DateTime            @updatedAt @map("atualizado_em")
+
+  nutricionista Nutricionista @relation(fields: [nutricionistaId], references: [id], onDelete: Cascade)
+
+  @@index([nutricionistaId, criadoEm])
+  @@index([enviadoEm, criadoEm])
+  @@map("emails_assinatura")
 }
