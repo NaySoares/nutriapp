@@ -1,8 +1,19 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { act, render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { act, render, screen, fireEvent, waitFor, configure } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
 import LoginPage from "./page";
+
+// O formulário só aparece depois da conferência de sessão (GET /me
+// assíncrono na abertura), então quase todo teste espera com
+// findBy*/waitFor. O timeout padrão dessas esperas é 1000 ms — o
+// testTimeout de 15 s do vitest.config não cobre isso — e em runner
+// de CI carregado (suíte inteira em paralelo) 1000 ms estoura de
+// forma intermitente mesmo com o código correto: uma run quality
+// verde e outra vermelha no mesmo commit. 5000 ms dá folga sem
+// enfraquecer nenhuma asserção (mesmo padrão de
+// planos-paciente.test.tsx e forms-plan.test.tsx).
+configure({ asyncUtilTimeout: 5000 });
 
 const { apiMock, FakeApiError } = vi.hoisted(() => {
   class FakeApiError extends Error {
@@ -298,6 +309,11 @@ describe("LoginPage — conta bloqueada", () => {
           schema: expect.anything(),
         })
       )
+    );
+    // Espera também o fim do submit (redirect): o teste não termina
+    // com a continuação assíncrona ainda pendente.
+    await waitFor(() =>
+      expect(window.location.href).toBe("/app/dashboard/")
     );
   });
 });

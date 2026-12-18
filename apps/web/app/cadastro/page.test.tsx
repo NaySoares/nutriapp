@@ -1,8 +1,19 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { act, render, screen, fireEvent, waitFor, configure } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
 import RegisterPage from "./page";
+
+// O formulário só aparece depois da conferência de sessão (GET /me
+// assíncrono na abertura), então quase todo teste espera com
+// findBy*/waitFor. O timeout padrão dessas esperas é 1000 ms — o
+// testTimeout de 15 s do vitest.config não cobre isso — e em runner
+// de CI carregado (suíte inteira em paralelo) 1000 ms estoura de
+// forma intermitente mesmo com o código correto: uma run quality
+// verde e outra vermelha no mesmo commit. 5000 ms dá folga sem
+// enfraquecer nenhuma asserção (mesmo padrão de
+// planos-paciente.test.tsx e forms-plan.test.tsx).
+configure({ asyncUtilTimeout: 5000 });
 
 const { apiMock, FakeApiError } = vi.hoisted(() => {
   class FakeApiError extends Error {
@@ -122,6 +133,11 @@ describe("RegisterPage — confirmação de senha", () => {
       ([path]) => path === "/auth/register"
     );
     expect(chamadaRegister![1].data).not.toHaveProperty("confirmarSenha");
+    // Espera também o fim do submit (redirect): o teste não termina
+    // com a continuação assíncrona ainda pendente.
+    await waitFor(() =>
+      expect(window.location.href).toBe("/login/?cadastro=ok")
+    );
   });
 
   it("após enviar, redireciona sem afirmar que a conta foi criada nem que o e-mail já existia (A2)", async () => {
@@ -186,7 +202,11 @@ describe("RegisterPage — redirect pós-cadastro", () => {
 
 describe("RegisterPage — já logado vai direto para o dashboard", () => {
   it("com sessão válida, mostra só o carregamento neutro e redireciona sem piscar o formulário", async () => {
-    apiMock.apiRequest.mockResolvedValue({
+    // Promessa controlada (mesmo padrão do teste do login): a
+    // conferência só termina quando o teste resolve, então a
+    // asserção do carregamento neutro não depende de a resolução
+    // imediata do mock ainda não ter sido processada.
+    const sessaoValida = {
       nutricionista: {
         id: "nutri-1",
         email: "ana@example.com",
@@ -199,12 +219,22 @@ describe("RegisterPage — já logado vai direto para o dashboard", () => {
         deveTrocarSenha: false,
         somenteLeitura: false,
       },
-    });
+    };
+    let resolverMe: (valor: typeof sessaoValida) => void = () => {};
+    apiMock.apiRequest.mockImplementation(
+      (path: string) =>
+        new Promise((resolve, reject) => {
+          if (path === "/me") resolverMe = resolve;
+          else reject(new Error(`rota não mockada: ${path}`));
+        })
+    );
 
     render(<RegisterPage />);
 
     expect(screen.getByText("Verificando sua sessão…")).toBeInTheDocument();
     expect(screen.queryByLabelText("Nome completo")).not.toBeInTheDocument();
+
+    await act(async () => resolverMe(sessaoValida));
 
     await waitFor(() =>
       expect(replaceMock).toHaveBeenCalledWith("/app/dashboard/")
