@@ -888,18 +888,22 @@ describe("SettingsPage — plano e cobrança", () => {
     // Abre em outra aba: aba provisória no clique, navegação para a
     // fatura, aviso para voltar e botão liberado (não fica preso).
     expect(openMock).toHaveBeenCalledWith("about:blank", "_blank");
-    expect(replaceAbaMock).toHaveBeenCalledWith(
-      "https://asaas.com/fatura/atual",
+    await waitFor(() =>
+      expect(replaceAbaMock).toHaveBeenCalledWith(
+        "https://asaas.com/fatura/atual",
+      ),
     );
     expect(
-      screen.getByText("Pagamento aberto em outra aba"),
+      await screen.findByText("Pagamento aberto em outra aba"),
     ).toBeInTheDocument();
     expect(
       screen.getByText(/volte para esta aba do SalgaApp ao terminar/),
     ).toBeInTheDocument();
-    expect(
-      screen.getByRole("button", { name: "Gerenciar cobrança" }),
-    ).not.toBeDisabled();
+    await waitFor(() =>
+      expect(
+        screen.getByRole("button", { name: "Gerenciar cobrança" }),
+      ).not.toBeDisabled(),
+    );
   });
 
   it("assinar o plano único abre o checkout", async () => {
@@ -916,15 +920,19 @@ describe("SettingsPage — plano e cobrança", () => {
       ),
     );
     expect(openMock).toHaveBeenCalledWith("about:blank", "_blank");
-    expect(replaceAbaMock).toHaveBeenCalledWith(
-      "https://asaas.com/fatura/abc",
+    await waitFor(() =>
+      expect(replaceAbaMock).toHaveBeenCalledWith(
+        "https://asaas.com/fatura/abc",
+      ),
     );
     expect(
-      screen.getByText("Pagamento aberto em outra aba"),
+      await screen.findByText("Pagamento aberto em outra aba"),
     ).toBeInTheDocument();
-    expect(
-      screen.getByRole("button", { name: "Assinar plano" }),
-    ).not.toBeDisabled();
+    await waitFor(() =>
+      expect(
+        screen.getByRole("button", { name: "Assinar plano" }),
+      ).not.toBeDisabled(),
+    );
   });
 
   it("pop-up bloqueado ao assinar mostra link clicável sem repetir o checkout", async () => {
@@ -954,9 +962,11 @@ describe("SettingsPage — plano e cobrança", () => {
       ([path]) => path === "/me/subscription/checkout",
     );
     expect(chamadasCheckout).toHaveLength(1);
-    expect(
-      screen.getByRole("button", { name: "Assinar plano" }),
-    ).not.toBeDisabled();
+    await waitFor(() =>
+      expect(
+        screen.getByRole("button", { name: "Assinar plano" }),
+      ).not.toBeDisabled(),
+    );
   });
 
   it("erro no checkout fecha a aba provisória e libera o botão", async () => {
@@ -980,9 +990,11 @@ describe("SettingsPage — plano e cobrança", () => {
     expect(
       screen.queryByText("Pagamento aberto em outra aba"),
     ).not.toBeInTheDocument();
-    expect(
-      screen.getByRole("button", { name: "Assinar plano" }),
-    ).not.toBeDisabled();
+    await waitFor(() =>
+      expect(
+        screen.getByRole("button", { name: "Assinar plano" }),
+      ).not.toBeDisabled(),
+    );
   });
 
   it("escolher Pix ou boleto ao assinar envia a forma escolhida", async () => {
@@ -1165,17 +1177,21 @@ describe("SettingsPage — plano e cobrança", () => {
         },
       ),
     );
-    expect(replaceAbaMock).toHaveBeenCalledWith(
-      "https://asaas.com/fatura/abc",
+    await waitFor(() =>
+      expect(replaceAbaMock).toHaveBeenCalledWith(
+        "https://asaas.com/fatura/abc",
+      ),
     );
     // O modal fecha e o aviso de outra aba aparece nesta página.
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("dialog", {
+          name: "Assinar durante o teste gratuito",
+        }),
+      ).not.toBeInTheDocument(),
+    );
     expect(
-      screen.queryByRole("dialog", {
-        name: "Assinar durante o teste gratuito",
-      }),
-    ).not.toBeInTheDocument();
-    expect(
-      screen.getByText("Pagamento aberto em outra aba"),
+      await screen.findByText("Pagamento aberto em outra aba"),
     ).toBeInTheDocument();
   });
 
