@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import { SessionRepository } from "../repositories/sessionRepository.js";
 import { NutritionistRepository } from "../repositories/nutritionistRepository.js";
 import { SettingsRepository } from "../repositories/settingsRepository.js";
-import { ChangePasswordInput, DEFAULT_SETTINGS, NutritionistUpdate, SettingsUpdate, nomeComPrefixo, type PrefixoNome, type User } from "@salgaapp/shared";
+import { ChangePasswordInput, DEFAULT_SETTINGS, NutritionistUpdate, SettingsUpdate, nomeComPrefixo, type CadastroNutricionista, type CadastroUpdate, type PrefixoNome, type User } from "@salgaapp/shared";
 import type { AuditRecorder } from "./auditService.js";
 import { descreverAlteracoesConfiguracoes } from "./auditDetails.js";
 import { resolvePersonaOwner, comDetalhesPersona } from "./personaService.js";
@@ -236,6 +236,41 @@ export function createProfileService({
         detalhes: comDetalhesPersona(dono, nomeComPrefixo(result.nome, result.prefixoNome)),
       });
       return toUser(result);
+    },
+
+    /**
+     * Dados de cadastro do próprio dono da sessão (CPF, ano de
+     * nascimento, telefone e endereço — Configurações > Conta). Sem
+     * persona: o controller bloqueia as rotas /me/cadastro com o header
+     * de persona, como senha e logo — CPF e endereço são identidade do
+     * nutricionista, o admin não lê nem altera. Null sem sessão.
+     */
+    async getCadastro(sessionId: string): Promise<CadastroNutricionista | null> {
+      const nutritionistId = await sessions.findSessionOwner(sessionId);
+      if (!nutritionistId) return null;
+      return nutritionists.findCadastro(nutritionistId);
+    },
+
+    /**
+     * Atualiza os dados de cadastro do dono da sessão. A auditoria
+     * registra só que houve atualização — nunca os valores (CPF não vai
+     * para log nem auditoria). Null sem sessão.
+     */
+    async updateCadastro(
+      sessionId: string,
+      data: CadastroUpdate,
+    ): Promise<CadastroNutricionista | null> {
+      const nutritionistId = await sessions.findSessionOwner(sessionId);
+      if (!nutritionistId) return null;
+      const result = await nutritionists.updateCadastro(nutritionistId, data);
+      await audit?.record({
+        nutricionistaId: nutritionistId,
+        acao: "PERFIL_ATUALIZADO",
+        entidade: "perfil",
+        entidadeId: nutritionistId,
+        detalhes: "Dados de cadastro atualizados",
+      });
+      return result;
     },
 
     /**

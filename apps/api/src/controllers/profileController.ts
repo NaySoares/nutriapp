@@ -1,5 +1,5 @@
 import type { FastifyReply, FastifyRequest } from "fastify";
-import { changePasswordSchema, nutritionistUpdateSchema, settingsUpdateSchema } from "@salgaapp/shared";
+import { cadastroUpdateSchema, changePasswordSchema, nutritionistUpdateSchema, settingsUpdateSchema } from "@salgaapp/shared";
 import { LogoUploadError, type ProfileService } from "../services/profileService.js";
 import { requireSession } from "../middleware/authenticate.js";
 import { personaAlvoId, bloquearEmPersona } from "../utils/personaHeader.js";
@@ -48,6 +48,34 @@ export function createProfileController(service: ProfileService) {
       if (!profile) return unauthorized(reply);
 
       return reply.send({ nutricionista: profile });
+    },
+
+    /**
+     * Dados de cadastro do dono da sessão (CPF, nascimento, telefone,
+     * endereço). Bloqueado em modo persona, como senha e logo: o admin
+     * não lê o CPF/endereço do nutricionista-alvo.
+     */
+    getCadastro: async (request: FastifyRequest, reply: FastifyReply) => {
+      if (bloquearEmPersona(request, reply)) return;
+      const sessionId = requireSession(request);
+      const cadastro = await service.getCadastro(sessionId);
+      if (!cadastro) return unauthorized(reply);
+      return reply.send({ cadastro });
+    },
+
+    updateCadastro: async (request: FastifyRequest, reply: FastifyReply) => {
+      if (bloquearEmPersona(request, reply)) return;
+      const sessionId = requireSession(request);
+      const input = cadastroUpdateSchema.safeParse(request.body);
+      if (!input.success) return reply.status(400).send({
+        codigo: "VALIDACAO_INVALIDA",
+        mensagem:
+          input.error.issues[0]?.message ?? "Os dados enviados são inválidos.",
+        detalhes: input.error.flatten()
+      });
+      const cadastro = await service.updateCadastro(sessionId, input.data);
+      if (!cadastro) return unauthorized(reply);
+      return reply.send({ cadastro });
     },
 
     getSettings: async (request: FastifyRequest, reply: FastifyReply) => {

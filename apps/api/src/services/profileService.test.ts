@@ -105,6 +105,31 @@ function nutritionistsMock(
       deletadoEm: null,
       restauradaEm: null,
     }),
+    findCadastro: async () => ({
+      cpf: null,
+      anoNascimento: null,
+      telefone: null,
+      enderecoCep: null,
+      enderecoRua: null,
+      enderecoNumero: null,
+      enderecoComplemento: null,
+      enderecoBairro: null,
+      enderecoCidade: null,
+      enderecoUf: null,
+    }),
+    updateCadastro: async (_id: string, data: Record<string, unknown>) => ({
+      cpf: null,
+      anoNascimento: null,
+      telefone: null,
+      enderecoCep: null,
+      enderecoRua: null,
+      enderecoNumero: null,
+      enderecoComplemento: null,
+      enderecoBairro: null,
+      enderecoCidade: null,
+      enderecoUf: null,
+      ...data,
+    }),
     updateLogoPath: async (_id: string, logoPath: string | null) => ({
       id: OWNER_ID,
       email: EMAIL,
@@ -243,6 +268,61 @@ describe("profileService.getProfile", () => {
       role: "NUTRICIONISTA",
       logoPath: null,
     });
+  });
+});
+
+describe("profileService cadastro (CPF, nascimento, telefone, endereço)", () => {
+  it("lê e atualiza os dados de cadastro do dono, sem CPF na auditoria", async () => {
+    const auditRecords: unknown[] = [];
+    const service = createProfileService({
+      sessions: sessionsMock(OWNER_ID),
+      nutritionists: nutritionistsMock(),
+      settings: settingsMock(),
+      storage: storageMock(),
+      audit: {
+        record: async (input: unknown) => {
+          auditRecords.push(input);
+        },
+      } as never,
+    });
+
+    await expect(service.getCadastro(SESSION_ID)).resolves.toMatchObject({
+      cpf: null,
+    });
+
+    const atualizado = await service.updateCadastro(SESSION_ID, {
+      cpf: "52998224725",
+      anoNascimento: 1990,
+      enderecoCidade: "Belém",
+      enderecoUf: "PA",
+    });
+    expect(atualizado).toMatchObject({
+      cpf: "52998224725",
+      anoNascimento: 1990,
+      enderecoCidade: "Belém",
+      enderecoUf: "PA",
+    });
+    // Auditoria registra a atualização, nunca os valores.
+    expect(JSON.stringify(auditRecords)).not.toContain("52998224725");
+    expect(auditRecords).toEqual([
+      expect.objectContaining({
+        acao: "PERFIL_ATUALIZADO",
+        detalhes: "Dados de cadastro atualizados",
+      }),
+    ]);
+  });
+
+  it("responde null sem dono da sessão", async () => {
+    const service = createProfileService({
+      sessions: sessionsMock(null),
+      nutritionists: nutritionistsMock(),
+      settings: settingsMock(),
+      storage: storageMock(),
+    });
+    await expect(service.getCadastro(SESSION_ID)).resolves.toBeNull();
+    await expect(
+      service.updateCadastro(SESSION_ID, { cpf: "52998224725" }),
+    ).resolves.toBeNull();
   });
 });
 

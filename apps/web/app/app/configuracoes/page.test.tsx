@@ -773,6 +773,21 @@ describe("SettingsPage — plano e cobrança", () => {
     apiMock.apiRequest.mockImplementation(
       async (path: string, options?: { method?: string }) => {
         if (path === "/me/settings") return { configuracoes: settings };
+        if (path === "/me/cadastro")
+          return {
+            cadastro: {
+              cpf: "52998224725",
+              anoNascimento: 1990,
+              telefone: null,
+              enderecoCep: null,
+              enderecoRua: null,
+              enderecoNumero: null,
+              enderecoComplemento: null,
+              enderecoBairro: null,
+              enderecoCidade: null,
+              enderecoUf: null,
+            },
+          };
         if (path === "/me/subscription")
           return subscriptionResponse(assinatura ?? semPlano);
         if (path === "/me/subscription/checkout" && options?.method === "POST")
@@ -1387,6 +1402,168 @@ describe("SettingsPage — prefixo do nome (Dr./Dra.)", () => {
         method: "PATCH",
         data: { nome: "Ana Souza", prefixoNome: null, crn: "12345" },
       }),
+    );
+  });
+});
+
+describe("SettingsPage — dados de cadastro (CPF, nascimento, endereço)", () => {
+  const cadastroVazio = {
+    cpf: null,
+    anoNascimento: null,
+    telefone: null,
+    enderecoCep: null,
+    enderecoRua: null,
+    enderecoNumero: null,
+    enderecoComplemento: null,
+    enderecoBairro: null,
+    enderecoCidade: null,
+    enderecoUf: null,
+  };
+
+  function mockApi(cadastro: Record<string, unknown>) {
+    apiMock.apiRequest.mockImplementation(
+      async (
+        path: string,
+        options?: { method?: string; data?: Record<string, unknown> },
+      ) => {
+        if (path === "/me/settings") return { configuracoes: settings };
+        if (path === "/me/cadastro" && options?.method === "PATCH") {
+          return { cadastro: { ...cadastro, ...options.data } };
+        }
+        if (path === "/me/cadastro") return { cadastro };
+        if (path === "/me" && options?.method === "PATCH") {
+          return { nutricionista: user };
+        }
+        if (path === "/me/subscription") {
+          return {
+            assinatura: {
+              planoId: null,
+              planoNome: null,
+              status: "sem_plano",
+              tipoPlano: null,
+              inicioEm: null,
+              renovacaoEm: null,
+              cancelamentoAgendado: false,
+              cobrancaConfigurada: true,
+              trialInicioEm: null,
+              trialFimEm: null,
+              testeExpirado: false,
+              proximaFormaPagamento: null,
+              proximaCobranca: null,
+              cobrancas: [],
+            },
+            planos: PLANOS_ASSINATURA.map(
+              ({ id, nome, descricao, recursos, preco }) => ({
+                id,
+                nome,
+                descricao,
+                recursos,
+                preco,
+              }),
+            ),
+          };
+        }
+        throw new Error(`rota não mockada: ${path}`);
+      },
+    );
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    useAuthStore.setState({ user, isAuthenticated: true });
+    mockApi(cadastroVazio);
+  });
+
+  async function openContaTab() {
+    renderPage();
+    await waitForLoaded();
+    fireEvent.click(screen.getByRole("button", { name: /Conta/ }));
+    await waitFor(() =>
+      expect(screen.getByText("Dados de cadastro")).toBeInTheDocument(),
+    );
+  }
+
+  it("mostra os campos com máscara e salva CPF/endereço só com dígitos", async () => {
+    await openContaTab();
+
+    const cpf = screen.getByLabelText("CPF");
+    fireEvent.change(cpf, { target: { value: "52998224725" } });
+    expect(cpf).toHaveValue("529.982.247-25");
+    fireEvent.change(screen.getByLabelText("Ano de nascimento"), {
+      target: { value: "1990" },
+    });
+    fireEvent.change(screen.getByLabelText("CEP"), {
+      target: { value: "66000000" },
+    });
+    expect(screen.getByLabelText("CEP")).toHaveValue("66000-000");
+    fireEvent.change(screen.getByLabelText("Cidade"), {
+      target: { value: "Belém" },
+    });
+    fireEvent.change(screen.getByLabelText("UF"), {
+      target: { value: "PA" },
+    });
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Salvar dados da conta" }),
+    );
+    await waitFor(() =>
+      expect(apiMock.apiRequest).toHaveBeenCalledWith(
+        "/me/cadastro",
+        expect.objectContaining({
+          method: "PATCH",
+          data: expect.objectContaining({
+            cpf: "52998224725",
+            anoNascimento: 1990,
+            enderecoCep: "66000000",
+            enderecoCidade: "Belém",
+            enderecoUf: "PA",
+          }),
+        }),
+      ),
+    );
+  });
+
+  it("CPF inválido avisa e não salva", async () => {
+    await openContaTab();
+    fireEvent.change(screen.getByLabelText("CPF"), {
+      target: { value: "11111111111" },
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: "Salvar dados da conta" }),
+    );
+    const { toast } = await import("sonner");
+    expect(toast.error).toHaveBeenCalledWith("Informe um CPF válido.");
+    expect(
+      apiMock.apiRequest.mock.calls.some(
+        (call) =>
+          call[0] === "/me/cadastro" &&
+          (call[1] as { method?: string })?.method === "PATCH",
+      ),
+    ).toBe(false);
+  });
+
+  it("sem CPF, a aba Plano avisa, o botão de assinar é verde e o clique leva à Conta", async () => {
+    renderPage();
+    await waitForLoaded();
+    fireEvent.click(screen.getByRole("button", { name: /Plano/ }));
+    await waitFor(() =>
+      expect(
+        screen.getByText("Falta cadastrar seu CPF para assinar"),
+      ).toBeInTheDocument(),
+    );
+
+    const assinar = screen.getByRole("button", { name: "Assinar plano" });
+    expect(assinar.className).toContain("btn-primary");
+
+    fireEvent.click(assinar);
+    // Não abre checkout: leva para a aba Conta para cadastrar o CPF.
+    expect(
+      apiMock.apiRequest.mock.calls.some(
+        (call) => call[0] === "/me/subscription/checkout",
+      ),
+    ).toBe(false);
+    await waitFor(() =>
+      expect(screen.getByText("Dados de cadastro")).toBeInTheDocument(),
     );
   });
 });

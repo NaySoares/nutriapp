@@ -14,14 +14,17 @@ import { somenteLeituraRestaurada } from "../services/contaEstadoAssinatura.js";
  * bloqueada aqui.
  *
  * Allowlist de mutações que continuam liberadas: assinar/pagar
- * (checkout, portal e forma de pagamento), trocar a senha, encerrar
- * outras sessões, pedir troca de e-mail e deletar a conta de novo —
- * nada disso cria/edita dado do consultório.
+ * (checkout, portal e forma de pagamento), cadastrar o CPF/endereço
+ * para conseguir assinar (/me/cadastro — sem CPF o Asaas recusa a
+ * cobrança), trocar a senha, encerrar outras sessões, pedir troca de
+ * e-mail e deletar a conta de novo — nada disso cria/edita dado do
+ * consultório.
  */
 const MUTACOES_LIBERADAS = [
   "/me/subscription/checkout",
   "/me/subscription/portal",
   "/me/subscription/metodo-pagamento",
+  "/me/cadastro",
   "/me/password",
   "/me/sessions/revoke-others",
   "/me/email/change-request",

@@ -44,12 +44,20 @@ import {
   avaliarSenhaNova,
   mensagemSenhaFraca,
   nomeComPrefixo,
+  cadastroResponseSchema,
+  cpfValido,
+  formatarCep,
+  formatarCpf,
+  formatarTelefone,
+  somenteDigitosCadastro,
+  UFS,
   deletarContaResponseSchema,
   metodoPagamentoResponseSchema,
   SENHA_REGRA_TEXTO,
   parseFoodCsv,
   settingsResponseSchema,
   type Assinatura,
+  type CadastroNutricionista,
   type CsvImportRow,
   type FoodImportSummary,
   type FormaPagamentoAssinatura,
@@ -73,7 +81,7 @@ type TabName =
 const TABS_MINHAS: { name: TabName; icon: typeof SlidersHorizontal; desc: string }[] = [
   { name: 'Consultório', icon: SlidersHorizontal, desc: 'Valores, expediente e agenda' },
   { name: 'Cálculos', icon: Calculator, desc: 'Fórmula e fatores de atividade' },
-  { name: 'Conta', icon: LockKeyhole, desc: 'Nome, CRN e senha' },
+  { name: 'Conta', icon: LockKeyhole, desc: 'Nome, CRN, cadastro e senha' },
   { name: 'Plano', icon: CreditCard, desc: 'Plano ativo e cobrança' },
   { name: 'Lembretes', icon: Bell, desc: 'Avisos de consulta, retorno e fechamento' },
 ];
@@ -296,7 +304,15 @@ function CatalogoPlanos({
               {!emPersona && (
                 <button
                   type="button"
-                  className="mt-4 w-full rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2.5 text-[11px] font-semibold text-[var(--ink-soft)] disabled:cursor-not-allowed disabled:opacity-50"
+                  // Assinar é a ação principal da aba: botão verde de
+                  // destaque (btn-primary, verde do tema #287653).
+                  // "Plano atual" não é ação de assinar e fica neutro;
+                  // desabilitado/carregando mantêm a opacidade padrão.
+                  className={
+                    isCurrent
+                      ? 'mt-4 w-full rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2.5 text-[11px] font-semibold text-[var(--ink-soft)] disabled:cursor-not-allowed disabled:opacity-50'
+                      : 'btn-primary mt-4 w-full disabled:cursor-not-allowed disabled:opacity-50'
+                  }
                   onClick={() => void onCheckout(plano.id)}
                   disabled={
                     assinatura === null ||
@@ -377,6 +393,77 @@ function BannerPlanoAtual({ assinatura }: { assinatura: Assinatura }) {
   );
 }
 
+/**
+ * Formulário dos dados de cadastro (aba Conta): tudo texto, com máscara
+ * no CPF/CEP/telefone. O que está salvo vem de GET /me/cadastro (só
+ * dígitos); o payload do PATCH volta a só dígitos, e campo vazio vira
+ * null (limpa). CPF/endereço não vêm no perfil (GET /me) de propósito:
+ * não circulam em toda tela nem em modo persona.
+ */
+type CadastroForm = {
+  cpf: string;
+  anoNascimento: string;
+  telefone: string;
+  enderecoCep: string;
+  enderecoRua: string;
+  enderecoNumero: string;
+  enderecoComplemento: string;
+  enderecoBairro: string;
+  enderecoCidade: string;
+  enderecoUf: string;
+};
+
+const CADASTRO_VAZIO: CadastroForm = {
+  cpf: '',
+  anoNascimento: '',
+  telefone: '',
+  enderecoCep: '',
+  enderecoRua: '',
+  enderecoNumero: '',
+  enderecoComplemento: '',
+  enderecoBairro: '',
+  enderecoCidade: '',
+  enderecoUf: '',
+};
+
+function cadastroParaForm(cadastro: CadastroNutricionista): CadastroForm {
+  return {
+    cpf: cadastro.cpf ? formatarCpf(cadastro.cpf) : '',
+    anoNascimento: cadastro.anoNascimento
+      ? String(cadastro.anoNascimento)
+      : '',
+    telefone: cadastro.telefone ? formatarTelefone(cadastro.telefone) : '',
+    enderecoCep: cadastro.enderecoCep
+      ? formatarCep(cadastro.enderecoCep)
+      : '',
+    enderecoRua: cadastro.enderecoRua ?? '',
+    enderecoNumero: cadastro.enderecoNumero ?? '',
+    enderecoComplemento: cadastro.enderecoComplemento ?? '',
+    enderecoBairro: cadastro.enderecoBairro ?? '',
+    enderecoCidade: cadastro.enderecoCidade ?? '',
+    enderecoUf: cadastro.enderecoUf ?? '',
+  };
+}
+
+function cadastroParaPayload(form: CadastroForm) {
+  const texto = (valor: string) => valor.trim() || null;
+  const digitos = (valor: string) => somenteDigitosCadastro(valor) || null;
+  return {
+    cpf: digitos(form.cpf),
+    anoNascimento: form.anoNascimento.trim()
+      ? Number(form.anoNascimento)
+      : null,
+    telefone: digitos(form.telefone),
+    enderecoCep: digitos(form.enderecoCep),
+    enderecoRua: texto(form.enderecoRua),
+    enderecoNumero: texto(form.enderecoNumero),
+    enderecoComplemento: texto(form.enderecoComplemento),
+    enderecoBairro: texto(form.enderecoBairro),
+    enderecoCidade: texto(form.enderecoCidade),
+    enderecoUf: texto(form.enderecoUf),
+  };
+}
+
 function SettingsPageContent() {
   const [activeTab, setActiveTab] = useState<TabName>('Consultório');
   const [loading, setLoading] = useState(true);
@@ -440,6 +527,14 @@ function SettingsPageContent() {
   const [savedPrefixoNome, setSavedPrefixoNome] =
     useState<PrefixoNome | null>(null);
   const [savedCrn, setSavedCrn] = useState('');
+  // Dados de cadastro (CPF, nascimento, telefone, endereço): carregados
+  // à parte, de GET /me/cadastro, e só fora de persona — em persona
+  // nada é buscado e o bloco mostra só o aviso (o admin não lê CPF do alvo).
+  const [cadastro, setCadastro] = useState<CadastroForm>(CADASTRO_VAZIO);
+  const [savedCadastro, setSavedCadastro] =
+    useState<CadastroForm>(CADASTRO_VAZIO);
+  const [cadastroCarregado, setCadastroCarregado] = useState(false);
+  const [cadastroErro, setCadastroErro] = useState(false);
   const [pendingTab, setPendingTab] = useState<TabName | null>(null);
 
   const [csvRows, setCsvRows] = useState<CsvImportRow[]>([]);
@@ -554,6 +649,35 @@ function SettingsPageContent() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [persona?.nutricionistaId]);
 
+  // Dados de cadastro (aba Conta e pré-requisito do checkout na aba
+  // Plano). Falha aqui não trava o restante: o bloco mostra o erro com
+  // botão para tentar de novo, e assinar continua possível de tentar —
+  // a API recusa sem CPF com a mesma mensagem.
+  async function carregarCadastro() {
+    if (persona) return;
+    try {
+      const { cadastro: dados } = await apiRequest('/me/cadastro', {
+        schema: cadastroResponseSchema,
+      });
+      const form = cadastroParaForm(dados);
+      setCadastro(form);
+      setSavedCadastro(form);
+      setCadastroCarregado(true);
+      setCadastroErro(false);
+    } catch {
+      setCadastroErro(true);
+    }
+  }
+
+  useEffect(() => {
+    setCadastroCarregado(false);
+    setCadastroErro(false);
+    setCadastro(CADASTRO_VAZIO);
+    setSavedCadastro(CADASTRO_VAZIO);
+    void carregarCadastro();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [persona?.nutricionistaId]);
+
   // Plano ativo e catálogo de planos (aba Plano). A resposta é validada
   // por parsearRespostaAssinatura, que aceita o contrato atual (#85)
   // e o anterior: contra uma API que ainda serve o contrato antigo, a
@@ -596,6 +720,18 @@ function SettingsPageContent() {
     planoId: PlanoAssinatura['id'],
     confirmarInicioImediato = false,
   ) {
+    // Sem CPF cadastrado não há checkout: a cobrança exige o CPF e a
+    // API recusaria. Leva direto para a aba Conta, onde ele é
+    // cadastrado, em vez de deixar o erro do pagamento aparecer. Só
+    // com o cadastro carregado — sem ele, quem decide é a API.
+    if (cadastroCarregado && !somenteDigitosCadastro(savedCadastro.cpf)) {
+      setConfirmarAssinaturaPlanoId(null);
+      toast.error(
+        'Para assinar, cadastre seu CPF em Configurações > Conta, no bloco Dados de cadastro.',
+      );
+      setActiveTab('Conta');
+      return;
+    }
     if (assinatura?.status === 'teste' && !confirmarInicioImediato) {
       setConfirmarAssinaturaPlanoId(planoId);
       return;
@@ -619,6 +755,16 @@ function SettingsPageContent() {
           : 'Não foi possível abrir a página de pagamento.',
       );
       setPlanoAction(null);
+      // A API recusou por falta de CPF (cadastro não carregou aqui):
+      // mesmo caminho do pré-cheque, direto para a aba Conta.
+      const codigo =
+        reason instanceof ApiError
+          ? (reason.payload as { codigo?: string } | undefined)?.codigo
+          : undefined;
+      if (codigo === 'CPF_NAO_CADASTRADO') {
+        setConfirmarAssinaturaPlanoId(null);
+        setActiveTab('Conta');
+      }
     }
   }
 
@@ -685,6 +831,8 @@ function SettingsPageContent() {
       nome !== savedNome ||
       prefixoNome !== savedPrefixoNome ||
       crn !== savedCrn ||
+      (cadastroCarregado &&
+        JSON.stringify(cadastro) !== JSON.stringify(savedCadastro)) ||
       senhaAtual !== '' ||
       senhaNova !== '' ||
       senhaConfirmacao !== '' ||
@@ -764,6 +912,7 @@ function SettingsPageContent() {
     setNome(savedNome);
     setPrefixoNome(savedPrefixoNome);
     setCrn(savedCrn);
+    setCadastro(savedCadastro);
     setSenhaAtual('');
     setSenhaNova('');
     setSenhaConfirmacao('');
@@ -835,6 +984,42 @@ function SettingsPageContent() {
       toast.error('Informe o seu nome.');
       return;
     }
+    // Validação dos dados de cadastro antes de qualquer loading: campo
+    // preenchido errado avisa aqui, sem travar o botão em "Salvando...".
+    // Campo vazio é válido (todos são opcionais; só o CPF é exigido
+    // para assinar, na aba Plano).
+    if (!persona && cadastroCarregado) {
+      if (cadastro.cpf.trim() && !cpfValido(cadastro.cpf)) {
+        toast.error('Informe um CPF válido.');
+        return;
+      }
+      const ano = Number(cadastro.anoNascimento);
+      if (
+        cadastro.anoNascimento.trim() &&
+        (!/^\d{4}$/.test(cadastro.anoNascimento.trim()) ||
+          ano < 1900 ||
+          ano > new Date().getFullYear())
+      ) {
+        toast.error('Informe um ano de nascimento válido.');
+        return;
+      }
+      const telefoneDigitos = somenteDigitosCadastro(cadastro.telefone);
+      if (
+        cadastro.telefone.trim() &&
+        telefoneDigitos.length !== 10 &&
+        telefoneDigitos.length !== 11
+      ) {
+        toast.error('Informe um telefone válido, com DDD.');
+        return;
+      }
+      if (
+        cadastro.enderecoCep.trim() &&
+        somenteDigitosCadastro(cadastro.enderecoCep).length !== 8
+      ) {
+        toast.error('Informe um CEP válido.');
+        return;
+      }
+    }
     if (
       !(await confirmarAcaoEmPersona(
         "Estes dados mudam os dados desse nutricionista",
@@ -862,6 +1047,20 @@ function SettingsPageContent() {
       setPrefixoNome(response.nutricionista.prefixoNome ?? null);
       setSavedPrefixoNome(response.nutricionista.prefixoNome ?? null);
       setSavedCrn(somenteDigitos(response.nutricionista.crn ?? ''));
+      // Dados de cadastro salvam junto, no mesmo botão — só fora de
+      // persona e só com o cadastro carregado (sem carregar, salvar
+      // apagaria o que já está gravado). Se esta parte falhar, o erro
+      // aparece e o formulário continua com o que foi digitado.
+      if (!persona && cadastroCarregado) {
+        const { cadastro: salvo } = await apiRequest('/me/cadastro', {
+          method: 'PATCH',
+          data: cadastroParaPayload(cadastro),
+          schema: cadastroResponseSchema,
+        });
+        const form = cadastroParaForm(salvo);
+        setCadastro(form);
+        setSavedCadastro(form);
+      }
       toast.success('Dados da conta atualizados.');
     } catch (reason) {
       toast.error(
@@ -1825,6 +2024,219 @@ function SettingsPageContent() {
                           )}
                         </div>
                       </div>
+                      <div className="py-5">
+                        <div className="text-[12px] font-semibold text-[var(--ink)]">
+                          Dados de cadastro
+                        </div>
+                        <p className="mt-1 text-[11px] leading-5 text-[var(--muted)]">
+                          Usados na cobrança da assinatura. O CPF é
+                          obrigatório para assinar; ano de nascimento,
+                          telefone e endereço são opcionais.
+                        </p>
+                        {persona ? (
+                          <p className="mt-3 text-[11px] text-[var(--muted)]">
+                            CPF, telefone e endereço só o próprio
+                            nutricionista vê e altera — em modo persona
+                            estes dados não aparecem.
+                          </p>
+                        ) : cadastroErro && !cadastroCarregado ? (
+                          <div className="mt-3 flex flex-wrap items-center gap-3">
+                            <span className="text-[11px] text-[var(--red-text)]">
+                              Não foi possível carregar os dados de
+                              cadastro.
+                            </span>
+                            <button
+                              type="button"
+                              className="btn-secondary disabled:cursor-not-allowed disabled:opacity-50"
+                              onClick={() => void carregarCadastro()}
+                            >
+                              Tentar de novo
+                            </button>
+                          </div>
+                        ) : (
+                          <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
+                            <label className="block text-[11px] font-semibold text-[var(--ink-soft)]">
+                              CPF
+                              <input
+                                type="text"
+                                inputMode="numeric"
+                                autoComplete="off"
+                                value={cadastro.cpf}
+                                disabled={!cadastroCarregado}
+                                onChange={(e) =>
+                                  setCadastro((atual) => ({
+                                    ...atual,
+                                    cpf: formatarCpf(e.target.value),
+                                  }))
+                                }
+                                placeholder="000.000.000-00"
+                                className="mt-1.5 w-full rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2.5 text-[11px] font-normal text-[var(--ink-soft)] disabled:opacity-50"
+                              />
+                            </label>
+                            <label className="block text-[11px] font-semibold text-[var(--ink-soft)]">
+                              Ano de nascimento
+                              <input
+                                type="text"
+                                inputMode="numeric"
+                                maxLength={4}
+                                value={cadastro.anoNascimento}
+                                disabled={!cadastroCarregado}
+                                onChange={(e) =>
+                                  setCadastro((atual) => ({
+                                    ...atual,
+                                    anoNascimento:
+                                      somenteDigitosCadastro(
+                                        e.target.value,
+                                      ).slice(0, 4),
+                                  }))
+                                }
+                                placeholder="Ex.: 1990"
+                                className="mt-1.5 w-full rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2.5 text-[11px] font-normal text-[var(--ink-soft)] disabled:opacity-50"
+                              />
+                            </label>
+                            <label className="block text-[11px] font-semibold text-[var(--ink-soft)]">
+                              Telefone
+                              <input
+                                type="tel"
+                                inputMode="numeric"
+                                autoComplete="tel"
+                                value={cadastro.telefone}
+                                disabled={!cadastroCarregado}
+                                onChange={(e) =>
+                                  setCadastro((atual) => ({
+                                    ...atual,
+                                    telefone: formatarTelefone(
+                                      e.target.value,
+                                    ),
+                                  }))
+                                }
+                                placeholder="(00) 00000-0000"
+                                className="mt-1.5 w-full rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2.5 text-[11px] font-normal text-[var(--ink-soft)] disabled:opacity-50"
+                              />
+                            </label>
+                            <label className="block text-[11px] font-semibold text-[var(--ink-soft)]">
+                              CEP
+                              <input
+                                type="text"
+                                inputMode="numeric"
+                                autoComplete="postal-code"
+                                value={cadastro.enderecoCep}
+                                disabled={!cadastroCarregado}
+                                onChange={(e) =>
+                                  setCadastro((atual) => ({
+                                    ...atual,
+                                    enderecoCep: formatarCep(e.target.value),
+                                  }))
+                                }
+                                placeholder="00000-000"
+                                className="mt-1.5 w-full rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2.5 text-[11px] font-normal text-[var(--ink-soft)] disabled:opacity-50"
+                              />
+                            </label>
+                            <label className="block text-[11px] font-semibold text-[var(--ink-soft)] sm:col-span-2">
+                              Rua
+                              <input
+                                type="text"
+                                autoComplete="street-address"
+                                value={cadastro.enderecoRua}
+                                disabled={!cadastroCarregado}
+                                onChange={(e) =>
+                                  setCadastro((atual) => ({
+                                    ...atual,
+                                    enderecoRua: e.target.value,
+                                  }))
+                                }
+                                placeholder="Ex.: Av. Nazaré"
+                                className="mt-1.5 w-full rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2.5 text-[11px] font-normal text-[var(--ink-soft)] disabled:opacity-50"
+                              />
+                            </label>
+                            <label className="block text-[11px] font-semibold text-[var(--ink-soft)]">
+                              Número
+                              <input
+                                type="text"
+                                value={cadastro.enderecoNumero}
+                                disabled={!cadastroCarregado}
+                                onChange={(e) =>
+                                  setCadastro((atual) => ({
+                                    ...atual,
+                                    enderecoNumero: e.target.value,
+                                  }))
+                                }
+                                placeholder="Ex.: 123"
+                                className="mt-1.5 w-full rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2.5 text-[11px] font-normal text-[var(--ink-soft)] disabled:opacity-50"
+                              />
+                            </label>
+                            <label className="block text-[11px] font-semibold text-[var(--ink-soft)]">
+                              Complemento
+                              <input
+                                type="text"
+                                value={cadastro.enderecoComplemento}
+                                disabled={!cadastroCarregado}
+                                onChange={(e) =>
+                                  setCadastro((atual) => ({
+                                    ...atual,
+                                    enderecoComplemento: e.target.value,
+                                  }))
+                                }
+                                placeholder="Ex.: Sala 4"
+                                className="mt-1.5 w-full rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2.5 text-[11px] font-normal text-[var(--ink-soft)] disabled:opacity-50"
+                              />
+                            </label>
+                            <label className="block text-[11px] font-semibold text-[var(--ink-soft)]">
+                              Bairro
+                              <input
+                                type="text"
+                                value={cadastro.enderecoBairro}
+                                disabled={!cadastroCarregado}
+                                onChange={(e) =>
+                                  setCadastro((atual) => ({
+                                    ...atual,
+                                    enderecoBairro: e.target.value,
+                                  }))
+                                }
+                                className="mt-1.5 w-full rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2.5 text-[11px] font-normal text-[var(--ink-soft)] disabled:opacity-50"
+                              />
+                            </label>
+                            <label className="block text-[11px] font-semibold text-[var(--ink-soft)]">
+                              Cidade
+                              <input
+                                type="text"
+                                autoComplete="address-level2"
+                                value={cadastro.enderecoCidade}
+                                disabled={!cadastroCarregado}
+                                onChange={(e) =>
+                                  setCadastro((atual) => ({
+                                    ...atual,
+                                    enderecoCidade: e.target.value,
+                                  }))
+                                }
+                                className="mt-1.5 w-full rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2.5 text-[11px] font-normal text-[var(--ink-soft)] disabled:opacity-50"
+                              />
+                            </label>
+                            <label className="block text-[11px] font-semibold text-[var(--ink-soft)]">
+                              UF
+                              <select
+                                aria-label="UF"
+                                value={cadastro.enderecoUf}
+                                disabled={!cadastroCarregado}
+                                onChange={(e) =>
+                                  setCadastro((atual) => ({
+                                    ...atual,
+                                    enderecoUf: e.target.value,
+                                  }))
+                                }
+                                className="mt-1.5 w-full rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2.5 text-[11px] font-normal text-[var(--ink-soft)] disabled:opacity-50"
+                              >
+                                <option value="">Selecione</option>
+                                {UFS.map((uf) => (
+                                  <option key={uf} value={uf}>
+                                    {uf}
+                                  </option>
+                                ))}
+                              </select>
+                            </label>
+                          </div>
+                        )}
+                      </div>
                       <div className="flex justify-end py-4">
                         <button
                           className="btn-primary disabled:cursor-not-allowed disabled:opacity-50"
@@ -2286,6 +2698,41 @@ function SettingsPageContent() {
                               )}
                             </div>
                           )}
+                          {!persona &&
+                            cadastroCarregado &&
+                            !somenteDigitosCadastro(savedCadastro.cpf) &&
+                            assinatura.tipoPlano !== 'vip' &&
+                            assinatura.status !== 'ativa' &&
+                            assinatura.status !== 'inadimplente' && (
+                              <div className="py-5">
+                                <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--line)] bg-[var(--amber-soft)] p-4">
+                                  <div className="flex items-start gap-2">
+                                    <CircleAlert
+                                      size={15}
+                                      className="mt-0.5 shrink-0 text-[var(--amber-text)]"
+                                    />
+                                    <div>
+                                      <div className="text-[12px] font-semibold text-[var(--ink)]">
+                                        Falta cadastrar seu CPF para assinar
+                                      </div>
+                                      <p className="mt-1 text-[11px] leading-5 text-[var(--ink-soft)]">
+                                        A cobrança exige o CPF. Cadastre em
+                                        Configurações &gt; Conta, no bloco
+                                        Dados de cadastro, e volte aqui para
+                                        assinar.
+                                      </p>
+                                    </div>
+                                  </div>
+                                  <button
+                                    type="button"
+                                    className="btn-primary shrink-0"
+                                    onClick={() => setActiveTab('Conta')}
+                                  >
+                                    Cadastrar CPF
+                                  </button>
+                                </div>
+                              </div>
+                            )}
                           {assinatura.tipoPlano === 'vip' ? (
                             <BannerPlanoAtual assinatura={assinatura} />
                           ) : assinatura.tipoPlano === 'teste' ? (

@@ -62,3 +62,74 @@ describe("prefixoNomeSchema / nutritionistUpdateSchema", () => {
     ).toBe(false);
   });
 });
+
+import {
+  cpfValido,
+  formatarCep,
+  formatarCpf,
+  formatarTelefone,
+} from "./helpers";
+import { cadastroUpdateSchema } from "./schemas";
+
+describe("cpfValido / formatarCpf", () => {
+  it("aceita CPF válido com e sem máscara", () => {
+    expect(cpfValido("529.982.247-25")).toBe(true);
+    expect(cpfValido("52998224725")).toBe(true);
+  });
+
+  it("recusa dígito verificador errado, repetido e tamanho errado", () => {
+    expect(cpfValido("529.982.247-24")).toBe(false);
+    expect(cpfValido("111.111.111-11")).toBe(false);
+    expect(cpfValido("5299822472")).toBe(false);
+    expect(cpfValido("")).toBe(false);
+  });
+
+  it("formata a máscara conforme digita", () => {
+    expect(formatarCpf("")).toBe("");
+    expect(formatarCpf("529")).toBe("529");
+    expect(formatarCpf("5299")).toBe("529.9");
+    expect(formatarCpf("52998224725")).toBe("529.982.247-25");
+    expect(formatarCpf("529.982.247-25999")).toBe("529.982.247-25");
+  });
+
+  it("formata CEP e telefone", () => {
+    expect(formatarCep("66000000")).toBe("66000-000");
+    expect(formatarCep("6600")).toBe("6600");
+    expect(formatarTelefone("91988881001")).toBe("(91) 98888-1001");
+    expect(formatarTelefone("9132221001")).toBe("(91) 3222-1001");
+  });
+});
+
+describe("cadastroUpdateSchema", () => {
+  it("normaliza CPF, CEP e telefone para só dígitos", () => {
+    expect(
+      cadastroUpdateSchema.parse({
+        cpf: "529.982.247-25",
+        enderecoCep: "66000-000",
+        telefone: "(91) 98888-1001",
+        enderecoUf: "pa",
+        anoNascimento: 1990,
+      }),
+    ).toEqual({
+      cpf: "52998224725",
+      enderecoCep: "66000000",
+      telefone: "91988881001",
+      enderecoUf: "PA",
+      anoNascimento: 1990,
+    });
+  });
+
+  it("aceita null para limpar e recusa valores inválidos", () => {
+    expect(cadastroUpdateSchema.parse({ cpf: null })).toEqual({ cpf: null });
+    expect(cadastroUpdateSchema.safeParse({ cpf: "111.111.111-11" }).success).toBe(false);
+    expect(cadastroUpdateSchema.safeParse({ enderecoCep: "6600" }).success).toBe(false);
+    expect(cadastroUpdateSchema.safeParse({ enderecoUf: "XX" }).success).toBe(false);
+    expect(cadastroUpdateSchema.safeParse({ anoNascimento: 1800 }).success).toBe(false);
+    expect(
+      cadastroUpdateSchema.safeParse({
+        anoNascimento: new Date().getFullYear() + 1,
+      }).success,
+    ).toBe(false);
+    expect(cadastroUpdateSchema.safeParse({}).success).toBe(false);
+  });
+});

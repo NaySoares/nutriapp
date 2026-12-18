@@ -290,9 +290,12 @@ export function createSubscriptionService({
     /**
      * Cria a assinatura no gateway (Pix, cobrança mensal) e devolve a
      * URL da primeira cobrança para o nutricionista pagar. O cliente
-     * do gateway é criado quando ainda não existe (nome e e-mail do
-     * perfil) e reutilizado depois. Sem Pix Automático: o Pix é o QR
-     * comum de cada ciclo — decisão do usuário, ver docs/decisoes.md.
+     * do gateway é criado quando ainda não existe (nome/e-mail do
+     * perfil + CPF/telefone/endereço dos dados de cadastro) e
+     * atualizado com o cadastro atual quando já existe. Sem CPF
+     * cadastrado recusa antes de chamar o gateway (o Asaas exige
+     * `cpfCnpj`), com mensagem apontando para Configurações > Conta.
+     * Sem Pix Automático: o Pix é o QR comum de cada ciclo — decisão do usuário, ver docs/decisoes.md.
      * Um teste ativo vira assinatura paga (as datas do teste são
      * limpas), mas só com `confirmarInicioImediato`: assinar
      * substitui o teste — a assinatura paga começa já e os dias
@@ -343,28 +346,49 @@ export function createSubscriptionService({
           mensagem: `Você ainda tem ${diasRestantes} dia${diasRestantes === 1 ? "" : "s"} de teste gratuito. Assinar agora substitui o teste: a assinatura paga começa já e os dias restantes não são somados. Confirme para iniciar a assinatura agora.`,
         };
       }
-      let customerName: string | null = null;
-      let customerEmail: string | null = null;
-      if (!row?.asaasCustomerId) {
-        const profile = nutritionists
-          ? await nutritionists.findProfile(nutritionistId)
-          : null;
-        if (!profile) {
-          return {
-            success: false,
-            reason: "GATEWAY_ERRO",
-            mensagem:
-              "Não foi possível identificar o nutricionista para criar a cobrança.",
-          };
-        }
-        customerName = profile.nome;
-        customerEmail = profile.email;
+      // CPF é pré-requisito para assinar: o Asaas exige `cpfCnpj` na
+      // criação do cliente e recusa a cobrança sem ele. Sem CPF no
+      // cadastro, recusa aqui com o caminho para cadastrar — nunca o
+      // erro cru do gateway. Vale mesmo com cliente já criado no
+      // Asaas: o cadastro é a fonte dos dados da cobrança.
+      const profile = nutritionists
+        ? await nutritionists.findProfile(nutritionistId)
+        : null;
+      const cadastro = nutritionists
+        ? await nutritionists.findCadastro(nutritionistId)
+        : null;
+      if (!profile) {
+        return {
+          success: false,
+          reason: "GATEWAY_ERRO",
+          mensagem:
+            "Não foi possível identificar o nutricionista para criar a cobrança.",
+        };
+      }
+      if (!cadastro?.cpf) {
+        return {
+          success: false,
+          reason: "CPF_NAO_CADASTRADO",
+          mensagem:
+            "Para assinar, cadastre seu CPF em Configurações > Conta, no bloco Dados de cadastro. Depois volte aqui e assine de novo.",
+        };
       }
       try {
         const { url, subscription } = await gateway.createCheckoutSession({
           customerId: row?.asaasCustomerId ?? null,
-          customerName,
-          customerEmail,
+          customer: {
+            nome: profile.nome,
+            email: profile.email,
+            cpf: cadastro.cpf,
+            telefone: cadastro.telefone,
+            enderecoCep: cadastro.enderecoCep,
+            enderecoRua: cadastro.enderecoRua,
+            enderecoNumero: cadastro.enderecoNumero,
+            enderecoComplemento: cadastro.enderecoComplemento,
+            enderecoBairro: cadastro.enderecoBairro,
+            enderecoCidade: cadastro.enderecoCidade,
+            enderecoUf: cadastro.enderecoUf,
+          },
           value: plano.valorMensal,
           nutricionistaId: nutritionistId,
         });

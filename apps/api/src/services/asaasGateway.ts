@@ -37,6 +37,27 @@ export function readAsaasConfig(
   };
 }
 
+/**
+ * Dados do cliente no Asaas, vindos do perfil + dados de cadastro
+ * (Configurações > Conta). `cpf` é obrigatório: o Asaas exige
+ * `cpfCnpj` para criar o cliente e recusa a cobrança sem ele — o
+ * checkout barra antes, com mensagem apontando para a aba Conta.
+ * Telefone e endereço são opcionais e só vão quando preenchidos.
+ */
+export type AsaasCustomerData = {
+  nome: string;
+  email: string;
+  cpf: string;
+  telefone: string | null;
+  enderecoCep: string | null;
+  enderecoRua: string | null;
+  enderecoNumero: string | null;
+  enderecoComplemento: string | null;
+  enderecoBairro: string | null;
+  enderecoCidade: string | null;
+  enderecoUf: string | null;
+};
+
 export type AsaasGateway = {
   /** False sem ASAAS_API_KEY: a cobrança não está configurada. */
   configured: boolean;
@@ -50,8 +71,7 @@ export type AsaasGateway = {
    */
   createCheckoutSession: (input: {
     customerId: string | null;
-    customerName: string | null;
-    customerEmail: string | null;
+    customer: AsaasCustomerData;
     value: number;
     nutricionistaId: string;
   }) => Promise<{ url: string; subscription: AsaasSubscriptionData }>;
@@ -185,29 +205,55 @@ export function createAsaasHttpGateway(
 
     async createCheckoutSession({
       customerId,
-      customerName,
-      customerEmail,
+      customer: customerData,
       value,
       nutricionistaId,
     }) {
+      // Campos do cliente na API do Asaas (docs.asaas.com): `cpfCnpj`
+      // é exigido na criação; endereço usa address/addressNumber/
+      // complement/province (bairro)/postalCode (CEP). Cidade/UF não
+      // têm campo próprio no cliente — o Asaas resolve pelo CEP —,
+      // então não são enviados. Opcionais vazios ficam fora do corpo
+      // para não apagar dado que já esteja no Asaas.
+      const customerBody: Record<string, unknown> = {
+        name: customerData.nome,
+        email: customerData.email,
+        cpfCnpj: customerData.cpf,
+        externalReference: nutricionistaId,
+      };
+      if (customerData.telefone) {
+        customerBody.mobilePhone = customerData.telefone;
+      }
+      if (customerData.enderecoRua) {
+        customerBody.address = customerData.enderecoRua;
+      }
+      if (customerData.enderecoNumero) {
+        customerBody.addressNumber = customerData.enderecoNumero;
+      }
+      if (customerData.enderecoComplemento) {
+        customerBody.complement = customerData.enderecoComplemento;
+      }
+      if (customerData.enderecoBairro) {
+        customerBody.province = customerData.enderecoBairro;
+      }
+      if (customerData.enderecoCep) {
+        customerBody.postalCode = customerData.enderecoCep;
+      }
       let customer = customerId;
       if (!customer) {
-        if (!customerName || !customerEmail) {
-          throw new Error(
-            "Não foi possível identificar o nutricionista para criar a cobrança.",
-          );
-        }
-        const created = await request("POST", "/customers", {
-          name: customerName,
-          email: customerEmail,
-          externalReference: nutricionistaId,
-        });
+        const created = await request("POST", "/customers", customerBody);
         if (typeof created.id !== "string") {
           throw new Error(
             "A criação do cliente não devolveu um identificador.",
           );
         }
         customer = created.id;
+      } else {
+        // Cliente já existe no Asaas: atualiza CPF/telefone/endereço
+        // com o cadastro atual antes de assinar de novo, para a
+        // cobrança e a nota saírem com os dados corrigidos na aba
+        // Conta (e não com um CPF antigo ou ausente).
+        await request("PUT", `/customers/${customer}`, customerBody);
       }
       const subscription = await request("POST", "/subscriptions", {
         customer,

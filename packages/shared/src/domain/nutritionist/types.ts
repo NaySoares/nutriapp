@@ -1,6 +1,8 @@
 import type { z } from "zod";
 import type { Papel, PrefixoNome } from "./constants.js";
 import type {
+  cadastroNutricionistaSchema,
+  cadastroUpdateSchema,
   nutritionistCreateSchema,
   nutritionistUpdateSchema,
 } from "./schemas.js";
@@ -19,3 +21,9 @@ export type User = {
 
 export type NutritionistCreate = z.infer<typeof nutritionistCreateSchema>;
 export type NutritionistUpdate = z.infer<typeof nutritionistUpdateSchema>;
+
+/** Dados de cadastro (CPF, nascimento, telefone, endereço) — ver schemas.ts. */
+export type CadastroNutricionista = z.infer<
+  typeof cadastroNutricionistaSchema
+>;
+export type CadastroUpdate = z.infer<typeof cadastroUpdateSchema>;
