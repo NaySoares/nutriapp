@@ -33,6 +33,10 @@ const MUTACOES_LIBERADAS = [
   // direitos da conta, não edição do consultório.
   "/me/consentimento",
   "/me/pedidos-lgpd",
+  // Marcar o tour de boas-vindas como visto é preferência da conta,
+  // não edição do consultório: quem está somente-leitura precisa
+  // conseguir fechar o passeio sem ficar preso nele.
+  "/me/tour/visto",
 ];
 
 export function createContaSomenteLeituraGuard({

@@ -376,4 +376,125 @@ describe("AuthBoundary", () => {
     });
     expect(screen.getByText("conteúdo")).toBeInTheDocument();
   });
+
+  // Tour de boas-vindas (onboarding): só depois do consentimento,
+  // uma vez; quem já viu não recebe de novo e somente-leitura não é
+  // travada pelo passeio.
+  function mockComTour({
+    consentimentoPendente = false,
+    mostrarAutomaticamente = true,
+    somenteLeitura = false,
+  } = {}) {
+    apiMock.apiRequest.mockImplementation(async (path: string) => {
+      if (path === "/me/termos") {
+        return {
+          versaoAtual: "1",
+          consentimentoPendente,
+          aceite: consentimentoPendente
+            ? null
+            : { versaoTermo: "1", aceitoEm: "2026-12-18T12:00:00.000Z", ip: "127.0.0.1" },
+        };
+      }
+      if (path === "/me/tour") {
+        return { visto: !mostrarAutomaticamente, mostrarAutomaticamente };
+      }
+      if (path === "/me/tour/visto") return { status: "ok", visto: true };
+      if (path === "/me/consentimento") {
+        return { status: "ok", versaoTermo: "1", aceitoEm: "2026-12-18T12:00:00.000Z" };
+      }
+      return {
+        nutricionista: user,
+        acesso: {
+          bloqueado: false,
+          assinaturaCancelada: false,
+          deveTrocarSenha: false,
+          somenteLeitura,
+        },
+      };
+    });
+  }
+
+  it("tour aparece na primeira vez, depois do consentimento já dado", async () => {
+    mockComTour();
+    render(
+      <AuthBoundary>
+        <div>conteúdo</div>
+      </AuthBoundary>,
+    );
+    expect(
+      await screen.findByRole("dialog", { name: "Tour de boas-vindas" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Boas-vindas ao SalgaApp")).toBeInTheDocument();
+  });
+
+  it("tour só aparece depois de consentir os termos no primeiro login", async () => {
+    mockComTour({ consentimentoPendente: true });
+    render(
+      <AuthBoundary>
+        <div>conteúdo</div>
+      </AuthBoundary>,
+    );
+    expect(
+      await screen.findByRole("dialog", {
+        name: "Termos de uso e privacidade",
+      }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("dialog", { name: "Tour de boas-vindas" }),
+    ).not.toBeInTheDocument();
+
+    fireEvent.click(
+      screen.getByLabelText(/Li e aceito os termos de uso e privacidade/),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "Consentir e continuar" }),
+    );
+    expect(
+      await screen.findByRole("dialog", { name: "Tour de boas-vindas" }),
+    ).toBeInTheDocument();
+  });
+
+  it("quem já viu o tour não recebe de novo", async () => {
+    mockComTour({ mostrarAutomaticamente: false });
+    render(
+      <AuthBoundary>
+        <div>conteúdo</div>
+      </AuthBoundary>,
+    );
+    await waitFor(() =>
+      expect(apiMock.apiRequest).toHaveBeenCalledWith(
+        "/me/tour",
+        expect.objectContaining({ skipPersona: true }),
+      ),
+    );
+    expect(
+      screen.queryByRole("dialog", { name: "Tour de boas-vindas" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("conta somente-leitura não recebe o tour (não trava quem precisa assinar)", async () => {
+    pathnameMock.atual = "/app/configuracoes";
+    mockComTour({ somenteLeitura: true });
+    render(
+      <AuthBoundary>
+        <div>conteúdo</div>
+      </AuthBoundary>,
+    );
+    expect(
+      await screen.findByText("Conta somente para conferência"),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByText("Só conferir os dados"));
+    await waitFor(() =>
+      expect(
+        screen.queryByText("Conta somente para conferência"),
+      ).not.toBeInTheDocument(),
+    );
+    expect(
+      screen.queryByRole("dialog", { name: "Tour de boas-vindas" }),
+    ).not.toBeInTheDocument();
+    expect(apiMock.apiRequest).not.toHaveBeenCalledWith(
+      "/me/tour",
+      expect.anything(),
+    );
+  });
 });

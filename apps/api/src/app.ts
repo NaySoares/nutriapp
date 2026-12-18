@@ -61,6 +61,8 @@ import { createContaSomenteLeituraGuard } from "./middleware/contaSomenteLeitura
 import { createLgpdService } from "./services/lgpdService.js";
 import { createLgpdController } from "./controllers/lgpdController.js";
 import { createConsentimentoGuard } from "./middleware/consentimento.js";
+import { createTourService } from "./services/tourService.js";
+import { createTourController } from "./controllers/tourController.js";
 import { sendPedidoLgpdAdminEmail, sendPedidoLgpdRespostaEmail } from "./email.js";
 
 export type BuildAppOptions = {
@@ -339,6 +341,14 @@ export async function buildApp(
     sendPedidoAdminEmail: sendPedidoLgpdAdminEmail,
     sendPedidoRespostaEmail: sendPedidoLgpdRespostaEmail,
   }));
+  // Tour de boas-vindas (onboarding): estado "já vi" por usuário,
+  // lido/gravado pelo dono da sessão (bloqueado em persona). As
+  // rotas ficam atrás do guard de consentimento: sem aceitar os
+  // termos, o tour nem é consultado com sucesso.
+  const tour = createTourController(createTourService({
+    sessions: repositories.sessions,
+    tour: repositories.tour,
+  }));
   const consentimento = createConsentimentoGuard({
     sessions: repositories.sessions,
     lgpd: repositories.lgpd,
@@ -463,6 +473,8 @@ export async function buildApp(
     privateApp.get("/me/termos", lgpd.statusTermos);
     privateApp.post("/me/consentimento", lgpd.consentir);
     privateApp.get("/me/pedidos-lgpd", lgpd.meusPedidos);
+    privateApp.get("/me/tour", tour.status);
+    privateApp.post("/me/tour/visto", tour.marcarVisto);
     privateApp.post("/me/pedidos-lgpd", lgpd.criarPedido);
     privateApp.post("/me/sessions/revoke-others", auth.revokeOtherSessions);
     privateApp.post("/me/email/change-request", emailChange.request);

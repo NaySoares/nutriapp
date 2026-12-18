@@ -30,6 +30,7 @@ import { usePersonaStore } from '../../../stores/persona-store';
 import { useModalStore } from '../../../stores/modal-store';
 import { LogoRecorteModal } from '../../../components/configuracoes/logo-recorte-modal';
 import { TermosDireitos } from '../../../components/configuracoes/termos-direitos';
+import { TourOnboarding } from '../../../components/tour-onboarding';
 import { confirmarAcaoEmPersona } from '../../../lib/persona';
 import { ApiError, apiRequest } from '../../../lib/api';
 import { toast } from 'sonner';
@@ -556,6 +557,10 @@ function SettingsPageContent() {
   // EXCLUIR. Administrador não deleta a própria conta por aqui (a API
   // também recusa); em persona o bloco nem aparece.
   const [deletarAberto, setDeletarAberto] = useState(false);
+  // Tour de boas-vindas (onboarding): rever manualmente pela aba
+  // Conta. Em persona o bloco nem aparece — o passeio e o "já vi"
+  // são do dono da sessão, não do alvo.
+  const [tourAberto, setTourAberto] = useState(false);
   const [senhaDeletar, setSenhaDeletar] = useState('');
   const [confirmacaoDeletar, setConfirmacaoDeletar] = useState('');
   const [deletandoConta, setDeletandoConta] = useState(false);
@@ -2510,6 +2515,26 @@ function SettingsPageContent() {
                         </div>
                       </div>
                       )}
+                      {!persona && (
+                      <div className="flex flex-col gap-3 py-5 sm:flex-row sm:items-center sm:justify-between">
+                        <div>
+                          <div className="text-[12px] font-semibold text-[var(--ink)]">
+                            Tour de boas-vindas
+                          </div>
+                          <div className="mt-1 text-[11px] text-[var(--muted)]">
+                            Passeio rápido pelas áreas principais do
+                            SalgaApp, como no primeiro acesso.
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          className="btn-secondary shrink-0"
+                          onClick={() => setTourAberto(true)}
+                        >
+                          Ver tour de novo
+                        </button>
+                      </div>
+                      )}
                       {!persona && !isAdmin && (
                       <div className="py-5">
                         <div className="text-[12px] font-semibold text-[var(--red-text)]">
@@ -3502,6 +3527,9 @@ function SettingsPageContent() {
             </div>
           </div>
         </div>
+      )}
+      {tourAberto && (
+        <TourOnboarding onFechar={() => setTourAberto(false)} />
       )}
       {pendingTab !== null && (
         <div
