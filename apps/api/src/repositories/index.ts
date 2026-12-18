@@ -28,6 +28,7 @@ import { createSystemSettingsRepository } from "./systemSettingsRepository";
 import { createAdminPlatformRepository } from "./adminPlatformRepository";
 import { createEmailBroadcastRepository } from "./emailBroadcastRepository";
 import { createContaRepository } from "./contaRepository";
+import { createLgpdRepository } from "./lgpdRepository";
 
 export function createRepositories(prisma: PrismaClient) {
   return {
@@ -58,5 +59,6 @@ export function createRepositories(prisma: PrismaClient) {
     plataforma: createAdminPlatformRepository(prisma),
     broadcastsEmail: createEmailBroadcastRepository(prisma),
     conta: createContaRepository(prisma),
+    lgpd: createLgpdRepository(prisma),
   };
 }

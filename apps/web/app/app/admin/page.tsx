@@ -58,6 +58,7 @@ import { TablePagination } from '../../../components/ui/table/table-pagination';
 import { Autocomplete } from '../../../components/ui/autocomplete';
 import { UserDetailModal } from '../../../components/admin/user-detail-modal';
 import { CuradoriaMedidasAdmin } from '../../../components/medidas/medidas-caseiras';
+import { PedidosLgpdAdmin } from '../../../components/admin/pedidos-lgpd';
 
 type Filters = {
   busca: string;
@@ -76,7 +77,8 @@ type AdminTab =
   | 'Contas'
   | 'Medidas caseiras'
   | 'Notificações'
-  | 'E-mail';
+  | 'E-mail'
+  | 'Pedidos LGPD';
 
 /** Abas da tela: cada seção nova do admin é uma aba nova (ver docs/decisoes.md). */
 const adminTabs: AdminTab[] = [
@@ -85,6 +87,7 @@ const adminTabs: AdminTab[] = [
   'Medidas caseiras',
   'Notificações',
   'E-mail',
+  'Pedidos LGPD',
 ];
 
 /** Rótulo e cor do status de pagamento (mesmo mapa da aba Plano). */
@@ -1676,6 +1679,7 @@ export default function AdminPage() {
           {/* Curadoria de medidas caseiras: todos os cadastros por
               alimento, "Tornar padrão" por cópia. */}
           {tab === 'Medidas caseiras' && <CuradoriaMedidasAdmin />}
+          {tab === 'Pedidos LGPD' && <PedidosLgpdAdmin />}
 
           {/* Central de notificações: aviso rápido para os nutricionistas. */}
           {tab === 'Notificações' && (
