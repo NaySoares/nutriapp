@@ -236,7 +236,7 @@ gerado (`apps/web/out`) e segredos de produção no `.env`. Sem
 Planejado para o pacote de deploy: EC2 com IAM Role (SES/S3 sem chaves
 fixas), hospedagem do banco, backups diários com restauração testada,
 SNS de bounces/reclamações, monitoramento e alertas, validação do
-webhook do Asaas em produção, limpeza das seeds de demonstração e o
+webhook do Asaas em produção, limpeza dos dados de demonstração e o
 vídeo com a interface real.
 
 ## Segurança e LGPD
