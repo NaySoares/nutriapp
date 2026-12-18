@@ -306,6 +306,160 @@ describe("asaasGateway — checkout", () => {
       expect(body.billingType).toBe(billingType);
     },
   );
+
+  it("recria o cliente quando o guardado foi removido no Asaas e assina com o novo", async () => {
+    const { calls, fetchFn } = fetchStub({
+      "PUT https://sandbox.asaas.com/api/v3/customers/cus_removido": {
+        body: {
+          errors: [
+            {
+              code: "invalid_customer",
+              description:
+                "Não é possível criar uma cobrança para um usuário removido.",
+            },
+          ],
+        },
+        status: 400,
+      },
+      "POST https://sandbox.asaas.com/api/v3/customers": { id: "cus_novo" },
+      "POST https://sandbox.asaas.com/api/v3/subscriptions":
+        subscriptionPayload({ customer: "cus_novo" }),
+      "GET https://sandbox.asaas.com/api/v3/subscriptions/sub_123/payments":
+        paymentsPayload(["https://asaas.com/fatura/abc"]),
+    });
+    const gateway = createAsaasHttpGateway(config(), fetchFn);
+
+    const result = await gateway.createCheckoutSession({
+      customerId: "cus_removido",
+      customer: customerData(),
+      value: 35,
+      nutricionistaId: "nutri-1",
+      metodo: "cartao",
+    });
+
+    expect(result.subscription.customerId).toBe("cus_novo");
+    const subscriptionBody = JSON.parse(
+      calls.find((call) => call.url.endsWith("/subscriptions"))!.init
+        .body as string,
+    ) as Record<string, unknown>;
+    expect(subscriptionBody.customer).toBe("cus_novo");
+  });
+
+  it("recria e retenta uma vez quando a assinatura recusa o cliente removido", async () => {
+    let subscriptionAttempts = 0;
+    const calls: FetchCall[] = [];
+    const fetchFn = (async (url: string, init: RequestInit) => {
+      calls.push({ url, init });
+      const respond = (status: number, body: Record<string, unknown>) => ({
+        ok: status >= 200 && status < 300,
+        status,
+        json: async () => body,
+      });
+      if (url.endsWith("/customers/cus_removido")) {
+        return respond(200, { id: "cus_removido" });
+      }
+      if (url.endsWith("/customers")) return respond(200, { id: "cus_novo" });
+      if (url.endsWith("/subscriptions")) {
+        subscriptionAttempts += 1;
+        if (subscriptionAttempts === 1) {
+          return respond(400, {
+            errors: [
+              {
+                description:
+                  "Não é possível criar uma cobrança para um usuário removido.",
+              },
+            ],
+          });
+        }
+        return respond(200, subscriptionPayload({ customer: "cus_novo" }));
+      }
+      return respond(
+        200,
+        paymentsPayload(["https://asaas.com/fatura/abc"]),
+      );
+    }) as unknown as typeof fetch;
+    const gateway = createAsaasHttpGateway(config(), fetchFn);
+
+    const result = await gateway.createCheckoutSession({
+      customerId: "cus_removido",
+      customer: customerData(),
+      value: 35,
+      nutricionistaId: "nutri-1",
+      metodo: "pix",
+    });
+
+    expect(result.subscription.customerId).toBe("cus_novo");
+    expect(subscriptionAttempts).toBe(2);
+  });
+
+  it("não recria o cliente em erro comum de validação", async () => {
+    const { calls, fetchFn } = fetchStub({
+      "PUT https://sandbox.asaas.com/api/v3/customers/cus_123": {
+        body: {
+          errors: [{ description: "O CPF informado é inválido." }],
+        },
+        status: 400,
+      },
+    });
+    const gateway = createAsaasHttpGateway(config(), fetchFn);
+
+    await expect(
+      gateway.createCheckoutSession({
+        customerId: "cus_123",
+        customer: customerData(),
+        value: 35,
+        nutricionistaId: "nutri-1",
+        metodo: "pix",
+      }),
+    ).rejects.toThrow("Pagamento: O CPF informado é inválido.");
+    expect(
+      calls.some(
+        (call) =>
+          call.init.method === "POST" && call.url.endsWith("/customers"),
+      ),
+    ).toBe(false);
+  });
+
+  it("devolve erro claro sem loop quando a retentativa também falha", async () => {
+    let subscriptionAttempts = 0;
+    let customerCreations = 0;
+    const fetchFn = (async (url: string) => {
+      const respond = (status: number, body: Record<string, unknown>) => ({
+        ok: status >= 200 && status < 300,
+        status,
+        json: async () => body,
+      });
+      if (url.endsWith("/customers/cus_removido")) {
+        return respond(404, {
+          errors: [{ description: "Cliente não encontrado." }],
+        });
+      }
+      if (url.endsWith("/customers")) {
+        customerCreations += 1;
+        return respond(200, { id: "cus_novo" });
+      }
+      if (url.endsWith("/subscriptions")) {
+        subscriptionAttempts += 1;
+        return respond(400, {
+          errors: [{ description: "Valor da cobrança inválido." }],
+        });
+      }
+      return respond(200, {});
+    }) as unknown as typeof fetch;
+    const gateway = createAsaasHttpGateway(config(), fetchFn);
+
+    await expect(
+      gateway.createCheckoutSession({
+        customerId: "cus_removido",
+        customer: customerData(),
+        value: 35,
+        nutricionistaId: "nutri-1",
+        metodo: "pix",
+      }),
+    ).rejects.toThrow("Pagamento: Valor da cobrança inválido.");
+    expect(customerCreations).toBe(1);
+    expect(subscriptionAttempts).toBe(1);
+  });
 });
 
 describe("asaasGateway — portal e leitura", () => {
