@@ -245,6 +245,310 @@ export function createSubscriptionService({
     }
   }
 
+  // Nutricionistas com checkout em andamento (trava anti-duplicidade
+  // em memória; ver createCheckout).
+  const checkoutEmAndamento = new Set<string>();
+
+  /** Data em pt-BR (UTC: os vencimentos são gravados à meia-noite UTC). */
+  function formatarData(data: Date): string {
+    return data.toLocaleDateString("pt-BR", { timeZone: "UTC" });
+  }
+
+  /**
+   * Falha do gateway vira mensagem clara em pt-BR para o
+   * nutricionista; o detalhe cru fica só no log do servidor.
+   */
+  function erroGateway<T>(
+    contexto: string,
+    error: unknown,
+    mensagem: string,
+  ): SubscriptionResult<T> {
+    console.error(`Falha no gateway de pagamento (${contexto}):`, error);
+    return { success: false, reason: "GATEWAY_ERRO", mensagem };
+  }
+
+  /**
+   * Estado da assinatura guardada lá no gateway, para o checkout não
+   * duplicar cobrança:
+   * - `sem_vinculo`: não há assinatura no gateway (ou ele não está
+   *   configurado) — vale só o registro local;
+   * - `ativa`/`inadimplente`: continua cobrando lá;
+   * - `encerrada`: removida/inativa/expirada lá — assinar de novo é
+   *   reassinatura, sem duplicidade;
+   * - `desconhecido`: o gateway não respondeu — não dá para afirmar
+   *   que não há cobrança ativa, então o checkout não prossegue.
+   */
+  async function estadoRemoto(
+    row: SubscriptionRow | null,
+  ): Promise<
+    | { tipo: "sem_vinculo" | "encerrada" | "desconhecido" }
+    | {
+        tipo: "ativa" | "inadimplente";
+        remote: AsaasSubscriptionData;
+      }
+  > {
+    if (!row?.asaasSubscriptionId || !gateway.configured) {
+      return { tipo: "sem_vinculo" };
+    }
+    let remote: AsaasSubscriptionData | null;
+    try {
+      remote = await gateway.getSubscription(row.asaasSubscriptionId);
+    } catch {
+      return { tipo: "desconhecido" };
+    }
+    if (!remote) return { tipo: "encerrada" };
+    const status = toStoredStatus(remote.status);
+    if (status === "ativa" || status === "inadimplente") {
+      return { tipo: status, remote };
+    }
+    if (status === "cancelada") return { tipo: "encerrada" };
+    return { tipo: "desconhecido" };
+  }
+
+  /**
+   * Cria a assinatura no gateway na forma de pagamento escolhida
+   * ao assinar (cartão recorrente automático; Pix/boleto mês a
+   * mês; sem escolha, Pix) e devolve a
+   * URL da primeira cobrança para o nutricionista pagar. O cliente
+   * do gateway é criado quando ainda não existe (nome/e-mail do
+   * perfil + CPF/telefone/endereço dos dados de cadastro) e
+   * atualizado com o cadastro atual quando já existe. Sem CPF
+   * cadastrado recusa antes de chamar o gateway (o Asaas exige
+   * `cpfCnpj`), com mensagem apontando para Configurações > Conta.
+   * Sem Pix Automático: o Pix é o QR comum de cada ciclo — decisão do usuário, ver docs/decisoes.md.
+   * Um teste ativo vira assinatura paga (as datas do teste são
+   * limpas), mas só com `confirmarInicioImediato`: assinar
+   * substitui o teste — a assinatura paga começa já e os dias
+   * restantes de teste não são somados ao período pago —, então
+   * sem a confirmação explícita o checkout é recusado para
+   * ninguém perder os dias restantes sem querer. Um VIP não
+   * assina — o acesso já é gratuito e a saída do VIP é pela
+   * revogação no admin. Teste já expirado, conta sem plano e
+   * assinatura cancelada assinam sem confirmação (não há dias
+   * de teste a perder; restaurada expirada não ganha novo teste).
+   *
+   * Quem já assina não assina de novo: assinatura ativa ou com
+   * cobrança em atraso recusa o checkout (uma segunda assinatura
+   * cobraria em dobro e não quitaria o atraso — o caminho é pagar
+   * a cobrança aberta em Gerenciar cobrança). O estado é conferido
+   * no gateway antes: assinatura encerrada lá (removida/inativa)
+   * libera a reassinatura, que reusa o mesmo cliente e não ganha
+   * novo teste. Se sobrou uma assinatura ativa no gateway de um
+   * cancelamento só local (registro cancelado/teste com vínculo
+   * vivo lá), ela é cancelada antes de criar a nova — o
+   * cancelamento no gateway também exclui a cobrança aberta dela.
+   */
+  async function executarCheckout(
+    nutritionistId: string,
+    planoId: PlanoAssinaturaId,
+    confirmarInicioImediato = false,
+    metodo: FormaPagamentoAssinatura = "pix",
+  ): Promise<SubscriptionResult<{ url: string }>> {
+    const plano = planoPorId(planoId);
+    if (!gateway.configured || !plano) {
+      return { success: false, reason: "ASAAS_NAO_CONFIGURADO" };
+    }
+    const row = await subscriptions.findByNutritionistId(nutritionistId);
+    if (row?.status === "vip") {
+      return {
+        success: false,
+        reason: "INVALID_INPUT",
+        mensagem:
+          "Você já tem acesso VIP sem cobrança. Para assinar o plano pago, peça a um administrador para revogar o VIP.",
+      };
+    }
+    // Já assinante não assina de novo (ver o comentário da função).
+    // A conferência no gateway distingue reassinatura legítima
+    // (assinatura encerrada lá) de duplicidade.
+    const remoto = await estadoRemoto(row);
+    if (row?.status === "ativa" || row?.status === "inadimplente") {
+      if (remoto.tipo === "desconhecido") {
+        return {
+          success: false,
+          reason: "GATEWAY_ERRO",
+          mensagem:
+            "Não foi possível confirmar o estado da sua assinatura atual agora. Tente novamente em alguns minutos — assim você não corre o risco de gerar uma cobrança duplicada.",
+        };
+      }
+      const periodoVigente =
+        row.currentPeriodEnd === null || row.currentPeriodEnd > new Date();
+      const cobrando =
+        remoto.tipo === "ativa" ||
+        remoto.tipo === "inadimplente" ||
+        (remoto.tipo === "sem_vinculo" && periodoVigente);
+      if (cobrando) {
+        // Mantém o registro local alinhado com o gateway (ex.: o
+        // atraso ainda não tinha sido sincronizado).
+        if (
+          (remoto.tipo === "ativa" || remoto.tipo === "inadimplente") &&
+          remoto.tipo !== row.status
+        ) {
+          await syncFromAsaas(
+            { sessions, subscriptions, gateway },
+            row,
+            remoto.remote,
+          ).catch(() => undefined);
+        }
+        if (row.status === "inadimplente" || remoto.tipo === "inadimplente") {
+          return {
+            success: false,
+            reason: "INVALID_INPUT",
+            mensagem:
+              "Você já tem uma assinatura com cobrança em atraso. Assinar de novo criaria uma segunda assinatura e não quitaria o atraso: pague a cobrança aberta em Gerenciar cobrança, nesta mesma aba, para regularizar.",
+          };
+        }
+        if (row.cancelAtPeriodEnd && row.currentPeriodEnd) {
+          return {
+            success: false,
+            reason: "INVALID_INPUT",
+            mensagem: `Sua assinatura já está paga até ${formatarData(row.currentPeriodEnd)} e a renovação foi cancelada. Para não pagar duas vezes pelo mesmo período, assine novamente depois dessa data.`,
+          };
+        }
+        return {
+          success: false,
+          reason: "INVALID_INPUT",
+          mensagem: `Você já tem uma assinatura ativa${row.currentPeriodEnd ? `, com renovação em ${formatarData(row.currentPeriodEnd)}` : ""}. Para trocar a forma de pagamento ou ver a fatura, use os blocos desta aba — assinar de novo criaria uma segunda cobrança.`,
+        };
+      }
+    }
+    const testeVigente =
+      row?.status === "teste" &&
+      row.trialFimEm !== null &&
+      row.trialFimEm > new Date();
+    if (testeVigente && !confirmarInicioImediato) {
+      const diasRestantes = Math.max(
+        1,
+        Math.ceil(
+          (row!.trialFimEm!.getTime() - Date.now()) / (24 * 60 * 60 * 1000),
+        ),
+      );
+      return {
+        success: false,
+        reason: "INVALID_INPUT",
+        mensagem: `Você ainda tem ${diasRestantes} dia${diasRestantes === 1 ? "" : "s"} de teste gratuito. Assinar agora substitui o teste: a assinatura paga começa já e os dias restantes não são somados. Confirme para iniciar a assinatura agora.`,
+      };
+    }
+    // CPF é pré-requisito para assinar: o Asaas exige `cpfCnpj` na
+    // criação do cliente e recusa a cobrança sem ele. Sem CPF no
+    // cadastro, recusa aqui com o caminho para cadastrar — nunca o
+    // erro cru do gateway. Vale mesmo com cliente já criado no
+    // Asaas: o cadastro é a fonte dos dados da cobrança.
+    const profile = nutritionists
+      ? await nutritionists.findProfile(nutritionistId)
+      : null;
+    const cadastro = nutritionists
+      ? await nutritionists.findCadastro(nutritionistId)
+      : null;
+    if (!profile) {
+      return {
+        success: false,
+        reason: "GATEWAY_ERRO",
+        mensagem:
+          "Não foi possível identificar o nutricionista para criar a cobrança.",
+      };
+    }
+    if (!cadastro?.cpf) {
+      return {
+        success: false,
+        reason: "CPF_NAO_CADASTRADO",
+        mensagem:
+          "Para assinar, cadastre seu CPF em Configurações > Conta, no bloco Dados de cadastro. Depois volte aqui e assine de novo.",
+      };
+    }
+    // Sobrou assinatura viva no gateway de um registro que aqui já
+    // não é assinatura paga (cancelamento só local, por exemplo)?
+    // Cancela antes de criar a nova: sem isso as duas cobrariam, e
+    // a cobrança aberta da antiga continuaria pagável. Se não der
+    // para confirmar/cancelar, não cria nada.
+    if (
+      row &&
+      row.status !== "ativa" &&
+      row.status !== "inadimplente" &&
+      row.asaasSubscriptionId
+    ) {
+      if (remoto.tipo === "desconhecido") {
+        return {
+          success: false,
+          reason: "GATEWAY_ERRO",
+          mensagem:
+            "Não foi possível confirmar o estado da sua assinatura anterior agora. Tente novamente em alguns minutos — assim você não corre o risco de gerar uma cobrança duplicada.",
+        };
+      }
+      if (remoto.tipo === "ativa" || remoto.tipo === "inadimplente") {
+        try {
+          await gateway.cancelSubscription({
+            subscriptionId: row.asaasSubscriptionId,
+          });
+        } catch (error) {
+          return erroGateway(
+            "cancelar assinatura anterior no checkout",
+            error,
+            "Não foi possível encerrar a sua assinatura anterior para criar a nova. Tente novamente em alguns minutos; nenhuma cobrança nova foi criada.",
+          );
+        }
+      }
+    }
+    try {
+      const { url, subscription } = await gateway.createCheckoutSession({
+        customerId: row?.asaasCustomerId ?? null,
+        customer: {
+          nome: profile.nome,
+          email: profile.email,
+          cpf: cadastro.cpf,
+          telefone: cadastro.telefone,
+          enderecoCep: cadastro.enderecoCep,
+          enderecoRua: cadastro.enderecoRua,
+          enderecoNumero: cadastro.enderecoNumero,
+          enderecoComplemento: cadastro.enderecoComplemento,
+          enderecoBairro: cadastro.enderecoBairro,
+          enderecoCidade: cadastro.enderecoCidade,
+          enderecoUf: cadastro.enderecoUf,
+        },
+        value: plano.valorMensal,
+        nutricionistaId: nutritionistId,
+        metodo,
+      });
+      const status = toStoredStatus(subscription.status);
+      try {
+        await subscriptions.upsertByNutritionistId(nutritionistId, {
+          asaasCustomerId: subscription.customerId,
+          asaasSubscriptionId: subscription.id,
+          planoId,
+          status: status ?? "ativa",
+          currentPeriodEnd: subscription.nextDueDate,
+          cancelAtPeriodEnd: false,
+          trialInicioEm: null,
+          trialFimEm: null,
+          // A forma escolhida ao assinar vale para a próxima
+          // cobrança em diante, até uma troca posterior.
+          proximaFormaPagamento: metodo,
+        });
+      } catch (error) {
+        // A assinatura existe no gateway mas não foi registrada
+        // aqui: desfaz a criação para ela não cobrar órfã e a nova
+        // tentativa não duplicar.
+        const desfeita = await gateway
+          .cancelSubscription({ subscriptionId: subscription.id })
+          .then(() => true)
+          .catch(() => false);
+        return erroGateway(
+          "registrar assinatura criada no checkout",
+          error,
+          desfeita
+            ? "A assinatura não foi concluída e nenhuma cobrança nova ficou ativa. Tente novamente em alguns minutos."
+            : "A assinatura não foi concluída no sistema. Fale com o suporte antes de tentar de novo, para não gerar cobrança duplicada.",
+        );
+      }
+      return { success: true, data: { url } };
+    } catch (error) {
+      return erroGateway(
+        "criar checkout",
+        error,
+        "Não foi possível criar a cobrança agora. Confira seus dados de cadastro (CPF) em Configurações > Conta e tente novamente em alguns minutos.",
+      );
+    }
+  }
+
   return {
     /**
      * Plano ativo do nutricionista da sessão. Quando o gateway está
@@ -289,26 +593,11 @@ export function createSubscriptionService({
     },
 
     /**
-     * Cria a assinatura no gateway na forma de pagamento escolhida
-     * ao assinar (cartão recorrente automático; Pix/boleto mês a
-     * mês; sem escolha, Pix) e devolve a
-     * URL da primeira cobrança para o nutricionista pagar. O cliente
-     * do gateway é criado quando ainda não existe (nome/e-mail do
-     * perfil + CPF/telefone/endereço dos dados de cadastro) e
-     * atualizado com o cadastro atual quando já existe. Sem CPF
-     * cadastrado recusa antes de chamar o gateway (o Asaas exige
-     * `cpfCnpj`), com mensagem apontando para Configurações > Conta.
-     * Sem Pix Automático: o Pix é o QR comum de cada ciclo — decisão do usuário, ver docs/decisoes.md.
-     * Um teste ativo vira assinatura paga (as datas do teste são
-     * limpas), mas só com `confirmarInicioImediato`: assinar
-     * substitui o teste — a assinatura paga começa já e os dias
-     * restantes de teste não são somados ao período pago —, então
-     * sem a confirmação explícita o checkout é recusado para
-     * ninguém perder os dias restantes sem querer. Um VIP não
-     * assina — o acesso já é gratuito e a saída do VIP é pela
-     * revogação no admin. Teste já expirado, conta sem plano e
-     * assinatura cancelada assinam sem confirmação (não há dias
-     * de teste a perder; restaurada expirada não ganha novo teste).
+     * Checkout com trava contra duplicidade: dois cliques (ou duas
+     * abas) ao mesmo tempo não criam duas assinaturas no gateway.
+     * A trava é em memória, por nutricionista — vale para esta
+     * instância da API; a guarda de "já assinante" em
+     * `executarCheckout` é a segunda linha de defesa.
      */
     async createCheckout(
       sessionId: string,
@@ -320,108 +609,24 @@ export function createSubscriptionService({
       if (!nutritionistId) {
         return { success: false, reason: "UNAUTHORIZED" };
       }
-      const plano = planoPorId(planoId);
-      if (!gateway.configured || !plano) {
-        return { success: false, reason: "ASAAS_NAO_CONFIGURADO" };
-      }
-      const row = await subscriptions.findByNutritionistId(nutritionistId);
-      if (row?.status === "vip") {
+      if (checkoutEmAndamento.has(nutritionistId)) {
         return {
           success: false,
           reason: "INVALID_INPUT",
           mensagem:
-            "Você já tem acesso VIP sem cobrança. Para assinar o plano pago, peça a um administrador para revogar o VIP.",
+            "Já existe uma tentativa de assinatura em andamento para a sua conta. Aguarde alguns segundos e confira a aba Plano antes de tentar de novo, para não gerar cobrança duplicada.",
         };
       }
-      const testeVigente =
-        row?.status === "teste" &&
-        row.trialFimEm !== null &&
-        row.trialFimEm > new Date();
-      if (testeVigente && !confirmarInicioImediato) {
-        const diasRestantes = Math.max(
-          1,
-          Math.ceil(
-            (row!.trialFimEm!.getTime() - Date.now()) / (24 * 60 * 60 * 1000),
-          ),
-        );
-        return {
-          success: false,
-          reason: "INVALID_INPUT",
-          mensagem: `Você ainda tem ${diasRestantes} dia${diasRestantes === 1 ? "" : "s"} de teste gratuito. Assinar agora substitui o teste: a assinatura paga começa já e os dias restantes não são somados. Confirme para iniciar a assinatura agora.`,
-        };
-      }
-      // CPF é pré-requisito para assinar: o Asaas exige `cpfCnpj` na
-      // criação do cliente e recusa a cobrança sem ele. Sem CPF no
-      // cadastro, recusa aqui com o caminho para cadastrar — nunca o
-      // erro cru do gateway. Vale mesmo com cliente já criado no
-      // Asaas: o cadastro é a fonte dos dados da cobrança.
-      const profile = nutritionists
-        ? await nutritionists.findProfile(nutritionistId)
-        : null;
-      const cadastro = nutritionists
-        ? await nutritionists.findCadastro(nutritionistId)
-        : null;
-      if (!profile) {
-        return {
-          success: false,
-          reason: "GATEWAY_ERRO",
-          mensagem:
-            "Não foi possível identificar o nutricionista para criar a cobrança.",
-        };
-      }
-      if (!cadastro?.cpf) {
-        return {
-          success: false,
-          reason: "CPF_NAO_CADASTRADO",
-          mensagem:
-            "Para assinar, cadastre seu CPF em Configurações > Conta, no bloco Dados de cadastro. Depois volte aqui e assine de novo.",
-        };
-      }
+      checkoutEmAndamento.add(nutritionistId);
       try {
-        const { url, subscription } = await gateway.createCheckoutSession({
-          customerId: row?.asaasCustomerId ?? null,
-          customer: {
-            nome: profile.nome,
-            email: profile.email,
-            cpf: cadastro.cpf,
-            telefone: cadastro.telefone,
-            enderecoCep: cadastro.enderecoCep,
-            enderecoRua: cadastro.enderecoRua,
-            enderecoNumero: cadastro.enderecoNumero,
-            enderecoComplemento: cadastro.enderecoComplemento,
-            enderecoBairro: cadastro.enderecoBairro,
-            enderecoCidade: cadastro.enderecoCidade,
-            enderecoUf: cadastro.enderecoUf,
-          },
-          value: plano.valorMensal,
-          nutricionistaId: nutritionistId,
-          metodo,
-        });
-        const status = toStoredStatus(subscription.status);
-        await subscriptions.upsertByNutritionistId(nutritionistId, {
-          asaasCustomerId: subscription.customerId,
-          asaasSubscriptionId: subscription.id,
+        return await executarCheckout(
+          nutritionistId,
           planoId,
-          status: status ?? "ativa",
-          currentPeriodEnd: subscription.nextDueDate,
-          cancelAtPeriodEnd: false,
-          trialInicioEm: null,
-          trialFimEm: null,
-          // A forma escolhida ao assinar vale para a próxima
-          // cobrança em diante, até uma troca posterior.
-          proximaFormaPagamento: metodo,
-        });
-        return { success: true, data: { url } };
-      } catch (error) {
-        // Falha do gateway vira mensagem amigável, nunca JSON cru.
-        return {
-          success: false,
-          reason: "GATEWAY_ERRO",
-          mensagem:
-            error instanceof Error
-              ? error.message
-              : "Não foi possível criar a cobrança. Tente novamente mais tarde.",
-        };
+          confirmarInicioImediato,
+          metodo,
+        );
+      } finally {
+        checkoutEmAndamento.delete(nutritionistId);
       }
     },
 
@@ -430,15 +635,28 @@ export function createSubscriptionService({
      * ou boleto).
      * Só em assinatura paga: VIP não tem cobrança e teste ainda não
      * tem. Com o gateway configurado e assinatura nele, a troca é
-     * aplicada lá também; sem ele, só fica salva no sistema e vale
-     * para a próxima cobrança assim que a cobrança existir — a
-     * resposta diz se sincronizou (`gatewaySincronizado`).
+     * aplicada lá também — inclusive na cobrança já gerada e ainda
+     * pendente (ver asaasGateway.ts); sem ele, só fica salva no
+     * sistema e vale para a próxima cobrança assim que a cobrança
+     * existir — a resposta diz se sincronizou
+     * (`gatewaySincronizado`).
+     * Com cobrança vencida (inadimplente, inclusive na tolerância
+     * de atraso e no somente-leitura), a troca vale para as
+     * próximas cobranças, mas a vencida continua na forma original
+     * e precisa ser paga na fatura — a resposta traz esse aviso em
+     * `mensagem`. Com a renovação cancelada não há próxima
+     * cobrança: a troca é recusada com a data em que o período
+     * pago termina.
      */
     async updatePaymentMethod(
       sessionId: string,
       metodo: FormaPagamentoAssinatura,
     ): Promise<
-      SubscriptionResult<{ metodo: FormaPagamentoAssinatura; gatewaySincronizado: boolean }>
+      SubscriptionResult<{
+        metodo: FormaPagamentoAssinatura;
+        gatewaySincronizado: boolean;
+        mensagem?: string;
+      }>
     > {
       const nutritionistId = await sessions.findSessionOwner(sessionId);
       if (!nutritionistId) {
@@ -457,6 +675,13 @@ export function createSubscriptionService({
             "A forma de pagamento só pode ser trocada numa assinatura paga ativa.",
         };
       }
+      if (row.cancelAtPeriodEnd) {
+        return {
+          success: false,
+          reason: "INVALID_INPUT",
+          mensagem: `A renovação da sua assinatura foi cancelada${row.currentPeriodEnd ? ` e o período já pago vale até ${formatarData(row.currentPeriodEnd)}` : ""}: não há próxima cobrança para trocar a forma de pagamento. Ao assinar novamente, você escolhe a forma na hora.`,
+        };
+      }
       let gatewaySincronizado = false;
       if (gateway.configured && row.asaasSubscriptionId) {
         try {
@@ -466,14 +691,11 @@ export function createSubscriptionService({
           });
           gatewaySincronizado = true;
         } catch (error) {
-          return {
-            success: false,
-            reason: "GATEWAY_ERRO",
-            mensagem:
-              error instanceof Error
-                ? error.message
-                : "Não foi possível trocar a forma de pagamento. Tente novamente mais tarde.",
-          };
+          return erroGateway(
+            "trocar forma de pagamento",
+            error,
+            "Não foi possível trocar a forma de pagamento agora. A forma atual continua valendo; tente novamente em alguns minutos.",
+          );
         }
       }
       await subscriptions.upsertByNutritionistId(nutritionistId, {
@@ -483,15 +705,29 @@ export function createSubscriptionService({
       });
       return {
         success: true,
-        data: { metodo, gatewaySincronizado },
+        data: {
+          metodo,
+          gatewaySincronizado,
+          ...(status === "inadimplente"
+            ? {
+                mensagem:
+                  "Forma de pagamento atualizada para as próximas cobranças. A cobrança vencida continua na forma original: pague-a em Gerenciar cobrança, nesta mesma aba, para regularizar o atraso.",
+              }
+            : {}),
+        },
       };
     },
 
     /**
-     * Devolve a URL da cobrança mais recente da assinatura (página do
-     * gateway para ver e pagar a fatura). O gateway não tem um portal
-     * do cliente: troca de cartão e cancelamento pelo nutricionista
-     * ficam para depois — o cancelamento hoje é feito pelo admin.
+     * Devolve a URL da cobrança que precisa ser paga (a aberta mais
+     * antiga; sem cobrança aberta, a fatura mais recente) — é o
+     * caminho para regularizar um atraso, na tolerância e no
+     * somente-leitura. O gateway não tem um portal do cliente:
+     * troca de cartão e cancelamento pelo nutricionista ficam para
+     * depois — o cancelamento hoje é feito pelo admin ou ao
+     * deletar a conta. VIP, teste e assinatura cancelada não têm
+     * cobrança para abrir: a recusa explica o caminho de cada um
+     * em vez de abrir a fatura de uma assinatura encerrada.
      */
     async createPortal(
       sessionId: string,
@@ -507,20 +743,41 @@ export function createSubscriptionService({
       if (!row?.asaasSubscriptionId) {
         return { success: false, reason: "SEM_ASSINATURA" };
       }
+      if (row.status === "vip") {
+        return {
+          success: false,
+          reason: "INVALID_INPUT",
+          mensagem:
+            "Você tem acesso VIP sem cobrança: não há fatura para abrir.",
+        };
+      }
+      if (row.status === "cancelada") {
+        return {
+          success: false,
+          reason: "INVALID_INPUT",
+          mensagem:
+            "Sua assinatura está cancelada e não há cobrança aberta para pagar. Para voltar a usar o plano pago, assine novamente nesta aba.",
+        };
+      }
+      if (row.status === "teste") {
+        return {
+          success: false,
+          reason: "INVALID_INPUT",
+          mensagem:
+            "Você está no período de teste gratuito: ainda não há cobrança para abrir. Ao assinar, a primeira fatura aparece aqui.",
+        };
+      }
       try {
         const { url } = await gateway.createPortalSession({
           subscriptionId: row.asaasSubscriptionId,
         });
         return { success: true, data: { url } };
       } catch (error) {
-        return {
-          success: false,
-          reason: "GATEWAY_ERRO",
-          mensagem:
-            error instanceof Error
-              ? error.message
-              : "Não foi possível abrir a cobrança. Tente novamente mais tarde.",
-        };
+        return erroGateway(
+          "abrir cobrança",
+          error,
+          "Não foi possível abrir a cobrança agora. Tente novamente em alguns minutos.",
+        );
       }
     },
 

@@ -43,12 +43,18 @@ import type {
 import type { SystemSettingsRepository } from "../repositories/systemSettingsRepository.js";
 import type { EmailBroadcastRepository } from "../repositories/emailBroadcastRepository.js";
 import type { AuditRecorder } from "./auditService.js";
+import type { AsaasGateway } from "./asaasGateway.js";
 
 export type AdminServiceResult<T> =
   | { success: true; data: T }
   | {
       success: false;
-      reason: "UNAUTHORIZED" | "FORBIDDEN" | "NOT_FOUND" | "INVALID_INPUT";
+      reason:
+        | "UNAUTHORIZED"
+        | "FORBIDDEN"
+        | "NOT_FOUND"
+        | "INVALID_INPUT"
+        | "GATEWAY_ERRO";
       mensagem?: string;
     };
 
@@ -63,6 +69,14 @@ type AdminServiceDependencies = {
   audit: AuditRecorder;
   /** Envio de e-mail injetável (testes usam um fake; produção usa o SES). */
   enviarEmail?: (email: SimpleEmail) => Promise<void>;
+  /**
+   * Gateway de pagamento: cancelar a assinatura e conceder VIP sobre
+   * uma assinatura paga cancelam antes a assinatura no Asaas, para
+   * a cobrança não continuar depois da ação do admin. Opcional por
+   * compatibilidade com testes antigos; sem ele (ou sem chave), a
+   * ação é só local e a auditoria registra esse porém.
+   */
+  gateway?: Pick<AsaasGateway, "configured" | "cancelSubscription">;
 };
 
 /** SES configurado para envio: remetente + região (mesma regra do
@@ -783,8 +797,50 @@ export function createAdminService({
   broadcastsEmail,
   audit,
   enviarEmail: enviarEmailInjetado,
+  gateway,
 }: AdminServiceDependencies) {
   const enviarEmail = enviarEmailInjetado ?? sendSimpleEmail;
+
+  /**
+   * Cancela no gateway a assinatura paga do usuário, antes de uma
+   * ação do admin que encerra a cobrança (cancelar a assinatura ou
+   * conceder VIP no lugar dela). Sem isso, o registro local mudaria
+   * mas o Asaas continuaria cobrando todo mês — inclusive a
+   * cobrança já aberta, que a remoção da assinatura exclui.
+   * Devolve:
+   * - `cancelada`: não havia assinatura no gateway ou ela foi
+   *   cancelada lá (o vínculo local pode ser desfeito);
+   * - `somente_local`: há assinatura no gateway, mas ele não está
+   *   configurado aqui — a ação segue só local, com o porém na
+   *   auditoria e o vínculo mantido como pista da cobrança;
+   * - `falha`: o gateway recusou/não respondeu — a ação NÃO
+   *   acontece, para o admin não achar que parou uma cobrança que
+   *   continua ativa.
+   */
+  const cancelarAssinaturaNoGateway = async (
+    targetId: string
+  ): Promise<"cancelada" | "somente_local" | "falha"> => {
+    const row = await subscriptions.findByNutritionistId(targetId);
+    if (!row?.asaasSubscriptionId) return "cancelada";
+    if (!gateway?.configured) {
+      console.error(
+        "Ação do admin sobre assinatura com vínculo no Asaas, mas sem gateway configurado: cancelamento registrado só localmente."
+      );
+      return "somente_local";
+    }
+    try {
+      await gateway.cancelSubscription({
+        subscriptionId: row.asaasSubscriptionId,
+      });
+      return "cancelada";
+    } catch (error) {
+      console.error(
+        "Falha ao cancelar a assinatura no Asaas numa ação do admin:",
+        error
+      );
+      return "falha";
+    }
+  };
 
   /**
    * Defesa em profundidade (M9): o papel ADMINISTRADOR é revalidado
@@ -980,8 +1036,11 @@ export function createAdminService({
       return { success: true, data: { usuario: toAdminUsuario(updated) } };
     },
 
-    // Cancelar assinatura (ver docs/decisoes.md): mudança de status no
-    // sistema — a cobrança é demonstrativa e o Asaas não é tocado.
+    // Cancelar assinatura (ver docs/decisoes.md): cancela antes no
+    // Asaas quando há assinatura lá — a remoção encerra a
+    // recorrência e exclui a cobrança pendente/vencida, que não
+    // continua cobrável — e só então marca cancelada no sistema.
+    // Se o gateway falhar, nada muda e o admin tenta de novo.
     // Independente do bloqueio: um usuário pode ter a assinatura
     // cancelada sem estar bloqueado, e vice-versa.
     async cancelarAssinatura(
@@ -1020,13 +1079,23 @@ export function createAdminService({
         };
       }
 
+      const gatewayResultado = await cancelarAssinaturaNoGateway(targetId);
+      if (gatewayResultado === "falha") {
+        return {
+          success: false,
+          reason: "GATEWAY_ERRO",
+          mensagem:
+            "Não foi possível cancelar a assinatura no gateway de pagamento, então nada foi alterado e a cobrança pode continuar. Tente novamente em alguns minutos.",
+        };
+      }
+
       await subscriptions.cancelar(targetId, input.observacoes);
       await audit.record({
         nutricionistaId: ownerId,
         acao: "ASSINATURA_CANCELADA",
         entidade: "nutricionista",
         entidadeId: targetId,
-        detalhes: `Assinatura cancelada. Motivo: ${input.observacoes}`,
+        detalhes: `Assinatura cancelada. Motivo: ${input.observacoes}${gatewayResultado === "somente_local" ? " (cancelamento registrado só localmente: gateway não configurado, a cobrança no Asaas pode continuar)" : ""}`,
       });
 
       const updated = await nutritionists.findWithSubscription(targetId);
@@ -1035,9 +1104,12 @@ export function createAdminService({
     },
 
     // Conceder VIP (ver docs/decisoes.md): o usuário passa a ter acesso
-    // como plano pago, sem cobrança e sem vínculo com o gateway. Não
-    // toca no gateway e a sincronização nunca sobrescreve um VIP.
-    // Independente do bloqueio; não pode ser aplicado a si mesmo.
+    // como plano pago, sem cobrança. O VIP substitui a assinatura
+    // anterior: se havia uma paga no Asaas, ela é cancelada antes
+    // (senão continuaria cobrando de quem virou VIP) e o vínculo é
+    // desfeito; se o gateway falhar, o VIP não é concedido. A
+    // sincronização nunca sobrescreve um VIP. Independente do
+    // bloqueio; não pode ser aplicado a si mesmo.
     async concederVip(
       sessionId: string,
       targetId: string,
@@ -1067,13 +1139,26 @@ export function createAdminService({
         };
       }
 
-      await subscriptions.concederVip(targetId);
+      const gatewayResultado = await cancelarAssinaturaNoGateway(targetId);
+      if (gatewayResultado === "falha") {
+        return {
+          success: false,
+          reason: "GATEWAY_ERRO",
+          mensagem:
+            "Não foi possível cancelar a assinatura paga no gateway de pagamento, então o VIP não foi concedido e a cobrança atual continua. Tente novamente em alguns minutos.",
+        };
+      }
+
+      await subscriptions.concederVip(
+        targetId,
+        gatewayResultado === "cancelada"
+      );
       await audit.record({
         nutricionistaId: ownerId,
         acao: "VIP_CONCEDIDO",
         entidade: "nutricionista",
         entidadeId: targetId,
-        detalhes: `Assinatura VIP concedida a ${target.nome}. Motivo: ${input.observacoes}`,
+        detalhes: `Assinatura VIP concedida a ${target.nome}. Motivo: ${input.observacoes}${gatewayResultado === "somente_local" ? " (assinatura paga anterior não cancelada no Asaas: gateway não configurado, a cobrança pode continuar)" : ""}`,
       });
 
       const updated = await nutritionists.findWithSubscription(targetId);
@@ -1084,7 +1169,9 @@ export function createAdminService({
     // Revogar VIP (ver docs/decisoes.md): o acesso VIP termina e a
     // assinatura fica cancelada — o usuário pode assinar o plano pago
     // na aba Plano. Reusa o cancelamento do admin (mesmo status e
-    // motivo guardado); não toca no gateway.
+    // motivo guardado). Não reativa cobrança nenhuma: a assinatura
+    // paga anterior já foi cancelada no gateway ao conceder o VIP,
+    // e voltar a pagar exige assinar de novo.
     async revogarVip(
       sessionId: string,
       targetId: string,
