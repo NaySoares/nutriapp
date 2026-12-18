@@ -150,7 +150,7 @@ reais. Por grupo:
 |---|---|---|
 | Banco e sessão | `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `DATABASE_URL`, `SESSION_SECRET`, `SESSION_SECRET_PREVIOUS` | `SESSION_SECRET` com 32+ caracteres; a API não sobe sem ele. Rotação sem deslogar: novo em `SESSION_SECRET`, atual em `SESSION_SECRET_PREVIOUS` por 15 min |
 | Aplicação | `APP_URL`, `NEXT_PUBLIC_APP_URL`, `SALGAAPP_DOMAIN`, `NODE_ENV`, `PORT`, `HOST` | `APP_URL` é a base dos links dos e-mails; em produção, `https://<domínio>` |
-| Seeds | `ALLOW_SEED`, `SEED_DEMO_PASSWORD`, `SEED_ADMIN_PASSWORD`, `SEED_DEMO_COMPLETA_PASSWORD` | Só desenvolvimento/teste; ver seção de seeds |
+| Seeds | `ALLOW_SEED`, `SEED_DEMO_PASSWORD`, `SEED_ADMIN_PASSWORD` | Só desenvolvimento/teste; ver seção de seeds |
 | E-mail (SES) | `SES_REGION`, `SES_FROM`, `EMAIL_SUPORTE`, `NEXT_PUBLIC_EMAIL_SUPORTE` | Sem `SES_FROM`, nenhum e-mail é enviado. Suporte padrão: `suporte@axioslab.com.br`; manter os dois `*_SUPORTE` iguais |
 | Logo (S3) | `S3_BUCKET`, `AWS_REGION`, `AWS_DEFAULT_REGION`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `BACKUP_BUCKET` | Bucket privado; o banco guarda só a chave (`logo_path`) e a API serve a imagem. Em produção, IAM Role no lugar das chaves |
 | Assinatura (Asaas) | `ASAAS_API_KEY`, `ASAAS_API_URL`, `ASAAS_WEBHOOK_TOKEN` | Sem `ASAAS_API_KEY`, a aba Plano mostra "A cobrança ainda não foi configurada" e nada é cobrado |
@@ -175,25 +175,6 @@ com `ALLOW_SEED=true` e `NODE_ENV=development` ou `test`. Não existe
 senha fixa: as senhas vêm de `SEED_DEMO_PASSWORD`/`SEED_ADMIN_PASSWORD`
 ou são geradas aleatórias e impressas uma única vez, só para contas
 criadas naquela execução; conta existente nunca tem a senha redefinida.
-
-### Seed demo completa (temporária)
-
-Conta fictícia "em uso há meses" (Dra. Marina Duarte,
-`marina.demo@salgaapp.local`) para testar o sistema inteiro, inclusive
-o envio do plano por e-mail. Guia completo em
-[`apps/api/prisma/SEED-DEMO-COMPLETA.md`](apps/api/prisma/SEED-DEMO-COMPLETA.md):
-
-```bash
-ALLOW_SEED=true NODE_ENV=development SEED_DEMO_COMPLETA_PASSWORD='<senha de 12+>' \
-  pnpm --filter @salgaapp/api seed:demo-completa
-
-# Limpeza (apaga só os dados dessa conta):
-ALLOW_SEED=true NODE_ENV=development \
-  pnpm --filter @salgaapp/api seed:demo-completa -- --limpar
-```
-
-É temporária: depois dos testes, limpar os dados e deletar os arquivos
-da seed conforme o guia.
 
 ## Testes e CI
 
@@ -255,7 +236,7 @@ gerado (`apps/web/out`) e segredos de produção no `.env`. Sem
 Planejado para o pacote de deploy: EC2 com IAM Role (SES/S3 sem chaves
 fixas), hospedagem do banco, backups diários com restauração testada,
 SNS de bounces/reclamações, monitoramento e alertas, validação do
-webhook do Asaas em produção, limpeza das seeds de demonstração e o
+webhook do Asaas em produção, limpeza dos dados de demonstração e o
 vídeo com a interface real.
 
 ## Segurança e LGPD

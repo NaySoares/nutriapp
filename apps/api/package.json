@@ -8,7 +8,6 @@
     "dev": "tsx watch src/server.ts",
     "lint": "eslint .",
     "seed": "tsx prisma/seed.ts",
-    "seed:demo-completa": "tsx prisma/seed-demo-completa.ts",
     "start": "node dist/server.js",
     "predev": "pnpm --filter @salgaapp/shared build",
     "pretest": "prisma generate && pnpm --filter @salgaapp/shared build",
