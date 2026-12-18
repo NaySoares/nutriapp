@@ -1702,3 +1702,36 @@ describe("SettingsPage — dados de cadastro (CPF, nascimento, endereço)", () =
     );
   });
 });
+
+describe("SettingsPage — tour de boas-vindas", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    useAuthStore.setState({ user, isAuthenticated: true });
+    apiMock.apiRequest.mockImplementation(async (path: string) => {
+      if (path === "/me/settings") return { configuracoes: settings };
+      if (path === "/me/tour/visto") return { status: "ok", visto: true };
+      throw new Error(`rota não mockada: ${path}`);
+    });
+  });
+
+  it("'Ver tour de novo' na aba Conta reabre o passeio", async () => {
+    renderPage();
+    await waitForLoaded();
+    fireEvent.click(screen.getByRole("button", { name: /Conta/ }));
+    const botao = await screen.findByRole("button", {
+      name: "Ver tour de novo",
+    });
+    fireEvent.click(botao);
+    expect(
+      await screen.findByRole("dialog", { name: "Tour de boas-vindas" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Boas-vindas ao SalgaApp")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Pular" }));
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("dialog", { name: "Tour de boas-vindas" }),
+      ).not.toBeInTheDocument(),
+    );
+  });
+});

@@ -58,6 +58,16 @@ const navGroups: { title: string; items: NavItem[] }[] = [
 
 const SETTINGS_HREF = "/app/configuracoes";
 
+// Itens destacados pelo tour de boas-vindas (components/tour-onboarding):
+// o `data-tour` marca o elemento de cada passo no menu.
+const TOUR_POR_HREF: Record<string, string> = {
+  "/app/dashboard": "visao-geral",
+  "/app/pacientes": "pacientes",
+  "/app/planos": "planos",
+  "/app/agenda": "agenda",
+  "/app/financeiro": "financeiro",
+};
+
 // "/app/admin" só é ativo na própria tela: as telas do admin sob
 // "/app/admin/financeiro" e "/app/admin/relatorios" têm item próprio e
 // não devem acender "Administração" junto.
@@ -263,6 +273,7 @@ export function SideBar({ open, onClose }: { open: boolean; onClose: () => void 
                   }}
                   disabled={disabled}
                   aria-label={label}
+                  data-tour={TOUR_POR_HREF[href]}
                   aria-current={ativo ? "page" : undefined}
                   className={`nav-item ${ativo ? "active" : ""} ${disabled ? "disabled" : ""}`}
                 >

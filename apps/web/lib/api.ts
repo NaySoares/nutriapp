@@ -48,6 +48,9 @@ const ACOES_BLOQUEADAS_EM_PERSONA: { method: string; url: string }[] = [
   { method: "post", url: "/me/consentimento" },
   { method: "get", url: "/me/pedidos-lgpd" },
   { method: "post", url: "/me/pedidos-lgpd" },
+  // Tour de boas-vindas: o "já vi" é do dono da sessão, nunca do alvo.
+  { method: "get", url: "/me/tour" },
+  { method: "post", url: "/me/tour/visto" },
   { method: "post", url: "/me/subscription/checkout" },
   { method: "post", url: "/me/subscription/portal" },
 ];
