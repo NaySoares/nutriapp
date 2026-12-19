@@ -84,6 +84,7 @@ import { createNotificacaoPacienteController } from "./controllers/notificacaoPa
 import { createNotificacaoPacienteService } from "./services/notificacaoPacienteService.js";
 import { createSaudePacienteController } from "./controllers/saudePacienteController.js";
 import { createSaudePacienteService } from "./services/saudePacienteService.js";
+import { createS3DocumentoPacienteStorage } from "./services/documentoPacienteStorage.js";
 import { createPacientePlanoController } from "./controllers/pacientePlanoController.js";
 import { createPacientePlanoService } from "./services/pacientePlanoService.js";
 
@@ -96,8 +97,9 @@ export type BuildAppOptions = {
   notificationScheduler?: { enabled?: boolean; intervalMs?: number };
   /**
    * Armazenamento dos documentos do paciente (pacote 7). Sem a
-   * opção, vale o S3 privado existente; os testes injetam um falso
-   * em memória para exercitar upload/download sem bucket real.
+   * opção, vale o bucket privado de arquivos de paciente
+   * (`S3_BUCKET_PACIENTES`); os testes injetam um falso em memória
+   * para exercitar upload/download sem bucket real.
    */
   documentoPacienteStorage?: import("./services/documentoPacienteStorage.js").DocumentoPacienteStorage;
   /**
@@ -380,7 +382,6 @@ export async function buildApp(
     conta: repositories.conta,
     gateway: asaasGateway,
     audit: auditService,
-    storage: logoStorage,
     sendAccountDeletedEmail,
   });
   const account = createAccountController(accountService);
@@ -450,6 +451,8 @@ export async function buildApp(
   // peso/medidas/bem-estar e exames/documentos no aplicativo,
   // leitura e download na ficha. Atendimento pausado não bloqueia a
   // saúde (é do paciente, como diário e metas).
+  const documentoPacienteStorage =
+    options.documentoPacienteStorage ?? createS3DocumentoPacienteStorage();
   const saudePaciente = createSaudePacienteController(
     createSaudePacienteService({
       sessions: repositories.sessions,
@@ -458,9 +461,7 @@ export async function buildApp(
       contasPaciente: repositories.contasPaciente,
       nutritionists: repositories.nutritionists,
       audit: auditService,
-      ...(options.documentoPacienteStorage
-        ? { storage: options.documentoPacienteStorage }
-        : {}),
+      storage: documentoPacienteStorage,
     }),
   );
 
@@ -608,7 +609,10 @@ export async function buildApp(
     const retencaoScheduler = createRetencaoScheduler(
       createRetencaoService({
         retencao: repositories.retencao,
-        storage: logoStorage,
+        // Drenagem da fila de exclusão de arquivos por origem:
+        // logo sai do bucket de logos, exame/foto do bucket de
+        // arquivos de paciente.
+        storages: { logo: logoStorage, paciente: documentoPacienteStorage },
         logger: app.log,
       }),
       { log: app.log },

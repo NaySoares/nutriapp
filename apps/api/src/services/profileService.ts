@@ -151,17 +151,17 @@ export function createS3LogoStorage(
     },
 
     async remove(key: string): Promise<void> {
-      try {
-        await client.send(
-          new DeleteObjectCommand({
-            Bucket: bucket(),
-            Key: key,
-          }),
-          { abortSignal: AbortSignal.timeout(S3_TIMEOUT_MS) }
-        );
-      } catch {
-        // Remoção do objeto é best-effort: a coluna já foi limpa.
-      }
+      // Lança em falha de propósito: a fila de exclusão da retenção
+      // depende do erro para manter a linha e tentar de novo na
+      // próxima passada. Quem troca/remove a logo na tela trata
+      // como best-effort no chamador.
+      await client.send(
+        new DeleteObjectCommand({
+          Bucket: bucket(),
+          Key: key,
+        }),
+        { abortSignal: AbortSignal.timeout(S3_TIMEOUT_MS) }
+      );
     },
   } satisfies LogoStorage;
 }
@@ -340,7 +340,15 @@ export function createProfileService({
       const profile = await nutritionists.findProfile(nutritionistId);
       const key = await storage.upload({ ...input, nutritionistId });
       await nutritionists.updateLogoPath(nutritionistId, key);
-      if (profile?.logoPath) await storage.remove(profile.logoPath);
+      if (profile?.logoPath) {
+        // Best-effort: a logo nova já está gravada; a antiga órfã
+        // não desfaz a troca.
+        try {
+          await storage.remove(profile.logoPath);
+        } catch {
+          // Objeto antigo fica no bucket sem referência.
+        }
+      }
       await audit?.record({
         nutricionistaId: nutritionistId,
         acao: "LOGO_ENVIADA",
@@ -366,7 +374,14 @@ export function createProfileService({
       if (!nutritionistId) return false;
       const profile = await nutritionists.findProfile(nutritionistId);
       await nutritionists.updateLogoPath(nutritionistId, null);
-      if (profile?.logoPath) await storage.remove(profile.logoPath);
+      if (profile?.logoPath) {
+        // Best-effort: a coluna já foi limpa.
+        try {
+          await storage.remove(profile.logoPath);
+        } catch {
+          // Objeto fica no bucket sem referência.
+        }
+      }
       await audit?.record({
         nutricionistaId: nutritionistId,
         acao: "LOGO_REMOVIDA",

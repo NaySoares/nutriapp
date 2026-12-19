@@ -60,6 +60,9 @@ function montarRetencao(overrides: {
   contas?: { id: string }[];
   lapides?: { id: string }[];
   apagarFalhaPara?: string;
+  arquivosPendentes?: { id: string; chave: string; origem: string }[];
+  removerFalhaPara?: string;
+  semStorage?: boolean;
 } = {}) {
   const retencao = {
     listarContasParaApagar: vi.fn(async () => overrides.contas ?? []),
@@ -70,28 +73,50 @@ function montarRetencao(overrides: {
         if (id === overrides.apagarFalhaPara) {
           throw new Error("banco fora do ar");
         }
-        return { logoPathAnterior: id === "conta-1" ? "logos/a.png" : null };
+        return { arquivosEnfileirados: id === "conta-1" ? 2 : 0 };
       },
     ),
     removerLapide: vi.fn(async () => true),
     apagarLogsDeAcesso: vi.fn(async () => ({ sessoes: 3, auditorias: 7 })),
+    listarArquivosPendentes: vi.fn(
+      async () => overrides.arquivosPendentes ?? [],
+    ),
+    removerArquivoPendente: vi.fn(async () => 1),
   };
-  const storage = { remove: vi.fn(async () => undefined) };
+  const remover = () =>
+    vi.fn(async (chave: string) => {
+      if (chave === overrides.removerFalhaPara) {
+        throw new Error("bucket fora do ar");
+      }
+    });
+  const storageLogo = { remove: remover() };
+  const storagePaciente = { remove: remover() };
   const logger = { info: vi.fn(), error: vi.fn() };
   const service = createRetencaoService({
     retencao: retencao as never,
-    storage,
+    ...(overrides.semStorage
+      ? {}
+      : { storages: { logo: storageLogo, paciente: storagePaciente } }),
     logger,
   });
-  return { service, retencao, storage, logger };
+  return { service, retencao, storageLogo, storagePaciente, logger };
 }
 
 describe("executarRetencao", () => {
   it("passa os limites certos e apaga conta, lápide e logs", async () => {
-    const { service, retencao, storage } = montarRetencao({
-      contas: [{ id: "conta-1" }, { id: "conta-2" }],
-      lapides: [{ id: "lapide-1" }],
-    });
+    const { service, retencao, storageLogo, storagePaciente } =
+      montarRetencao({
+        contas: [{ id: "conta-1" }, { id: "conta-2" }],
+        lapides: [{ id: "lapide-1" }],
+        arquivosPendentes: [
+          {
+            id: "pendente-1",
+            chave: "documentos-paciente/p1/exame.pdf",
+            origem: "paciente",
+          },
+          { id: "pendente-2", chave: "logos/a.png", origem: "logo" },
+        ],
+      });
     const resumo = await service.executarRetencao(AGORA);
 
     expect(retencao.listarContasParaApagar).toHaveBeenCalledWith(
@@ -111,10 +136,26 @@ describe("executarRetencao", () => {
       lapidesComFalha: 0,
       sessoesRemovidas: 3,
       auditoriasAcessoRemovidas: 7,
+      arquivosRemovidos: 2,
+      arquivosComFalha: 0,
     });
-    // Logo da conta apagada sai do S3 (best-effort).
-    expect(storage.remove).toHaveBeenCalledWith("logos/a.png");
-    expect(storage.remove).toHaveBeenCalledTimes(1);
+    // A fila drena na mesma passada, cada chave no bucket da sua
+    // origem: objeto sai do bucket e só então a linha sai da fila.
+    expect(retencao.listarArquivosPendentes).toHaveBeenCalledWith(500);
+    expect(storagePaciente.remove).toHaveBeenCalledWith(
+      "documentos-paciente/p1/exame.pdf",
+    );
+    expect(storagePaciente.remove).not.toHaveBeenCalledWith("logos/a.png");
+    expect(storageLogo.remove).toHaveBeenCalledWith("logos/a.png");
+    expect(storageLogo.remove).not.toHaveBeenCalledWith(
+      "documentos-paciente/p1/exame.pdf",
+    );
+    expect(retencao.removerArquivoPendente).toHaveBeenCalledWith(
+      "pendente-1",
+    );
+    expect(retencao.removerArquivoPendente).toHaveBeenCalledWith(
+      "pendente-2",
+    );
   });
 
   it("placeholder de e-mail é único, não-reversível e libera o original", async () => {
@@ -156,6 +197,49 @@ describe("executarRetencao", () => {
     const logErro = JSON.stringify(logger.error.mock.calls);
     expect(logErro).toContain("conta-1");
     expect(logErro).not.toContain("@");
+  });
+
+  it("falha ao remover arquivo mantém a linha na fila para a próxima passada", async () => {
+    const { service, retencao, logger } = montarRetencao({
+      arquivosPendentes: [
+        {
+          id: "pendente-1",
+          chave: "documentos-paciente/p1/exame.pdf",
+          origem: "paciente",
+        },
+        {
+          id: "pendente-2",
+          chave: "fotos-diario/p1/almoco.jpg",
+          origem: "paciente",
+        },
+      ],
+      removerFalhaPara: "documentos-paciente/p1/exame.pdf",
+    });
+    const resumo = await service.executarRetencao(AGORA);
+    expect(resumo.arquivosRemovidos).toBe(1);
+    expect(resumo.arquivosComFalha).toBe(1);
+    // Só o que saiu do bucket sai da fila; o que falhou fica.
+    expect(retencao.removerArquivoPendente).toHaveBeenCalledTimes(1);
+    expect(retencao.removerArquivoPendente).toHaveBeenCalledWith(
+      "pendente-2",
+    );
+    // Log sem a chave (carrega o id do paciente no caminho).
+    const logErro = JSON.stringify(logger.error.mock.calls);
+    expect(logErro).toContain("pendente-1");
+    expect(logErro).not.toContain("documentos-paciente");
+  });
+
+  it("sem storage a fila não drena e nada é dado como removido", async () => {
+    const { service, retencao } = montarRetencao({
+      arquivosPendentes: [
+        { id: "pendente-1", chave: "logos/a.png", origem: "logo" },
+      ],
+      semStorage: true,
+    });
+    const resumo = await service.executarRetencao(AGORA);
+    expect(resumo.arquivosRemovidos).toBe(0);
+    expect(resumo.arquivosComFalha).toBe(1);
+    expect(retencao.removerArquivoPendente).not.toHaveBeenCalled();
   });
 
   it("idempotente: segunda passada sem elegíveis não muda nada", async () => {
