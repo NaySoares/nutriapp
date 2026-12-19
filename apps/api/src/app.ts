@@ -71,6 +71,8 @@ import { createContaPacienteController } from "./controllers/contaPacienteContro
 import { createAcessoPacienteService } from "./services/acessoPacienteService.js";
 import { createPacienteAuthService } from "./services/pacienteAuthService.js";
 import { createPacienteAuthGuard } from "./middleware/pacienteAuth.js";
+import { createMetaPacienteController } from "./controllers/metaPacienteController.js";
+import { createMetaPacienteService } from "./services/metaPacienteService.js";
 
 export type BuildAppOptions = {
   /**
@@ -405,6 +407,19 @@ export async function buildApp(
   const pacienteAuth = createPacienteAuthGuard({
     contasPaciente: repositories.contasPaciente,
   });
+  // Metas do paciente (pacote 6): conjunto montado na ficha e
+  // progresso/anotação no aplicativo. Atendimento pausado não
+  // bloqueia metas (são do paciente, como o diário).
+  const metasPaciente = createMetaPacienteController(
+    createMetaPacienteService({
+      sessions: repositories.sessions,
+      patients: repositories.patients,
+      metas: repositories.metasPaciente,
+      contasPaciente: repositories.contasPaciente,
+      nutritionists: repositories.nutritionists,
+      audit: auditService,
+    }),
+  );
 
   // Somente-leitura por assinatura (bloqueio sem pagar, decisão de
   // 2026-12-18): recusa mutações nas rotas privadas, libera leituras
@@ -596,6 +611,9 @@ export async function buildApp(
     privateApp.post("/patients/:id/acesso-app/liberar", contaPaciente.liberar);
     privateApp.post("/patients/:id/acesso-app/revogar", contaPaciente.revogar);
     privateApp.post("/patients/:id/acesso-app/resetar-senha", contaPaciente.resetarSenha);
+    // Metas do paciente (pacote 6): catálogo + conjunto na ficha.
+    privateApp.get("/patients/:id/metas", metasPaciente.getFicha);
+    privateApp.put("/patients/:id/metas", metasPaciente.salvarConjunto);
     privateApp.post("/patients/:id/restore", patients.restore);
     privateApp.get("/patients/:id/measurements", measurements.list);
     privateApp.post("/patients/:id/measurements", measurements.create);
@@ -701,6 +719,14 @@ export async function buildApp(
       contaPaciente.trocarSenha,
     );
     pacienteApp.post("/paciente/consentimento", contaPaciente.consentir);
+    // Metas do dia (pacote 6): sem guard de permissão — atendimento
+    // pausado não bloqueia metas, só consulta nova/mensagem nova.
+    pacienteApp.get("/paciente/metas", metasPaciente.listarDoPaciente);
+    pacienteApp.put("/paciente/metas/:id/registro", metasPaciente.registrar);
+    pacienteApp.delete(
+      "/paciente/metas/:id/registro",
+      metasPaciente.desfazerRegistro,
+    );
   });
 
   // Rotas de administração: autenticadas E com papel ADMINISTRADOR.

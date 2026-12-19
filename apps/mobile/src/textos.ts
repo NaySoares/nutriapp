@@ -18,11 +18,6 @@ export const textosInicio = {
         "Registre o que você come ao longo do dia, com atalhos para os alimentos do seu plano.",
     },
     {
-      titulo: "Metas do dia",
-      descricao:
-        "Veja as metas que sua nutricionista escolheu para você e acompanhe seu progresso.",
-    },
-    {
       titulo: "Suas consultas",
       descricao:
         "Consulte o histórico dos seus atendimentos e marque a próxima consulta.",
@@ -88,7 +83,7 @@ export const textosAcesso = {
   pausado: {
     titulo: "Atendimento pausado no aplicativo",
     descricao:
-      "No momento, não é possível marcar uma consulta nova nem enviar uma mensagem nova por aqui. Você continua vendo seu plano, seu diário e seu histórico, e suas consultas já marcadas estão mantidas. Para qualquer necessidade, fale com sua nutricionista pelo canal que vocês já usam.",
+      "No momento, não é possível marcar uma consulta nova nem enviar uma mensagem nova por aqui. Você continua vendo seu plano, seu diário, suas metas e seu histórico, e suas consultas já marcadas estão mantidas. Para qualquer necessidade, fale com sua nutricionista pelo canal que vocês já usam.",
   },
   encerrado: {
     titulo: "Este atendimento foi encerrado",
@@ -104,3 +99,54 @@ export const textosAcesso = {
 export function primeiroNome(nomeCompleto: string): string {
   return nomeCompleto.trim().split(/\s+/)[0] ?? nomeCompleto;
 }
+
+/**
+ * Textos das metas do dia (pacote 6): progresso em linguagem de
+ * caminho, sem cobrança, sem ranking e sem vermelho de falha. Não
+ * anotar é "ainda não anotou" — o dia continua.
+ */
+export const textosMetas = {
+  titulo: "Suas metas",
+  descricao:
+    "As metas que sua nutricionista escolheu para você. Anote o dia no seu ritmo — cada passo conta.",
+  carregando: "Carregando suas metas…",
+  erro: "Não conseguimos carregar suas metas agora. Tente de novo daqui a pouco.",
+  tentarDeNovo: "Tentar de novo",
+  vazioTitulo: "Suas metas estão a caminho",
+  vazioDescricao:
+    "Sua nutricionista ainda vai escolher as metas do seu acompanhamento. Assim que ela montar o conjunto, elas aparecem aqui para você anotar o dia.",
+  resumo: (alcancadas: number, total: number) =>
+    alcancadas === 0
+      ? `Você tem ${total} ${total === 1 ? "meta" : "metas"} para hoje. Comece pela que for mais leve.`
+      : `Você já alcançou ${alcancadas} de ${total} ${total === 1 ? "meta" : "metas"}. Continue no seu ritmo.`,
+  anotar: "Anotar",
+  atualizar: "Atualizar anotação",
+  anotando: "Anotando…",
+  desfazer: "Desfazer anotação",
+  desfeito: "Anotação desfeita.",
+  valorInvalido: "Confira o valor: informe um número válido.",
+  notaVazia: "Escreva como você se sentiu hoje.",
+  rotuloValor: (unidade: string | null) =>
+    unidade ? `Valor de hoje (${unidade})` : "Valor de hoje",
+  rotuloPeso: "Seu peso desta semana (kg)",
+  rotuloNota: "Como você se sentiu hoje?",
+  estados: {
+    ainda_nao_anotado: "Ainda não anotou — o dia continua.",
+    em_andamento: "Você já começou. Continue no seu ritmo.",
+    alcancada: "Meta alcançada. Que bom!",
+    acima_da_faixa:
+      "Hoje passou da faixa combinada. Acontece — amanhã é outro dia.",
+    consulta_mantida: "Sua consulta está mantida.",
+    consulta_faltou:
+      "A última consulta não aconteceu. Acontece — fale com sua nutricionista para remarcar.",
+    sem_consulta: "Nenhuma consulta marcada no momento.",
+  },
+  alvoFaixa: (min: number, max: number, unidade: string | null) =>
+    `Faixa combinada: ${min} a ${max} ${unidade ?? ""}`.trim(),
+  alvoMinimo: (alvo: number, unidade: string | null) =>
+    `Pelo menos ${alvo} ${unidade ?? ""} no dia`.trim(),
+  alvoQuantidade: (alvo: number, unidade: string | null) =>
+    `Meta do dia: ${alvo} ${unidade ?? ""}`.trim(),
+  proximaConsulta: (data: string, horario: string | null) =>
+    `Próxima consulta em ${data}${horario ? ` às ${horario}` : ""}.`,
+} as const;

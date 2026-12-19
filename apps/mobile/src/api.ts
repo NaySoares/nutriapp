@@ -1,8 +1,10 @@
 import {
+  metasPacienteResponseSchema,
   pacienteAppLoginResponseSchema,
   pacienteAppPerfilResponseSchema,
   pacienteAppRefreshResponseSchema,
   pacienteAppSenhaResponseSchema,
+  type MetasPacienteResponse,
   type PacienteAppLoginResponse,
   type PacienteAppPerfilResponse,
   type PacienteAppRefreshResponse,
@@ -34,7 +36,7 @@ export class ErroApi extends Error {
 const TEMPO_LIMITE_MS = 15_000;
 
 type Opcoes = {
-  metodo?: "GET" | "POST";
+  metodo?: "GET" | "POST" | "PUT" | "DELETE";
   corpo?: unknown;
   accessToken?: string;
 };
@@ -159,4 +161,40 @@ export async function apiLogout(
   } catch {
     // A sessão local é limpa de qualquer forma por quem chama.
   }
+}
+
+/**
+ * Metas do dia (pacote 6): conjunto escolhido pela nutricionista com
+ * o progresso do período. Atendimento pausado não bloqueia metas —
+ * são do paciente, como o diário.
+ */
+export async function apiMetas(
+  accessToken: string,
+): Promise<MetasPacienteResponse> {
+  const dados = await chamar("/paciente/metas", { accessToken });
+  return validar(metasPacienteResponseSchema, dados);
+}
+
+export async function apiRegistrarMeta(
+  accessToken: string,
+  metaId: string,
+  registro: { valor?: number; feito?: boolean; nota?: string },
+): Promise<MetasPacienteResponse> {
+  const dados = await chamar(`/paciente/metas/${metaId}/registro`, {
+    metodo: "PUT",
+    accessToken,
+    corpo: registro,
+  });
+  return validar(metasPacienteResponseSchema, dados);
+}
+
+export async function apiDesfazerMeta(
+  accessToken: string,
+  metaId: string,
+): Promise<MetasPacienteResponse> {
+  const dados = await chamar(`/paciente/metas/${metaId}/registro`, {
+    metodo: "DELETE",
+    accessToken,
+  });
+  return validar(metasPacienteResponseSchema, dados);
 }

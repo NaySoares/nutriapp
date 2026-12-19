@@ -14,6 +14,7 @@ export * from "./domain/lembrete/index.js";
 export * from "./domain/lgpd/index.js";
 export * from "./domain/onboarding/index.js";
 export * from "./domain/paciente-acesso/index.js";
+export * from "./domain/metas/index.js";
 
 export type { User, Papel, PrefixoNome, Uf, CadastroNutricionista, CadastroUpdate } from "./domain/nutritionist/index.js";
 export {

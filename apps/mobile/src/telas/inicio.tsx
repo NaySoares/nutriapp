@@ -14,6 +14,7 @@ import {
 } from "../componentes/base";
 import { tema } from "../tema";
 import { primeiroNome, textosAcesso, textosInicio } from "../textos";
+import { MetasDoDia } from "./metas";
 
 /**
  * Início do paciente já dentro do aplicativo: saudação, vínculo com a
@@ -63,6 +64,9 @@ export function TelaInicioLogado({
           descricao={textosAcesso.pausado.descricao}
         />
       ) : null}
+
+      {/* Metas do dia (pacote 6): continuam também na pausa. */}
+      <MetasDoDia />
 
       <View style={estilos.lista}>
         {textosInicio.itens.map((item) => (

@@ -155,6 +155,12 @@ export function sendErrorReply(
     case "LEMBRETE_NOT_FOUND":
       return notFound(reply);
 
+    case "META_NOT_FOUND":
+      return reply.status(404).send({
+        codigo: "META_NAO_ENCONTRADA",
+        mensagem: "Meta não encontrada.",
+      });
+
     case "MEASUREMENT_NOT_FOUND":
       return measurementNotFound(reply);
 
