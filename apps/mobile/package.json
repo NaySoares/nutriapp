@@ -29,6 +29,7 @@
     "ios": "expo start --ios",
     "lint": "eslint .",
     "prebuild": "pnpm --filter @salgaapp/shared build",
+    "prelint": "pnpm --filter @salgaapp/shared build",
     "prestart": "pnpm --filter @salgaapp/shared build",
     "pretest": "pnpm --filter @salgaapp/shared build",
     "pretypecheck": "pnpm --filter @salgaapp/shared build",
