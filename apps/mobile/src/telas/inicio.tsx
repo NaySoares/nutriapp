@@ -48,9 +48,10 @@ import { ConteudoCompras, ConteudoPlano } from "./plano";
  * não na escala 11/12/13px da web.
  *
  * Com o atendimento pausado, o aviso acolhedor aparece no topo, sem
- * motivo financeiro — e resumo, plano, compras, diário e metas
- * continuam liberados; nenhuma ação pausada (marcar consulta,
- * mensagem) é oferecida.
+ * motivo financeiro — e resumo, plano, compras, diário, metas e
+ * saúde continuam liberados; nenhuma ação pausada (marcar consulta,
+ * mensagem) é oferecida. A saúde (pacote 7) é tela própria aberta
+ * pelo cartão no resumo, como o diário — sem aba nova.
  */
 
 type Aba = "inicio" | "plano" | "compras" | "diario" | "metas";
@@ -61,12 +62,14 @@ function ConteudoResumo({
   aoVerCompras,
   aoAbrirDiario,
   aoVerMetas,
+  aoAbrirSaude,
 }: {
   perfil: PacienteAppPerfilResponse;
   aoVerPlano: () => void;
   aoVerCompras: () => void;
   aoAbrirDiario: () => void;
   aoVerMetas: () => void;
+  aoAbrirSaude: () => void;
 }) {
   const { comAccessToken } = useAutenticacao();
   const textos = textosInicio.resumo;
@@ -202,6 +205,11 @@ function ConteudoResumo({
         <BotaoTexto titulo={textos.verMetas} aoPressionar={aoVerMetas} />
       </Cartao>
 
+      <Cartao titulo={textos.saudeTitulo}>
+        <Text style={estilos.cartaoTexto}>{textos.saudeDescricao}</Text>
+        <BotaoTexto titulo={textos.verSaude} aoPressionar={aoAbrirSaude} />
+      </Cartao>
+
       <Cartao titulo={textos.proximaConsulta}>
         {inicio.proximaConsulta ? (
           <View>
@@ -224,9 +232,11 @@ function ConteudoResumo({
 export function TelaInicioLogado({
   perfil,
   aoAbrirDiario,
+  aoAbrirSaude,
 }: {
   perfil: PacienteAppPerfilResponse;
   aoAbrirDiario: () => void;
+  aoAbrirSaude: () => void;
 }) {
   const { sair } = useAutenticacao();
   const [aba, setAba] = useState<Aba>("inicio");
@@ -270,6 +280,7 @@ export function TelaInicioLogado({
             aoVerCompras={() => setAba("compras")}
             aoAbrirDiario={aoAbrirDiario}
             aoVerMetas={() => setAba("metas")}
+            aoAbrirSaude={aoAbrirSaude}
           />
         ) : aba === "plano" ? (
           <ConteudoPlano

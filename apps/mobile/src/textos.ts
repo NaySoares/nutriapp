@@ -45,6 +45,10 @@ export const textosInicio = {
       "Suas metas estão a caminho: quando sua nutricionista montar o conjunto, o progresso do dia aparece aqui.",
     abrirDiario: "Abrir meu diário",
     verMetas: "Ver minhas metas",
+    saudeTitulo: "Minha saúde",
+    saudeDescricao:
+      "Anote seu peso, suas medidas e como você se sentiu, veja sua evolução e envie seus exames para sua nutricionista.",
+    verSaude: "Ver minha saúde",
     carregando: "Preparando seu resumo…",
     erro: "Não conseguimos carregar seu resumo agora.",
     tentarDeNovo: "Tentar de novo",
@@ -153,7 +157,7 @@ export const textosAcesso = {
   pausado: {
     titulo: "Atendimento pausado no aplicativo",
     descricao:
-      "No momento, não é possível marcar uma consulta nova nem enviar uma mensagem nova por aqui. Você continua vendo seu plano, seu diário, suas metas e seu histórico, e suas consultas já marcadas estão mantidas. Para qualquer necessidade, fale com sua nutricionista pelo canal que vocês já usam.",
+      "No momento, não é possível marcar uma consulta nova nem enviar uma mensagem nova por aqui. Você continua vendo seu plano, seu diário, suas metas, sua saúde e seu histórico, e suas consultas já marcadas estão mantidas. Para qualquer necessidade, fale com sua nutricionista pelo canal que vocês já usam.",
   },
   encerrado: {
     titulo: "Este atendimento foi encerrado",
@@ -319,4 +323,111 @@ export const textosMetas = {
     `Meta do dia: ${alvo} ${unidade ?? ""}`.trim(),
   proximaConsulta: (data: string, horario: string | null) =>
     `Próxima consulta em ${data}${horario ? ` às ${horario}` : ""}.`,
+} as const;
+
+/**
+ * Textos de saúde e evolução (pacote 7): anotação acolhedora, sem
+ * julgamento e sem promessa de diagnóstico. O peso é caminho, não
+ * nota: a variação aparece como informação, nunca como cobrança.
+ * Atendimento pausado não bloqueia esta tela.
+ */
+export const textosSaude = {
+  titulo: "Minha saúde",
+  subtitulo:
+    "Anote seu peso, suas medidas e como você se sentiu. Sua nutricionista acompanha junto com você, entre uma consulta e outra.",
+  voltar: "Voltar",
+  carregando: "Carregando sua saúde…",
+  erroCarregar:
+    "Não conseguimos carregar sua saúde agora. Confira sua conexão e tente de novo.",
+  tentarDeNovo: "Tentar de novo",
+  sessaoExpirou:
+    "Sua sessão expirou. Entre de novo para continuar usando o aplicativo.",
+  evolucao: {
+    titulo: "Sua evolução",
+    vazioTitulo: "Sua evolução começa com a primeira anotação",
+    vazioDescricao:
+      "Anote seu peso aqui embaixo quando se pesar. As pesagens das consultas também entram no gráfico, cada uma com a sua origem.",
+    ultimoPeso: (peso: string, data: string) =>
+      `Último peso: ${peso} kg em ${data}.`,
+    variacao: (variacao: string, desde: string) =>
+      `Desde ${desde}, a variação foi de ${variacao} kg. É o caminho até aqui — sua nutricionista interpreta junto com você.`,
+    umPonto:
+      "Com mais anotações, você passa a ver o caminho do peso ao longo do tempo.",
+    meta: (meta: string) =>
+      `Meta de peso combinada com sua nutricionista: ${meta} kg.`,
+    legendaPaciente: "Você anotou",
+    legendaConsulta: "Na consulta",
+  },
+  anotar: {
+    titulo: "Anotar hoje",
+    descricao:
+      "Preencha só o que fizer sentido hoje. Salvar de novo no mesmo dia atualiza a anotação.",
+    peso: "Peso (kg)",
+    pesoExemplo: "Ex.: 72,4",
+    cintura: "Cintura (cm, opcional)",
+    cinturaExemplo: "Ex.: 84",
+    quadril: "Quadril (cm, opcional)",
+    quadrilExemplo: "Ex.: 98",
+    braco: "Braço (cm, opcional)",
+    bracoExemplo: "Ex.: 30",
+    coxa: "Coxa (cm, opcional)",
+    coxaExemplo: "Ex.: 55",
+    sonoHoras: "Horas de sono (opcional)",
+    sonoExemplo: "Ex.: 7,5",
+    qualidadeSono: "Como foi seu sono?",
+    disposicao: "E sua disposição hoje?",
+    sintomas: "Sintomas ou como você se sentiu (opcional)",
+    sintomasExemplo: "Ex.: acordei bem, um pouco de azia depois do almoço…",
+    salvar: "Salvar anotação",
+    salvando: "Salvando…",
+    salvo: "Anotação salva. Obrigado por compartilhar como você está.",
+    vazio:
+      "Anote pelo menos uma coisa: peso, cintura, sono, disposição ou como você se sentiu.",
+    numeroInvalido: (rotulo: string) =>
+      `Confira o campo ${rotulo}: informe um número válido, como 72,4.`,
+  },
+  historico: {
+    titulo: "Suas anotações",
+    vazio:
+      "Nenhuma anotação ainda. Quando você anotar, o histórico aparece aqui.",
+    excluir: "Excluir",
+    excluirTitulo: "Excluir esta anotação?",
+    excluirDescricao:
+      "Ela sai do seu histórico e do acompanhamento da sua nutricionista.",
+    excluirConfirmar: "Excluir anotação",
+    excluindo: "Excluindo…",
+    cancelar: "Cancelar",
+    excluido: "Anotação excluída.",
+  },
+  documentos: {
+    titulo: "Exames e documentos",
+    descricao:
+      "Envie exames e documentos em PDF ou foto (JPEG/PNG, até 5 MB). Eles ficam guardados com segurança e sua nutricionista vê na sua ficha.",
+    tituloCampo: "Nome do documento",
+    tituloExemplo: "Ex.: Exame de sangue",
+    tipo: "O que é?",
+    escolher: "Escolher arquivo",
+    trocar: "Trocar arquivo",
+    nenhumArquivo: "Nenhum arquivo escolhido ainda.",
+    enviar: "Enviar documento",
+    enviando: "Enviando…",
+    enviado: "Documento enviado. Sua nutricionista já consegue ver na sua ficha.",
+    tituloVazio: "Dê um nome ao documento, como “Exame de sangue”.",
+    arquivoVazio: "Escolha o arquivo do exame ou documento para enviar.",
+    arquivoGrande:
+      "Esse arquivo passa de 5 MB. Tente uma foto ou PDF menor.",
+    arquivoTipo:
+      "Envie o exame em PDF ou uma foto em JPEG ou PNG.",
+    vazio: "Nenhum documento enviado ainda.",
+    enviadoEm: (data: string, tamanho: string) =>
+      `Enviado em ${data} · ${tamanho}`,
+    excluir: "Excluir",
+    excluirTitulo: "Excluir este documento?",
+    excluirDescricao:
+      "Ele sai da sua lista e da ficha da sua nutricionista. Essa ação não pode ser desfeita.",
+    excluirConfirmar: "Excluir documento",
+    excluindo: "Excluindo…",
+    cancelar: "Cancelar",
+    excluido: "Documento excluído.",
+  },
 } as const;

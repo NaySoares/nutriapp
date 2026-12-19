@@ -75,6 +75,8 @@ import { createDiarioController } from "./controllers/diarioController.js";
 import { createDiarioService } from "./services/diarioService.js";
 import { createMetaPacienteController } from "./controllers/metaPacienteController.js";
 import { createMetaPacienteService } from "./services/metaPacienteService.js";
+import { createSaudePacienteController } from "./controllers/saudePacienteController.js";
+import { createSaudePacienteService } from "./services/saudePacienteService.js";
 import { createPacientePlanoController } from "./controllers/pacientePlanoController.js";
 import { createPacientePlanoService } from "./services/pacientePlanoService.js";
 
@@ -85,6 +87,12 @@ export type BuildAppOptions = {
    * timer existe neles. O `server.ts` (entrada real) liga.
    */
   notificationScheduler?: { enabled?: boolean; intervalMs?: number };
+  /**
+   * Armazenamento dos documentos do paciente (pacote 7). Sem a
+   * opção, vale o S3 privado existente; os testes injetam um falso
+   * em memória para exercitar upload/download sem bucket real.
+   */
+  documentoPacienteStorage?: import("./services/documentoPacienteStorage.js").DocumentoPacienteStorage;
 };
 
 const defaultAuthEmailSenders: AuthEmailSenders = {
@@ -425,6 +433,24 @@ export async function buildApp(
     }),
   );
 
+  // Saúde e evolução do paciente (pacote 7): anotação de
+  // peso/medidas/bem-estar e exames/documentos no aplicativo,
+  // leitura e download na ficha. Atendimento pausado não bloqueia a
+  // saúde (é do paciente, como diário e metas).
+  const saudePaciente = createSaudePacienteController(
+    createSaudePacienteService({
+      sessions: repositories.sessions,
+      patients: repositories.patients,
+      saude: repositories.saudePaciente,
+      contasPaciente: repositories.contasPaciente,
+      nutritionists: repositories.nutritionists,
+      audit: auditService,
+      ...(options.documentoPacienteStorage
+        ? { storage: options.documentoPacienteStorage }
+        : {}),
+    }),
+  );
+
   // Diário alimentar do paciente (pacote 5): registro no aplicativo e
   // leitura da nutricionista na ficha. O atendimento pausado não
   // bloqueia o diário — as rotas do paciente não ligam o guard de
@@ -645,6 +671,13 @@ export async function buildApp(
     // Metas do paciente (pacote 6): catálogo + conjunto na ficha.
     privateApp.get("/patients/:id/metas", metasPaciente.getFicha);
     privateApp.put("/patients/:id/metas", metasPaciente.salvarConjunto);
+    // Saúde e evolução do paciente (pacote 7): leitura na ficha e
+    // download do exame/documento enviado por ele.
+    privateApp.get("/patients/:id/saude", saudePaciente.getFicha);
+    privateApp.get(
+      "/patients/:id/saude/documentos/:documentoId",
+      saudePaciente.baixarDocumentoNaFicha,
+    );
     privateApp.post("/patients/:id/restore", patients.restore);
     privateApp.get("/patients/:id/measurements", measurements.list);
     privateApp.post("/patients/:id/measurements", measurements.create);
@@ -766,6 +799,27 @@ export async function buildApp(
     pacienteApp.delete(
       "/paciente/metas/:id/registro",
       metasPaciente.desfazerRegistro,
+    );
+    // Saúde e evolução (pacote 7): sem guard de permissão —
+    // atendimento pausado não bloqueia anotar peso/bem-estar nem
+    // enviar exame, só consulta nova/mensagem nova.
+    pacienteApp.get("/paciente/saude", saudePaciente.listarDoPaciente);
+    pacienteApp.put("/paciente/saude/registro", saudePaciente.registrar);
+    pacienteApp.delete(
+      "/paciente/saude/registro/:id",
+      saudePaciente.excluirRegistro,
+    );
+    pacienteApp.post(
+      "/paciente/saude/documentos",
+      saudePaciente.enviarDocumento,
+    );
+    pacienteApp.get(
+      "/paciente/saude/documentos/:id",
+      saudePaciente.baixarDocumento,
+    );
+    pacienteApp.delete(
+      "/paciente/saude/documentos/:id",
+      saudePaciente.excluirDocumento,
     );
     // Início e plano alimentar (pacote 4), só dos próprios dados e
     // liberados com o atendimento pausado.

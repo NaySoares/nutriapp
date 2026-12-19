@@ -2,13 +2,14 @@
 
 Aplicativo do paciente em Expo/React Native, no mesmo monorepo do sistema
 web. Fundação pronta: base (navegação e tema), contas do paciente na API,
-login com vínculo e permissões (pacote 3), o **diário alimentar**
-(pacote 5), as **metas do dia** (pacote 6) e **início e plano
-alimentar** (pacote 4 — ver `docs/decisoes.md`): resumo do dia com
-os números reais do diário e das metas, plano atual com medidas
-caseiras e substituições, lista de compras marcável e planos
-anteriores em leitura, nas abas Início/Meu plano/Compras/Diário/
-Metas.
+login com vínculo e permissões (pacote 3), **início e plano
+alimentar** (pacote 4), o **diário alimentar** (pacote 5), as
+**metas do dia** (pacote 6) e, agora, **saúde e evolução**
+(pacote 7 — ver `docs/decisoes.md`): resumo do dia com os números
+reais do diário e das metas, plano atual com medidas caseiras e
+substituições, lista de compras marcável e planos anteriores em
+leitura, nas abas Início/Meu plano/Compras/Diário/Metas, e a tela
+Minha saúde a partir do resumo.
 
 O paciente entra com o e-mail da ficha e a senha que a nutricionista
 passou (ela libera o acesso na ficha, aba Resumo, bloco "Acesso ao
@@ -36,6 +37,13 @@ caseiras ou gramas, observação e sintomas, com histórico no calendário
 do mês. Atendimento pausado não bloqueia o diário. Foto da refeição
 ainda não é oferecida: o gancho existe na API (`fotoUrl` sempre nulo)
 e o upload entra com a infraestrutura de armazenamento privado.
+
+**Saúde e evolução** (pacote 7): o paciente anota peso, cintura, sono,
+disposição e sintomas do dia, vê o gráfico de evolução do peso (anotações
+dele e pesagens das consultas, cada ponto com a origem) e envia exames e
+documentos em PDF ou foto (JPEG/PNG, até 5 MB, seletor de documentos do
+aparelho) para a nutricionista ver e baixar na ficha, aba "Saúde".
+Atendimento pausado não bloqueia a saúde.
 
 As **metas do dia** são o conjunto pequeno que a nutricionista monta
 na ficha: o paciente anota o progresso na aba Metas (calorias e
