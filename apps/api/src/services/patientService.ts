@@ -7,6 +7,7 @@ import { SettingsRepository } from "../repositories/settingsRepository.js";
 import type { AuditRecorder } from "./auditService.js";
 import type { NutritionistRepository } from "../repositories/nutritionistRepository.js";
 import { resolvePersonaOwner, comDetalhesPersona } from "./personaService.js";
+import type { ContaPacienteRepository } from "../repositories/contaPacienteRepository.js";
 
 type PatientServiceDependencies = {
   sessions: SessionRepository;
@@ -18,9 +19,12 @@ type PatientServiceDependencies = {
   nutritionists?: NutritionistRepository;
   // Opcional: sem ele o serviço funciona, só não registra auditoria.
   audit?: AuditRecorder;
+  // Opcional: sem ele o arquivamento não revoga o acesso do paciente
+  // ao aplicativo (produção sempre passa — ver app.ts).
+  contasPaciente?: Pick<ContaPacienteRepository, "revogarPorPaciente">;
 };
 
-export function createPatientService({ sessions, patients, appointments, settings, nutritionists, audit }: PatientServiceDependencies) {
+export function createPatientService({ sessions, patients, appointments, settings, nutritionists, audit, contasPaciente }: PatientServiceDependencies) {
   return {
     async list(sessionId: string, includeArchived = false, filters: PatientFilters, personaAlvoId?: string | null): Promise<ListPatientResult> {
       const dono = await resolvePersonaOwner({ sessions, nutritionists }, sessionId, personaAlvoId);
@@ -128,6 +132,28 @@ export function createPatientService({ sessions, patients, appointments, setting
         date,
         time
       );
+
+      // Arquivar derruba o acesso ao aplicativo (ver
+      // docs/decisoes.md): revoga a conta do paciente e encerra as
+      // sessões dele. Restaurar o paciente não religa o acesso — a
+      // nutricionista libera de novo na ficha, com a senha padrão.
+      const acessoRevogado =
+        (await contasPaciente?.revogarPorPaciente(
+          patientId,
+          dono.auditId,
+        )) ?? false;
+      if (acessoRevogado) {
+        await audit?.record({
+          nutricionistaId: dono.auditId,
+          acao: "PACIENTE_ACESSO_REVOGADO",
+          entidade: "conta_paciente",
+          entidadeId: patientId,
+          detalhes: comDetalhesPersona(
+            dono,
+            `Acesso ao aplicativo revogado pelo arquivamento de ${patient.nome}; sessões encerradas`,
+          ),
+        });
+      }
 
       await audit?.record({
         nutricionistaId: dono.auditId,

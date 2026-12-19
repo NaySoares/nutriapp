@@ -611,7 +611,7 @@ function isUniqueConstraintError(error: unknown): boolean {
  */
 let dummyHashPromise: Promise<string> | undefined;
 
-async function verifyAgainstDummyHash(senha: string): Promise<false> {
+export async function verifyAgainstDummyHash(senha: string): Promise<false> {
   dummyHashPromise ??= argon2.hash(randomBytes(32).toString("base64url"), { type: argon2.argon2id });
   try {
     await argon2.verify(await dummyHashPromise, senha);

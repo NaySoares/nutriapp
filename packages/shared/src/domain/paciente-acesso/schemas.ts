@@ -1,0 +1,194 @@
+import { z } from "zod";
+import { senhaNovaSchema } from "../auth/passwordPolicy.js";
+import { prefixoNomeSchema } from "../nutritionist/schemas.js";
+
+/**
+ * Contas do paciente no aplicativo (fundação mobile, pacote 2 — ver
+ * docs/decisoes.md): a nutricionista libera o acesso na ficha, o
+ * paciente entra com o e-mail da ficha e a senha padrão do sistema
+ * (a mesma do reset feito pelo admin) e troca a senha no primeiro
+ * acesso. Uma nutricionista por paciente na primeira versão.
+ *
+ * Tokens do aplicativo são Bearer (access + refresh no corpo da
+ * resposta), nunca cookie: o aplicativo não é navegador e não tem
+ * CSRF. Nenhuma resposta desta área traz senha ou hash.
+ */
+
+/** Estado do acesso derivado na leitura (sem conta / revogada / ativa). */
+export const STATUS_ACESSO_PACIENTE_APP = [
+  "nao_liberado",
+  "liberado",
+  "revogado",
+] as const;
+export const statusAcessoPacienteAppSchema = z.enum(
+  STATUS_ACESSO_PACIENTE_APP,
+);
+export type StatusAcessoPacienteApp = z.infer<
+  typeof statusAcessoPacienteAppSchema
+>;
+
+export const STATUS_ACESSO_PACIENTE_APP_LABELS: Record<
+  StatusAcessoPacienteApp,
+  string
+> = {
+  nao_liberado: "Não liberado",
+  liberado: "Liberado",
+  revogado: "Revogado",
+};
+
+/**
+ * Estado do acesso visto pela nutricionista na ficha
+ * (`GET /patients/:id/acesso-app` e resposta das ações de
+ * liberar/revogar/resetar). `senhaPadraoConfigurada` é só o sim/não
+ * para a tela orientar antes de tentar — a senha padrão em si nunca
+ * sai da área do administrador.
+ */
+export const acessoPacienteAppSchema = z.object({
+  status: statusAcessoPacienteAppSchema,
+  /** E-mail de login (o da ficha no momento da liberação). Null sem liberação. */
+  emailLogin: z.string().email().nullable(),
+  /** E-mail atual da ficha, para a tela apontar o que falta/corrigir. */
+  emailFicha: z.string().nullable(),
+  /** True enquanto o paciente ainda não trocou a senha padrão. */
+  deveTrocarSenha: z.boolean(),
+  /** True enquanto falta o aceite da versão vigente do termo. */
+  consentimentoPendente: z.boolean(),
+  liberadoEm: z.string().datetime({ offset: true }).nullable(),
+  revogadoEm: z.string().datetime({ offset: true }).nullable(),
+  ultimoLoginEm: z.string().datetime({ offset: true }).nullable(),
+  senhaPadraoConfigurada: z.boolean(),
+});
+
+export type AcessoPacienteApp = z.infer<typeof acessoPacienteAppSchema>;
+
+export const acessoPacienteAppResponseSchema = z.object({
+  acesso: acessoPacienteAppSchema,
+});
+
+export type AcessoPacienteAppResponse = z.infer<
+  typeof acessoPacienteAppResponseSchema
+>;
+
+/**
+ * Pendências do primeiro acesso: enquanto `deveTrocarSenha` ou
+ * `consentimentoPendente` estiverem verdadeiras, a sessão do paciente
+ * é limitada (só troca de senha, consentimento, perfil mínimo e
+ * logout — guard na API).
+ */
+export const pendenciasPacienteAppSchema = z.object({
+  deveTrocarSenha: z.boolean(),
+  consentimentoPendente: z.boolean(),
+  versaoTermoAtual: z.string(),
+});
+
+export type PendenciasPacienteApp = z.infer<
+  typeof pendenciasPacienteAppSchema
+>;
+
+const pacienteAppResumoSchema = z.object({
+  id: z.string().uuid(),
+  nome: z.string(),
+  email: z.string().email(),
+});
+
+const nutricionistaVinculadaSchema = z.object({
+  nome: z.string(),
+  prefixoNome: prefixoNomeSchema,
+});
+
+/** Login do paciente (`POST /paciente/auth/login`). */
+export const pacienteAppLoginInputSchema = z.object({
+  email: z.string().trim().email().max(320),
+  senha: z.string().min(1).max(128),
+});
+
+export type PacienteAppLoginInput = z.infer<
+  typeof pacienteAppLoginInputSchema
+>;
+
+export const pacienteAppLoginResponseSchema = z.object({
+  accessToken: z.string().min(1),
+  refreshToken: z.string().min(1),
+  /** Validade do access token em segundos (o refresh rotaciona). */
+  accessTokenExpiraEmSegundos: z.number().int().positive(),
+  paciente: pacienteAppResumoSchema,
+  nutricionista: nutricionistaVinculadaSchema,
+  pendencias: pendenciasPacienteAppSchema,
+});
+
+export type PacienteAppLoginResponse = z.infer<
+  typeof pacienteAppLoginResponseSchema
+>;
+
+/** Renovação da sessão (`POST /paciente/auth/refresh`): rotaciona o refresh. */
+export const pacienteAppRefreshInputSchema = z.object({
+  refreshToken: z.string().min(1).max(512),
+});
+
+export type PacienteAppRefreshInput = z.infer<
+  typeof pacienteAppRefreshInputSchema
+>;
+
+export const pacienteAppRefreshResponseSchema = z.object({
+  accessToken: z.string().min(1),
+  refreshToken: z.string().min(1),
+  accessTokenExpiraEmSegundos: z.number().int().positive(),
+  pendencias: pendenciasPacienteAppSchema,
+});
+
+export type PacienteAppRefreshResponse = z.infer<
+  typeof pacienteAppRefreshResponseSchema
+>;
+
+/**
+ * Logout (`POST /paciente/auth/logout`): o refresh no corpo é
+ * opcional quando o access token Bearer ainda vale — um dos dois
+ * identifica a sessão a encerrar.
+ */
+export const pacienteAppLogoutInputSchema = z.object({
+  refreshToken: z.string().min(1).max(512).optional(),
+});
+
+export type PacienteAppLogoutInput = z.infer<
+  typeof pacienteAppLogoutInputSchema
+>;
+
+export const pacienteAppOkResponseSchema = z.object({
+  status: z.literal("ok"),
+});
+
+/** Perfil mínimo (`GET /paciente/me`), liberado mesmo com pendências. */
+export const pacienteAppPerfilResponseSchema = z.object({
+  paciente: pacienteAppResumoSchema,
+  nutricionista: nutricionistaVinculadaSchema,
+  pendencias: pendenciasPacienteAppSchema,
+});
+
+export type PacienteAppPerfilResponse = z.infer<
+  typeof pacienteAppPerfilResponseSchema
+>;
+
+/**
+ * Troca de senha do paciente (`POST /paciente/senha`): exige a senha
+ * atual (sessão aberta não é prova de identidade) e a nova segue a
+ * política vigente. A API também recusa a nova igual à atual ou à
+ * senha padrão do sistema — senão a troca obrigatória seria cumprida
+ * mantendo a senha compartilhada.
+ */
+export const pacienteAppSenhaInputSchema = z.object({
+  senhaAtual: z.string().min(1, "Informe a senha atual.").max(128),
+  senhaNova: senhaNovaSchema("A nova senha"),
+});
+
+export type PacienteAppSenhaInput = z.infer<
+  typeof pacienteAppSenhaInputSchema
+>;
+
+export const pacienteAppSenhaResponseSchema = z.object({
+  status: z.literal("ok"),
+  pendencias: pendenciasPacienteAppSchema,
+});
+
+export type PacienteAppSenhaResponse = z.infer<
+  typeof pacienteAppSenhaResponseSchema
+>;

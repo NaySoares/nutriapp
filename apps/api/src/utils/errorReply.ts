@@ -213,6 +213,22 @@ export function sendErrorReply(
           "Este paciente não tem e-mail cadastrado. Cadastre um e-mail na ficha do paciente para enviar o plano.",
       });
 
+    case "SENHA_PADRAO_NAO_CONFIGURADA":
+      return reply.status(422).send({
+        codigo: "SENHA_PADRAO_NAO_CONFIGURADA",
+        mensagem:
+          result.mensagem ??
+          "A senha padrão do sistema ainda não foi definida. Peça ao administrador para defini-la em Administração, no bloco Senha padrão do reset, e tente de novo.",
+      });
+
+    case "EMAIL_EM_USO_NO_APP":
+      return reply.status(409).send({
+        codigo: "EMAIL_EM_USO_NO_APP",
+        mensagem:
+          result.mensagem ??
+          "Não foi possível liberar: este e-mail já está em uso no aplicativo. Confira o e-mail cadastrado na ficha do paciente.",
+      });
+
     case "EMAIL_PACIENTE_INVALIDO":
       return reply.status(422).send({
         codigo: "EMAIL_PACIENTE_INVALIDO",

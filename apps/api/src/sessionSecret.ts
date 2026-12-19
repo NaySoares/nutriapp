@@ -84,10 +84,28 @@ function sign(payload: string, secret: string): string {
 
 /** Access token assinado sempre com o segredo atual. */
 export function createAccessToken(sessionId: string): string {
+  return createToken(sessionId, "nutricionista");
+}
+
+/**
+ * Access token do paciente no aplicativo (Bearer, sem cookie): mesmo
+ * segredo e validade da web, mas com `tipo: "paciente"` no payload —
+ * token de paciente nunca é aceito como sessão de nutricionista e
+ * vice-versa, além de as sessões viverem em tabelas separadas.
+ */
+export function createPacienteAccessToken(sessionId: string): string {
+  return createToken(sessionId, "paciente");
+}
+
+function createToken(
+  sessionId: string,
+  tipo: "nutricionista" | "paciente",
+): string {
   const { current } = validateSessionSecrets();
   const payload = Buffer.from(
     JSON.stringify({
       sessionId,
+      tipo,
       exp: Math.floor(Date.now() / 1000) + ACCESS_TTL_SECONDS,
     }),
   ).toString("base64url");
@@ -97,10 +115,29 @@ export function createAccessToken(sessionId: string): string {
 /**
  * Lê o access token verificando com o segredo atual e, na rotação,
  * também com o anterior. Devolve o id da sessão ou `undefined`.
+ * Token de paciente (`tipo: "paciente"`) não vale aqui; tokens web
+ * antigos, sem `tipo`, continuam valendo até vencerem (15 min).
  */
 export function readAccessToken(
   token: string | undefined,
 ): string | undefined {
+  const data = readToken(token);
+  if (!data || data.tipo === "paciente") return undefined;
+  return data.sessionId;
+}
+
+/** Lê o access token do paciente: só aceita `tipo: "paciente"`. */
+export function readPacienteAccessToken(
+  token: string | undefined,
+): string | undefined {
+  const data = readToken(token);
+  if (!data || data.tipo !== "paciente") return undefined;
+  return data.sessionId;
+}
+
+function readToken(
+  token: string | undefined,
+): { sessionId: string; tipo?: string } | undefined {
   if (!token) return undefined;
   const [payload, signature] = token.split(".");
   if (!payload || !signature) return undefined;
@@ -119,9 +156,13 @@ export function readAccessToken(
 
   try {
     const data = z
-      .object({ sessionId: z.string().uuid(), exp: z.number() })
+      .object({
+        sessionId: z.string().uuid(),
+        tipo: z.enum(["nutricionista", "paciente"]).optional(),
+        exp: z.number(),
+      })
       .parse(JSON.parse(Buffer.from(payload, "base64url").toString("utf8")));
-    return data.exp > Date.now() / 1000 ? data.sessionId : undefined;
+    return data.exp > Date.now() / 1000 ? data : undefined;
   } catch {
     return undefined;
   }

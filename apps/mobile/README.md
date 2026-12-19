@@ -5,6 +5,13 @@ Pasta inicial do aplicativo do paciente, no mesmo monorepo do sistema web.
 workspace e as decisões já fechadas, para os pacotes de implementação
 nascerem sobre elas.
 
+A API de contas do paciente já existe (fundação mobile, pacote 2 — ver
+`docs/decisoes.md`): a nutricionista libera o acesso na ficha (aba Resumo,
+bloco "Acesso ao aplicativo") e o paciente autentica com tokens Bearer em
+`/paciente/auth/login|refresh|logout`, com sessão limitada até trocar a
+senha padrão e consentir o termo vigente (`GET /paciente/me`,
+`POST /paciente/senha`, `POST /paciente/consentimento`).
+
 ## O que é
 
 Um diário alimentar e de saúde: o paciente registra as refeições do dia,
