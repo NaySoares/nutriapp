@@ -1,5 +1,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { apiLogin, apiPerfil, ErroApi } from "../api";
+import {
+  apiDiarioBuscarAlimentos,
+  apiDiarioCriar,
+  apiDiarioDia,
+  apiLogin,
+  apiPerfil,
+  ErroApi,
+} from "../api";
 
 const UUID = "123e4567-e89b-12d3-a456-426614174000";
 
@@ -88,5 +95,63 @@ describe("cliente da API do paciente", () => {
     await expect(apiPerfil("access")).rejects.toMatchObject({
       codigo: "SEM_CONEXAO",
     });
+  });
+  it("diário: dia, busca e registro usam Bearer e validam o contrato", async () => {
+    const registro = {
+      id: UUID,
+      data: "2026-12-19",
+      categoria: "almoco",
+      horario: "12:30",
+      observacao: null,
+      sintomas: null,
+      fotoUrl: null,
+      itens: [],
+      criadoEm: "2026-12-19T15:30:00.000Z",
+      atualizadoEm: "2026-12-19T15:30:00.000Z",
+    };
+    const fetchFake = vi.fn(async (url: string) => {
+      if (url.includes("/diario/alimentos")) {
+        return respostaJson(200, { alimentos: [] });
+      }
+      if (url.includes("data=")) {
+        return respostaJson(200, {
+          data: "2026-12-19",
+          registros: [registro],
+          totais: {
+            energiaKcal: 0,
+            proteinaG: 0,
+            lipidiosG: 0,
+            carboidratoG: 0,
+            fibraG: 0,
+            sodioMg: 0,
+            itensSemNutrientes: 0,
+          },
+        });
+      }
+      return respostaJson(201, { registro });
+    });
+    vi.stubGlobal("fetch", fetchFake);
+
+    const dia = await apiDiarioDia("access", "2026-12-19");
+    expect(dia.registros[0]?.fotoUrl).toBeNull();
+    await apiDiarioBuscarAlimentos("access", "açaí");
+    const criado = await apiDiarioCriar("access", {
+      data: "2026-12-19",
+      categoria: "almoco",
+      horario: "12:30",
+      observacao: null,
+      sintomas: null,
+      itens: [{ nomeLivre: "Bolo da vizinha" }],
+    });
+    expect(criado.registro.categoria).toBe("almoco");
+
+    const chamadas = fetchFake.mock.calls as unknown as [
+      string,
+      { headers: Record<string, string>; method: string },
+    ][];
+    expect(chamadas[0]?.[0]).toContain("/paciente/diario?data=2026-12-19");
+    expect(chamadas[0]?.[1].headers.Authorization).toBe("Bearer access");
+    expect(chamadas[1]?.[0]).toContain("q=a%C3%A7a%C3%AD");
+    expect(chamadas[2]?.[1].method).toBe("POST");
   });
 });

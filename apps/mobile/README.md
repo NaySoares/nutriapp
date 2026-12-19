@@ -1,9 +1,9 @@
 # SalgaApp — aplicativo do paciente
 
 Aplicativo do paciente em Expo/React Native, no mesmo monorepo do sistema
-web. Fundação pronta: base (navegação e tema), contas do paciente na API
-e, agora, **login no aplicativo com vínculo e permissões** (pacote 3 —
-ver `docs/decisoes.md`).
+web. Fundação pronta: base (navegação e tema), contas do paciente na API,
+login no aplicativo com vínculo e permissões (pacote 3) e, agora, o
+**diário alimentar** (pacote 5 — ver `docs/decisoes.md`).
 
 O paciente entra com o e-mail da ficha e a senha que a nutricionista
 passou (ela libera o acesso na ficha, aba Resumo, bloco "Acesso ao
@@ -20,8 +20,16 @@ consultas já marcadas continuam; marcar consulta nova e enviar
 mensagem nova pausam, com aviso acolhedor sem motivo financeiro) e
 `encerrado` (conta dela deletada: aviso e resgate das informações pelo
 suporte). Na carência de 7 dias de um atraso dela, para o paciente nada
-muda. Diário, metas, consultas e mensagens entram nos próximos pacotes,
-sobre esta fundação.
+muda. Metas, consultas e mensagens entram nos próximos pacotes, sobre
+esta fundação.
+
+O **diário alimentar** registra cada refeição do dia: atalhos do plano
+vigente, busca livre na base de alimentos (inclusive fora do plano),
+anotação livre para o que não está na base, porções em medidas
+caseiras ou gramas, observação e sintomas, com histórico no calendário
+do mês. Atendimento pausado não bloqueia o diário. Foto da refeição
+ainda não é oferecida: o gancho existe na API (`fotoUrl` sempre nulo)
+e o upload entra com a infraestrutura de armazenamento privado.
 
 ## O que é
 
@@ -67,8 +75,13 @@ troque pelo IP da sua máquina na rede local (ex.:
 - `app/` — telas e navegação (expo-router: cada arquivo vira uma rota;
   `_layout.tsx` é a raiz com o provedor de autenticação, `index.tsx` é a
   porta de entrada: login, primeiro acesso, encerrado ou início).
-- `src/telas/` — login/troca de senha/consentimento (`acesso.tsx`) e
-  início logado/atendimento encerrado (`inicio.tsx`).
+- `src/telas/` — login/troca de senha/consentimento (`acesso.tsx`),
+  início logado/atendimento encerrado (`inicio.tsx`), diário
+  alimentar com calendário (`diario.tsx`) e formulário de registro
+  com atalhos/busca/anotação (`diario-formulario.tsx`).
+- `src/diario.ts` e `src/diario-rascunho.ts` — regras puras do diário
+  (datas, grade do calendário, categoria pelo horário, rascunho do
+  item e montagem do corpo enviado à API).
 - `src/componentes/base.tsx` — peças visuais das telas (botões, campos,
   avisos) no padrão do SalgaApp.
 - `src/autenticacao.tsx` — estado de acesso: sessão salva, perfil e

@@ -71,6 +71,8 @@ import { createContaPacienteController } from "./controllers/contaPacienteContro
 import { createAcessoPacienteService } from "./services/acessoPacienteService.js";
 import { createPacienteAuthService } from "./services/pacienteAuthService.js";
 import { createPacienteAuthGuard } from "./middleware/pacienteAuth.js";
+import { createDiarioController } from "./controllers/diarioController.js";
+import { createDiarioService } from "./services/diarioService.js";
 
 export type BuildAppOptions = {
   /**
@@ -406,6 +408,19 @@ export async function buildApp(
     contasPaciente: repositories.contasPaciente,
   });
 
+  // Diário alimentar do paciente (pacote 5): registro no aplicativo e
+  // leitura da nutricionista na ficha. O atendimento pausado não
+  // bloqueia o diário — as rotas do paciente não ligam o guard de
+  // permissão (só consulta nova e mensagem nova pausam).
+  const diario = createDiarioController(createDiarioService({
+    diario: repositories.diario,
+    contasPaciente: repositories.contasPaciente,
+    sessions: repositories.sessions,
+    patients: repositories.patients,
+    nutritionists: repositories.nutritionists,
+    audit: auditService,
+  }));
+
   // Somente-leitura por assinatura (bloqueio sem pagar, decisão de
   // 2026-12-18): recusa mutações nas rotas privadas, libera leituras
   // e a allowlist (assinar, senha, deletar de novo). O bloqueio geral
@@ -596,6 +611,9 @@ export async function buildApp(
     privateApp.post("/patients/:id/acesso-app/liberar", contaPaciente.liberar);
     privateApp.post("/patients/:id/acesso-app/revogar", contaPaciente.revogar);
     privateApp.post("/patients/:id/acesso-app/resetar-senha", contaPaciente.resetarSenha);
+    // Diário alimentar do paciente, lido na ficha (somente leitura).
+    privateApp.get("/patients/:id/diario", diario.diaNaFicha);
+    privateApp.get("/patients/:id/diario/calendario", diario.calendarioNaFicha);
     privateApp.post("/patients/:id/restore", patients.restore);
     privateApp.get("/patients/:id/measurements", measurements.list);
     privateApp.post("/patients/:id/measurements", measurements.create);
@@ -701,6 +719,15 @@ export async function buildApp(
       contaPaciente.trocarSenha,
     );
     pacienteApp.post("/paciente/consentimento", contaPaciente.consentir);
+    // Diário alimentar (pacote 5): sem o guard de permissão de
+    // propósito — atendimento pausado não bloqueia o diário.
+    pacienteApp.get("/paciente/diario", diario.diaDoPaciente);
+    pacienteApp.get("/paciente/diario/calendario", diario.calendarioDoPaciente);
+    pacienteApp.post("/paciente/diario", diario.criarRegistro);
+    pacienteApp.patch("/paciente/diario/:id", diario.atualizarRegistro);
+    pacienteApp.delete("/paciente/diario/:id", diario.excluirRegistro);
+    pacienteApp.get("/paciente/diario/alimentos", diario.buscarAlimentos);
+    pacienteApp.get("/paciente/diario/atalhos-plano", diario.atalhosDoPlano);
   });
 
   // Rotas de administração: autenticadas E com papel ADMINISTRADOR.
