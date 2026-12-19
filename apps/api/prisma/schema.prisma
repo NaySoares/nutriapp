@@ -413,6 +413,7 @@ model Paciente {
   prontuario      Prontuario?
   contaAcesso     ContaPaciente?
   registrosDiario RegistroDiario[]
+  metas           MetaPaciente[]
 
   @@unique([nutricionistaId, cpf])
   @@map("pacientes")
@@ -586,6 +587,65 @@ model ItemRegistroDiario {
   @@index([alimentoId])
   @@index([medidaId])
   @@map("itens_registro_diario")
+}
+
+/**
+ * Meta do conjunto individual do paciente (pacote 6 — Metas; ver
+ * docs/decisoes.md): a nutricionista escolhe do catálogo fixo do
+ * shared (`packages/shared/src/domain/metas/catalogo.ts`) até 6 metas
+ * e ajusta o alvo de cada uma. Título/descrição/tipo/frequência vêm
+ * do catálogo pelo `codigo` — aqui ficam só o alvo combinado, o
+ * recado dela e a ordem. Tirar do conjunto arquiva (`arquivadaEm`),
+ * sem apagar o histórico de registros; voltar com o mesmo código
+ * reativa a mesma linha. Código único só entre metas ATIVAS do
+ * paciente: índice único parcial na migração
+ * 20261219130000_metas_paciente_app (o Prisma não modela parcial).
+ */
+model MetaPaciente {
+  id           String    @id @default(uuid()) @db.Uuid
+  pacienteId   String    @map("paciente_id") @db.Uuid
+  /** Código do catálogo de metas do shared (ex.: "agua"). */
+  codigo       String
+  alvoValor    Decimal?  @map("alvo_valor") @db.Decimal(10, 2)
+  alvoMin      Decimal?  @map("alvo_min") @db.Decimal(10, 2)
+  alvoMax      Decimal?  @map("alvo_max") @db.Decimal(10, 2)
+  /** Recado da nutricionista para esta meta, lido pelo paciente. */
+  observacao   String?
+  ordem        Int       @default(0)
+  /** Quem montou/ajustou por último (dona ou admin em persona), sem relação como na auditoria. */
+  atualizadoPorId String? @map("atualizado_por_id") @db.Uuid
+  arquivadaEm  DateTime? @map("arquivada_em")
+  criadoEm     DateTime  @default(now()) @map("criado_em")
+  atualizadoEm DateTime  @updatedAt @map("atualizado_em")
+  paciente     Paciente  @relation(fields: [pacienteId], references: [id], onDelete: Cascade)
+  registros    RegistroMetaPaciente[]
+
+  @@index([pacienteId, arquivadaEm, ordem])
+  @@map("metas_paciente")
+}
+
+/**
+ * Anotação do paciente numa meta, uma por período: `data` é o dia no
+ * fuso das Configurações da nutricionista (na meta semanal, o
+ * primeiro dia da semana configurado). Valor, feito e/ou nota
+ * conforme o tipo da meta no catálogo. Desfazer apaga a linha do
+ * período — sem anotação é "ainda não anotado", nunca falha.
+ */
+model RegistroMetaPaciente {
+  id           String       @id @default(uuid()) @db.Uuid
+  metaId       String       @map("meta_id") @db.Uuid
+  pacienteId   String       @map("paciente_id") @db.Uuid
+  data         DateTime     @db.Date
+  valor        Decimal?     @db.Decimal(10, 2)
+  feito        Boolean?
+  nota         String?
+  criadoEm     DateTime     @default(now()) @map("criado_em")
+  atualizadoEm DateTime     @updatedAt @map("atualizado_em")
+  meta         MetaPaciente @relation(fields: [metaId], references: [id], onDelete: Cascade)
+
+  @@unique([metaId, data])
+  @@index([pacienteId, data])
+  @@map("registros_metas_paciente")
 }
 
 model Medicao {

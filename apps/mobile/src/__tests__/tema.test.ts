@@ -24,11 +24,10 @@ describe("tema", () => {
 });
 
 describe("textos da tela inicial", () => {
-  it("apresenta a marca e as três áreas do paciente", () => {
+  it("apresenta a marca e as áreas que ainda chegam (metas já são reais na tela)", () => {
     expect(textosInicio.marca).toBe("SalgaApp");
     expect(textosInicio.itens.map((item) => item.titulo)).toEqual([
       "Diário de refeições",
-      "Metas do dia",
       "Suas consultas",
     ]);
   });

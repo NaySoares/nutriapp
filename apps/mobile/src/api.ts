@@ -3,6 +3,7 @@ import {
   buscaAlimentosDiarioResponseSchema,
   diarioCalendarioResponseSchema,
   diarioDiaResponseSchema,
+  metasPacienteResponseSchema,
   pacienteAppLoginResponseSchema,
   pacienteAppPerfilResponseSchema,
   pacienteAppRefreshResponseSchema,
@@ -12,6 +13,7 @@ import {
   type BuscaAlimentosDiarioResponse,
   type DiarioCalendarioResponse,
   type DiarioDiaResponse,
+  type MetasPacienteResponse,
   type PacienteAppLoginResponse,
   type PacienteAppPerfilResponse,
   type PacienteAppRefreshResponse,
@@ -45,7 +47,7 @@ export class ErroApi extends Error {
 const TEMPO_LIMITE_MS = 15_000;
 
 type Opcoes = {
-  metodo?: "GET" | "POST" | "PATCH" | "DELETE";
+  metodo?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
   corpo?: unknown;
   accessToken?: string;
 };
@@ -257,4 +259,40 @@ export function mensagemAmigavel(erro: unknown, padrao: string): string {
 /** Sessão vencida/revogada: a tela orienta a entrar de novo. */
 export function ehSessaoExpirada(erro: unknown): boolean {
   return erro instanceof ErroApi && erro.status === 401;
+}
+
+/**
+ * Metas do dia (pacote 6): conjunto escolhido pela nutricionista com
+ * o progresso do período. Atendimento pausado não bloqueia metas —
+ * são do paciente, como o diário.
+ */
+export async function apiMetas(
+  accessToken: string,
+): Promise<MetasPacienteResponse> {
+  const dados = await chamar("/paciente/metas", { accessToken });
+  return validar(metasPacienteResponseSchema, dados);
+}
+
+export async function apiRegistrarMeta(
+  accessToken: string,
+  metaId: string,
+  registro: { valor?: number; feito?: boolean; nota?: string },
+): Promise<MetasPacienteResponse> {
+  const dados = await chamar(`/paciente/metas/${metaId}/registro`, {
+    metodo: "PUT",
+    accessToken,
+    corpo: registro,
+  });
+  return validar(metasPacienteResponseSchema, dados);
+}
+
+export async function apiDesfazerMeta(
+  accessToken: string,
+  metaId: string,
+): Promise<MetasPacienteResponse> {
+  const dados = await chamar(`/paciente/metas/${metaId}/registro`, {
+    metodo: "DELETE",
+    accessToken,
+  });
+  return validar(metasPacienteResponseSchema, dados);
 }
