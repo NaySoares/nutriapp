@@ -12,6 +12,8 @@ export const tema = {
     primaria: "#287653",
     /** Verde mais escuro, para texto sobre fundo claro quando o principal fica leve. */
     primariaEscura: "#1d5c3f",
+    /** Verde bem claro de fundo (bolha da própria mensagem; mesmo --green-soft da web). */
+    primariaSuave: "#e9f5ed",
     /** Fundo das telas. */
     fundo: "#f6f8f5",
     /** Fundo de cartões e blocos sobre o fundo da tela. */

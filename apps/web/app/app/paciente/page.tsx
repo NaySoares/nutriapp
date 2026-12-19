@@ -91,6 +91,7 @@ import { AcessoAplicativoPaciente } from '../../../components/paciente/acesso-ap
 import { DiarioPacienteTab } from '../../../components/paciente/diario-paciente';
 import { MetasPacienteTab } from '../../../components/paciente/metas-paciente';
 import { SaudePacienteTab } from '../../../components/paciente/saude-paciente';
+import { MensagensPacienteTab } from '../../../components/paciente/mensagens-paciente';
 import {
   archivePatient,
   archiveSuccessMessage,
@@ -98,7 +99,7 @@ import {
 } from '../../../lib/archive-patient';
 import { NIVEL_ATIVIDADE_LABELS } from '../../../lib/medicoes';
 
-type Tab = 'Resumo' | 'Anamnese' | 'Antropometria' | 'Plano alimentar' | 'Diário' | 'Metas' | 'Saúde';
+type Tab = 'Resumo' | 'Anamnese' | 'Antropometria' | 'Plano alimentar' | 'Diário' | 'Metas' | 'Saúde' | 'Mensagens';
 const tabs: Tab[] =[
   'Resumo',
   'Anamnese',
@@ -107,6 +108,7 @@ const tabs: Tab[] =[
   'Diário',
   'Metas',
   'Saúde',
+  'Mensagens',
 ]
 const fmt = (value: number, digits = 0) =>
   value.toLocaleString('pt-BR', {
@@ -200,7 +202,12 @@ function dataISOValida(value: string): boolean {
 }
 
 function PatientDetailPageContent() {
-  const [tab, setTab] = useState<Tab>('Resumo');
+  // Aba inicial pela URL (`?aba=Mensagens`): o sino de notificações
+  // leva direto à caixa de mensagens do paciente (pacote 9).
+  const abaParam = useSearchParams()?.get('aba');
+  const [tab, setTab] = useState<Tab>(
+    tabs.includes(abaParam as Tab) ? (abaParam as Tab) : 'Resumo',
+  );
   const [notice, setNotice] = useState('');
   const [editing, setEditing] = useState(false);
   // Dados reais da aba Resumo: medições, planos e próxima consulta.
@@ -1629,6 +1636,10 @@ function PatientDetailPageContent() {
 
           {tab === 'Saúde' && (
             <SaudePacienteTab pacienteId={patientId ?? ''} />
+          )}
+
+          {tab === 'Mensagens' && (
+            <MensagensPacienteTab pacienteId={patientId ?? ''} />
           )}
 
           <div className="mt-5 flex flex-wrap items-center justify-between gap-3">

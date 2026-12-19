@@ -3,7 +3,7 @@ import cookie from "@fastify/cookie";
 import sensible from "@fastify/sensible";
 import multipart from "@fastify/multipart";
 import rateLimit from "@fastify/rate-limit";
-import { ASAAS_WEBHOOK_RATE_LIMIT, AUTH_RATE_LIMITS, PLANO_EMAIL_RATE_LIMIT, RECIBO_VERIFICACAO_RATE_LIMIT, rateLimitOptions } from "./rateLimit.js";
+import { ASAAS_WEBHOOK_RATE_LIMIT, AUTH_RATE_LIMITS, MENSAGEM_RATE_LIMIT, PLANO_EMAIL_RATE_LIMIT, RECIBO_VERIFICACAO_RATE_LIMIT, rateLimitOptions } from "./rateLimit.js";
 import { PrismaClient } from "@prisma/client";
 import { apiErrorSchema, healthResponseSchema } from "@salgaapp/shared";
 import { sendPasswordResetEmail, sendVerificationEmail, sendExistingAccountNoticeEmail, sendAccountRestoreEmail, sendAccountDeletedEmail, sendEmailChangeConfirmationEmail, sendEmailChangedNotificationEmail, type EmailChangeConfirmationEmail, type EmailChangedNotificationEmail } from "./email.js";
@@ -77,6 +77,8 @@ import { createMetaPacienteController } from "./controllers/metaPacienteControll
 import { createMetaPacienteService } from "./services/metaPacienteService.js";
 import { createConsultaPacienteController } from "./controllers/consultaPacienteController.js";
 import { createConsultaPacienteService } from "./services/consultaPacienteService.js";
+import { createMensagemPacienteController } from "./controllers/mensagemPacienteController.js";
+import { createMensagemPacienteService } from "./services/mensagemPacienteService.js";
 import { createPacientePermissaoGuard } from "./middleware/pacientePermissao.js";
 import { createSaudePacienteController } from "./controllers/saudePacienteController.js";
 import { createSaudePacienteService } from "./services/saudePacienteService.js";
@@ -497,6 +499,26 @@ export async function buildApp(
     }),
   );
 
+  // Mensagens paciente–nutricionista (pacote 9): caixa de correios
+  // na ficha e no aplicativo. Enviar mensagem nova do paciente liga
+  // o guard de permissão do pacote 3 — com o atendimento pausado o
+  // envio pausa com aviso acolhedor, e o histórico continua legível.
+  const mensagensPaciente = createMensagemPacienteController(
+    createMensagemPacienteService({
+      sessions: repositories.sessions,
+      patients: repositories.patients,
+      mensagens: repositories.mensagensPaciente,
+      contasPaciente: repositories.contasPaciente,
+      nutritionists: repositories.nutritionists,
+      audit: auditService,
+      notificacoes: notificationService,
+    }),
+  );
+  const pacientePodeEnviarMensagem = createPacientePermissaoGuard({
+    contasPaciente: repositories.contasPaciente,
+    permissao: "enviarMensagem",
+  });
+
   // Somente-leitura por assinatura (bloqueio sem pagar, decisão de
   // 2026-12-18): recusa mutações nas rotas privadas, libera leituras
   // e a allowlist (assinar, senha, deletar de novo). O bloqueio geral
@@ -693,6 +715,11 @@ export async function buildApp(
     // Metas do paciente (pacote 6): catálogo + conjunto na ficha.
     privateApp.get("/patients/:id/metas", metasPaciente.getFicha);
     privateApp.put("/patients/:id/metas", metasPaciente.salvarConjunto);
+    // Mensagens do paciente (pacote 9): caixa de correios na ficha.
+    // Responder é mutação da ficha (somente-leitura recusa); ler o
+    // histórico continua liberado.
+    privateApp.get("/patients/:id/mensagens", mensagensPaciente.listarNaFicha);
+    privateApp.post("/patients/:id/mensagens", { config: { rateLimit: MENSAGEM_RATE_LIMIT } }, mensagensPaciente.responderNaFicha);
     // Saúde e evolução do paciente (pacote 7): leitura na ficha e
     // download do exame/documento enviado por ele.
     privateApp.get("/patients/:id/saude", saudePaciente.getFicha);
@@ -844,6 +871,17 @@ export async function buildApp(
     pacienteApp.post(
       "/paciente/consultas/:id/cancelar",
       consultasPaciente.cancelar,
+    );
+    // Mensagens (pacote 9): ler o histórico continua na pausa;
+    // enviar mensagem nova liga o guard de permissão do pacote 3.
+    pacienteApp.get("/paciente/mensagens", mensagensPaciente.listarDoPaciente);
+    pacienteApp.post(
+      "/paciente/mensagens",
+      {
+        config: { rateLimit: MENSAGEM_RATE_LIMIT },
+        preHandler: pacientePodeEnviarMensagem,
+      },
+      mensagensPaciente.enviarDoPaciente,
     );
     // Saúde e evolução (pacote 7): sem guard de permissão —
     // atendimento pausado não bloqueia anotar peso/bem-estar nem

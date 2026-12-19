@@ -15,11 +15,11 @@ import {
  * mobile, pacote 3 — ver services/atendimentoPaciente.ts e
  * docs/decisoes.md).
  *
- * Marcar consulta nova e remarcar (pacote 8) ligam este guard como
- * preHandler depois do guard de sessão do paciente
- * (middleware/pacienteAuth.ts), com a permissão `marcarConsulta`.
- * Enviar mensagem nova (pacote 9) liga o mesmo guard com
- * `enviarMensagem` quando nascer.
+ * Marcar consulta nova e remarcar (pacote 8, permissão
+ * `marcarConsulta`) e enviar mensagem nova (pacote 9, permissão
+ * `enviarMensagem`, rota `POST /paciente/mensagens`) ligam este
+ * guard como preHandler depois do guard de sessão do paciente
+ * (middleware/pacienteAuth.ts).
  *
  * Diário, plano, histórico e consultas já marcadas não passam por
  * aqui: continuam liberados na pausa. A recusa é 403 com código e
