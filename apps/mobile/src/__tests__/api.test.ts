@@ -155,3 +155,58 @@ describe("cliente da API do paciente", () => {
     expect(chamadas[2]?.[1].method).toBe("POST");
   });
 });
+
+describe("metas do dia no cliente da API", () => {
+  it("lista, anota e desfaz validando o contrato", async () => {
+    const { apiMetas, apiRegistrarMeta, apiDesfazerMeta } = await import(
+      "../api"
+    );
+    const corpo = {
+      dataReferencia: "2026-12-19",
+      metas: [
+        {
+          id: UUID,
+          codigo: "agua",
+          categoria: "habito",
+          titulo: "Beber água ao longo do dia",
+          descricao: "Espalhar a água pelo dia, no seu ritmo.",
+          tipo: "quantidade",
+          frequencia: "diaria",
+          unidade: "ml",
+          alvoValor: 2000,
+          alvoMin: null,
+          alvoMax: null,
+          observacao: null,
+          ordem: 0,
+          pedeValor: true,
+          permiteNota: false,
+          rotuloMarcar: null,
+          progresso: {
+            estado: "ainda_nao_anotado",
+            valorAtual: null,
+            percentual: 0,
+            registro: null,
+            consulta: null,
+          },
+        },
+      ],
+      resumo: { total: 1, alcancadas: 0 },
+    };
+    const fetchFake = vi.fn(async () => respostaJson(200, corpo));
+    vi.stubGlobal("fetch", fetchFake);
+
+    expect((await apiMetas("access")).metas).toHaveLength(1);
+    await apiRegistrarMeta("access", UUID, { valor: 500 });
+    await apiDesfazerMeta("access", UUID);
+
+    const chamadas = fetchFake.mock.calls as unknown as [
+      string,
+      { method: string; body?: string; headers: Record<string, string> },
+    ][];
+    expect(chamadas[0]?.[0]).toContain("/paciente/metas");
+    expect(chamadas[1]?.[1].method).toBe("PUT");
+    expect(JSON.parse(chamadas[1]?.[1].body ?? "{}")).toEqual({ valor: 500 });
+    expect(chamadas[2]?.[1].method).toBe("DELETE");
+    expect(chamadas[0]?.[1].headers.Authorization).toBe("Bearer access");
+  });
+});
