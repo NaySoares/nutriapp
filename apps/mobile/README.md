@@ -1,9 +1,13 @@
 # SalgaApp — aplicativo do paciente
 
 Aplicativo do paciente em Expo/React Native, no mesmo monorepo do sistema
-web. Fundação pronta: base (navegação e tema), contas do paciente na API
-e, agora, **login no aplicativo com vínculo e permissões** (pacote 3 —
-ver `docs/decisoes.md`).
+web. Fundação pronta: base (navegação e tema), contas do paciente na API,
+login com vínculo e permissões (pacote 3) e, agora, **início e plano
+alimentar** (pacote 4 — ver `docs/decisoes.md`): resumo do dia, plano
+atual com medidas caseiras e substituições, lista de compras marcável e
+planos anteriores em leitura, nas abas Início/Meu plano/Compras. O
+resumo consome diário e metas de forma resiliente quando os pacotes
+deles entrarem (sem número inventado enquanto não existem).
 
 O paciente entra com o e-mail da ficha e a senha que a nutricionista
 passou (ela libera o acesso na ficha, aba Resumo, bloco "Acesso ao
@@ -20,8 +24,9 @@ consultas já marcadas continuam; marcar consulta nova e enviar
 mensagem nova pausam, com aviso acolhedor sem motivo financeiro) e
 `encerrado` (conta dela deletada: aviso e resgate das informações pelo
 suporte). Na carência de 7 dias de um atraso dela, para o paciente nada
-muda. Diário, metas, consultas e mensagens entram nos próximos pacotes,
-sobre esta fundação.
+muda — inclusive com o atendimento pausado, plano, resumo e lista de
+compras continuam liberados. Diário, metas, consultas e mensagens
+entram nos próximos pacotes, sobre esta fundação.
 
 ## O que é
 
@@ -67,8 +72,14 @@ troque pelo IP da sua máquina na rede local (ex.:
 - `app/` — telas e navegação (expo-router: cada arquivo vira uma rota;
   `_layout.tsx` é a raiz com o provedor de autenticação, `index.tsx` é a
   porta de entrada: login, primeiro acesso, encerrado ou início).
-- `src/telas/` — login/troca de senha/consentimento (`acesso.tsx`) e
-  início logado/atendimento encerrado (`inicio.tsx`).
+- `src/telas/` — login/troca de senha/consentimento (`acesso.tsx`),
+  início logado com abas Início/Meu plano/Compras e atendimento
+  encerrado (`inicio.tsx`) e plano/lista de compras (`plano.tsx`).
+- `src/resumoOpcional.ts` — integração resiliente do resumo do dia com
+  diário e metas (ausência vira cartão sem número inventado).
+- `src/useDados.ts` — carregamento das telas (carregando/erro/pronto,
+  tentar de novo, puxar para atualizar).
+- `src/formatacao.ts` — datas em pt-BR e rótulos da próxima consulta.
 - `src/componentes/base.tsx` — peças visuais das telas (botões, campos,
   avisos) no padrão do SalgaApp.
 - `src/autenticacao.tsx` — estado de acesso: sessão salva, perfil e

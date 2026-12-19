@@ -48,6 +48,12 @@ type Autenticacao = {
   recarregarPerfil: () => Promise<void>;
   /** Access token vigente para as chamadas das próximas telas. */
   accessToken: () => string | null;
+  /**
+   * Executa uma chamada autenticada renovando a sessão uma vez se o
+   * access token tiver vencido no meio do uso (401): refresh com
+   * rotação e nova tentativa, sem jogar o paciente para o login.
+   */
+  comAccessToken: <T>(chamada: (accessToken: string) => Promise<T>) => Promise<T>;
 };
 
 const Contexto = createContext<Autenticacao | null>(null);
@@ -166,6 +172,34 @@ export function ProvedorAutenticacao({ children }: { children: ReactNode }) {
     setEstado({ tipo: "logado", perfil });
   }, [buscarPerfil, encerrarLocal]);
 
+  const comAccessToken = useCallback(
+    async <T,>(chamada: (accessToken: string) => Promise<T>): Promise<T> => {
+      const sessao = sessaoRef.current;
+      if (!sessao) {
+        throw new ErroApi(
+          "NAO_AUTENTICADO",
+          "Sua sessão terminou. Entre de novo para continuar.",
+          401,
+        );
+      }
+      try {
+        return await chamada(sessao.accessToken);
+      } catch (erro) {
+        if (!(erro instanceof ErroApi) || erro.status !== 401) throw erro;
+        // Access token venceu no meio do uso: renova (refresh com
+        // rotação via perfil) e tenta uma vez com o token novo.
+        const perfil = await buscarPerfil(sessao).catch(() => null);
+        const renovada = sessaoRef.current;
+        if (!perfil || !renovada || renovada.accessToken === sessao.accessToken) {
+          throw erro;
+        }
+        setEstado({ tipo: "logado", perfil });
+        return chamada(renovada.accessToken);
+      }
+    },
+    [buscarPerfil],
+  );
+
   const valor = useMemo<Autenticacao>(
     () => ({
       estado,
@@ -173,8 +207,9 @@ export function ProvedorAutenticacao({ children }: { children: ReactNode }) {
       sair,
       recarregarPerfil,
       accessToken: () => sessaoRef.current?.accessToken ?? null,
+      comAccessToken,
     }),
-    [estado, entrar, sair, recarregarPerfil],
+    [estado, entrar, sair, recarregarPerfil, comAccessToken],
   );
 
   return <Contexto.Provider value={valor}>{children}</Contexto.Provider>;

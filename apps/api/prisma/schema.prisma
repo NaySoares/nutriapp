@@ -405,6 +405,7 @@ model Paciente {
   lembretes       Lembrete[]
   prontuario      Prontuario?
   contaAcesso     ContaPaciente?
+  marcacoesListaCompras MarcacaoListaComprasPaciente[]
 
   @@unique([nutricionistaId, cpf])
   @@map("pacientes")
@@ -506,6 +507,36 @@ model ConsentimentoPaciente {
 
   @@index([contaPacienteId, versaoTermo])
   @@map("consentimentos_paciente")
+}
+
+/**
+ * Marcação da lista de compras do paciente no aplicativo (pacote 4 —
+ * ver docs/decisoes.md): a lista em si é derivada na leitura do plano
+ * atual (shared `montarListaCompras`), nada dela é gravado; só o que o
+ * paciente marcou como comprado persiste, por paciente + plano.
+ * Presença da linha = item marcado; desmarcar apaga a linha.
+ *
+ * `chave` é a identidade estável do item dentro do plano
+ * (`alimento:<uuid>` ou `nome:<nome normalizado>`, shared
+ * `chaveItemListaCompras`): se o plano mudar e a chave deixar de
+ * existir na lista derivada, a marcação órfã é ignorada na leitura —
+ * nunca marca o alimento errado. Plano novo (outro `planoId`) começa
+ * com a lista desmarcada. Cascade dos dois lados: apagar o paciente
+ * ou o plano apaga as marcações (retenção/LGPD sem rotina extra).
+ */
+model MarcacaoListaComprasPaciente {
+  id           String   @id @default(uuid()) @db.Uuid
+  pacienteId   String   @map("paciente_id") @db.Uuid
+  planoId      String   @map("plano_id") @db.Uuid
+  chave        String
+  criadoEm     DateTime @default(now()) @map("criado_em")
+  atualizadoEm DateTime @updatedAt @map("atualizado_em")
+  paciente     Paciente @relation(fields: [pacienteId], references: [id], onDelete: Cascade)
+  plano        Plano    @relation(fields: [planoId], references: [id], onDelete: Cascade)
+
+  @@unique([pacienteId, planoId, chave])
+  @@index([pacienteId, planoId])
+  @@map("marcacoes_lista_compras_paciente")
 }
 
 model Medicao {
@@ -721,6 +752,7 @@ model Plano {
   versoes        Plano[]         @relation("Versoes")
   nutricionista  Nutricionista?  @relation(fields: [criadoPor], references: [id], onDelete: SetNull)
   refeicaoPlanos RefeicaoPlano[]
+  marcacoesListaCompras MarcacaoListaComprasPaciente[]
 
   @@index([pacienteId])
   @@index([modelo])

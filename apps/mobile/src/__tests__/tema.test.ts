@@ -24,21 +24,24 @@ describe("tema", () => {
 });
 
 describe("textos da tela inicial", () => {
-  it("apresenta a marca e as três áreas do paciente", () => {
+  it("apresenta a marca e as três abas do paciente", () => {
     expect(textosInicio.marca).toBe("SalgaApp");
-    expect(textosInicio.itens.map((item) => item.titulo)).toEqual([
-      "Diário de refeições",
-      "Metas do dia",
-      "Suas consultas",
+    expect(Object.values(textosInicio.abas)).toEqual([
+      "Início",
+      "Meu plano",
+      "Compras",
     ]);
   });
 
   it("nenhum texto fica vazio", () => {
     const todos = [
-      textosInicio.titulo,
-      textosInicio.descricao,
       textosInicio.rodape,
-      ...textosInicio.itens.flatMap((item) => [item.titulo, item.descricao]),
+      textosInicio.resumo.tituloHoje,
+      textosInicio.resumo.semPlanoDescricao,
+      textosInicio.plano.titulo,
+      textosInicio.plano.semPlanoDescricao,
+      textosInicio.compras.titulo,
+      textosInicio.compras.semPlanoDescricao,
     ];
     for (const texto of todos) {
       expect(texto.trim().length).toBeGreaterThan(0);

@@ -3,12 +3,30 @@ import {
   pacienteAppPerfilResponseSchema,
   pacienteAppRefreshResponseSchema,
   pacienteAppSenhaResponseSchema,
+  pacienteInicioResponseSchema,
+  pacienteListaComprasMarcacaoResponseSchema,
+  pacienteListaComprasResponseSchema,
+  pacientePlanoDetalheResponseSchema,
+  pacientePlanoResponseSchema,
   type PacienteAppLoginResponse,
   type PacienteAppPerfilResponse,
   type PacienteAppRefreshResponse,
   type PacienteAppSenhaResponse,
+  type PacienteInicioResponse,
+  type PacienteListaComprasMarcacaoResponse,
+  type PacienteListaComprasResponse,
+  type PacientePlanoDetalheResponse,
+  type PacientePlanoResponse,
+  type ResumoDiarioPaciente,
+  type ResumoMetasPaciente,
 } from "@salgaapp/shared";
 import { apiUrl } from "./config";
+import {
+  CAMINHO_RESUMO_DIARIO,
+  CAMINHO_RESUMO_METAS,
+  interpretarResumoDiario,
+  interpretarResumoMetas,
+} from "./resumoOpcional";
 import { textosAcesso } from "./textos";
 
 /**
@@ -143,6 +161,98 @@ export async function apiConsentir(
     accessToken,
     corpo: { versaoTermo, aceito: true },
   });
+}
+
+/** Resumo do dia (pacote 4): plano, refeições de hoje e próxima consulta. */
+export async function apiInicio(
+  accessToken: string,
+): Promise<PacienteInicioResponse> {
+  const dados = await chamar("/paciente/inicio", { accessToken });
+  return validar(pacienteInicioResponseSchema, dados);
+}
+
+/** Plano atual completo + anteriores resumidos. */
+export async function apiPlano(
+  accessToken: string,
+): Promise<PacientePlanoResponse> {
+  const dados = await chamar("/paciente/plano", { accessToken });
+  return validar(pacientePlanoResponseSchema, dados);
+}
+
+/** Um plano do próprio paciente, em leitura (anterior ou atual). */
+export async function apiPlanoDetalhe(
+  accessToken: string,
+  planoId: string,
+): Promise<PacientePlanoDetalheResponse> {
+  const dados = await chamar(`/paciente/planos/${planoId}`, { accessToken });
+  return validar(pacientePlanoDetalheResponseSchema, dados);
+}
+
+/** Lista de compras derivada do plano atual, com as marcações. */
+export async function apiListaCompras(
+  accessToken: string,
+): Promise<PacienteListaComprasResponse> {
+  const dados = await chamar("/paciente/plano/lista-compras", {
+    accessToken,
+  });
+  return validar(pacienteListaComprasResponseSchema, dados);
+}
+
+export async function apiMarcarItemListaCompras(
+  accessToken: string,
+  chave: string,
+  marcado: boolean,
+): Promise<PacienteListaComprasMarcacaoResponse> {
+  const dados = await chamar("/paciente/plano/lista-compras/marcacao", {
+    metodo: "POST",
+    accessToken,
+    corpo: { chave, marcado },
+  });
+  return validar(pacienteListaComprasMarcacaoResponseSchema, dados);
+}
+
+export async function apiLimparListaCompras(
+  accessToken: string,
+): Promise<void> {
+  await chamar("/paciente/plano/lista-compras/limpar", {
+    metodo: "POST",
+    accessToken,
+    corpo: {},
+  });
+}
+
+/**
+ * Resumo do diário, opcional e resiliente (ver resumoOpcional.ts):
+ * qualquer falha — inclusive a rota ainda não existir — vira null e o
+ * início mostra o cartão sem número inventado.
+ */
+export async function apiResumoDiarioOpcional(
+  accessToken: string,
+  data: string,
+): Promise<ResumoDiarioPaciente | null> {
+  try {
+    const dados = await chamar(`${CAMINHO_RESUMO_DIARIO}?data=${data}`, {
+      accessToken,
+    });
+    return interpretarResumoDiario(dados, data);
+  } catch {
+    return null;
+  }
+}
+
+/** Resumo das metas, opcional e resiliente como o do diário. */
+export async function apiResumoMetasOpcional(
+  accessToken: string,
+  data: string,
+): Promise<ResumoMetasPaciente | null> {
+  try {
+    const dados = await chamar(`${CAMINHO_RESUMO_METAS}?data=${data}`, {
+      accessToken,
+    });
+    return interpretarResumoMetas(dados, data);
+  } catch {
+    return null;
+  }
 }
 
 /** Logout é idempotente na API; falha de rede não impede sair daqui. */

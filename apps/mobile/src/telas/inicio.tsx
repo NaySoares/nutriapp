@@ -1,36 +1,219 @@
 import {
+  CATEGORIA_REFEICAO_LABELS,
   nomeComPrefixo,
   type PacienteAppPerfilResponse,
 } from "@salgaapp/shared";
 import { useState } from "react";
 import { Linking, StyleSheet, Text, View } from "react-native";
+import {
+  apiInicio,
+  apiResumoDiarioOpcional,
+  apiResumoMetasOpcional,
+} from "../api";
 import { useAutenticacao } from "../autenticacao";
 import {
+  AvisoErro,
+  BarraAbas,
   BotaoPrimario,
   BotaoSecundario,
+  BotaoTexto,
+  CarregandoBloco,
+  Cartao,
   CartaoAviso,
+  EstadoVazio,
   Marca,
   Tela,
 } from "../componentes/base";
+import { descreverConsulta, formatarDataExtenso } from "../formatacao";
 import { tema } from "../tema";
 import { primeiroNome, textosAcesso, textosInicio } from "../textos";
+import { useDados } from "../useDados";
+import { ConteudoCompras, ConteudoPlano } from "./plano";
 
 /**
- * Início do paciente já dentro do aplicativo: saudação, vínculo com a
- * nutricionista e o que o aplicativo reúne (diário, metas, consultas
- * — pacotes seguintes). Com o atendimento pausado, o aviso acolhedor
- * aparece no topo, sem motivo financeiro e sem botão morto de marcar
- * consulta/mensagem: essas ações ainda não existem e, na pausa, não
- * são oferecidas.
+ * Início do paciente já dentro do aplicativo (pacote 4): resumo do
+ * dia, plano alimentar e lista de compras em abas.
+ *
+ * O resumo informa num relance (revenue-centric-design, dashboards):
+ * saudação, próxima refeição em destaque, refeições do plano, diário e
+ * metas quando os pacotes deles responderem (consumo resiliente, sem
+ * número inventado — ver resumoOpcional.ts), próxima consulta já
+ * marcada e uma ação principal ("Ver meu plano").
+ *
+ * Com o atendimento pausado, o aviso acolhedor aparece no topo, sem
+ * motivo financeiro — e plano, resumo e lista continuam liberados;
+ * nenhuma ação pausada (marcar consulta, mensagem) é oferecida.
  */
+
+type Aba = "inicio" | "plano" | "compras";
+
+function ConteudoResumo({
+  perfil,
+  aoVerPlano,
+  aoVerCompras,
+}: {
+  perfil: PacienteAppPerfilResponse;
+  aoVerPlano: () => void;
+  aoVerCompras: () => void;
+}) {
+  const { comAccessToken } = useAutenticacao();
+  const textos = textosInicio.resumo;
+  const { estado, recarregar } = useDados(() =>
+    comAccessToken(async (token) => {
+      const inicio = await apiInicio(token);
+      // Diário e metas são opcionais/resilientes: ausência não quebra o
+      // resumo nem vira número inventado.
+      const [diario, metas] = await Promise.all([
+        apiResumoDiarioOpcional(token, inicio.data),
+        apiResumoMetasOpcional(token, inicio.data),
+      ]);
+      return { inicio, diario, metas };
+    }),
+  );
+
+  if (estado.tipo === "carregando") {
+    return <CarregandoBloco texto={textos.carregando} />;
+  }
+  if (estado.tipo === "erro") {
+    return (
+      <View>
+        <AvisoErro mensagem={estado.mensagem} />
+        <BotaoPrimario titulo={textos.tentarDeNovo} aoPressionar={recarregar} />
+      </View>
+    );
+  }
+
+  const { inicio, diario, metas } = estado.dados;
+  const pausado = perfil.atendimento.estado === "pausado";
+
+  return (
+    <View>
+      <Text style={estilos.titulo}>
+        {textosAcesso.inicio.saudacao(primeiroNome(perfil.paciente.nome))}
+      </Text>
+      <Text style={estilos.descricao}>
+        {textosAcesso.inicio.acompanhamento(
+          nomeComPrefixo(
+            perfil.nutricionista.nome,
+            perfil.nutricionista.prefixoNome,
+          ),
+        )}{" "}
+        {formatarDataExtenso(inicio.data)}.
+      </Text>
+
+      {pausado ? (
+        <CartaoAviso
+          titulo={textosAcesso.pausado.titulo}
+          descricao={textosAcesso.pausado.descricao}
+        />
+      ) : null}
+
+      {inicio.planoAtual === null ? (
+        <EstadoVazio
+          titulo={textos.semPlanoTitulo}
+          descricao={textos.semPlanoDescricao}
+        />
+      ) : (
+        <View>
+          {inicio.proximaRefeicao ? (
+            <Cartao destaque>
+              <Text style={estilos.destaqueRotulo}>
+                {textos.proximaRefeicao}
+                {inicio.proximaRefeicao.horario
+                  ? ` · ${inicio.proximaRefeicao.horario}`
+                  : ""}
+              </Text>
+              <Text style={estilos.destaqueNome}>
+                {inicio.proximaRefeicao.nome}
+              </Text>
+              <Text style={estilos.destaqueDescricao}>
+                {CATEGORIA_REFEICAO_LABELS[inicio.proximaRefeicao.categoria]}{" "}
+                do seu plano {inicio.planoAtual.nome}.
+              </Text>
+            </Cartao>
+          ) : null}
+
+          <Cartao titulo={textos.refeicoesDoPlano}>
+            {inicio.refeicoesHoje.map((refeicao, indice) => (
+              <View
+                key={refeicao.id}
+                style={[
+                  estilos.refeicaoLinha,
+                  indice > 0 && estilos.refeicaoComDivisor,
+                ]}
+              >
+                <Text style={estilos.refeicaoNome}>{refeicao.nome}</Text>
+                <Text style={estilos.refeicaoHorario}>
+                  {refeicao.horario ?? textos.semHorario}
+                </Text>
+              </View>
+            ))}
+            <BotaoPrimario titulo={textos.verPlano} aoPressionar={aoVerPlano} />
+            <BotaoTexto
+              titulo={textos.listaCompras}
+              aoPressionar={aoVerCompras}
+            />
+          </Cartao>
+        </View>
+      )}
+
+      <Cartao titulo={textos.diarioMetasTitulo}>
+        {diario || (metas && (metas.total > 0 || (metas.itens?.length ?? 0) > 0)) ? (
+          <View>
+            {diario ? (
+              <Text style={estilos.cartaoTexto}>
+                {textos.diarioRegistradas(diario.refeicoesRegistradas)}
+              </Text>
+            ) : null}
+            {metas && metas.total > 0 ? (
+              <Text style={estilos.cartaoTexto}>
+                {textos.metasProgresso(metas.concluidas, metas.total)}
+              </Text>
+            ) : null}
+            {(metas?.itens ?? []).map((meta) => (
+              <Text key={meta.titulo} style={estilos.metaLinha}>
+                {meta.concluida ? "✓ " : "○ "}
+                {meta.titulo}
+              </Text>
+            ))}
+          </View>
+        ) : (
+          <Text style={estilos.cartaoTexto}>
+            {textos.diarioMetasDescricao}
+          </Text>
+        )}
+      </Cartao>
+
+      <Cartao titulo={textos.proximaConsulta}>
+        {inicio.proximaConsulta ? (
+          <View>
+            <Text style={estilos.destaqueNome}>
+              {formatarDataExtenso(inicio.proximaConsulta.data)} ·{" "}
+              {inicio.proximaConsulta.horario}
+            </Text>
+            <Text style={estilos.cartaoTexto}>
+              {descreverConsulta(inicio.proximaConsulta)}
+            </Text>
+          </View>
+        ) : (
+          <Text style={estilos.cartaoTexto}>{textos.semConsulta}</Text>
+        )}
+      </Cartao>
+    </View>
+  );
+}
+
 export function TelaInicioLogado({
   perfil,
 }: {
   perfil: PacienteAppPerfilResponse;
 }) {
   const { sair } = useAutenticacao();
+  const [aba, setAba] = useState<Aba>("inicio");
+  const [anteriorId, setAnteriorId] = useState<string | null>(null);
   const [saindo, setSaindo] = useState(false);
-  const pausado = perfil.atendimento.estado === "pausado";
+  // Remontar o conteúdo ao puxar para atualizar recarrega os dados.
+  const [versao, setVersao] = useState(0);
 
   async function aoSair() {
     setSaindo(true);
@@ -42,40 +225,33 @@ export function TelaInicioLogado({
   }
 
   return (
-    <Tela>
+    <Tela aoAtualizar={() => setVersao((valor) => valor + 1)}>
       <Marca />
-      <Text style={estilos.titulo}>
-        {textosAcesso.inicio.saudacao(primeiroNome(perfil.paciente.nome))}
-      </Text>
-      <Text style={estilos.descricao}>
-        {textosAcesso.inicio.acompanhamento(
-          nomeComPrefixo(
-            perfil.nutricionista.nome,
-            perfil.nutricionista.prefixoNome,
-          ),
-        )}{" "}
-        {textosInicio.descricao}
-      </Text>
-
-      {pausado ? (
-        <CartaoAviso
-          titulo={textosAcesso.pausado.titulo}
-          descricao={textosAcesso.pausado.descricao}
-        />
-      ) : null}
-
-      <View style={estilos.lista}>
-        {textosInicio.itens.map((item) => (
-          <View key={item.titulo} style={estilos.cartao}>
-            <View style={estilos.ponto} />
-            <View style={estilos.cartaoTexto}>
-              <Text style={estilos.cartaoTitulo}>{item.titulo}</Text>
-              <Text style={estilos.cartaoDescricao}>{item.descricao}</Text>
-            </View>
-          </View>
-        ))}
+      <BarraAbas
+        abas={[
+          { id: "inicio", titulo: textosInicio.abas.inicio },
+          { id: "plano", titulo: textosInicio.abas.plano },
+          { id: "compras", titulo: textosInicio.abas.compras },
+        ]}
+        ativa={aba}
+        aoTrocar={setAba}
+      />
+      <View key={`${aba}-${versao}`}>
+        {aba === "inicio" ? (
+          <ConteudoResumo
+            perfil={perfil}
+            aoVerPlano={() => setAba("plano")}
+            aoVerCompras={() => setAba("compras")}
+          />
+        ) : aba === "plano" ? (
+          <ConteudoPlano
+            anteriorId={anteriorId}
+            aoSelecionarAnterior={setAnteriorId}
+          />
+        ) : (
+          <ConteudoCompras />
+        )}
       </View>
-
       <Text style={estilos.rodape}>{textosInicio.rodape}</Text>
       <BotaoSecundario
         titulo={
@@ -153,42 +329,63 @@ const estilos = StyleSheet.create({
     lineHeight: 22,
     marginBottom: tema.espacamentos.grande,
   },
-  lista: {
-    gap: tema.espacamentos.medio,
-    marginBottom: tema.espacamentos.grande,
-  },
-  cartao: {
-    flexDirection: "row",
-    gap: tema.espacamentos.medio,
-    backgroundColor: tema.cores.superficie,
-    borderColor: tema.cores.borda,
-    borderWidth: 1,
-    borderRadius: tema.raios.cartao,
-    padding: tema.espacamentos.medio,
-  },
-  ponto: {
-    width: 10,
-    height: 10,
-    borderRadius: 5,
-    backgroundColor: tema.cores.primaria,
-    marginTop: 6,
-  },
-  cartaoTexto: { flex: 1 },
-  cartaoTitulo: {
-    color: tema.cores.texto,
-    fontSize: tema.tipografia.subtitulo,
-    fontWeight: "600",
+  destaqueRotulo: {
+    color: tema.cores.primariaEscura,
+    fontSize: tema.tipografia.legenda,
+    fontWeight: "700",
+    textTransform: "uppercase",
+    letterSpacing: 0.6,
     marginBottom: 4,
   },
-  cartaoDescricao: {
+  destaqueNome: {
+    color: tema.cores.texto,
+    fontSize: tema.tipografia.subtitulo,
+    fontWeight: "700",
+    marginBottom: 4,
+  },
+  destaqueDescricao: {
     color: tema.cores.textoSuave,
     fontSize: tema.tipografia.corpo,
+    lineHeight: 22,
+  },
+  refeicaoLinha: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: tema.espacamentos.medio,
+    paddingVertical: tema.espacamentos.pequeno,
+  },
+  refeicaoComDivisor: {
+    borderTopWidth: 1,
+    borderTopColor: tema.cores.borda,
+  },
+  refeicaoNome: {
+    flex: 1,
+    color: tema.cores.texto,
+    fontSize: tema.tipografia.corpo,
+    fontWeight: "600",
     lineHeight: 21,
+  },
+  refeicaoHorario: {
+    color: tema.cores.primariaEscura,
+    fontSize: tema.tipografia.corpo,
+    fontWeight: "700",
+  },
+  cartaoTexto: {
+    color: tema.cores.textoSuave,
+    fontSize: tema.tipografia.corpo,
+    lineHeight: 22,
+  },
+  metaLinha: {
+    color: tema.cores.texto,
+    fontSize: tema.tipografia.corpo,
+    lineHeight: 24,
+    marginTop: 4,
   },
   rodape: {
     color: tema.cores.textoSuave,
     fontSize: tema.tipografia.legenda,
     textAlign: "center",
+    marginTop: tema.espacamentos.grande,
     marginBottom: tema.espacamentos.medio,
   },
   suporteEmail: {
