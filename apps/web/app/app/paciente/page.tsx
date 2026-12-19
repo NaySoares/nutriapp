@@ -90,6 +90,7 @@ import { ArchivePatientDialog } from '../../../components/pacientes/archive-pati
 import { AcessoAplicativoPaciente } from '../../../components/paciente/acesso-aplicativo';
 import { DiarioPacienteTab } from '../../../components/paciente/diario-paciente';
 import { MetasPacienteTab } from '../../../components/paciente/metas-paciente';
+import { SaudePacienteTab } from '../../../components/paciente/saude-paciente';
 import {
   archivePatient,
   archiveSuccessMessage,
@@ -97,7 +98,7 @@ import {
 } from '../../../lib/archive-patient';
 import { NIVEL_ATIVIDADE_LABELS } from '../../../lib/medicoes';
 
-type Tab = 'Resumo' | 'Anamnese' | 'Antropometria' | 'Plano alimentar' | 'Diário' | 'Metas';
+type Tab = 'Resumo' | 'Anamnese' | 'Antropometria' | 'Plano alimentar' | 'Diário' | 'Metas' | 'Saúde';
 const tabs: Tab[] =[
   'Resumo',
   'Anamnese',
@@ -105,6 +106,7 @@ const tabs: Tab[] =[
   'Plano alimentar',
   'Diário',
   'Metas',
+  'Saúde',
 ]
 const fmt = (value: number, digits = 0) =>
   value.toLocaleString('pt-BR', {
@@ -974,6 +976,9 @@ function PatientDetailPageContent() {
                 {item === 'Metas' && (
                   <Target size={14} className="mr-1.5 inline" />
                 )}
+                {item === 'Saúde' && (
+                  <HeartPulse size={14} className="mr-1.5 inline" />
+                )}
                 {item}
               </button>
             ))}
@@ -1620,6 +1625,10 @@ function PatientDetailPageContent() {
 
           {tab === 'Metas' && (
             <MetasPacienteTab pacienteId={patientId ?? ''} />
+          )}
+
+          {tab === 'Saúde' && (
+            <SaudePacienteTab pacienteId={patientId ?? ''} />
           )}
 
           <div className="mt-5 flex flex-wrap items-center justify-between gap-3">

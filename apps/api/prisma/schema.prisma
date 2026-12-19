@@ -86,6 +86,13 @@ enum OrigemItemDiario {
   livre
 }
 
+/** Tipo do documento enviado pelo paciente no aplicativo (pacote 7). */
+enum TipoDocumentoPaciente {
+  exame
+  documento
+  outro
+}
+
 enum Locais {
   consultorio
   online
@@ -414,6 +421,8 @@ model Paciente {
   contaAcesso     ContaPaciente?
   registrosDiario RegistroDiario[]
   metas           MetaPaciente[]
+  registrosSaude  RegistroSaudePaciente[]
+  documentos      DocumentoPaciente[]
   marcacoesListaCompras MarcacaoListaComprasPaciente[]
 
   @@unique([nutricionistaId, cpf])
@@ -647,6 +656,76 @@ model RegistroMetaPaciente {
   @@unique([metaId, data])
   @@index([pacienteId, data])
   @@map("registros_metas_paciente")
+}
+
+/**
+ * Anotação de saúde do paciente no aplicativo (pacote 7 — ver
+ * docs/decisoes.md): peso, medidas simples (cintura/quadril/braço/
+ * coxa em cm) e bem-estar do dia (sono, disposição 1–5, sintomas em
+ * texto livre). Uma anotação por dia (`pacienteId` + `data` único):
+ * salvar de novo no mesmo dia atualiza a anotação.
+ *
+ * É anotação dele, separada da medição clínica (`medicoes`): peso
+ * anotado em casa não cria medição, não recalcula TMB/GET/IMC e não
+ * mexe no plano. O gráfico de evolução junta as duas origens com o
+ * rótulo de cada uma. Sintomas/observação são texto livre dele —
+ * nunca vão para log nem auditoria.
+ *
+ * Atendimento pausado não bloqueia a saúde (decisão de 2026-12-19):
+ * nenhuma regra de assinatura mora aqui.
+ */
+model RegistroSaudePaciente {
+  id            String   @id @default(uuid()) @db.Uuid
+  pacienteId    String   @map("paciente_id") @db.Uuid
+  data          DateTime @db.Date
+  pesoKg        Decimal? @map("peso_kg") @db.Decimal(8, 2)
+  cinturaCm     Decimal? @map("cintura_cm") @db.Decimal(6, 2)
+  quadrilCm     Decimal? @map("quadril_cm") @db.Decimal(6, 2)
+  bracoCm       Decimal? @map("braco_cm") @db.Decimal(6, 2)
+  coxaCm        Decimal? @map("coxa_cm") @db.Decimal(6, 2)
+  sonoHoras     Decimal? @map("sono_horas") @db.Decimal(4, 2)
+  /** Qualidade do sono de 1 (muito difícil) a 5 (muito bom). */
+  qualidadeSono Int?     @map("qualidade_sono")
+  /** Disposição de 1 (muito difícil) a 5 (muito bom). */
+  disposicao    Int?
+  sintomas      String?
+  observacao    String?
+  criadoEm      DateTime @default(now()) @map("criado_em")
+  atualizadoEm  DateTime @updatedAt @map("atualizado_em")
+  paciente      Paciente @relation(fields: [pacienteId], references: [id], onDelete: Cascade)
+
+  @@unique([pacienteId, data])
+  @@index([pacienteId, data])
+  @@map("registros_saude_paciente")
+}
+
+/**
+ * Exame/documento enviado pelo paciente no aplicativo (pacote 7):
+ * metadados aqui, arquivo no armazenamento privado existente (mesmo
+ * bucket S3 da logo, prefixo `documentos-paciente/`), nunca em URL
+ * pública — o download passa pela rota autenticada do paciente dono
+ * ou da nutricionista vinculada. `arquivoChave` é a chave do objeto;
+ * excluir o documento apaga a linha e remove o objeto (best-effort).
+ * Sem o bucket configurado, o envio falha com mensagem amigável e
+ * nada é gravado — nunca finge que enviou.
+ */
+model DocumentoPaciente {
+  id            String                @id @default(uuid()) @db.Uuid
+  pacienteId    String                @map("paciente_id") @db.Uuid
+  titulo        String
+  tipo          TipoDocumentoPaciente @default(exame)
+  dataDocumento DateTime?             @map("data_documento") @db.Date
+  observacao    String?
+  arquivoChave  String                @map("arquivo_chave")
+  nomeArquivo   String                @map("nome_arquivo")
+  mime          String
+  tamanhoBytes  Int                   @map("tamanho_bytes")
+  criadoEm      DateTime              @default(now()) @map("criado_em")
+  atualizadoEm  DateTime              @updatedAt @map("atualizado_em")
+  paciente      Paciente              @relation(fields: [pacienteId], references: [id], onDelete: Cascade)
+
+  @@index([pacienteId, criadoEm])
+  @@map("documentos_paciente")
 }
 
 /**

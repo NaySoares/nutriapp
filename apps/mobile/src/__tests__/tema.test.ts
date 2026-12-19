@@ -33,6 +33,9 @@ describe("textos da tela inicial", () => {
       "Diário",
       "Metas",
     ]);
+    // Saúde (pacote 7) entra pelo resumo, sem virar aba nova.
+    expect(textosInicio.resumo.saudeTitulo).toBe("Minha saúde");
+    expect(textosInicio.resumo.verSaude).toBe("Ver minha saúde");
   });
 
   it("nenhum texto fica vazio", () => {
@@ -44,6 +47,7 @@ describe("textos da tela inicial", () => {
       textosInicio.plano.semPlanoDescricao,
       textosInicio.compras.titulo,
       textosInicio.compras.semPlanoDescricao,
+      textosInicio.resumo.saudeDescricao,
     ];
     for (const texto of todos) {
       expect(texto.trim().length).toBeGreaterThan(0);
