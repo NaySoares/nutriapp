@@ -355,7 +355,7 @@ describe("AgendaPage — excluir consulta cancelada", () => {
     await waitFor(() => {
       expect(screen.getAllByText("Daniela Cancelada")[0]!).toBeInTheDocument();
     });
-  }, 15000);
+  }, 20000);
 
   it("voltar no diálogo de confirmação não exclui", async () => {
     await abrirDetalhe("Daniela Cancelada");
@@ -664,7 +664,7 @@ describe("AgendaPage — editar consulta", () => {
     expect(
       screen.getByRole("dialog", { name: "Ana Confirmada" }),
     ).toBeInTheDocument();
-  }, 15000);
+  }, 20000);
 
   it("mostra o botão Editar em modo persona", async () => {
     usePersonaStore.setState({

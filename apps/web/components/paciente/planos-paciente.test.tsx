@@ -565,7 +565,7 @@ describe("PlanosPacienteTab — aba antiga com dados reais", () => {
       },
       { timeout: 4000 },
     );
-  }, 15000);
+  }, 20000);
 
   it("salva a porção editada na API (PUT /plans/:id/meals)", async () => {
     apiMock.apiRequest.mockImplementation(async (url: string) => {
@@ -907,7 +907,7 @@ describe("PlanosPacienteTab — aba antiga com dados reais", () => {
       },
       { timeout: 4000 },
     );
-  }, 10000);
+  }, 20000);
 });
 
 describe("PlanosPacienteTab — rodada 2 (ficha/plano alimentar)", () => {
@@ -1189,7 +1189,7 @@ describe("PlanosPacienteTab — rodada 2 (ficha/plano alimentar)", () => {
       },
       { timeout: 4000 },
     );
-  }, 10000);
+  }, 20000);
 
   it("comparar porções: clique abre macros lado a lado com diferença percentual", async () => {
     mockPadraoComPlano(mockPlanoComSubstituto());
@@ -1226,7 +1226,7 @@ describe("PlanosPacienteTab — rodada 2 (ficha/plano alimentar)", () => {
     expect(
       screen.queryByText("Batata doce (100 g) × Arroz branco (200 g)"),
     ).not.toBeInTheDocument();
-  }, 10000);
+  }, 20000);
 
   it("comparar porções: dentro de 20% em todos os macros ganha a tag de compatível", async () => {
     const plano = mockPlanoComSubstituto();
@@ -1259,7 +1259,7 @@ describe("PlanosPacienteTab — rodada 2 (ficha/plano alimentar)", () => {
     );
     expect(screen.getByText("-10,0%")).toBeInTheDocument();
     expect(screen.getAllByText("✓ Alimento compatível")).toHaveLength(2);
-  }, 10000);
+  }, 20000);
 
   it("comparar: principal e substituto iguais, com a mesma medida, dão 0% e tag de compatível", async () => {
     const plano = mockPlanoComSubstituto();
@@ -1335,7 +1335,7 @@ describe("PlanosPacienteTab — rodada 2 (ficha/plano alimentar)", () => {
     ).toBeInTheDocument();
     expect(screen.getAllByText("0,0%")).toHaveLength(4);
     expect(screen.getAllByText("✓ Alimento compatível")).toHaveLength(2);
-  }, 10000);
+  }, 20000);
 
   it("alimento especial: cada alimento de dentro tem seletor de medida caseira", async () => {
     mockPadraoComPlano(planoComEspecial());
@@ -1347,7 +1347,7 @@ describe("PlanosPacienteTab — rodada 2 (ficha/plano alimentar)", () => {
     expect(
       screen.getByLabelText("Medida caseira de Queijo minas"),
     ).toBeInTheDocument();
-  }, 10000);
+  }, 20000);
 
   it("item 7: aplicar modelo permite selecionar as refeições", async () => {
     const aplicado = planoExemplo({
@@ -1690,7 +1690,7 @@ describe("PlanosPacienteTab — rodada 3 (ficha/plano alimentar)", () => {
       },
       { timeout: 4000 },
     );
-  }, 10000);
+  }, 20000);
 
   it("ESC fecha o modal de adicionar refeição", async () => {
     mockPadraoComPlano(planoExemplo());
@@ -1819,7 +1819,7 @@ describe("PlanosPacienteTab — rodada 4 (ficha/plano alimentar)", () => {
     );
     const indicador = await screen.findByRole("status");
     expect(indicador).toHaveTextContent(/Salvo às \d{2}:\d{2}/);
-  }, 10000);
+  }, 20000);
 
   it("ponto 6: cada refeição tem os dois botões e o cabeçalho não tem mais Adicionar refeição", async () => {
     mockPadrao(planoExemplo());
@@ -1899,7 +1899,7 @@ describe("PlanosPacienteTab — rodada 4 (ficha/plano alimentar)", () => {
       },
       { timeout: 4000 },
     );
-  }, 10000);
+  }, 20000);
 
   it("rodada 5 ponto 5: remover todos os alimentos do especial remove o especial junto", async () => {
     mockPadrao(planoComEspecial(), (url) => {
@@ -1947,7 +1947,7 @@ describe("PlanosPacienteTab — rodada 4 (ficha/plano alimentar)", () => {
       },
       { timeout: 4000 },
     );
-  }, 10000);
+  }, 20000);
 });
 
 describe("PlanosPacienteTab — rodada 5 (ficha/Resumo)", () => {

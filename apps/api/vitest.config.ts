@@ -1,12 +1,13 @@
 import { defineConfig } from "vitest/config";
 
 // Timeout maior que o padrão (5s): testes que fazem hash argon2 de verdade
-// (ex.: rateLimit > limita o cadastro, que cadastra várias contas em
-// sequência) estouram os 5s em runner de CI carregado e falham de forma
-// intermitente, mesmo com o código correto. 15s dá folga sem mascarar
-// travamento real.
+// (ex.: rateLimit, que cadastra/loga várias contas em sequência) levam
+// vários segundos sob carga — o mais lento mediu 10,7s localmente e
+// outros passam de 5s sem timeout próprio. 30s, o mesmo teto já usado
+// nos testes pesados individuais, dá folga sem mascarar travamento real.
 export default defineConfig({
   test: {
-    testTimeout: 15_000,
+    testTimeout: 30_000,
+    hookTimeout: 30_000,
   },
 });
