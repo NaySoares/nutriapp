@@ -161,6 +161,18 @@ export function sendErrorReply(
         mensagem: "Meta não encontrada.",
       });
 
+    case "REGISTRO_NOT_FOUND":
+      return reply.status(404).send({
+        codigo: "REGISTRO_NAO_ENCONTRADO",
+        mensagem: "Anotação não encontrada.",
+      });
+
+    case "DOCUMENTO_NOT_FOUND":
+      return reply.status(404).send({
+        codigo: "DOCUMENTO_NAO_ENCONTRADO",
+        mensagem: "Documento não encontrado.",
+      });
+
     case "MEASUREMENT_NOT_FOUND":
       return measurementNotFound(reply);
 

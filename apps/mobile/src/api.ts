@@ -3,12 +3,15 @@ import {
   buscaAlimentosDiarioResponseSchema,
   diarioCalendarioResponseSchema,
   diarioDiaResponseSchema,
+  documentoPacienteResponseSchema,
   metasPacienteResponseSchema,
   pacienteAppLoginResponseSchema,
   pacienteAppPerfilResponseSchema,
   pacienteAppRefreshResponseSchema,
   pacienteAppSenhaResponseSchema,
   registroDiarioResponseSchema,
+  registroSaudeResponseSchema,
+  saudePacienteResponseSchema,
   type AtalhosPlanoDiarioResponse,
   type BuscaAlimentosDiarioResponse,
   type DiarioCalendarioResponse,
@@ -23,8 +26,13 @@ import {
   type PacienteAppPerfilResponse,
   type PacienteAppRefreshResponse,
   type PacienteAppSenhaResponse,
+  type DocumentoPacienteResponse,
   type RegistroDiarioInput,
   type RegistroDiarioResponse,
+  type RegistroSaudeInput,
+  type RegistroSaudeResponse,
+  type SaudePacienteResponse,
+  type TipoDocumentoPaciente,
   type PacienteInicioResponse,
   type PacienteListaComprasMarcacaoResponse,
   type PacienteListaComprasResponse,
@@ -67,23 +75,37 @@ const TEMPO_LIMITE_MS = 15_000;
 type Opcoes = {
   metodo?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
   corpo?: unknown;
+  /** Envio de arquivo (multipart): o fetch monta o Content-Type. */
+  formulario?: FormData;
   accessToken?: string;
+  tempoLimiteMs?: number;
 };
 
 async function chamar(caminho: string, opcoes: Opcoes = {}): Promise<unknown> {
   const controle = new AbortController();
-  const relogio = setTimeout(() => controle.abort(), TEMPO_LIMITE_MS);
+  const relogio = setTimeout(
+    () => controle.abort(),
+    opcoes.tempoLimiteMs ?? TEMPO_LIMITE_MS,
+  );
   let resposta: Response;
   try {
     resposta = await fetch(`${apiUrl}${caminho}`, {
       method: opcoes.metodo ?? "GET",
       headers: {
-        "Content-Type": "application/json",
+        // Multipart não leva Content-Type manual: o fetch inclui a
+        // fronteira (boundary) do FormData.
+        ...(opcoes.formulario
+          ? {}
+          : { "Content-Type": "application/json" }),
         ...(opcoes.accessToken
           ? { Authorization: `Bearer ${opcoes.accessToken}` }
           : {}),
       },
-      body: opcoes.corpo === undefined ? undefined : JSON.stringify(opcoes.corpo),
+      body: opcoes.formulario
+        ? opcoes.formulario
+        : opcoes.corpo === undefined
+          ? undefined
+          : JSON.stringify(opcoes.corpo),
       signal: controle.signal,
     });
   } catch {
@@ -409,4 +431,86 @@ export async function apiDesfazerMeta(
     accessToken,
   });
   return validar(metasPacienteResponseSchema, dados);
+}
+
+/**
+ * Saúde e evolução (pacote 7): anotação do dia, gráfico com as
+ * pesagens das consultas e exames/documentos enviados pelo
+ * paciente. Atendimento pausado não bloqueia saúde — é do paciente,
+ * como diário e metas.
+ */
+export async function apiSaude(
+  accessToken: string,
+): Promise<SaudePacienteResponse> {
+  const dados = await chamar("/paciente/saude", { accessToken });
+  return validar(saudePacienteResponseSchema, dados);
+}
+
+export async function apiRegistrarSaude(
+  accessToken: string,
+  input: RegistroSaudeInput,
+): Promise<RegistroSaudeResponse> {
+  const dados = await chamar("/paciente/saude/registro", {
+    metodo: "PUT",
+    accessToken,
+    corpo: input,
+  });
+  return validar(registroSaudeResponseSchema, dados);
+}
+
+export async function apiExcluirRegistroSaude(
+  accessToken: string,
+  registroId: string,
+): Promise<void> {
+  await chamar(`/paciente/saude/registro/${registroId}`, {
+    metodo: "DELETE",
+    accessToken,
+  });
+}
+
+export type ArquivoDocumentoEscolhido = {
+  uri: string;
+  nome: string;
+  mime: string;
+};
+
+/**
+ * Envia o exame/documento em multipart. O arquivo vai como
+ * { uri, name, type } — o formato que o React Native entende para
+ * ler o arquivo do aparelho. Tempo limite maior que o das chamadas
+ * comuns: foto de exame em rede móvel demora mais.
+ */
+export async function apiEnviarDocumento(
+  accessToken: string,
+  dados: {
+    titulo: string;
+    tipo: TipoDocumentoPaciente;
+    arquivo: ArquivoDocumentoEscolhido;
+  },
+): Promise<DocumentoPacienteResponse> {
+  const formulario = new FormData();
+  formulario.append("titulo", dados.titulo);
+  formulario.append("tipo", dados.tipo);
+  formulario.append("arquivo", {
+    uri: dados.arquivo.uri,
+    name: dados.arquivo.nome,
+    type: dados.arquivo.mime,
+  } as unknown as Blob);
+  const resposta = await chamar("/paciente/saude/documentos", {
+    metodo: "POST",
+    accessToken,
+    formulario,
+    tempoLimiteMs: 60_000,
+  });
+  return validar(documentoPacienteResponseSchema, resposta);
+}
+
+export async function apiExcluirDocumento(
+  accessToken: string,
+  documentoId: string,
+): Promise<void> {
+  await chamar(`/paciente/saude/documentos/${documentoId}`, {
+    metodo: "DELETE",
+    accessToken,
+  });
 }
