@@ -1,4 +1,5 @@
 import type { PrismaClient } from "@prisma/client";
+import { enfileirarArquivosDaConta } from "./arquivosPendentes.js";
 
 type Db = Pick<
   PrismaClient,
@@ -29,6 +30,10 @@ type Db = Pick<
   | "configuracaoSistema"
   | "broadcastEmail"
   | "broadcastEmailDestinatario"
+  | "emailAssinatura"
+  | "documentoPaciente"
+  | "registroDiario"
+  | "arquivoPendenteExclusao"
   | "$transaction"
 >;
 
@@ -92,10 +97,19 @@ export function createRetencaoRepository(db: Db) {
      *   broadcast enviado pela conta continua apontando para a lápide
      *   e sai junto com ela aos 5 anos.
      *
-     * Devolve a chave da logo antiga (apagar o objeto no S3 fora da
-     * transação, best-effort) ou null quando a conta já não é
-     * elegível (restaurada ou já apagada entre a listagem e agora) —
-     * é o que torna a rotina idempotente.
+     * Os arquivos do bucket (exames/documentos e fotos do diário dos
+     * pacientes, mais a logo) são enfileirados em
+     * `arquivos_pendentes_exclusao` nesta mesma transação — a
+     * cascata do banco não alcança o bucket e objeto órfão sem
+     * registro nunca sobra; a rotina drena a fila depois (ver
+     * arquivosPendentes.ts). Os marcadores de e-mail de assinatura
+     * (`emails_assinatura`) são apagados aqui, junto da
+     * anonimização: antes reabriria o risco de e-mail duplicado,
+     * depois guardaria a chave do evento além do prazo.
+     *
+     * Devolve quantos arquivos foram enfileirados, ou null quando a
+     * conta já não é elegível (restaurada ou já apagada entre a
+     * listagem e agora) — é o que torna a rotina idempotente.
      */
     async apagarContaDefinitivamente(
       nutricionistaId: string,
@@ -104,7 +118,7 @@ export function createRetencaoRepository(db: Db) {
         emailPlaceholder: string;
         senhaHashInutilizavel: string;
       },
-    ): Promise<{ logoPathAnterior: string | null } | null> {
+    ): Promise<{ arquivosEnfileirados: number } | null> {
       return db.$transaction(async (tx) => {
         const atual = await tx.nutricionista.findUnique({
           where: { id: nutricionistaId },
@@ -142,8 +156,17 @@ export function createRetencaoRepository(db: Db) {
         });
         await tx.despesaRecorrente.deleteMany({ where: { nutricionistaId } });
         await tx.agendamento.deleteMany({ where: { nutricionistaId } });
-        // Pacientes levam junto medições, prontuário e planos deles
-        // (cascade do schema).
+        // Arquivos do bucket primeiro: coleta as chaves dos
+        // exames/fotos dos pacientes (e da logo) e enfileira para a
+        // rotina remover os objetos — depois do delete dos
+        // pacientes não restaria linha apontando para eles.
+        const arquivosEnfileirados = await enfileirarArquivosDaConta(
+          tx,
+          nutricionistaId,
+          atual.logoPath,
+        );
+        // Pacientes levam junto medições, prontuário, planos, diário
+        // e documentos deles (cascade do schema).
         await tx.paciente.deleteMany({ where: { nutricionistaId } });
         // Medições registradas por esta conta em pacientes de outros
         // (persona) ficam sem autor.
@@ -222,6 +245,11 @@ export function createRetencaoRepository(db: Db) {
           where: { nutricionistaId },
           data: { email: input.emailPlaceholder, erro: null },
         });
+        // Marcadores de e-mail de assinatura: saem junto da
+        // anonimização (não antes, para não reabrir e-mail duplicado
+        // de um evento já avisado; não depois, para a chave do
+        // evento não ficar guardada além do prazo).
+        await tx.emailAssinatura.deleteMany({ where: { nutricionistaId } });
 
         await tx.nutricionista.update({
           where: { id: nutricionistaId },
@@ -252,7 +280,7 @@ export function createRetencaoRepository(db: Db) {
           },
         });
 
-        return { logoPathAnterior: atual.logoPath };
+        return { arquivosEnfileirados };
       });
     },
 
@@ -287,10 +315,32 @@ export function createRetencaoRepository(db: Db) {
         await tx.broadcastEmail.deleteMany({
           where: { remetenteId: nutricionistaId },
         });
+        // Marcadores de e-mail de assinatura já saíram na
+        // anonimização; lápide antiga (anterior a essa regra) pode
+        // ainda tê-los — saem aqui de qualquer forma.
+        await tx.emailAssinatura.deleteMany({ where: { nutricionistaId } });
         await tx.nutricionista.delete({ where: { id: nutricionistaId } });
         return true;
       });
     },
+
+    /**
+     * Arquivos pendentes de exclusão no bucket, dos mais antigos
+     * para os mais novos, até o limite da passada. Só id e chave: a
+     * chave nunca vai para log (carrega o id do paciente no caminho).
+     */
+    listarArquivosPendentes: (limite: number) =>
+      db.arquivoPendenteExclusao.findMany({
+        select: { id: true, chave: true, origem: true },
+        orderBy: { criadoEm: "asc" },
+        take: limite,
+      }),
+
+    /** Tira da fila depois que o objeto saiu do bucket. */
+    removerArquivoPendente: (id: string) =>
+      db.arquivoPendenteExclusao
+        .deleteMany({ where: { id } })
+        .then((resultado) => resultado.count),
 
     /**
      * Logs de acesso com mais de 6 meses: sessões revogadas ou

@@ -1,6 +1,7 @@
 import { DEFAULT_ACTIVITY_FACTORS } from "@salgaapp/shared";
 import type { PrismaClient } from "@prisma/client";
 import type { AssinaturaEstadoUpdate } from "../services/contaEstadoAssinatura.js";
+import { enfileirarArquivosDaConta } from "./arquivosPendentes.js";
 
 type Db = Pick<
   PrismaClient,
@@ -23,6 +24,9 @@ type Db = Pick<
   | "refeicao"
   | "plano"
   | "configuracaoNutricionista"
+  | "documentoPaciente"
+  | "registroDiario"
+  | "arquivoPendenteExclusao"
   | "$transaction"
 >;
 
@@ -145,8 +149,12 @@ export function createContaRepository(db: Db) {
 
     /**
      * Começar do zero: limpa os dados da conta de forma irreversível
-     * e devolve a chave da logo antiga (para apagar o objeto no S3
-     * fora da transação, best-effort).
+     * e enfileira os arquivos do bucket (exames/documentos e fotos
+     * do diário dos pacientes, mais a logo) em
+     * `arquivos_pendentes_exclusao`, na mesma transação — a rotina
+     * diária de retenção remove os objetos com nova tentativa se o
+     * bucket falhar (ver arquivosPendentes.ts). Devolve quantos
+     * arquivos foram enfileirados.
      *
      * Apaga: pacientes (com medições, prontuários e planos deles),
      * agendamentos, lançamentos e despesas recorrentes, lembretes,
@@ -170,7 +178,7 @@ export function createContaRepository(db: Db) {
       nutricionistaId: string,
       input: { nome: string; senhaHash: string },
       assinatura: AssinaturaEstadoUpdate | null,
-    ): Promise<{ logoPathAnterior: string | null }> {
+    ): Promise<{ arquivosEnfileirados: number }> {
       const agora = new Date();
       return db.$transaction(async (tx) => {
         const atual = await tx.nutricionista.findUnique({
@@ -188,8 +196,16 @@ export function createContaRepository(db: Db) {
         });
         await tx.despesaRecorrente.deleteMany({ where: { nutricionistaId } });
         await tx.agendamento.deleteMany({ where: { nutricionistaId } });
-        // Pacientes levam junto medições, prontuário e planos deles
-        // (cascade do schema).
+        // Arquivos do bucket primeiro: enfileira as chaves dos
+        // exames/fotos dos pacientes (e da logo) antes de apagar os
+        // pacientes — depois não restaria linha apontando para eles.
+        const arquivosEnfileirados = await enfileirarArquivosDaConta(
+          tx,
+          nutricionistaId,
+          atual?.logoPath ?? null,
+        );
+        // Pacientes levam junto medições, prontuário, planos, diário
+        // e documentos deles (cascade do schema).
         await tx.paciente.deleteMany({ where: { nutricionistaId } });
 
         // Catálogo compartilhado: sem dono, não apagado.
@@ -265,7 +281,7 @@ export function createContaRepository(db: Db) {
           },
         });
 
-        return { logoPathAnterior: atual?.logoPath ?? null };
+        return { arquivosEnfileirados };
       });
     },
   };

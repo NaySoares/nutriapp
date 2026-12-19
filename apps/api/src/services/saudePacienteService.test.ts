@@ -64,7 +64,7 @@ function documentoRow(
   };
 }
 
-function montarServico() {
+function montarServico(overrides: { removerFalha?: boolean } = {}) {
   const registros: RegistroSaudeRow[] = [registroRow()];
   const documentos: DocumentoPacienteRow[] = [documentoRow()];
   const objetos = new Map<string, Buffer>([
@@ -193,6 +193,7 @@ function montarServico() {
       return { body, contentType: detectDocumentoType(body)!.mimetype };
     },
     remove: async (arquivoChave) => {
+      if (overrides.removerFalha) throw new Error("bucket fora do ar");
       objetos.delete(arquivoChave);
     },
   };
@@ -338,6 +339,18 @@ describe("saúde do paciente — serviço", () => {
       await service.excluirDocumento(SESSAO_PACIENTE, enviado.data.id),
     ).toMatchObject({ success: true });
     expect(objetos.size).toBe(objetosAntes - 1);
+  });
+
+  it("excluir documento com bucket fora do ar mantém a linha para tentar de novo", async () => {
+    const { service, documentos, objetos } = montarServico({
+      removerFalha: true,
+    });
+    await expect(
+      service.excluirDocumento(SESSAO_PACIENTE, "documento-1"),
+    ).rejects.toThrow("bucket fora do ar");
+    // Nem a linha nem o objeto saíram: nada órfão, nada perdido.
+    expect(documentos).toHaveLength(1);
+    expect(objetos.size).toBe(1);
   });
 
   it("arquivo que não é PDF/JPEG/PNG é recusado e nada é gravado", async () => {
