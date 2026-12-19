@@ -1,0 +1,11 @@
+# Expo
+.expo/
+web-build/
+
+# Metro
+.metro-health-check*
+
+# Builds locais do EAS
+*.apk
+*.aab
+*.ipa
