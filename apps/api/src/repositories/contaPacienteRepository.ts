@@ -25,6 +25,10 @@ const contaInclude = {
       nome: true,
       email: true,
       contato: true,
+      // Conta e direitos (pacote 11): dados pessoais da ficha que o
+      // próprio paciente vê no aplicativo.
+      telefone: true,
+      dataNascimento: true,
       arquivadoEm: true,
       nutricionistaId: true,
       nutricionista: {
@@ -77,6 +81,12 @@ export type ContaPacienteComVinculo = {
     email: string | null;
     /** Contato da ficha; opcional no tipo para fixtures antigos. */
     contato?: string;
+    /**
+     * Dados da ficha para a tela de conta (pacote 11). Opcionais no
+     * tipo para os fixtures antigos; o repositório sempre preenche.
+     */
+    telefone?: string | null;
+    dataNascimento?: string | null;
     arquivadoEm: Date | null;
     nutricionistaId: string;
     nutricionista: {
@@ -374,6 +384,14 @@ export function createContaPacienteRepository(db: Db) {
     findConsentimento: (contaPacienteId: string, versaoTermo: string) =>
       db.consentimentoPaciente.findFirst({
         where: { contaPacienteId, versaoTermo },
+        orderBy: { aceitoEm: "desc" },
+        select: { versaoTermo: true, aceitoEm: true, ip: true },
+      }),
+
+    /** Aceite mais recente, de qualquer versão (termo assinado, pacote 11). */
+    findUltimoConsentimento: (contaPacienteId: string) =>
+      db.consentimentoPaciente.findFirst({
+        where: { contaPacienteId },
         orderBy: { aceitoEm: "desc" },
         select: { versaoTermo: true, aceitoEm: true, ip: true },
       }),

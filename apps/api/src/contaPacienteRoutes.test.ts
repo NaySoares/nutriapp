@@ -122,6 +122,8 @@ function contaComVinculo(conta: Row): Row {
       id: paciente.id,
       nome: paciente.nome,
       email: paciente.email,
+      telefone: paciente.telefone,
+      dataNascimento: paciente.dataNascimento,
       arquivadoEm: paciente.arquivadoEm,
       nutricionistaId: paciente.nutricionistaId,
       nutricionista: {
@@ -269,7 +271,7 @@ describe("rotas de contas do paciente no aplicativo", () => {
         dataNascimento: "01/01/1990",
         sexo: "F",
         contato: "",
-        telefone: null,
+        telefone: "(91) 99999-0000",
         profissao: null,
         objetivo: null,
         metaPesoKg: null,
@@ -367,6 +369,14 @@ describe("rotas de contas do paciente no aplicativo", () => {
     });
     expect(tokenWeb.statusCode).toBe(401);
 
+    // Conta e direitos espera o primeiro acesso terminar (guard).
+    const contaComPendencia = await app.inject({
+      method: "GET",
+      url: "/paciente/conta",
+      headers: bearer,
+    });
+    expect(contaComPendencia.statusCode).toBe(403);
+
     // Troca de senha (política + diferente da padrão) e consentimento.
     const trocaFraca = await app.inject({
       method: "POST",
@@ -393,6 +403,27 @@ describe("rotas de contas do paciente no aplicativo", () => {
     });
     expect(consentimento.statusCode).toBe(200);
     expect(consentimentosPaciente).toHaveLength(1);
+
+    // Conta e direitos (pacote 11): dados da ficha + termo aceito.
+    const conta = await app.inject({
+      method: "GET",
+      url: "/paciente/conta",
+      headers: bearer,
+    });
+    expect(conta.statusCode).toBe(200);
+    expect(conta.json().paciente).toMatchObject({
+      nome: "Maria Silva",
+      email: "maria@example.com",
+      telefone: "(91) 99999-0000",
+      dataNascimento: "01/01/1990",
+    });
+    expect(conta.json().termos).toMatchObject({
+      versaoAtual: TERMO_VERSAO_ATUAL,
+      consentimentoPendente: false,
+      aceite: { versaoTermo: TERMO_VERSAO_ATUAL },
+    });
+    expect(conta.json().atendimento.suporteEmail).toBeTruthy();
+    expect(conta.body).not.toContain(SENHA_PADRAO);
 
     // Refresh rotaciona; reuso do antigo derruba tudo.
     const refresh = await app.inject({

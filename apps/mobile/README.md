@@ -6,8 +6,9 @@ login com vínculo e permissões (pacote 3), **início e plano
 alimentar** (pacote 4), o **diário alimentar** (pacote 5), as
 **metas do dia** (pacote 6), **saúde e evolução** (pacote 7), as
 **consultas** (pacote 8), as **mensagens** com a nutricionista
-(pacote 9) e, agora, os **avisos** (pacote 10 — ver
-`docs/decisoes.md`): resumo do dia com os números
+(pacote 9), os **avisos** (pacote 10) e, agora, a **conta e
+direitos** (pacote 11 — ver `docs/decisoes.md`): resumo do dia com
+os números
 reais do diário e das metas, plano atual com medidas caseiras e
 substituições, lista de compras marcável e planos anteriores em
 leitura, nas abas Início/Meu plano/Compras/Diário/Metas, e a tela
@@ -59,6 +60,17 @@ paciente pelo mesmo caminho (sem o texto da mensagem). Gerar o
 registro exige o projeto do EAS (`extra.eas.projectId`), que nasce
 com as contas das lojas: até lá a tela diz isso com todas as letras
 e as preferências salvam do mesmo jeito.
+
+A **conta e direitos** (botão "Minha conta e direitos" no início,
+também com o atendimento pausado) mostra os dados pessoais como
+estão na ficha (correção é com a nutricionista — o aplicativo não
+edita a ficha), troca a senha exigindo a atual e revogando as
+outras sessões, mostra o termo aceito com versão e data (leitura e
+compartilhamento na tela) e pede exclusão da conta ou resgate das
+informações ao admin/encarregado (AxiosLab) pelo suporte: o
+aplicativo abre o e-mail já preenchido e o pedido só vale depois
+de enviado, com a resposta no e-mail de acesso. Sair da conta tem
+confirmação e encerra a sessão na API e no aparelho.
 
 **Saúde e evolução** (pacote 7): o paciente anota peso, cintura, sono,
 disposição e sintomas do dia, vê o gráfico de evolução do peso (anotações
@@ -127,6 +139,8 @@ troque pelo IP da sua máquina na rede local (ex.:
   interruptores por tipo, silêncio e hora dos lembretes.
 - `src/notificacoes.ts` — permissão e registro de push do Expo neste
   aparelho; `src/notificacoes-regras.ts` — regras puras da tela.
+- `src/telas/conta.tsx` — conta e direitos (regras puras em
+  `src/conta.ts`).
 - `src/diario.ts` e `src/diario-rascunho.ts` — regras puras do diário
   (datas, grade do calendário, categoria pelo horário, rascunho do
   item e montagem do corpo enviado à API).

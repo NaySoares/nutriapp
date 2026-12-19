@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   acessoPacienteAppResponseSchema,
   pacienteAppLoginInputSchema,
+  pacienteAppContaResponseSchema,
   pacienteAppLoginResponseSchema,
   pacienteAppSenhaInputSchema,
 } from "./schemas.js";
@@ -91,5 +92,32 @@ describe("schemas de contas do paciente no aplicativo", () => {
         }).success,
       ).toBe(false);
     }
+  });
+  it("conta e direitos traz dados da ficha e termo aceito, sem IP nem senha", () => {
+    const parsed = pacienteAppContaResponseSchema.parse({
+      paciente: {
+        id: UUID,
+        nome: "Maria Silva",
+        email: "maria@example.com",
+        telefone: null,
+        dataNascimento: "01/01/1990",
+      },
+      nutricionista: { nome: "Ana Souza", prefixoNome: "dra" },
+      acesso: { liberadoEm: "2026-12-19T12:00:00.000Z", ultimoLoginEm: null },
+      termos: {
+        versaoAtual: "1",
+        consentimentoPendente: false,
+        aceite: { versaoTermo: "1", aceitoEm: "2026-12-19T12:05:00.000Z" },
+      },
+      atendimento: {
+        estado: "pausado",
+        podeUsarDiarioPlanoHistorico: true,
+        podeMarcarConsulta: false,
+        podeEnviarMensagem: false,
+        suporteEmail: "suporte@axioslab.com.br",
+      },
+    });
+    expect(parsed.termos.aceite?.versaoTermo).toBe("1");
+    expect(JSON.stringify(parsed)).not.toMatch(/senha|ip/i);
   });
 });

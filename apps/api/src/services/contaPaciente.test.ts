@@ -27,6 +27,8 @@ type PacienteFake = {
   nutricionistaId: string;
   nome: string;
   email: string | null;
+  telefone?: string | null;
+  dataNascimento?: string | null;
   arquivadoEm: Date | null;
   /** Estado da nutricionista vinculada (vínculo/permissões, pacote 3). */
   nutricionistaDeletadoEm?: Date | null;
@@ -71,6 +73,8 @@ function vinculo(conta: ContaPacienteComVinculo): ContaPacienteComVinculo {
       id: paciente.id,
       nome: paciente.nome,
       email: paciente.email,
+      telefone: paciente.telefone ?? null,
+      dataNascimento: paciente.dataNascimento ?? null,
       arquivadoEm: paciente.arquivadoEm,
       nutricionistaId: paciente.nutricionistaId,
       nutricionista: {
@@ -235,6 +239,10 @@ function fakeContasRepo(): ContaPacienteRepository {
       consentimentos.find(
         (c) => c.contaPacienteId === contaId && c.versaoTermo === versao,
       ) ?? null,
+    findUltimoConsentimento: async (contaId: string) =>
+      [...consentimentos]
+        .filter((c) => c.contaPacienteId === contaId)
+        .sort((a, b) => +b.aceitoEm - +a.aceitoEm)[0] ?? null,
     createConsentimento: async (data: { contaPacienteId: string; versaoTermo: string; aceitoEm: Date; ip: string }) => {
       consentimentos.push(data);
       return data;
@@ -291,6 +299,8 @@ beforeEach(() => {
       nutricionistaId: NUTRI_A,
       nome: "Maria Silva",
       email: "Maria@Example.com",
+      telefone: "(91) 99999-0000",
+      dataNascimento: "01/01/1990",
       arquivadoEm: null,
     },
     {
@@ -703,5 +713,100 @@ describe("vínculo e permissões conforme a assinatura dela (pacote 3)", () => {
         "203.0.113.10",
       ),
     ).resolves.toMatchObject({ success: false, reason: "UNAUTHORIZED" });
+  });
+});
+
+describe("conta e direitos do paciente (pacote 11)", () => {
+  async function liberarTrocarConsentir() {
+    const servicos = montarServicos();
+    await servicos.acesso.liberar(SESSAO_A, PACIENTE_A);
+    const login = await servicos.pacienteAuth.login({
+      email: "maria@example.com",
+      senha: SENHA_PADRAO,
+    });
+    if (!login || "limitado" in login) throw new Error("login falhou");
+    const sessaoId = sessoesPaciente[0]!.id;
+    await servicos.pacienteAuth.trocarSenha(sessaoId, {
+      senhaAtual: SENHA_PADRAO,
+      senhaNova: "minha-senha-42!",
+    });
+    await servicos.pacienteAuth.consentir(
+      sessaoId,
+      { versaoTermo: TERMO_VERSAO_ATUAL, aceito: true },
+      "203.0.113.10",
+    );
+    return { ...servicos, sessaoId };
+  }
+
+  it("devolve dados da ficha, acesso e termo aceito, sem IP nem senha", async () => {
+    const { pacienteAuth, sessaoId } = await liberarTrocarConsentir();
+    const conta = await pacienteAuth.conta(sessaoId);
+    expect(conta?.paciente).toMatchObject({
+      nome: "Maria Silva",
+      email: "maria@example.com",
+      telefone: "(91) 99999-0000",
+      dataNascimento: "01/01/1990",
+    });
+    expect(conta?.nutricionista.nome).toBe("Ana Souza");
+    expect(conta?.acesso.liberadoEm).toBeTruthy();
+    expect(conta?.termos).toMatchObject({
+      versaoAtual: TERMO_VERSAO_ATUAL,
+      consentimentoPendente: false,
+      aceite: { versaoTermo: TERMO_VERSAO_ATUAL },
+    });
+    expect(conta?.atendimento.suporteEmail).toBe("suporte@axioslab.com.br");
+    expect(JSON.stringify(conta)).not.toContain("203.0.113.10");
+    expect(JSON.stringify(conta)).not.toMatch(/senha/i);
+  });
+
+  it("pausado continua vendo a conta; encerrado não (só aviso/resgate)", async () => {
+    const { pacienteAuth, sessaoId } = await liberarTrocarConsentir();
+    pacientes[0]!.assinaturaNutricionista = null; // somente-leitura dela
+    const pausada = await pacienteAuth.conta(sessaoId);
+    expect(pausada?.atendimento.estado).toBe("pausado");
+    expect(pausada?.paciente.nome).toBe("Maria Silva");
+
+    pacientes[0]!.nutricionistaDeletadoEm = new Date();
+    await expect(pacienteAuth.conta(sessaoId)).resolves.toBeNull();
+  });
+
+  it("troca de senha na conta exige a atual e revoga as outras sessões", async () => {
+    const { pacienteAuth, sessaoId } = await liberarTrocarConsentir();
+    // Segunda sessão (outro aparelho) com a senha vigente.
+    const login2 = await pacienteAuth.login({
+      email: "maria@example.com",
+      senha: "minha-senha-42!",
+    });
+    expect(login2 && !("limitado" in login2)).toBe(true);
+    expect(sessoesPaciente.filter((s) => !s.revogadaEm)).toHaveLength(2);
+
+    await expect(
+      pacienteAuth.trocarSenha(sessaoId, {
+        senhaAtual: "errada-123!",
+        senhaNova: "outra-senha-42!",
+      }),
+    ).resolves.toMatchObject({ reason: "SENHA_ATUAL_INVALIDA" });
+    expect(sessoesPaciente.filter((s) => !s.revogadaEm)).toHaveLength(2);
+
+    const trocada = await pacienteAuth.trocarSenha(sessaoId, {
+      senhaAtual: "minha-senha-42!",
+      senhaNova: "outra-senha-42!",
+    });
+    expect(trocada.success).toBe(true);
+    // A sessão atual continua; a do outro aparelho foi revogada.
+    const vivas = sessoesPaciente.filter((s) => !s.revogadaEm);
+    expect(vivas).toHaveLength(1);
+    expect(vivas[0]!.id).toBe(sessaoId);
+    await expect(
+      pacienteAuth.login({
+        email: "maria@example.com",
+        senha: "minha-senha-42!",
+      }),
+    ).resolves.toBeNull();
+    const relogin = await pacienteAuth.login({
+      email: "maria@example.com",
+      senha: "outra-senha-42!",
+    });
+    expect(relogin && !("limitado" in relogin)).toBe(true);
   });
 });

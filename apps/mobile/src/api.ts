@@ -10,6 +10,7 @@ import {
   documentoPacienteResponseSchema,
   metasPacienteResponseSchema,
   notificacoesPacienteResponseSchema,
+  pacienteAppContaResponseSchema,
   pacienteAppLoginResponseSchema,
   pacienteAppPerfilResponseSchema,
   pacienteAppRefreshResponseSchema,
@@ -30,6 +31,7 @@ import {
   type MetasPacienteResponse,
   type NotificacoesPacienteResponse,
   type PreferenciasNotificacaoPaciente,
+  type PacienteAppContaResponse,
   pacienteInicioResponseSchema,
   pacienteListaComprasMarcacaoResponseSchema,
   pacienteListaComprasResponseSchema,
@@ -665,4 +667,18 @@ export async function apiRemoverDispositivo(
     corpo: { token },
   });
   return validar(notificacoesPacienteResponseSchema, dados);
+}
+
+/**
+ * Conta e direitos (pacote 11): dados pessoais da ficha, acesso e
+ * termo aceito. Atendimento pausado não bloqueia — conta e direitos
+ * são do paciente. Troca de senha e logout reusam `apiTrocarSenha`
+ * (senha atual obrigatória, outras sessões revogadas na API) e
+ * `apiLogout` acima.
+ */
+export async function apiConta(
+  accessToken: string,
+): Promise<PacienteAppContaResponse> {
+  const dados = await chamar("/paciente/conta", { accessToken });
+  return validar(pacienteAppContaResponseSchema, dados);
 }
