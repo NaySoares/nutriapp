@@ -75,6 +75,8 @@ import { createDiarioController } from "./controllers/diarioController.js";
 import { createDiarioService } from "./services/diarioService.js";
 import { createMetaPacienteController } from "./controllers/metaPacienteController.js";
 import { createMetaPacienteService } from "./services/metaPacienteService.js";
+import { createPacientePlanoController } from "./controllers/pacientePlanoController.js";
+import { createPacientePlanoService } from "./services/pacientePlanoService.js";
 
 export type BuildAppOptions = {
   /**
@@ -436,6 +438,17 @@ export async function buildApp(
     audit: auditService,
   }));
 
+  // Início e plano alimentar do paciente (pacote 4): resumo do dia,
+  // plano atual/anteriores em leitura e lista de compras marcável.
+  // Atendimento pausado não bloqueia (só consulta nova/mensagem nova).
+  const pacientePlano = createPacientePlanoController(
+    createPacientePlanoService({
+      contasPaciente: repositories.contasPaciente,
+      planosPaciente: repositories.planosPacienteApp,
+      settings: repositories.settings,
+    }),
+  );
+
   // Somente-leitura por assinatura (bloqueio sem pagar, decisão de
   // 2026-12-18): recusa mutações nas rotas privadas, libera leituras
   // e a allowlist (assinar, senha, deletar de novo). O bloqueio geral
@@ -753,6 +766,20 @@ export async function buildApp(
     pacienteApp.delete(
       "/paciente/metas/:id/registro",
       metasPaciente.desfazerRegistro,
+    );
+    // Início e plano alimentar (pacote 4), só dos próprios dados e
+    // liberados com o atendimento pausado.
+    pacienteApp.get("/paciente/inicio", pacientePlano.inicio);
+    pacienteApp.get("/paciente/plano", pacientePlano.plano);
+    pacienteApp.get("/paciente/planos/:id", pacientePlano.planoDetalhe);
+    pacienteApp.get("/paciente/plano/lista-compras", pacientePlano.listaCompras);
+    pacienteApp.post(
+      "/paciente/plano/lista-compras/marcacao",
+      pacientePlano.marcarItemListaCompras,
+    );
+    pacienteApp.post(
+      "/paciente/plano/lista-compras/limpar",
+      pacientePlano.limparListaCompras,
     );
   });
 

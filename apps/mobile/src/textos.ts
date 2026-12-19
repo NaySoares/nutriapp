@@ -1,30 +1,99 @@
 /**
- * Textos da tela inicial, separados da tela para poderem ser conferidos em
- * teste e ajustados sem mexer no layout.
+ * Textos do início e do plano alimentar (pacote 4), separados das telas
+ * para poderem ser conferidos em teste e ajustados sem mexer no layout.
  *
- * A tela inicial apresenta o aplicativo e o que ele vai reunir para o
- * paciente: o diário de refeições, as metas do dia e as consultas com a
- * nutricionista.
+ * Linguagem do paciente, acolhedora: plano, refeição, alimento, medida
+ * caseira e lista de compras — sem macro, kcal nem termo de quem
+ * desenvolve. Diário e metas aparecem como o que são (o registro e o
+ * progresso do dia), com os números reais dos pacotes deles; se a
+ * leitura falhar, o cartão convida sem número inventado.
  */
 export const textosInicio = {
   marca: "SalgaApp",
-  titulo: "Seu acompanhamento, pertinho de você",
-  descricao:
-    "Aqui você registra suas refeições, acompanha suas metas do dia e fica por dentro das suas consultas — tudo junto do plano que sua nutricionista preparou para você.",
-  itens: [
-    {
-      titulo: "Diário de refeições",
-      descricao:
-        "Registre o que você come ao longo do dia, com atalhos para os alimentos do seu plano.",
-    },
-    {
-      titulo: "Suas consultas",
-      descricao:
-        "Consulte o histórico dos seus atendimentos e marque a próxima consulta.",
-    },
-  ],
+  abas: {
+    inicio: "Início",
+    plano: "Meu plano",
+    compras: "Compras",
+    diario: "Diário",
+    metas: "Metas",
+  },
+  resumo: {
+    tituloHoje: "Seu dia hoje",
+    proximaRefeicao: "Próxima refeição",
+    refeicoesDoPlano: "Refeições do seu plano",
+    semHorario: "sem horário definido",
+    verPlano: "Ver meu plano",
+    listaCompras: "Lista de compras",
+    proximaConsulta: "Sua próxima consulta",
+    consultaAguardando: "Aguardando confirmação",
+    consultaConfirmada: "Confirmada",
+    semConsulta:
+      "Você não tem consulta marcada por aqui. Quando marcar, ela aparece neste resumo.",
+    semPlanoTitulo: "Seu plano está a caminho",
+    semPlanoDescricao:
+      "Assim que sua nutricionista montar seu plano alimentar, ele aparece aqui com as refeições do dia, as medidas caseiras e as substituições — e a lista de compras nasce dele.",
+    diarioMetasTitulo: "Diário e metas do dia",
+    diarioMetasDescricao:
+      "Registre suas refeições e acompanhe as metas que sua nutricionista escolheu para você, aqui no aplicativo, junto do seu plano.",
+    diarioRegistradas: (quantidade: number) =>
+      quantidade === 1
+        ? "1 refeição registrada hoje"
+        : `${quantidade} refeições registradas hoje`,
+    metasProgresso: (concluidas: number, total: number) =>
+      `${concluidas} de ${total} metas concluídas hoje`,
+    semMetas:
+      "Suas metas estão a caminho: quando sua nutricionista montar o conjunto, o progresso do dia aparece aqui.",
+    abrirDiario: "Abrir meu diário",
+    verMetas: "Ver minhas metas",
+    carregando: "Preparando seu resumo…",
+    erro: "Não conseguimos carregar seu resumo agora.",
+    tentarDeNovo: "Tentar de novo",
+  },
+  plano: {
+    titulo: "Meu plano alimentar",
+    atualizadoEm: (data: string) => `Atualizado em ${data}`,
+    observacoes: "Observações da sua nutricionista",
+    oQueVaiNela: "O que vai nela",
+    podeTrocarPor: "Você pode trocar por",
+    semItens:
+      "Esta refeição está no seu plano sem alimentos lançados. Na dúvida sobre o que comer nela, fale com sua nutricionista.",
+    anteriores: "Planos anteriores",
+    anterioresDescricao:
+      "Para você consultar quando quiser. O plano que vale hoje é o de cima.",
+    anteriorLeitura: "Plano anterior, só para consulta",
+    voltar: "Voltar ao plano atual",
+    verAnterior: "Consultar",
+    semPlanoTitulo: "Seu plano está a caminho",
+    semPlanoDescricao:
+      "Assim que sua nutricionista montar seu plano alimentar, você vê aqui cada refeição com os alimentos, as medidas caseiras e as substituições que ela deixou para você.",
+    carregando: "Carregando seu plano…",
+    erro: "Não conseguimos carregar seu plano agora.",
+  },
+  compras: {
+    titulo: "Lista de compras",
+    descricao: (planoNome: string) =>
+      `Tudo que o seu plano atual (${planoNome}) pede, somado por alimento. Marque o que já comprou — fica guardado para você.`,
+    paraUmDia: "Para 1 dia",
+    paraSeteDias: "Para 7 dias",
+    quantidadeDia: "por dia no plano",
+    quantidadeSemana: "para 7 dias de plano",
+    apareceEm: (refeicoes: string) => `Aparece em: ${refeicoes}`,
+    progresso: (marcados: number, total: number) =>
+      `${marcados} de ${total} itens marcados`,
+    desmarcarTudo: "Desmarcar tudo",
+    desmarcando: "Desmarcando…",
+    semPlanoTitulo: "Sua lista nasce do plano",
+    semPlanoDescricao:
+      "Quando sua nutricionista montar seu plano alimentar, a lista de compras aparece aqui com tudo somado por alimento, pronta para você marcar no mercado.",
+    listaVaziaTitulo: "Nada para comprar por aqui",
+    listaVaziaDescricao:
+      "Seu plano atual não tem alimentos lançados. Se isso não parece certo, fale com sua nutricionista.",
+    carregando: "Montando sua lista…",
+    erro: "Não conseguimos montar sua lista agora.",
+    erroMarcar:
+      "Não conseguimos guardar essa marcação agora. Confira sua conexão e tente de novo.",
+  },
   rodape: "Feito para acompanhar você entre uma consulta e outra.",
-  botaoDiario: "Abrir meu diário",
 } as const;
 
 /**

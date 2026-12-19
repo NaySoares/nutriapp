@@ -164,6 +164,6 @@ describe("diário — textos", () => {
   it("convida a registrar também fora do plano, sem prometer foto", () => {
     expect(textosDiario.subtitulo).toContain("fora do plano");
     expect(JSON.stringify(textosDiario)).not.toMatch(/foto/i);
-    expect(textosInicio.botaoDiario).toBe("Abrir meu diário");
+    expect(textosInicio.resumo.abrirDiario).toBe("Abrir meu diário");
   });
 });
