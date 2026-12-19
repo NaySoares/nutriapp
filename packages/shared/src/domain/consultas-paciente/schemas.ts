@@ -4,6 +4,12 @@ import {
   STATUS_AGENDAMENTO,
   TIPOS_CONSULTA,
 } from "../appointments/constants.js";
+import {
+  ANTECEDENCIA_MARCACAO_PACIENTE_MAX_HORAS,
+  ANTECEDENCIA_MARCACAO_PACIENTE_MIN_HORAS,
+  HORIZONTE_MARCACAO_PACIENTE_MAX_DIAS,
+  HORIZONTE_MARCACAO_PACIENTE_MIN_DIAS,
+} from "../settings/constants.js";
 import type { Expediente } from "../settings/helpers.js";
 import type { Settings } from "../settings/types.js";
 
@@ -19,9 +25,12 @@ import type { Settings } from "../settings/types.js";
  * - Marcar/remarcar só em dia e horário de atendimento
  *   (Configurações dela), em inícios de grade de 15 minutos, sem
  *   sobrepor outra consulta nem invadir o intervalo entre consultas.
- * - Antecedência mínima para marcar/remarcar:
- *   `ANTECEDENCIA_MINIMA_MARCACAO_HORAS`; horizonte de
- *   `HORIZONTE_MARCACAO_DIAS` dias.
+ * - Antecedência mínima e horizonte para marcar/remarcar vêm das
+ *   Configurações dela (`antecedenciaMarcacaoPacienteHoras`, de 0 a
+ *   72h, padrão 2h; `horizonteMarcacaoPacienteDias`, de 7 a 180 dias,
+ *   padrão 60) — fechamento do aplicativo, 2026-12-19. Remarcar
+ *   confere os dois no horário novo; cancelar não usa nenhum dos
+ *   dois, só o prazo abaixo.
  * - Cancelar/remarcar até `avisoCancelamentoHoras` antes da consulta
  *   (Configurações dela; 0 desativa o prazo, vale até o início).
  *   Perto demais, o aplicativo orienta falar com a nutricionista —
@@ -32,15 +41,8 @@ import type { Settings } from "../settings/types.js";
  *   fica e cancelar continua permitido (decisão de 2026-12-19).
  * - Lembrete: a antecedência configurada nas Configurações dela vai
  *   na resposta (`lembreteAntecedenciaHoras`) e a tela destaca a
- *   próxima consulta. O aviso push no aparelho é o pacote 10
- *   (notificações) — gancho declarado, sem promessa na tela.
+ *   próxima consulta.
  */
-
-/** Antecedência mínima (horas) para o paciente marcar ou remarcar. */
-export const ANTECEDENCIA_MINIMA_MARCACAO_HORAS = 2;
-
-/** Até quantos dias à frente o paciente pode marcar. */
-export const HORIZONTE_MARCACAO_DIAS = 60;
 
 /** Grade dos inícios oferecidos ao paciente (minutos). */
 export const GRADE_HORARIOS_PACIENTE_MIN = 15;
@@ -135,8 +137,16 @@ export type ConsultaPaciente = z.infer<typeof consultaPacienteSchema>;
 export const regrasConsultaPacienteSchema = z.object({
   /** Prazo para cancelar/remarcar (horas antes; 0 = até o início). */
   avisoCancelamentoHoras: z.number().int().min(0),
-  antecedenciaMinimaHoras: z.number().int().positive(),
-  horizonteDias: z.number().int().positive(),
+  antecedenciaMinimaHoras: z
+    .number()
+    .int()
+    .min(ANTECEDENCIA_MARCACAO_PACIENTE_MIN_HORAS)
+    .max(ANTECEDENCIA_MARCACAO_PACIENTE_MAX_HORAS),
+  horizonteDias: z
+    .number()
+    .int()
+    .min(HORIZONTE_MARCACAO_PACIENTE_MIN_DIAS)
+    .max(HORIZONTE_MARCACAO_PACIENTE_MAX_DIAS),
   duracaoMin: z.number().int().positive(),
   diasAtendimento: z.array(z.number().int().min(0).max(6)),
   horaInicioExpediente: horarioSchema,

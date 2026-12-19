@@ -1,5 +1,11 @@
 import { z } from "zod";
 import { senhaNovaSchema } from "../auth/passwordPolicy.js";
+import {
+  ANTECEDENCIA_MARCACAO_PACIENTE_MAX_HORAS,
+  ANTECEDENCIA_MARCACAO_PACIENTE_MIN_HORAS,
+  HORIZONTE_MARCACAO_PACIENTE_MAX_DIAS,
+  HORIZONTE_MARCACAO_PACIENTE_MIN_DIAS,
+} from "./constants.js";
 
 export const formulaSchema = z.enum([
   "mifflin",
@@ -100,8 +106,20 @@ export const settingsSchema = z.object({
   primeiroDiaSemana: primeiroDiaSemanaSchema,
   lembretes: lembretesSchema,
   intervaloRetornoPadraoDias: z.number().int().min(1).max(365),
-  /** Horas antes da consulta a partir das quais o cancelamento pede confirmação. 0 desativa o aviso. */
+  /** Horas antes da consulta a partir das quais o cancelamento pede confirmação. 0 desativa o aviso. No aplicativo, é o prazo para o paciente cancelar ou remarcar. */
   avisoCancelamentoHoras: z.number().int().min(0).max(168),
+  /** Antecedência mínima (horas) para o paciente marcar ou remarcar pelo aplicativo. 0 permite o próximo horário livre. */
+  antecedenciaMarcacaoPacienteHoras: z
+    .number()
+    .int()
+    .min(ANTECEDENCIA_MARCACAO_PACIENTE_MIN_HORAS)
+    .max(ANTECEDENCIA_MARCACAO_PACIENTE_MAX_HORAS),
+  /** Até quantos dias à frente o paciente pode marcar pelo aplicativo. */
+  horizonteMarcacaoPacienteDias: z
+    .number()
+    .int()
+    .min(HORIZONTE_MARCACAO_PACIENTE_MIN_DIAS)
+    .max(HORIZONTE_MARCACAO_PACIENTE_MAX_DIAS),
 });
 
 /** Resposta de GET /me/settings e PATCH /me/settings. */
@@ -131,6 +149,18 @@ export const settingsCreateSchema = z.object({
   lembretes: z.record(z.unknown()).nullable().default(null),
   intervaloRetornoPadraoDias: z.number().int().min(1).max(365).optional(),
   avisoCancelamentoHoras: z.number().int().min(0).max(168).optional(),
+  antecedenciaMarcacaoPacienteHoras: z
+    .number()
+    .int()
+    .min(ANTECEDENCIA_MARCACAO_PACIENTE_MIN_HORAS)
+    .max(ANTECEDENCIA_MARCACAO_PACIENTE_MAX_HORAS)
+    .optional(),
+  horizonteMarcacaoPacienteDias: z
+    .number()
+    .int()
+    .min(HORIZONTE_MARCACAO_PACIENTE_MIN_DIAS)
+    .max(HORIZONTE_MARCACAO_PACIENTE_MAX_DIAS)
+    .optional(),
 });
 
 /**

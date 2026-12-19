@@ -36,7 +36,10 @@ function consulta(
   };
 }
 
-function montar(consultasIniciais: AppointmentRecord[] = []) {
+function montar(
+  consultasIniciais: AppointmentRecord[] = [],
+  configExtra: Partial<typeof DEFAULT_SETTINGS> = {},
+) {
   const consultas = [...consultasIniciais];
   const notificacoes = { criar: vi.fn(async () => undefined) };
   const audit = { record: vi.fn(async () => undefined) };
@@ -138,6 +141,7 @@ function montar(consultasIniciais: AppointmentRecord[] = []) {
         duracaoConsultaPadraoMin: 45,
         intervaloEntreConsultasMin: 10,
         avisoCancelamentoHoras: 24,
+        ...configExtra,
       }),
     },
     audit,
@@ -191,6 +195,7 @@ describe("consultas do paciente (pacote 8)", () => {
     expect(resultado.data.regras).toMatchObject({
       avisoCancelamentoHoras: 24,
       antecedenciaMinimaHoras: 2,
+      horizonteDias: 60,
       duracaoMin: 45,
       lembreteAntecedenciaHoras: 24,
     });
@@ -387,5 +392,107 @@ describe("consultas do paciente (pacote 8)", () => {
       success: false,
       reason: "UNAUTHORIZED",
     });
+  });
+});
+
+describe("consultas configuráveis pela nutricionista (fechamento)", () => {
+  it("antecedência de 48h e horizonte de 7 dias valem em regras, horários, marcar e remarcar", async () => {
+    const existente = consulta({ data: "2026-12-28", horario: "10:00" });
+    const { service } = montar([existente], {
+      antecedenciaMarcacaoPacienteHoras: 48,
+      horizonteMarcacaoPacienteDias: 7,
+    });
+
+    const lista = await service.listar(SESSAO);
+    expect(lista.success).toBe(true);
+    if (!lista.success) return;
+    expect(lista.data.regras).toMatchObject({
+      antecedenciaMinimaHoras: 48,
+      horizonteDias: 7,
+    });
+
+    // Agora seg 21/12 09:00 + 48h = qua 23/12 09:00: terça não
+    // oferece nada e quarta só a partir das 09:00.
+    const terca = await service.horarios(SESSAO, { data: "2026-12-22" });
+    expect(terca.success && terca.data.horarios).toEqual([]);
+    const quarta = await service.horarios(SESSAO, { data: "2026-12-23" });
+    expect(quarta.success && quarta.data.horarios[0]).toBe("09:00");
+
+    const cedo = await service.marcar(SESSAO, {
+      data: "2026-12-23",
+      horario: "08:00",
+      tipoConsulta: "consulta_de_retorno",
+      local: "consultorio",
+    });
+    expect(cedo.success).toBe(false);
+    if (!cedo.success) expect(cedo.mensagem).toContain("48 horas");
+
+    // Horizonte de 7 dias: 28/12 é o último dia, 29/12 recusa.
+    const longe = await service.marcar(SESSAO, {
+      data: "2026-12-29",
+      horario: "10:00",
+      tipoConsulta: "consulta_de_retorno",
+      local: "consultorio",
+    });
+    expect(longe.success).toBe(false);
+    if (!longe.success) expect(longe.mensagem).toContain("até 7 dias");
+
+    // Remarcar confere a antecedência no horário novo.
+    const remarcarCedo = await service.remarcar(SESSAO, existente.id, {
+      data: "2026-12-23",
+      horario: "08:00",
+    });
+    expect(remarcarCedo.success).toBe(false);
+    const remarcarOk = await service.remarcar(SESSAO, existente.id, {
+      data: "2026-12-24",
+      horario: "10:00",
+    });
+    expect(remarcarOk.success).toBe(true);
+  });
+
+  it("antecedência 0 permite o próximo horário livre e recusa o que já passou", async () => {
+    const { service } = montar([], {
+      antecedenciaMarcacaoPacienteHoras: 0,
+      horizonteMarcacaoPacienteDias: 180,
+    });
+    const hoje = await service.horarios(SESSAO, { data: "2026-12-21" });
+    expect(hoje.success && hoje.data.horarios[0]).toBe("09:00");
+
+    const agora = await service.marcar(SESSAO, {
+      data: "2026-12-21",
+      horario: "09:00",
+      tipoConsulta: "consulta_de_retorno",
+      local: "online",
+    });
+    expect(agora.success).toBe(true);
+
+    const passado = await service.marcar(SESSAO, {
+      data: "2026-12-21",
+      horario: "08:00",
+      tipoConsulta: "consulta_de_retorno",
+      local: "online",
+    });
+    expect(passado.success).toBe(false);
+    if (!passado.success) expect(passado.mensagem).toContain("já passou");
+  });
+
+  it("cancelar segue o prazo de cancelamento, não a antecedência de marcação", async () => {
+    // Consulta em 30h: dentro das 72h de antecedência para marcar,
+    // fora das 24h do prazo de cancelar — cancela normalmente.
+    const existente = consulta({ data: "2026-12-22", horario: "15:00" });
+    const { service } = montar([existente], {
+      antecedenciaMarcacaoPacienteHoras: 72,
+      avisoCancelamentoHoras: 24,
+    });
+    const lista = await service.listar(SESSAO);
+    expect(lista.success).toBe(true);
+    if (!lista.success) return;
+    expect(lista.data.proximas[0]).toMatchObject({
+      podeCancelar: true,
+      podeRemarcar: true,
+    });
+    const cancelar = await service.cancelar(SESSAO, existente.id);
+    expect(cancelar.success).toBe(true);
+    expect(existente.status).toBe("cancelada");
   });
 });

@@ -230,6 +230,8 @@ function prismaStub() {
         lembretes: null,
         intervaloRetornoPadraoDias: 30,
         avisoCancelamentoHoras: 24,
+        antecedenciaMarcacaoPacienteHoras: 2,
+        horizonteMarcacaoPacienteDias: 60,
       },
     ]),
     agendamento: model(() => agendamentos),

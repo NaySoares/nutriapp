@@ -1,6 +1,21 @@
 import { DEFAULT_ACTIVITY_FACTORS } from "../../nutri-calc/constants.js";
 import type { Settings } from "./types.js";
 
+/**
+ * Marcação de consulta pelo paciente no aplicativo (fechamento do
+ * aplicativo, 2026-12-19): a nutricionista ajusta a antecedência
+ * mínima e o horizonte nas Configurações dela. Os padrões são os
+ * valores que valiam fixos antes (2h e 60 dias); os limites são os
+ * da folha aprovada — antecedência de 0 a 72 horas (0 = pode marcar
+ * para o próximo horário livre) e horizonte de 7 a 180 dias.
+ */
+export const ANTECEDENCIA_MARCACAO_PACIENTE_PADRAO_HORAS = 2;
+export const ANTECEDENCIA_MARCACAO_PACIENTE_MIN_HORAS = 0;
+export const ANTECEDENCIA_MARCACAO_PACIENTE_MAX_HORAS = 72;
+export const HORIZONTE_MARCACAO_PACIENTE_PADRAO_DIAS = 60;
+export const HORIZONTE_MARCACAO_PACIENTE_MIN_DIAS = 7;
+export const HORIZONTE_MARCACAO_PACIENTE_MAX_DIAS = 180;
+
 export const DEFAULT_FORMULA_LABELS = {
   mifflin: "Mifflin",
   harris_benedict: "Harris Benedict",
@@ -67,4 +82,7 @@ export const DEFAULT_SETTINGS: Settings = {
   },
   intervaloRetornoPadraoDias: 30,
   avisoCancelamentoHoras: 24,
+  antecedenciaMarcacaoPacienteHoras:
+    ANTECEDENCIA_MARCACAO_PACIENTE_PADRAO_HORAS,
+  horizonteMarcacaoPacienteDias: HORIZONTE_MARCACAO_PACIENTE_PADRAO_DIAS,
 };
