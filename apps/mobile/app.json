@@ -1,0 +1,27 @@
+{
+  "expo": {
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#f6f8f5"
+      },
+      "package": "br.com.axioslab.salgaapp"
+    },
+    "ios": {
+      "bundleIdentifier": "br.com.axioslab.salgaapp",
+      "supportsTablet": false
+    },
+    "name": "SalgaApp",
+    "orientation": "portrait",
+    "plugins": [
+      "expo-router"
+    ],
+    "scheme": "salgaapp",
+    "slug": "salgaapp",
+    "splash": {
+      "backgroundColor": "#f6f8f5",
+      "resizeMode": "contain"
+    },
+    "userInterfaceStyle": "light",
+    "version": "0.1.0"
+  }
+}
