@@ -1,16 +1,27 @@
 # SalgaApp — aplicativo do paciente
 
 Aplicativo do paciente em Expo/React Native, no mesmo monorepo do sistema
-web. Esta é a **base** (fundação): navegação, tema e tela inicial prontos
-para as próximas etapas (contas do paciente, vínculo com a nutricionista,
-diário, metas e consultas) nascerem sobre ela.
+web. Fundação pronta: base (navegação e tema), contas do paciente na API
+e, agora, **login no aplicativo com vínculo e permissões** (pacote 3 —
+ver `docs/decisoes.md`).
 
-A API de contas do paciente já existe (fundação mobile, pacote 2 — ver
-`docs/decisoes.md`): a nutricionista libera o acesso na ficha (aba Resumo,
-bloco "Acesso ao aplicativo") e o paciente autentica com tokens Bearer em
-`/paciente/auth/login|refresh|logout`, com sessão limitada até trocar a
-senha padrão e consentir o termo vigente (`GET /paciente/me`,
-`POST /paciente/senha`, `POST /paciente/consentimento`).
+O paciente entra com o e-mail da ficha e a senha que a nutricionista
+passou (ela libera o acesso na ficha, aba Resumo, bloco "Acesso ao
+aplicativo"). No primeiro acesso, troca a senha temporária por uma só
+sua e aceita os termos de uso e privacidade vigentes — até lá, a sessão
+é limitada. A sessão fica guardada no armazenamento seguro do aparelho
+(Keychain/Keystore, via `expo-secure-store`), com refresh e rotação;
+sair encerra a sessão na API e limpa o aparelho.
+
+O estado do atendimento vem no perfil (`atendimento` em
+`GET /paciente/me`, também no login e no refresh): `ativo`,
+`pausado` (nutricionista somente-leitura: diário/plano/histórico e
+consultas já marcadas continuam; marcar consulta nova e enviar
+mensagem nova pausam, com aviso acolhedor sem motivo financeiro) e
+`encerrado` (conta dela deletada: aviso e resgate das informações pelo
+suporte). Na carência de 7 dias de um atraso dela, para o paciente nada
+muda. Diário, metas, consultas e mensagens entram nos próximos pacotes,
+sobre esta fundação.
 
 ## O que é
 
@@ -54,10 +65,22 @@ troque pelo IP da sua máquina na rede local (ex.:
 ## Estrutura
 
 - `app/` — telas e navegação (expo-router: cada arquivo vira uma rota;
-  `_layout.tsx` é a raiz, `index.tsx` é a tela inicial).
+  `_layout.tsx` é a raiz com o provedor de autenticação, `index.tsx` é a
+  porta de entrada: login, primeiro acesso, encerrado ou início).
+- `src/telas/` — login/troca de senha/consentimento (`acesso.tsx`) e
+  início logado/atendimento encerrado (`inicio.tsx`).
+- `src/componentes/base.tsx` — peças visuais das telas (botões, campos,
+  avisos) no padrão do SalgaApp.
+- `src/autenticacao.tsx` — estado de acesso: sessão salva, perfil e
+  vínculo, entrar/sair.
+- `src/api.ts` — cliente da API do paciente (Bearer), respostas
+  validadas com os schemas de `@salgaapp/shared`.
+- `src/sessao.ts` — sessão no armazenamento seguro do aparelho.
+- `src/fluxo.ts` — qual tela mostrar a partir do estado de acesso.
+- `src/validacao.ts` — validação dos formulários de acesso.
 - `src/tema.ts` — cores e medidas da identidade (verde `#287653`, fundo
   claro `#f6f8f5`), fonte única para as telas.
-- `src/textos.ts` — textos da tela inicial.
+- `src/textos.ts` — textos das telas.
 - `src/config.ts` — endereço da API vindo do ambiente, normalizado.
 - `app.json` — identidade do aplicativo: nome SalgaApp, slug e scheme
   `salgaapp`, identificadores provisórios `br.com.axioslab.salgaapp`
@@ -95,6 +118,14 @@ pnpm --filter @salgaapp/mobile build   # expo export (Android), sem aparelho
   tempo real.
 - **Exercícios só na V2**: futuramente haverá uma aba para o paciente
   registrar atividades físicas, fora da primeira versão.
+- **Assinatura dela x acesso dele (2026-12-19)**: na carência de 7 dias
+  do atraso, nada muda para o paciente. Com ela somente-leitura, ele
+  continua com diário, plano e histórico e com as consultas já
+  marcadas; pausa só marcar consulta nova e enviar mensagem nova, com
+  aviso de atendimento pausado no aplicativo, sem expor motivo
+  financeiro. Voltou a pagar, reabre sem perda. Conta dela deletada
+  encerra o acesso dele, com aviso e resgate das informações (LGPD)
+  pelo suporte.
 
 ## Fora do escopo inicial
 

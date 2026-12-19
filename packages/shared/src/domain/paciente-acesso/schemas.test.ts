@@ -60,8 +60,20 @@ describe("schemas de contas do paciente no aplicativo", () => {
         consentimentoPendente: true,
         versaoTermoAtual: "1",
       },
+      atendimento: {
+        estado: "pausado",
+        podeUsarDiarioPlanoHistorico: true,
+        podeMarcarConsulta: false,
+        podeEnviarMensagem: false,
+        suporteEmail: "suporte@axioslab.com.br",
+      },
     });
     expect(parsed.pendencias.deveTrocarSenha).toBe(true);
+    // Pausado não expõe motivo financeiro: só estado e permissões.
+    expect(parsed.atendimento.estado).toBe("pausado");
+    expect(JSON.stringify(parsed.atendimento)).not.toMatch(
+      /assinatura|pagamento|atraso|somente/i,
+    );
   });
 
   it("troca de senha segue a política vigente (mín. 8, número e símbolo, sem comum)", () => {

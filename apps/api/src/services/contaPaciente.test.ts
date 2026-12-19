@@ -28,6 +28,18 @@ type PacienteFake = {
   nome: string;
   email: string | null;
   arquivadoEm: Date | null;
+  /** Estado da nutricionista vinculada (vínculo/permissões, pacote 3). */
+  nutricionistaDeletadoEm?: Date | null;
+  assinaturaNutricionista?:
+    | {
+        status: "ativa" | "inadimplente" | "cancelada" | "teste" | "vip";
+        currentPeriodEnd: Date | null;
+        trialFimEm: Date | null;
+        cancelAtPeriodEnd: boolean;
+        atualizadoEm: Date;
+        cobrancas: Array<{ vencimento: Date }>;
+      }
+    | null;
 };
 
 let pacientes: PacienteFake[];
@@ -67,7 +79,20 @@ function vinculo(conta: ContaPacienteComVinculo): ContaPacienteComVinculo {
           paciente.nutricionistaId === NUTRI_A ? "Ana Souza" : "Beatriz Lima",
         prefixoNome: "dra",
         bloqueadoEm: null,
-        deletadoEm: null,
+        deletadoEm: paciente.nutricionistaDeletadoEm ?? null,
+        papel: "NUTRICIONISTA" as const,
+        restauradaEm: null,
+        assinatura:
+          paciente.assinaturaNutricionista === undefined
+            ? {
+                status: "ativa" as const,
+                currentPeriodEnd: new Date(Date.now() + 20 * 86400000),
+                trialFimEm: null,
+                cancelAtPeriodEnd: false,
+                atualizadoEm: new Date(),
+                cobrancas: [],
+              }
+            : paciente.assinaturaNutricionista,
       },
     },
   };
@@ -253,6 +278,8 @@ function montarServicos() {
     contasPaciente: contasRepo,
     configuracoesSistema,
     audit,
+    cobrancaConfigurada: true,
+    suporteEmail: "suporte@axioslab.com.br",
   });
   return { acesso, pacienteAuth, contasRepo, audit };
 }
@@ -594,5 +621,87 @@ describe("arquivar paciente derruba o acesso", () => {
       pacienteAuth.login({ email: "maria@example.com", senha: SENHA_PADRAO }),
     ).resolves.toBeNull();
     expect(auditoria.map((a) => a.acao)).toContain("PACIENTE_ACESSO_REVOGADO");
+  });
+});
+
+describe("vínculo e permissões conforme a assinatura dela (pacote 3)", () => {
+  it("somente-leitura dela: login/perfil/refresh vêm pausados, sem motivo financeiro", async () => {
+    const { acesso, pacienteAuth } = montarServicos();
+    await acesso.liberar(SESSAO_A, PACIENTE_A);
+    pacientes[0]!.assinaturaNutricionista = null; // sem plano = somente-leitura
+
+    const login = await pacienteAuth.login({
+      email: "maria@example.com",
+      senha: SENHA_PADRAO,
+    });
+    if (!login || "limitado" in login) throw new Error("login falhou");
+    expect(login.atendimento).toEqual({
+      estado: "pausado",
+      podeUsarDiarioPlanoHistorico: true,
+      podeMarcarConsulta: false,
+      podeEnviarMensagem: false,
+      suporteEmail: "suporte@axioslab.com.br",
+    });
+    expect(JSON.stringify(login.atendimento)).not.toMatch(
+      /assinatura|pagamento|atraso/i,
+    );
+
+    const sessaoId = sessoesPaciente[0]!.id;
+    const perfil = await pacienteAuth.perfil(sessaoId);
+    expect(perfil?.atendimento.estado).toBe("pausado");
+    const renovado = await pacienteAuth.refresh(login.refreshToken);
+    expect(renovado?.atendimento.estado).toBe("pausado");
+
+    // Voltou a pagar: reabre na leitura, sem perda.
+    pacientes[0]!.assinaturaNutricionista = {
+      status: "ativa",
+      currentPeriodEnd: new Date(Date.now() + 20 * 86400000),
+      trialFimEm: null,
+      cancelAtPeriodEnd: false,
+      atualizadoEm: new Date(),
+      cobrancas: [],
+    };
+    const perfil2 = await pacienteAuth.perfil(sessaoId);
+    expect(perfil2?.atendimento).toMatchObject({
+      estado: "ativo",
+      podeMarcarConsulta: true,
+      podeEnviarMensagem: true,
+    });
+  });
+
+  it("nutricionista deletada: credencial correta abre sessão limitada ao aviso; errada segue genérica", async () => {
+    const { acesso, pacienteAuth } = montarServicos();
+    await acesso.liberar(SESSAO_A, PACIENTE_A);
+    pacientes[0]!.nutricionistaDeletadoEm = new Date();
+
+    await expect(
+      pacienteAuth.login({ email: "maria@example.com", senha: "errada-123!" }),
+    ).resolves.toBeNull();
+
+    const login = await pacienteAuth.login({
+      email: "maria@example.com",
+      senha: SENHA_PADRAO,
+    });
+    if (!login || "limitado" in login) throw new Error("login falhou");
+    expect(login.atendimento.estado).toBe("encerrado");
+    expect(login.atendimento.suporteEmail).toBe("suporte@axioslab.com.br");
+
+    const sessaoId = sessoesPaciente[0]!.id;
+    const perfil = await pacienteAuth.perfil(sessaoId);
+    expect(perfil?.atendimento.estado).toBe("encerrado");
+    // Sessão limitada: troca de senha e consentimento não passam.
+    await expect(
+      pacienteAuth.trocarSenha(sessaoId, {
+        senhaAtual: SENHA_PADRAO,
+        senhaNova: "minha-senha-42!",
+      }),
+    ).resolves.toMatchObject({ success: false, reason: "UNAUTHORIZED" });
+    await expect(
+      pacienteAuth.consentir(
+        sessaoId,
+        { versaoTermo: TERMO_VERSAO_ATUAL, aceito: true },
+        "203.0.113.10",
+      ),
+    ).resolves.toMatchObject({ success: false, reason: "UNAUTHORIZED" });
   });
 });

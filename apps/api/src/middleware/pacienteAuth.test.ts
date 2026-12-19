@@ -34,8 +34,8 @@ function contaFake(overrides: Record<string, unknown> = {}) {
         id: "nutri-1",
         nome: "Ana",
         prefixoNome: null,
-        bloqueadoEm: null,
-        deletadoEm: null,
+        bloqueadoEm: null as Date | null,
+        deletadoEm: null as Date | null,
       },
     },
     ...overrides,
@@ -155,5 +155,29 @@ describe("guard do paciente (sessão limitada com pendências)", () => {
       revogada as never,
     );
     expect(revogada.statusCode).toBe(401);
+  });
+
+  it("nutricionista deletada: sessão limitada ao perfil mínimo e ao logout (aviso + resgate)", async () => {
+    const token = createPacienteAccessToken(SESSAO_ID);
+    const conta = contaFake();
+    conta.paciente.nutricionista.deletadoEm = new Date();
+    const guard = guardCom(conta);
+
+    for (const url of ["/paciente/me", "/paciente/auth/logout"]) {
+      const reply = replyFake();
+      await guard(requestFake(url, token), reply as never);
+      expect(reply.statusCode, url).toBe(0);
+    }
+    for (const url of [
+      "/paciente/plano",
+      "/paciente/diario",
+      "/paciente/senha",
+      "/paciente/consentimento",
+    ]) {
+      const reply = replyFake();
+      await guard(requestFake(url, token), reply as never);
+      expect(reply.statusCode, url).toBe(403);
+      expect(reply.body).toMatchObject({ codigo: "ATENDIMENTO_ENCERRADO" });
+    }
   });
 });

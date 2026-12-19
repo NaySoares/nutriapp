@@ -1,9 +1,11 @@
 {
   "dependencies": {
+    "@salgaapp/shared": "workspace:*",
     "expo": "~58.1.4",
     "expo-constants": "~58.0.16",
     "expo-linking": "~58.0.17",
     "expo-router": "~58.1.1",
+    "expo-secure-store": "~58.0.4",
     "expo-status-bar": "~58.0.6",
     "react": "19.3.0",
     "react-native": "0.88.2",
@@ -26,6 +28,11 @@
     "build": "expo export --platform android --output-dir dist",
     "ios": "expo start --ios",
     "lint": "eslint .",
+    "prebuild": "pnpm --filter @salgaapp/shared build",
+    "prelint": "pnpm --filter @salgaapp/shared build",
+    "prestart": "pnpm --filter @salgaapp/shared build",
+    "pretest": "pnpm --filter @salgaapp/shared build",
+    "pretypecheck": "pnpm --filter @salgaapp/shared build",
     "start": "expo start",
     "test": "vitest run",
     "typecheck": "tsc -p tsconfig.json --noEmit"

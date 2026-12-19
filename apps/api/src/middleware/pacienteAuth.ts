@@ -2,6 +2,7 @@ import type { FastifyReply, FastifyRequest } from "fastify";
 import { TERMO_VERSAO_ATUAL } from "@salgaapp/shared";
 import type { ContaPacienteRepository } from "../repositories/contaPacienteRepository.js";
 import { readPacienteAccessToken } from "../sessionSecret.js";
+import { MENSAGEM_ATENDIMENTO_ENCERRADO } from "../services/atendimentoPaciente.js";
 
 /**
  * Autenticação do paciente no aplicativo (ver docs/decisoes.md):
@@ -13,10 +14,18 @@ import { readPacienteAccessToken } from "../sessionSecret.js";
  * paciente responde 403 com o código da pendência. As rotas futuras
  * do aplicativo (plano, diário, metas...) nascem atrás deste guard.
  *
- * Acesso revogado, paciente arquivado ou nutricionista
- * bloqueada/deletada derrubam a sessão na leitura (401), mesmo que
- * algum access token ainda não tenha vencido — revogar/arquivar já
- * encerra as sessões, isto é a segunda linha.
+ * Acesso revogado, paciente arquivado ou nutricionista bloqueada
+ * derrubam a sessão na leitura (401), mesmo que algum access token
+ * ainda não tenha vencido — revogar/arquivar já encerra as sessões,
+ * isto é a segunda linha.
+ *
+ * Conta da nutricionista deletada é diferente (pacote 3): o
+ * atendimento encerra, mas a sessão vira limitada ao perfil mínimo
+ * e ao logout, para o aplicativo mostrar o aviso de encerramento e
+ * o caminho de resgate dos dados (LGPD) em vez de um erro genérico.
+ * Qualquer outra rota responde 403 `ATENDIMENTO_ENCERRADO`. Se a
+ * conta dela for restaurada, o atendimento volta a valer na leitura,
+ * sem perda.
  */
 const ROTAS_LIBERADAS_COM_PENDENCIA = [
   "/paciente/me",
@@ -24,6 +33,9 @@ const ROTAS_LIBERADAS_COM_PENDENCIA = [
   "/paciente/consentimento",
   "/paciente/auth/logout",
 ];
+
+/** Com o atendimento encerrado, só o perfil mínimo e o logout passam. */
+const ROTAS_LIBERADAS_ENCERRADO = ["/paciente/me", "/paciente/auth/logout"];
 
 export function bearerToken(request: FastifyRequest): string | undefined {
   const header = request.headers.authorization;
@@ -61,8 +73,7 @@ export function createPacienteAuthGuard({
       !conta ||
       conta.revogadoEm ||
       conta.paciente.arquivadoEm ||
-      conta.paciente.nutricionista.bloqueadoEm ||
-      conta.paciente.nutricionista.deletadoEm
+      conta.paciente.nutricionista.bloqueadoEm
     ) {
       return naoAutenticado(reply);
     }
@@ -72,6 +83,13 @@ export function createPacienteAuthGuard({
       /^\/api(?=\/)/,
       "",
     );
+    if (conta.paciente.nutricionista.deletadoEm) {
+      if (ROTAS_LIBERADAS_ENCERRADO.includes(path)) return;
+      return reply.status(403).send({
+        codigo: "ATENDIMENTO_ENCERRADO",
+        mensagem: MENSAGEM_ATENDIMENTO_ENCERRADO,
+      });
+    }
     if (ROTAS_LIBERADAS_COM_PENDENCIA.includes(path)) return;
 
     if (conta.deveTrocarSenhaEm) {

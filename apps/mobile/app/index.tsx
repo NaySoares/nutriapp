@@ -1,107 +1,71 @@
-import { ScrollView, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
+import { useAutenticacao } from "../src/autenticacao";
+import { decidirTela } from "../src/fluxo";
+import { TelaConsentimento, TelaLogin, TelaTrocarSenha } from "../src/telas/acesso";
+import { TelaAtendimentoEncerrado, TelaInicioLogado } from "../src/telas/inicio";
 import { tema } from "../src/tema";
-import { textosInicio } from "../src/textos";
+import { textosAcesso } from "../src/textos";
 
 /**
- * Tela inicial do aplicativo do paciente: apresenta o SalgaApp e o que ele
- * reúne para o paciente. As áreas de verdade (diário, metas, consultas)
- * entram nas próximas etapas, sobre esta base.
+ * Porta de entrada do aplicativo do paciente: login, primeiro acesso
+ * (troca da senha temporária + consentimento LGPD), aviso de
+ * atendimento encerrado e início logado — conforme o estado da
+ * sessão e do vínculo (ver src/fluxo.ts).
  */
-export default function TelaInicio() {
-  return (
-    <SafeAreaView style={estilos.tela}>
-      <ScrollView contentContainerStyle={estilos.conteudo}>
-        <Text style={estilos.marca}>{textosInicio.marca}</Text>
-        <Text style={estilos.titulo}>{textosInicio.titulo}</Text>
-        <Text style={estilos.descricao}>{textosInicio.descricao}</Text>
+export default function TelaRaiz() {
+  const { estado } = useAutenticacao();
+  const tela = decidirTela(estado);
 
-        <View style={estilos.lista}>
-          {textosInicio.itens.map((item) => (
-            <View key={item.titulo} style={estilos.cartao}>
-              <View style={estilos.ponto} />
-              <View style={estilos.cartaoTexto}>
-                <Text style={estilos.cartaoTitulo}>{item.titulo}</Text>
-                <Text style={estilos.cartaoDescricao}>{item.descricao}</Text>
-              </View>
-            </View>
-          ))}
+  if (tela === "carregando") {
+    return (
+      <SafeAreaView style={estilos.tela}>
+        <View style={estilos.carregando}>
+          <Text style={estilos.marca}>SalgaApp</Text>
+          <ActivityIndicator color={tema.cores.primaria} size="large" />
+          <Text style={estilos.carregandoTexto}>{textosAcesso.carregando}</Text>
         </View>
-
-        <Text style={estilos.rodape}>{textosInicio.rodape}</Text>
-      </ScrollView>
-    </SafeAreaView>
-  );
+      </SafeAreaView>
+    );
+  }
+  if (tela === "login" || estado.tipo !== "logado") {
+    return <TelaLogin />;
+  }
+  if (tela === "encerrado") {
+    return <TelaAtendimentoEncerrado perfil={estado.perfil} />;
+  }
+  if (tela === "trocar-senha") {
+    return <TelaTrocarSenha />;
+  }
+  if (tela === "consentimento") {
+    return (
+      <TelaConsentimento
+        versaoTermoAtual={estado.perfil.pendencias.versaoTermoAtual}
+      />
+    );
+  }
+  return <TelaInicioLogado perfil={estado.perfil} />;
 }
 
 const estilos = StyleSheet.create({
-  tela: {
+  tela: { flex: 1, backgroundColor: tema.cores.fundo },
+  carregando: {
     flex: 1,
-    backgroundColor: tema.cores.fundo,
-  },
-  conteudo: {
+    alignItems: "center",
+    justifyContent: "center",
+    gap: tema.espacamentos.medio,
     paddingHorizontal: tema.espacamentos.grande,
-    paddingTop: tema.espacamentos.extraGrande,
-    paddingBottom: tema.espacamentos.grande,
   },
   marca: {
     color: tema.cores.primaria,
     fontSize: tema.tipografia.subtitulo,
     fontWeight: "700",
     letterSpacing: 0.5,
-    marginBottom: tema.espacamentos.medio,
   },
-  titulo: {
-    color: tema.cores.texto,
-    fontSize: tema.tipografia.titulo,
-    fontWeight: "700",
-    lineHeight: 34,
-    marginBottom: tema.espacamentos.pequeno,
-  },
-  descricao: {
+  carregandoTexto: {
     color: tema.cores.textoSuave,
     fontSize: tema.tipografia.corpo,
-    lineHeight: 22,
-    marginBottom: tema.espacamentos.grande,
-  },
-  lista: {
-    gap: tema.espacamentos.medio,
-    marginBottom: tema.espacamentos.grande,
-  },
-  cartao: {
-    flexDirection: "row",
-    gap: tema.espacamentos.medio,
-    backgroundColor: tema.cores.superficie,
-    borderColor: tema.cores.borda,
-    borderWidth: 1,
-    borderRadius: tema.raios.cartao,
-    padding: tema.espacamentos.medio,
-  },
-  ponto: {
-    width: 10,
-    height: 10,
-    borderRadius: 5,
-    backgroundColor: tema.cores.primaria,
-    marginTop: 6,
-  },
-  cartaoTexto: {
-    flex: 1,
-  },
-  cartaoTitulo: {
-    color: tema.cores.texto,
-    fontSize: tema.tipografia.subtitulo,
-    fontWeight: "600",
-    marginBottom: 4,
-  },
-  cartaoDescricao: {
-    color: tema.cores.textoSuave,
-    fontSize: tema.tipografia.corpo,
-    lineHeight: 21,
-  },
-  rodape: {
-    color: tema.cores.textoSuave,
-    fontSize: tema.tipografia.legenda,
     textAlign: "center",
   },
 });
