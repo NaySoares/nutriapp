@@ -12,10 +12,16 @@ export default defineConfig({
   },
   test: {
     globals: true,
+    // asyncUtilTimeout de 5s para as esperas findBy*/waitFor de toda a
+    // suíte (ver vitest.setup.ts): o padrão de 1s estourava de forma
+    // intermitente em runner de CI carregado.
+    setupFiles: ["./vitest.setup.ts"],
     // Timeout maior que o padrão (5s): telas pesadas (ex.: página do
-    // paciente) estouram os 5s em runner de CI carregado e falham de
-    // forma intermitente, mesmo com o código correto. 15s dá folga sem
-    // mascarar travamento real.
-    testTimeout: 15_000,
+    // paciente, planos do paciente) levam vários segundos sob carga —
+    // o teste web mais lento mediu 7,4s localmente, e cada teste faz
+    // várias esperas em sequência. 30s dá folga sem mascarar
+    // travamento real (mesmo teto já usado nos testes pesados da api).
+    testTimeout: 30_000,
+    hookTimeout: 30_000,
   },
 });
