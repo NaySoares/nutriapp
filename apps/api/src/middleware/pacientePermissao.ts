@@ -15,14 +15,11 @@ import {
  * mobile, pacote 3 — ver services/atendimentoPaciente.ts e
  * docs/decisoes.md).
  *
- * As rotas de marcar consulta nova e de enviar mensagem nova ainda
- * não existem no aplicativo: quando os pacotes de consultas e de
- * mensagens nascerem, elas ligam este guard como preHandler depois
- * do guard de sessão do paciente (middleware/pacienteAuth.ts):
- *
- *   pacienteApp.post("/paciente/consultas", {
- *     preHandler: createPacientePermissaoGuard({ contasPaciente, permissao: "marcarConsulta" }),
- *   }, handler);
+ * Marcar consulta nova e remarcar (pacote 8) ligam este guard como
+ * preHandler depois do guard de sessão do paciente
+ * (middleware/pacienteAuth.ts), com a permissão `marcarConsulta`.
+ * Enviar mensagem nova (pacote 9) liga o mesmo guard com
+ * `enviarMensagem` quando nascer.
  *
  * Diário, plano, histórico e consultas já marcadas não passam por
  * aqui: continuam liberados na pausa. A recusa é 403 com código e

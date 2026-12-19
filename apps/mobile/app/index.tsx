@@ -5,6 +5,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { useAutenticacao } from "../src/autenticacao";
 import { decidirTela } from "../src/fluxo";
 import { TelaConsentimento, TelaLogin, TelaTrocarSenha } from "../src/telas/acesso";
+import { TelaConsultas } from "../src/telas/consultas";
 import { TelaDiario } from "../src/telas/diario";
 import { TelaSaude } from "../src/telas/saude";
 import { TelaAtendimentoEncerrado, TelaInicioLogado } from "../src/telas/inicio";
@@ -14,14 +15,15 @@ import { textosAcesso } from "../src/textos";
 /**
  * Porta de entrada do aplicativo do paciente: login, primeiro acesso
  * (troca da senha temporária + consentimento LGPD), aviso de
- * atendimento encerrado e início logado — conforme o estado da
- * sessão e do vínculo (ver src/fluxo.ts).
+ * atendimento encerrado e início logado (com diário e consultas) —
+ * conforme o estado da sessão e do vínculo (ver src/fluxo.ts).
  */
 export default function TelaRaiz() {
   const { estado } = useAutenticacao();
   const tela = decidirTela(estado);
-  const [diarioAberto, setDiarioAberto] = useState(false);
-  const [saudeAberta, setSaudeAberta] = useState(false);
+  const [telaAberta, setTelaAberta] = useState<
+    "inicio" | "diario" | "consultas" | "saude"
+  >("inicio");
 
   if (tela === "carregando") {
     return (
@@ -50,21 +52,30 @@ export default function TelaRaiz() {
       />
     );
   }
-  if (diarioAberto) {
+  if (telaAberta === "diario") {
     return (
       <TelaDiario
-        aoVoltar={() => setDiarioAberto(false)}
+        aoVoltar={() => setTelaAberta("inicio")}
         perfil={estado.perfil}
       />
     );
   }
-  if (saudeAberta) {
-    return <TelaSaude aoVoltar={() => setSaudeAberta(false)} />;
+  if (telaAberta === "consultas") {
+    return (
+      <TelaConsultas
+        aoVoltar={() => setTelaAberta("inicio")}
+        perfil={estado.perfil}
+      />
+    );
+  }
+  if (telaAberta === "saude") {
+    return <TelaSaude aoVoltar={() => setTelaAberta("inicio")} />;
   }
   return (
     <TelaInicioLogado
-      aoAbrirDiario={() => setDiarioAberto(true)}
-      aoAbrirSaude={() => setSaudeAberta(true)}
+      aoAbrirDiario={() => setTelaAberta("diario")}
+      aoAbrirConsultas={() => setTelaAberta("consultas")}
+      aoAbrirSaude={() => setTelaAberta("saude")}
       perfil={estado.perfil}
     />
   );

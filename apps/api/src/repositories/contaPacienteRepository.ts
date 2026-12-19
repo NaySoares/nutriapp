@@ -24,6 +24,7 @@ const contaInclude = {
       id: true,
       nome: true,
       email: true,
+      contato: true,
       arquivadoEm: true,
       nutricionistaId: true,
       nutricionista: {
@@ -74,6 +75,8 @@ export type ContaPacienteComVinculo = {
     id: string;
     nome: string;
     email: string | null;
+    /** Contato da ficha; opcional no tipo para fixtures antigos. */
+    contato?: string;
     arquivadoEm: Date | null;
     nutricionistaId: string;
     nutricionista: {
