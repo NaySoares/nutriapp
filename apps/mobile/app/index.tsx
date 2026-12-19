@@ -1,9 +1,11 @@
+import { useState } from "react";
 import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { useAutenticacao } from "../src/autenticacao";
 import { decidirTela } from "../src/fluxo";
 import { TelaConsentimento, TelaLogin, TelaTrocarSenha } from "../src/telas/acesso";
+import { TelaDiario } from "../src/telas/diario";
 import { TelaAtendimentoEncerrado, TelaInicioLogado } from "../src/telas/inicio";
 import { tema } from "../src/tema";
 import { textosAcesso } from "../src/textos";
@@ -17,6 +19,7 @@ import { textosAcesso } from "../src/textos";
 export default function TelaRaiz() {
   const { estado } = useAutenticacao();
   const tela = decidirTela(estado);
+  const [diarioAberto, setDiarioAberto] = useState(false);
 
   if (tela === "carregando") {
     return (
@@ -45,7 +48,20 @@ export default function TelaRaiz() {
       />
     );
   }
-  return <TelaInicioLogado perfil={estado.perfil} />;
+  if (diarioAberto) {
+    return (
+      <TelaDiario
+        aoVoltar={() => setDiarioAberto(false)}
+        perfil={estado.perfil}
+      />
+    );
+  }
+  return (
+    <TelaInicioLogado
+      aoAbrirDiario={() => setDiarioAberto(true)}
+      perfil={estado.perfil}
+    />
+  );
 }
 
 const estilos = StyleSheet.create({

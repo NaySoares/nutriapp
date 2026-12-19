@@ -3,7 +3,7 @@ import {
   type PacienteAppPerfilResponse,
 } from "@salgaapp/shared";
 import { useState } from "react";
-import { Linking, StyleSheet, Text, View } from "react-native";
+import { Linking, Pressable, StyleSheet, Text, View } from "react-native";
 import { useAutenticacao } from "../autenticacao";
 import {
   BotaoPrimario,
@@ -25,8 +25,10 @@ import { primeiroNome, textosAcesso, textosInicio } from "../textos";
  */
 export function TelaInicioLogado({
   perfil,
+  aoAbrirDiario,
 }: {
   perfil: PacienteAppPerfilResponse;
+  aoAbrirDiario: () => void;
 }) {
   const { sair } = useAutenticacao();
   const [saindo, setSaindo] = useState(false);
@@ -64,16 +66,45 @@ export function TelaInicioLogado({
         />
       ) : null}
 
+      <BotaoPrimario
+        aoPressionar={aoAbrirDiario}
+        titulo={textosInicio.botaoDiario}
+      />
+      <View style={estilos.espaco} />
+
       <View style={estilos.lista}>
-        {textosInicio.itens.map((item) => (
-          <View key={item.titulo} style={estilos.cartao}>
-            <View style={estilos.ponto} />
-            <View style={estilos.cartaoTexto}>
-              <Text style={estilos.cartaoTitulo}>{item.titulo}</Text>
-              <Text style={estilos.cartaoDescricao}>{item.descricao}</Text>
+        {textosInicio.itens.map((item, indice) =>
+          indice === 0 ? (
+            // O diário já existe (pacote 5): o cartão abre a tela —
+            // inclusive com o atendimento pausado, que não bloqueia
+            // o diário. Metas e consultas seguem informativos até os
+            // pacotes delas, sem fingir botão.
+            <Pressable
+              accessibilityRole="button"
+              key={item.titulo}
+              onPress={aoAbrirDiario}
+              style={({ pressed }) => [
+                estilos.cartao,
+                pressed && estilos.cartaoPressionado,
+              ]}
+            >
+              <View style={estilos.ponto} />
+              <View style={estilos.cartaoTexto}>
+                <Text style={estilos.cartaoTitulo}>{item.titulo}</Text>
+                <Text style={estilos.cartaoDescricao}>{item.descricao}</Text>
+              </View>
+              <Text style={estilos.setaCartao}>›</Text>
+            </Pressable>
+          ) : (
+            <View key={item.titulo} style={estilos.cartao}>
+              <View style={estilos.ponto} />
+              <View style={estilos.cartaoTexto}>
+                <Text style={estilos.cartaoTitulo}>{item.titulo}</Text>
+                <Text style={estilos.cartaoDescricao}>{item.descricao}</Text>
+              </View>
             </View>
-          </View>
-        ))}
+          ),
+        )}
       </View>
 
       <Text style={estilos.rodape}>{textosInicio.rodape}</Text>
@@ -153,9 +184,17 @@ const estilos = StyleSheet.create({
     lineHeight: 22,
     marginBottom: tema.espacamentos.grande,
   },
+  espaco: { height: tema.espacamentos.grande },
   lista: {
     gap: tema.espacamentos.medio,
     marginBottom: tema.espacamentos.grande,
+  },
+  cartaoPressionado: { opacity: 0.75, transform: [{ scale: 0.99 }] },
+  setaCartao: {
+    color: tema.cores.primaria,
+    fontSize: 26,
+    fontWeight: "700",
+    alignSelf: "center",
   },
   cartao: {
     flexDirection: "row",

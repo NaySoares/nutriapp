@@ -79,6 +79,13 @@ enum TipoRefeicao {
   composta
 }
 
+/** De onde o item do diário entrou: atalho do plano, busca livre ou anotação livre do paciente. */
+enum OrigemItemDiario {
+  plano
+  busca
+  livre
+}
+
 enum Locais {
   consultorio
   online
@@ -405,6 +412,7 @@ model Paciente {
   lembretes       Lembrete[]
   prontuario      Prontuario?
   contaAcesso     ContaPaciente?
+  registrosDiario RegistroDiario[]
 
   @@unique([nutricionistaId, cpf])
   @@map("pacientes")
@@ -506,6 +514,78 @@ model ConsentimentoPaciente {
 
   @@index([contaPacienteId, versaoTermo])
   @@map("consentimentos_paciente")
+}
+
+/**
+ * Registro de uma refeição no diário alimentar do paciente
+ * (aplicativo do paciente, pacote 5 — ver docs/decisoes.md): o
+ * paciente registra no aplicativo, a nutricionista lê na ficha.
+ * `data` é o dia do paciente (sem fuso, como a data da medição) e
+ * `horario` é texto HH:MM opcional. Observação e sintomas são texto
+ * livre dele — nunca vão para log nem auditoria.
+ *
+ * Foto: GANCHO DECLARADO. `fotoChave` (chave do objeto no
+ * armazenamento privado) nasce sempre nula: enviar foto exige
+ * infraestrutura nova (armazenamento, URL assinada, limites) e entra
+ * em pacote próprio. Nenhuma rota escreve nesta coluna ainda.
+ *
+ * Atendimento pausado não bloqueia o diário (decisão de 2026-12-19):
+ * nenhuma regra de assinatura mora aqui.
+ */
+model RegistroDiario {
+  id          String            @id @default(uuid()) @db.Uuid
+  pacienteId  String            @map("paciente_id") @db.Uuid
+  data        DateTime          @db.Date
+  categoria   CategoriaRefeicao
+  horario     String?
+  observacao  String?
+  sintomas    String?
+  fotoChave   String?           @map("foto_chave")
+  criadoEm    DateTime          @default(now()) @map("criado_em")
+  atualizadoEm DateTime         @updatedAt @map("atualizado_em")
+  paciente    Paciente          @relation(fields: [pacienteId], references: [id], onDelete: Cascade)
+  itens       ItemRegistroDiario[]
+
+  @@index([pacienteId, data])
+  @@map("registros_diario")
+}
+
+/**
+ * Item de um registro do diário: snapshot como o item do plano (nome,
+ * porção e nutrientes da quantidade registrada), para editar/arquivar
+ * alimento ou medida depois nunca mudar o que o paciente registrou.
+ * `origem` diz de onde entrou (plano/busca/livre). Na anotação livre
+ * (`livre`), `alimentoId` é nulo, `gramas` é estimativa opcional e os
+ * nutrientes ficam nulos — nunca inventados. Nutriente ausente na
+ * base também é nulo, nunca zero.
+ */
+model ItemRegistroDiario {
+  id               String           @id @default(uuid()) @db.Uuid
+  registroId       String           @map("registro_id") @db.Uuid
+  alimentoId       String?          @map("alimento_id") @db.Uuid
+  alimentoNome     String           @map("alimento_nome")
+  origem           OrigemItemDiario
+  gramas           Decimal?         @db.Decimal(8, 2)
+  medidaId         String?          @map("medida_id") @db.Uuid
+  medidaDescricao  String?          @map("medida_descricao")
+  quantidadeMedida Decimal?         @map("quantidade_medida") @db.Decimal(8, 2)
+  ordem            Int
+  energiaKcal      Decimal?         @map("energia_kcal") @db.Decimal(10, 2)
+  proteinaG        Decimal?         @map("proteina_g") @db.Decimal(10, 2)
+  lipidiosG        Decimal?         @map("lipidio_g") @db.Decimal(10, 2)
+  carboidratoG     Decimal?         @map("carboidrato_g") @db.Decimal(10, 2)
+  fibraG           Decimal?         @map("fibra_g") @db.Decimal(10, 2)
+  sodioMg          Decimal?         @map("sodio_mg") @db.Decimal(10, 2)
+  criadoEm         DateTime         @default(now()) @map("criado_em")
+  atualizadoEm     DateTime         @updatedAt @map("atualizado_em")
+  registro         RegistroDiario   @relation(fields: [registroId], references: [id], onDelete: Cascade)
+  alimento         Alimento?        @relation(fields: [alimentoId], references: [id], onDelete: SetNull)
+  medida           MedidaCaseira?   @relation(fields: [medidaId], references: [id], onDelete: SetNull)
+
+  @@index([registroId, ordem])
+  @@index([alimentoId])
+  @@index([medidaId])
+  @@map("itens_registro_diario")
 }
 
 model Medicao {
@@ -624,6 +704,7 @@ model Alimento {
   medidas            MedidaCaseira[]
   itensRefeicao      ItemRefeicao[]
   itensRefeicaoPlano ItemRefeicaoPlano[]
+  itensDiario        ItemRegistroDiario[]
 
   criadoPor     String?        @map("criado_por") @db.Uuid
   nutricionista Nutricionista? @relation(fields: [criadoPor], references: [id], onDelete: SetNull)
@@ -686,6 +767,7 @@ model MedidaCaseira {
   nutricionista      Nutricionista?      @relation(fields: [criadoPor], references: [id], onDelete: SetNull)
   itensPlano         ItemRefeicao[]
   itemRefeicaoPlanos ItemRefeicaoPlano[]
+  itensDiario        ItemRegistroDiario[]
 
   @@index([alimentoId])
   @@index([criadoPor])

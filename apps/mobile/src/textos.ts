@@ -29,6 +29,7 @@ export const textosInicio = {
     },
   ],
   rodape: "Feito para acompanhar você entre uma consulta e outra.",
+  botaoDiario: "Abrir meu diário",
 } as const;
 
 /**
@@ -104,3 +105,103 @@ export const textosAcesso = {
 export function primeiroNome(nomeCompleto: string): string {
   return nomeCompleto.trim().split(/\s+/)[0] ?? nomeCompleto;
 }
+
+/**
+ * Textos do diário alimentar (pacote 5). Registro acolhedor, sem
+ * julgamento: registrar fora do plano é bem-vindo — é o que ajuda a
+ * nutricionista a orientar. Nenhum texto promete foto: o upload
+ * entra com a infraestrutura própria, depois.
+ */
+export const textosDiario = {
+  titulo: "Meu diário",
+  subtitulo:
+    "Registre o que você comeu em cada refeição. Vale também o que ficou fora do plano: é assim que sua nutricionista consegue te orientar melhor.",
+  hoje: "Hoje",
+  diaAnterior: "Dia anterior",
+  diaSeguinte: "Dia seguinte",
+  abrirCalendario: "Ver histórico no calendário",
+  fecharCalendario: "Fechar calendário",
+  mesAnterior: "Mês anterior",
+  mesSeguinte: "Mês seguinte",
+  registrar: "Registrar refeição",
+  carregando: "Carregando seu diário…",
+  erroCarregar:
+    "Não conseguimos carregar seu diário agora. Confira sua conexão e tente de novo.",
+  tentarDeNovo: "Tentar de novo",
+  vazioTitulo: "Nenhuma refeição registrada neste dia",
+  vazioDescricao:
+    "Quando você registrar, suas refeições aparecem aqui e sua nutricionista acompanha junto com você.",
+  totalDia: "Total do dia",
+  itensSemNutrientes: (quantidade: number) =>
+    quantidade === 1
+      ? "1 item sem valores nutricionais não entrou no total."
+      : `${quantidade} itens sem valores nutricionais não entraram no total.`,
+  observacao: "Observação",
+  sintomas: "Sintomas",
+  editar: "Editar",
+  excluir: "Excluir",
+  excluirTitulo: "Excluir este registro?",
+  excluirDescricao:
+    "A refeição sai do seu diário e do acompanhamento da sua nutricionista. Essa ação não pode ser desfeita.",
+  excluirConfirmar: "Excluir registro",
+  excluindo: "Excluindo…",
+  cancelar: "Cancelar",
+  voltar: "Voltar",
+  sessaoExpirou:
+    "Sua sessão expirou. Entre de novo para continuar usando o aplicativo.",
+  form: {
+    tituloNovo: "Registrar refeição",
+    tituloEditar: "Editar refeição",
+    refeicao: "Qual refeição foi?",
+    horario: "Horário (opcional)",
+    horarioExemplo: "12:30",
+    horarioInvalido: "Use o horário no formato HH:MM, como 12:30.",
+    itens: "O que você comeu?",
+    adicionarItem: "Adicionar alimento",
+    semItens:
+      "Adicione pelo menos um alimento: pelos atalhos do seu plano, buscando na base ou anotando o que você comeu.",
+    removerItem: "Remover",
+    observacao: "Observação (opcional)",
+    observacaoExemplo: "Ex.: comi fora de casa, estava com muita fome…",
+    sintomas: "Sintomas (opcional)",
+    sintomasExemplo: "Ex.: azia, inchaço, dor de cabeça…",
+    salvar: "Salvar registro",
+    salvando: "Salvando…",
+    salvo: "Registro salvo no seu diário.",
+  },
+  adicionar: {
+    titulo: "Adicionar alimento",
+    abaPlano: "Do meu plano",
+    abaBusca: "Buscar alimento",
+    abaLivre: "Não achei",
+    planoSemPlano:
+      "Você ainda não tem um plano alimentar por aqui. Busque o alimento na base ou anote o que comeu — sua nutricionista vê do mesmo jeito.",
+    planoDescricao: (nomePlano: string) =>
+      `Atalhos do seu plano atual (${nomePlano}). Toque para adicionar como foi prescrito; a quantidade dá para ajustar depois.`,
+    buscaRotulo: "Buscar na base de alimentos",
+    buscaExemplo: "Ex.: arroz, banana, frango…",
+    buscaCurta: "Digite pelo menos 2 letras para buscar.",
+    buscaVazia:
+      "Não achamos esse alimento na base. Confira a escrita ou anote na aba “Não achei”.",
+    buscando: "Buscando…",
+    livreDescricao:
+      "Não achou na base? Anote o que você comeu do seu jeito. Sua nutricionista lê a anotação e orienta a partir dela.",
+    livreRotulo: "O que você comeu?",
+    livreExemplo: "Ex.: bolo de cenoura da vizinha",
+    livreGramas: "Quantidade aproximada em gramas (opcional)",
+    livreAdicionar: "Adicionar anotação",
+    por100g: (kcal: string) => `${kcal} kcal a cada 100 g`,
+    semKcal: "sem valores nutricionais na base",
+  },
+  quantidade: {
+    titulo: "Quantidade",
+    emMedidas: "Em medidas caseiras",
+    emGramas: "Em gramas",
+    rotuloMedida: "Quantas medidas?",
+    rotuloGramas: "Quantos gramas?",
+    invalida: "Informe uma quantidade maior que zero, como 1,5 ou 120.",
+    confirmar: "Confirmar quantidade",
+    padrao: "Padrão do sistema",
+    daNutricionista: "Da sua nutricionista",
+  },
+} as const;

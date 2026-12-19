@@ -1,12 +1,23 @@
 import {
+  atalhosPlanoDiarioResponseSchema,
+  buscaAlimentosDiarioResponseSchema,
+  diarioCalendarioResponseSchema,
+  diarioDiaResponseSchema,
   pacienteAppLoginResponseSchema,
   pacienteAppPerfilResponseSchema,
   pacienteAppRefreshResponseSchema,
   pacienteAppSenhaResponseSchema,
+  registroDiarioResponseSchema,
+  type AtalhosPlanoDiarioResponse,
+  type BuscaAlimentosDiarioResponse,
+  type DiarioCalendarioResponse,
+  type DiarioDiaResponse,
   type PacienteAppLoginResponse,
   type PacienteAppPerfilResponse,
   type PacienteAppRefreshResponse,
   type PacienteAppSenhaResponse,
+  type RegistroDiarioInput,
+  type RegistroDiarioResponse,
 } from "@salgaapp/shared";
 import { apiUrl } from "./config";
 import { textosAcesso } from "./textos";
@@ -34,7 +45,7 @@ export class ErroApi extends Error {
 const TEMPO_LIMITE_MS = 15_000;
 
 type Opcoes = {
-  metodo?: "GET" | "POST";
+  metodo?: "GET" | "POST" | "PATCH" | "DELETE";
   corpo?: unknown;
   accessToken?: string;
 };
@@ -159,4 +170,91 @@ export async function apiLogout(
   } catch {
     // A sessão local é limpa de qualquer forma por quem chama.
   }
+}
+
+// --- Diário alimentar (pacote 5) ---
+// Atendimento pausado não bloqueia o diário: estas chamadas são as
+// mesmas com o atendimento ativo ou pausado.
+
+export async function apiDiarioDia(
+  accessToken: string,
+  data: string,
+): Promise<DiarioDiaResponse> {
+  const dados = await chamar(`/paciente/diario?data=${data}`, { accessToken });
+  return validar(diarioDiaResponseSchema, dados);
+}
+
+export async function apiDiarioCalendario(
+  accessToken: string,
+  mes: string,
+): Promise<DiarioCalendarioResponse> {
+  const dados = await chamar(`/paciente/diario/calendario?mes=${mes}`, {
+    accessToken,
+  });
+  return validar(diarioCalendarioResponseSchema, dados);
+}
+
+export async function apiDiarioCriar(
+  accessToken: string,
+  input: RegistroDiarioInput,
+): Promise<RegistroDiarioResponse> {
+  const dados = await chamar("/paciente/diario", {
+    metodo: "POST",
+    accessToken,
+    corpo: input,
+  });
+  return validar(registroDiarioResponseSchema, dados);
+}
+
+export async function apiDiarioAtualizar(
+  accessToken: string,
+  registroId: string,
+  input: RegistroDiarioInput,
+): Promise<RegistroDiarioResponse> {
+  const dados = await chamar(`/paciente/diario/${registroId}`, {
+    metodo: "PATCH",
+    accessToken,
+    corpo: input,
+  });
+  return validar(registroDiarioResponseSchema, dados);
+}
+
+export async function apiDiarioExcluir(
+  accessToken: string,
+  registroId: string,
+): Promise<void> {
+  await chamar(`/paciente/diario/${registroId}`, {
+    metodo: "DELETE",
+    accessToken,
+  });
+}
+
+export async function apiDiarioBuscarAlimentos(
+  accessToken: string,
+  q: string,
+): Promise<BuscaAlimentosDiarioResponse> {
+  const dados = await chamar(
+    `/paciente/diario/alimentos?q=${encodeURIComponent(q.trim())}`,
+    { accessToken },
+  );
+  return validar(buscaAlimentosDiarioResponseSchema, dados);
+}
+
+export async function apiDiarioAtalhosPlano(
+  accessToken: string,
+): Promise<AtalhosPlanoDiarioResponse> {
+  const dados = await chamar("/paciente/diario/atalhos-plano", {
+    accessToken,
+  });
+  return validar(atalhosPlanoDiarioResponseSchema, dados);
+}
+
+/** Mensagem amigável de um erro da API (nunca o erro cru). */
+export function mensagemAmigavel(erro: unknown, padrao: string): string {
+  return erro instanceof ErroApi && erro.message ? erro.message : padrao;
+}
+
+/** Sessão vencida/revogada: a tela orienta a entrar de novo. */
+export function ehSessaoExpirada(erro: unknown): boolean {
+  return erro instanceof ErroApi && erro.status === 401;
 }

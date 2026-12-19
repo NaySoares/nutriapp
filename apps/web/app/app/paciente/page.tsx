@@ -88,6 +88,7 @@ import { PlanosPacienteTab } from '../../../components/paciente/planos-paciente'
 import { useEnviarPlanoEmail } from '../../../components/paciente/enviar-plano-email';
 import { ArchivePatientDialog } from '../../../components/pacientes/archive-patient-dialog';
 import { AcessoAplicativoPaciente } from '../../../components/paciente/acesso-aplicativo';
+import { DiarioPacienteTab } from '../../../components/paciente/diario-paciente';
 import {
   archivePatient,
   archiveSuccessMessage,
@@ -95,12 +96,13 @@ import {
 } from '../../../lib/archive-patient';
 import { NIVEL_ATIVIDADE_LABELS } from '../../../lib/medicoes';
 
-type Tab = 'Resumo' | 'Anamnese' | 'Antropometria' | 'Plano alimentar';
+type Tab = 'Resumo' | 'Anamnese' | 'Antropometria' | 'Plano alimentar' | 'Diário';
 const tabs: Tab[] =[
   'Resumo',
   'Anamnese',
   'Antropometria',
   'Plano alimentar',
+  'Diário',
 ]
 const fmt = (value: number, digits = 0) =>
   value.toLocaleString('pt-BR', {
@@ -964,6 +966,9 @@ function PatientDetailPageContent() {
                 {item === 'Antropometria' && (
                   <Ruler size={14} className="mr-1.5 inline" />
                 )}
+                {item === 'Diário' && (
+                  <ClipboardList size={14} className="mr-1.5 inline" />
+                )}
                 {item}
               </button>
             ))}
@@ -1602,6 +1607,10 @@ function PatientDetailPageContent() {
               pacienteId={patientId ?? ''}
               onPlanosChange={setPlanos}
             />
+          )}
+
+          {tab === 'Diário' && (
+            <DiarioPacienteTab pacienteId={patientId ?? ''} />
           )}
 
           <div className="mt-5 flex flex-wrap items-center justify-between gap-3">

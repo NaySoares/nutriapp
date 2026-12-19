@@ -33,6 +33,7 @@ import { createSubscriptionEmailRepository } from "./subscriptionEmailRepository
 import { createRetencaoRepository } from "./retencaoRepository";
 import { createTourRepository } from "./tourRepository";
 import { createContaPacienteRepository } from "./contaPacienteRepository";
+import { createDiarioRepository } from "./diarioRepository";
 
 export function createRepositories(prisma: PrismaClient) {
   return {
@@ -68,5 +69,6 @@ export function createRepositories(prisma: PrismaClient) {
     retencao: createRetencaoRepository(prisma),
     tour: createTourRepository(prisma),
     contasPaciente: createContaPacienteRepository(prisma),
+    diario: createDiarioRepository(prisma),
   };
 }

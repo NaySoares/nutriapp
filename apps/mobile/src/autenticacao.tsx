@@ -48,6 +48,11 @@ type Autenticacao = {
   recarregarPerfil: () => Promise<void>;
   /** Access token vigente para as chamadas das próximas telas. */
   accessToken: () => string | null;
+  /**
+   * Access token válido para chamar a API, renovando (refresh com
+   * rotação) quando o atual venceu. Null = sessão não vale mais.
+   */
+  tokenValido: () => Promise<string | null>;
 };
 
 const Contexto = createContext<Autenticacao | null>(null);
@@ -166,6 +171,20 @@ export function ProvedorAutenticacao({ children }: { children: ReactNode }) {
     setEstado({ tipo: "logado", perfil });
   }, [buscarPerfil, encerrarLocal]);
 
+  const tokenValido = useCallback(async (): Promise<string | null> => {
+    const sessao = sessaoRef.current;
+    if (!sessao) return null;
+    if (sessao.accessTokenExpiraEm > Date.now()) return sessao.accessToken;
+    try {
+      const renovado = await apiRefresh(sessao.refreshToken);
+      const nova = montarSessaoSalva(renovado);
+      await guardarSessao(nova);
+      return nova.accessToken;
+    } catch {
+      return null;
+    }
+  }, [guardarSessao]);
+
   const valor = useMemo<Autenticacao>(
     () => ({
       estado,
@@ -173,8 +192,9 @@ export function ProvedorAutenticacao({ children }: { children: ReactNode }) {
       sair,
       recarregarPerfil,
       accessToken: () => sessaoRef.current?.accessToken ?? null,
+      tokenValido,
     }),
-    [estado, entrar, sair, recarregarPerfil],
+    [estado, entrar, sair, recarregarPerfil, tokenValido],
   );
 
   return <Contexto.Provider value={valor}>{children}</Contexto.Provider>;
