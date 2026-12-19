@@ -16,6 +16,7 @@ export * from "./domain/onboarding/index.js";
 export * from "./domain/paciente-acesso/index.js";
 export * from "./domain/diario/index.js";
 export * from "./domain/metas/index.js";
+export * from "./domain/consultas-paciente/index.js";
 export * from "./domain/saude/index.js";
 export * from "./domain/paciente-plano/index.js";
 

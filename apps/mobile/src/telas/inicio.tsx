@@ -50,8 +50,11 @@ import { ConteudoCompras, ConteudoPlano } from "./plano";
  * Com o atendimento pausado, o aviso acolhedor aparece no topo, sem
  * motivo financeiro — e resumo, plano, compras, diário, metas e
  * saúde continuam liberados; nenhuma ação pausada (marcar consulta,
- * mensagem) é oferecida. A saúde (pacote 7) é tela própria aberta
- * pelo cartão no resumo, como o diário — sem aba nova.
+ * mensagem) é oferecida — mas o cartão da próxima consulta abre
+ * "Minhas consultas" (pacote 8) também na pausa: já marcadas,
+ * histórico e cancelar continuam; marcar nova pausa lá dentro.
+ * A saúde (pacote 7) é tela própria aberta pelo cartão no resumo,
+ * como o diário — sem aba nova.
  */
 
 type Aba = "inicio" | "plano" | "compras" | "diario" | "metas";
@@ -61,6 +64,7 @@ function ConteudoResumo({
   aoVerPlano,
   aoVerCompras,
   aoAbrirDiario,
+  aoAbrirConsultas,
   aoVerMetas,
   aoAbrirSaude,
 }: {
@@ -68,6 +72,7 @@ function ConteudoResumo({
   aoVerPlano: () => void;
   aoVerCompras: () => void;
   aoAbrirDiario: () => void;
+  aoAbrirConsultas: () => void;
   aoVerMetas: () => void;
   aoAbrirSaude: () => void;
 }) {
@@ -224,6 +229,12 @@ function ConteudoResumo({
         ) : (
           <Text style={estilos.cartaoTexto}>{textos.semConsulta}</Text>
         )}
+        {/* Consultas (pacote 8): entrada pelo cartão, sem aba nova —
+            abre também na pausa (já marcadas/histórico/cancelar). */}
+        <BotaoPrimario
+          titulo={textosInicio.botaoConsultas}
+          aoPressionar={aoAbrirConsultas}
+        />
       </Cartao>
     </View>
   );
@@ -232,10 +243,12 @@ function ConteudoResumo({
 export function TelaInicioLogado({
   perfil,
   aoAbrirDiario,
+  aoAbrirConsultas,
   aoAbrirSaude,
 }: {
   perfil: PacienteAppPerfilResponse;
   aoAbrirDiario: () => void;
+  aoAbrirConsultas: () => void;
   aoAbrirSaude: () => void;
 }) {
   const { sair } = useAutenticacao();
@@ -279,6 +292,7 @@ export function TelaInicioLogado({
             aoVerPlano={() => setAba("plano")}
             aoVerCompras={() => setAba("compras")}
             aoAbrirDiario={aoAbrirDiario}
+            aoAbrirConsultas={aoAbrirConsultas}
             aoVerMetas={() => setAba("metas")}
             aoAbrirSaude={aoAbrirSaude}
           />

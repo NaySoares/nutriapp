@@ -1,5 +1,8 @@
 import {
   atalhosPlanoDiarioResponseSchema,
+  consultaPacienteResponseSchema,
+  consultasPacienteResponseSchema,
+  horariosConsultaPacienteResponseSchema,
   buscaAlimentosDiarioResponseSchema,
   diarioCalendarioResponseSchema,
   diarioDiaResponseSchema,
@@ -13,6 +16,11 @@ import {
   registroSaudeResponseSchema,
   saudePacienteResponseSchema,
   type AtalhosPlanoDiarioResponse,
+  type ConsultaPacienteResponse,
+  type ConsultasPacienteResponse,
+  type HorariosConsultaPacienteResponse,
+  type MarcarConsultaPacienteInput,
+  type RemarcarConsultaPacienteInput,
   type BuscaAlimentosDiarioResponse,
   type DiarioCalendarioResponse,
   type DiarioDiaResponse,
@@ -431,6 +439,70 @@ export async function apiDesfazerMeta(
     accessToken,
   });
   return validar(metasPacienteResponseSchema, dados);
+}
+
+/**
+ * Consultas (pacote 8): próximas e histórico, horários livres do
+ * expediente dela, marcar, remarcar e cancelar com prazo. Na pausa
+ * do atendimento, marcar e remarcar respondem 403 acolhedor da API;
+ * listar e cancelar continuam.
+ */
+export async function apiConsultas(
+  accessToken: string,
+): Promise<ConsultasPacienteResponse> {
+  const dados = await chamar("/paciente/consultas", { accessToken });
+  return validar(consultasPacienteResponseSchema, dados);
+}
+
+export async function apiConsultasHorarios(
+  accessToken: string,
+  data: string,
+  remarcandoId?: string,
+): Promise<HorariosConsultaPacienteResponse> {
+  const query = remarcandoId
+    ? `?data=${data}&remarcandoId=${remarcandoId}`
+    : `?data=${data}`;
+  const dados = await chamar(`/paciente/consultas/horarios${query}`, {
+    accessToken,
+  });
+  return validar(horariosConsultaPacienteResponseSchema, dados);
+}
+
+export async function apiMarcarConsulta(
+  accessToken: string,
+  input: MarcarConsultaPacienteInput,
+): Promise<ConsultaPacienteResponse> {
+  const dados = await chamar("/paciente/consultas", {
+    metodo: "POST",
+    accessToken,
+    corpo: input,
+  });
+  return validar(consultaPacienteResponseSchema, dados);
+}
+
+export async function apiRemarcarConsulta(
+  accessToken: string,
+  consultaId: string,
+  input: RemarcarConsultaPacienteInput,
+): Promise<ConsultaPacienteResponse> {
+  const dados = await chamar(`/paciente/consultas/${consultaId}/remarcar`, {
+    metodo: "POST",
+    accessToken,
+    corpo: input,
+  });
+  return validar(consultaPacienteResponseSchema, dados);
+}
+
+export async function apiCancelarConsulta(
+  accessToken: string,
+  consultaId: string,
+): Promise<ConsultaPacienteResponse> {
+  const dados = await chamar(`/paciente/consultas/${consultaId}/cancelar`, {
+    metodo: "POST",
+    accessToken,
+    corpo: {},
+  });
+  return validar(consultaPacienteResponseSchema, dados);
 }
 
 /**

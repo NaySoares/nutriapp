@@ -365,6 +365,7 @@ function appointmentsMock(
     findConflicts: async () => [],
     findUpcomingByPatient: async () => null,
     findSummaryByPatientIds: async () => new Map(),
+    listByPatient: async () => [],
   };
 }
 

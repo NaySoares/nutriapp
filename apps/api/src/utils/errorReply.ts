@@ -155,6 +155,12 @@ export function sendErrorReply(
     case "LEMBRETE_NOT_FOUND":
       return notFound(reply);
 
+    case "CONSULTA_PACIENTE_NOT_FOUND":
+      return reply.status(404).send({
+        codigo: "CONSULTA_NAO_ENCONTRADA",
+        mensagem: "Consulta não encontrada.",
+      });
+
     case "META_NOT_FOUND":
       return reply.status(404).send({
         codigo: "META_NAO_ENCONTRADA",

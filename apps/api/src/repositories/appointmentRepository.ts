@@ -195,6 +195,18 @@ export function createAppointmentRepository(db: Db) {
 
     findAppointment,
 
+    // Todas as consultas de um paciente na agenda da nutricionista
+    // vinculada (aplicativo do paciente, pacote 8): próximas e
+    // histórico saem daqui, classificados no serviço. O filtro é
+    // sempre nutricionista + paciente — consulta de outro paciente
+    // nunca entra.
+    listByPatient: async (nutritionistId: string, patientId: string) =>
+      db.agendamento.findMany({
+        where: { nutricionistaId: nutritionistId, pacienteId: patientId },
+        orderBy: [{ data: "asc" }, { horario: "asc" }],
+        select: appointmentSelect,
+      }).then((appointments) => appointments.map(toRecord)),
+
     // Cancela as consultas futuras do paciente (confirmadas ou aguardando
     // confirmação, em data/hora posterior à referência): usado pelo
     // arquivamento de paciente, que cancela tudo junto com o arquivamento

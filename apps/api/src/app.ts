@@ -75,6 +75,9 @@ import { createDiarioController } from "./controllers/diarioController.js";
 import { createDiarioService } from "./services/diarioService.js";
 import { createMetaPacienteController } from "./controllers/metaPacienteController.js";
 import { createMetaPacienteService } from "./services/metaPacienteService.js";
+import { createConsultaPacienteController } from "./controllers/consultaPacienteController.js";
+import { createConsultaPacienteService } from "./services/consultaPacienteService.js";
+import { createPacientePermissaoGuard } from "./middleware/pacientePermissao.js";
 import { createSaudePacienteController } from "./controllers/saudePacienteController.js";
 import { createSaudePacienteService } from "./services/saudePacienteService.js";
 import { createPacientePlanoController } from "./controllers/pacientePlanoController.js";
@@ -464,6 +467,25 @@ export async function buildApp(
     audit: auditService,
   }));
 
+  // Consultas do paciente (pacote 8): histórico, horários livres do
+  // expediente dela, marcar/remarcar/cancelar com prazo, reaproveitando
+  // a agenda existente. Marcar nova e remarcar ligam o guard de
+  // permissão nas rotas (atendimento pausado pausa as duas); listar,
+  // horários e cancelar não — as já marcadas e o histórico continuam
+  // e cancelar continua permitido na pausa.
+  const consultasPaciente = createConsultaPacienteController(
+    createConsultaPacienteService({
+      contasPaciente: repositories.contasPaciente,
+      appointments: repositories.appointments,
+      settings: repositories.settings,
+      audit: auditService,
+      notificacoes: notificationService,
+    }),
+  );
+  const podeMarcarConsulta = createPacientePermissaoGuard({
+    contasPaciente: repositories.contasPaciente,
+    permissao: "marcarConsulta",
+  });
   // Início e plano alimentar do paciente (pacote 4): resumo do dia,
   // plano atual/anteriores em leitura e lista de compras marcável.
   // Atendimento pausado não bloqueia (só consulta nova/mensagem nova).
@@ -799,6 +821,29 @@ export async function buildApp(
     pacienteApp.delete(
       "/paciente/metas/:id/registro",
       metasPaciente.desfazerRegistro,
+    );
+    // Consultas (pacote 8): histórico e horários livres sem o guard
+    // de permissão (continuam na pausa); marcar nova e remarcar com
+    // o guard `marcarConsulta` (pausam na pausa); cancelar sem o
+    // guard, porque cancelar continua permitido na pausa.
+    pacienteApp.get("/paciente/consultas", consultasPaciente.listar);
+    pacienteApp.get(
+      "/paciente/consultas/horarios",
+      consultasPaciente.horarios,
+    );
+    pacienteApp.post(
+      "/paciente/consultas",
+      { preHandler: podeMarcarConsulta },
+      consultasPaciente.marcar,
+    );
+    pacienteApp.post(
+      "/paciente/consultas/:id/remarcar",
+      { preHandler: podeMarcarConsulta },
+      consultasPaciente.remarcar,
+    );
+    pacienteApp.post(
+      "/paciente/consultas/:id/cancelar",
+      consultasPaciente.cancelar,
     );
     // Saúde e evolução (pacote 7): sem guard de permissão —
     // atendimento pausado não bloqueia anotar peso/bem-estar nem

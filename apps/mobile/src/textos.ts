@@ -98,6 +98,7 @@ export const textosInicio = {
       "Não conseguimos guardar essa marcação agora. Confira sua conexão e tente de novo.",
   },
   rodape: "Feito para acompanhar você entre uma consulta e outra.",
+  botaoConsultas: "Minhas consultas",
 } as const;
 
 /**
@@ -323,6 +324,93 @@ export const textosMetas = {
     `Meta do dia: ${alvo} ${unidade ?? ""}`.trim(),
   proximaConsulta: (data: string, horario: string | null) =>
     `Próxima consulta em ${data}${horario ? ` às ${horario}` : ""}.`,
+} as const;
+
+/**
+ * Textos das consultas (pacote 8): próxima consulta em destaque,
+ * marcar nos horários livres dela, remarcar e cancelar com prazo.
+ * Na pausa, o aviso acolhe e não expõe motivo financeiro; cancelar
+ * continua oferecido. Nenhum texto promete aviso push no aparelho —
+ * o lembrete aqui é o destaque da próxima consulta na tela (o push
+ * chega com as notificações, pacote 10).
+ */
+export const textosConsultas = {
+  titulo: "Minhas consultas",
+  subtitulo: (nomeNutricionista: string) =>
+    `Suas consultas com ${nomeNutricionista}, o histórico do acompanhamento e os horários livres para marcar a próxima.`,
+  voltar: "Voltar",
+  carregando: "Carregando suas consultas…",
+  erroCarregar:
+    "Não conseguimos carregar suas consultas agora. Confira sua conexão e tente de novo.",
+  tentarDeNovo: "Tentar de novo",
+  sessaoExpirou:
+    "Sua sessão expirou. Entre de novo para continuar usando o aplicativo.",
+  proximaTitulo: "Sua próxima consulta",
+  aguardandoConfirmacao:
+    "Marcada! Sua nutricionista confirma na agenda dela e você vê aqui quando estiver confirmada.",
+  confirmada: "Consulta confirmada. Te esperamos!",
+  lembrete: (horas: number) =>
+    horas === 1
+      ? "Lembrete da consulta: 1 hora antes."
+      : `Lembrete da consulta: ${horas} horas antes.`,
+  duracao: (minutos: number) => `${minutos} minutos`,
+  marcarNova: "Marcar nova consulta",
+  proximasTitulo: "Consultas marcadas",
+  vazioTitulo: "Nenhuma consulta marcada",
+  vazioDescricao:
+    "Quando você marcar, sua próxima consulta aparece aqui em destaque, com o dia e o horário para você se preparar.",
+  historicoTitulo: "Histórico",
+  historicoVazio:
+    "Seu histórico aparece aqui depois da primeira consulta.",
+  remarcar: "Remarcar",
+  cancelar: "Cancelar consulta",
+  dentroDoPrazo: (horas: number) =>
+    `Faltam menos de ${horas} horas para esta consulta, então remarcar e cancelar pelo aplicativo já fecharam. Fale com sua nutricionista pelo canal que vocês já usam — ela te ajuda.`,
+  cancelarTitulo: "Cancelar esta consulta?",
+  cancelarDescricao: (quando: string) =>
+    `Sua consulta de ${quando} sai da agenda da sua nutricionista. Você pode marcar outra quando quiser.`,
+  cancelarConfirmar: "Sim, cancelar",
+  cancelarVoltar: "Manter consulta",
+  cancelando: "Cancelando…",
+  canceladaSucesso: "Consulta cancelada. Sua nutricionista já foi avisada.",
+  remarcadaSucesso:
+    "Consulta remarcada! Sua nutricionista confirma o novo horário na agenda dela.",
+  marcadaSucesso:
+    "Consulta marcada! Sua nutricionista confirma na agenda dela e você acompanha aqui.",
+  pausadoTitulo: "Atendimento pausado no aplicativo",
+  pausadoDescricao:
+    "No momento, não é possível marcar uma consulta nova nem remarcar por aqui. Suas consultas já marcadas estão mantidas, seu histórico continua aqui e cancelar segue permitido. Para qualquer necessidade, fale com sua nutricionista pelo canal que vocês já usam.",
+  form: {
+    tituloMarcar: "Marcar consulta",
+    tituloRemarcar: "Remarcar consulta",
+    descricaoMarcar:
+      "Escolha um dia e um horário livre da agenda da sua nutricionista.",
+    descricaoRemarcar: (quando: string) =>
+      `Sua consulta está marcada para ${quando}. Escolha o novo dia e horário livre.`,
+    dia: "Dia",
+    hoje: "hoje",
+    horario: "Horário livre",
+    carregandoHorarios: "Buscando horários livres…",
+    semHorarios:
+      "Não há horários livres neste dia. Escolha outro dia — sua nutricionista atende nos dias mostrados acima.",
+    semDias:
+      "Sua nutricionista ainda não abriu dias de atendimento para marcação pelo aplicativo. Fale com ela pelo canal que vocês já usam.",
+    tipo: "Tipo de consulta",
+    local: "Onde",
+    observacao: "Recado para sua nutricionista (opcional)",
+    observacaoExemplo: "Ex.: quero rever o plano, estou com dificuldade no jantar…",
+    confirmarMarcar: "Confirmar marcação",
+    confirmarRemarcar: "Confirmar novo horário",
+    salvando: "Salvando…",
+    fechar: "Fechar",
+    escolhaHorario: "Escolha um horário livre para confirmar.",
+    antecedencia: (horas: number) =>
+      `Marque com pelo menos ${horas} horas de antecedência.`,
+    prazo: (horas: number) =>
+      horas > 0
+        ? `Para remarcar ou cancelar pelo aplicativo, avise com pelo menos ${horas} horas de antecedência.`
+        : "Você pode remarcar ou cancelar pelo aplicativo até o horário da consulta.",
+  },
 } as const;
 
 /**
