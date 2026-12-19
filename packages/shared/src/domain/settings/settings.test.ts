@@ -161,6 +161,45 @@ describe("settingsSchema / DEFAULT_SETTINGS", () => {
   it("os padrões passam na validação da forma completa", () => {
     expect(settingsSchema.safeParse(DEFAULT_SETTINGS).success).toBe(true);
   });
+
+  it("marcação pelo paciente nasce no padrão de antes: 2h e 60 dias", () => {
+    expect(DEFAULT_SETTINGS.antecedenciaMarcacaoPacienteHoras).toBe(2);
+    expect(DEFAULT_SETTINGS.horizonteMarcacaoPacienteDias).toBe(60);
+  });
+
+  it("antecedência de marcação aceita de 0 a 72 horas, só inteiras", () => {
+    for (const horas of [0, 2, 72]) {
+      expect(
+        settingsUpdateSchema.safeParse({
+          antecedenciaMarcacaoPacienteHoras: horas,
+        }).success,
+      ).toBe(true);
+    }
+    for (const horas of [-1, 73, 1.5]) {
+      expect(
+        settingsUpdateSchema.safeParse({
+          antecedenciaMarcacaoPacienteHoras: horas,
+        }).success,
+      ).toBe(false);
+    }
+  });
+
+  it("horizonte de marcação aceita de 7 a 180 dias, só inteiros", () => {
+    for (const dias of [7, 60, 180]) {
+      expect(
+        settingsUpdateSchema.safeParse({
+          horizonteMarcacaoPacienteDias: dias,
+        }).success,
+      ).toBe(true);
+    }
+    for (const dias of [6, 181, 30.5]) {
+      expect(
+        settingsUpdateSchema.safeParse({
+          horizonteMarcacaoPacienteDias: dias,
+        }).success,
+      ).toBe(false);
+    }
+  });
 });
 
 describe("formas de pagamento", () => {

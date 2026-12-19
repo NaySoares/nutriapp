@@ -1,7 +1,5 @@
 import {
-  ANTECEDENCIA_MINIMA_MARCACAO_HORAS,
   DEFAULT_SETTINGS,
-  HORIZONTE_MARCACAO_DIAS,
   LOCAIS_CONSULTA_PACIENTE,
   LOCAIS_LABELS,
   TIPOS_CONSULTA_LABELS,
@@ -53,8 +51,13 @@ import type { NotificationCreator } from "./notificationService.js";
  *
  * Cada marcação/remarcação/cancelamento avisa a nutricionista no
  * sino (best-effort, como os outros eventos) e registra auditoria.
- * O lembrete push para o paciente é o pacote 10: aqui a antecedência
- * configurada por ela só vai na resposta como gancho declarado.
+ *
+ * Antecedência e horizonte de marcação são das Configurações dela
+ * (fechamento do aplicativo, 2026-12-19; padrões 2h e 60 dias) e
+ * valem para marcar e para o horário novo ao remarcar. Cancelar
+ * continua só com o prazo de cancelamento dela
+ * (`avisoCancelamentoHoras`): são regras distintas — ela pode pedir
+ * 72h para marcar e ainda aceitar cancelar até 24h antes.
  */
 
 export type ConsultaPacienteResult<T> =
@@ -196,8 +199,8 @@ export function createConsultaPacienteService({
   ): RegrasConsultaPaciente {
     return {
       avisoCancelamentoHoras: config.avisoCancelamentoHoras,
-      antecedenciaMinimaHoras: ANTECEDENCIA_MINIMA_MARCACAO_HORAS,
-      horizonteDias: HORIZONTE_MARCACAO_DIAS,
+      antecedenciaMinimaHoras: config.antecedenciaMarcacaoPacienteHoras,
+      horizonteDias: config.horizonteMarcacaoPacienteDias,
       duracaoMin: config.duracaoConsultaPadraoMin,
       diasAtendimento: config.diasAtendimento,
       horaInicioExpediente: config.horaInicioExpediente,
@@ -211,9 +214,13 @@ export function createConsultaPacienteService({
   }
 
   /**
-   * Horários livres de um dia, já com a antecedência mínima quando o
-   * dia é hoje. `excluirId` tira a própria consulta da ocupação ao
-   * remarcar. Data fora da janela de marcação devolve o motivo.
+   * Horários livres de um dia, já com a antecedência mínima dela.
+   * Com antecedência maior que o resto do dia (até 72h), o corte cai
+   * num dia seguinte: dias antes do corte voltam sem horário nenhum
+   * e o dia do corte só oferece inícios a partir dele — a lista nunca
+   * oferece um horário que a marcação recusaria. `excluirId` tira a
+   * própria consulta da ocupação ao remarcar. Data fora do horizonte
+   * devolve o motivo.
    */
   async function horariosDoDia(
     vinculoAtual: Vinculo,
@@ -229,22 +236,38 @@ export function createConsultaPacienteService({
         mensagem: "Esse dia já passou. Escolha um dia a partir de hoje.",
       };
     }
-    if (data > somarDias(vinculoAtual.hoje, HORIZONTE_MARCACAO_DIAS)) {
+    const horizonte = vinculoAtual.config.horizonteMarcacaoPacienteDias;
+    if (data > somarDias(vinculoAtual.hoje, horizonte)) {
       return {
         success: false,
-        mensagem: `Você pode marcar com até ${HORIZONTE_MARCACAO_DIAS} dias de antecedência. Escolha um dia mais perto.`,
+        mensagem: `Você pode marcar com até ${horizonte} dias de antecedência. Escolha um dia mais perto.`,
       };
     }
     const doDia = await appointments.listAppointments(
       vinculoAtual.conta.paciente.nutricionistaId,
       { from: data, to: data },
     );
+    const minutosDoCorte =
+      paraMinutos(vinculoAtual.horaAtual) +
+      vinculoAtual.config.antecedenciaMarcacaoPacienteHoras * 60;
+    const dataDoCorte = somarDias(
+      vinculoAtual.hoje,
+      Math.floor(minutosDoCorte / 1440),
+    );
+    if (data < dataDoCorte) {
+      const resultado = horariosLivresDoDia({
+        data,
+        duracaoMin: vinculoAtual.config.duracaoConsultaPadraoMin,
+        expediente: vinculoAtual.config,
+        agendamentos: [],
+        // Corte depois do fim do expediente: nenhum início passa.
+        aPartirDeHorario: "23:59",
+      });
+      return { success: true, diaAtendimento: resultado.diaAtendimento, horarios: [] };
+    }
     const aPartirDeHorario =
-      data === vinculoAtual.hoje
-        ? formatarHorario(
-            paraMinutos(vinculoAtual.horaAtual) +
-              ANTECEDENCIA_MINIMA_MARCACAO_HORAS * 60,
-          )
+      data === dataDoCorte
+        ? formatarHorario(minutosDoCorte % 1440)
         : undefined;
     const resultado = horariosLivresDoDia({
       data,
@@ -270,11 +293,21 @@ export function createConsultaPacienteService({
       { data: vinculoAtual.hoje, horario: vinculoAtual.horaAtual },
       { data, horario },
     );
-    if (minutosAte < ANTECEDENCIA_MINIMA_MARCACAO_HORAS * 60) {
+    const antecedencia =
+      vinculoAtual.config.antecedenciaMarcacaoPacienteHoras;
+    if (minutosAte < 0) {
       return {
         success: false,
         reason: "INVALID_INPUT",
-        mensagem: `Marque com pelo menos ${ANTECEDENCIA_MINIMA_MARCACAO_HORAS} horas de antecedência, para sua nutricionista conseguir se preparar. Escolha um horário mais tarde.`,
+        mensagem:
+          "Esse horário já passou. Escolha um horário a partir de agora.",
+      };
+    }
+    if (minutosAte < antecedencia * 60) {
+      return {
+        success: false,
+        reason: "INVALID_INPUT",
+        mensagem: `Marque com pelo menos ${antecedencia} ${antecedencia === 1 ? "hora" : "horas"} de antecedência, para sua nutricionista conseguir se preparar. Escolha um horário mais tarde.`,
       };
     }
     const livres = await horariosDoDia(vinculoAtual, data, excluirId);
@@ -317,7 +350,8 @@ export function createConsultaPacienteService({
   }
 
   function mensagemPrazo(config: Settings, acao: "cancelar" | "remarcar") {
-    return `Faltam menos de ${config.avisoCancelamentoHoras} horas para a consulta, então não dá mais para ${acao} pelo aplicativo. Fale com sua nutricionista pelo canal que vocês já usam — ela te ajuda.`;
+    const prazo = config.avisoCancelamentoHoras;
+    return `Faltam menos de ${prazo} ${prazo === 1 ? "hora" : "horas"} para a consulta, então não dá mais para ${acao} pelo aplicativo. Fale com sua nutricionista pelo canal que vocês já usam — ela te ajuda.`;
   }
 
   async function avisarNutricionista(

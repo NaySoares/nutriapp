@@ -68,6 +68,16 @@ describe("textos das consultas", () => {
     expect(textosConsultas.pausadoDescricao).toContain("já marcadas");
   });
 
+  it("antecedência 0 e 1 hora têm texto próprio, sem '0 horas'", () => {
+    expect(textosConsultas.form.antecedencia(0)).toContain(
+      "próximo horário livre",
+    );
+    expect(textosConsultas.form.antecedencia(1)).toContain("1 hora de");
+    expect(textosConsultas.form.antecedencia(48)).toContain("48 horas de");
+    expect(textosConsultas.form.prazo(1)).toContain("1 hora de");
+    expect(textosConsultas.dentroDoPrazo(1)).toContain("menos de 1 hora");
+  });
+
   it("não promete aviso push no aparelho", () => {
     const todos = JSON.stringify(textosConsultas);
     expect(todos).not.toMatch(/push|notificação no celular|avisaremos/i);

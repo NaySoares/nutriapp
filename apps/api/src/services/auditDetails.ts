@@ -50,6 +50,10 @@ export const ROTULOS_CONFIGURACOES: Record<string, string> = {
   lembretes: "Lembretes",
   intervaloRetornoPadraoDias: "Intervalo padrão de retorno",
   avisoCancelamentoHoras: "Aviso de cancelamento",
+  antecedenciaMarcacaoPacienteHoras:
+    "Antecedência para o paciente marcar pelo aplicativo",
+  horizonteMarcacaoPacienteDias:
+    "Horizonte de marcação do paciente pelo aplicativo",
 };
 
 const ROTULOS_NIVEL_ATIVIDADE: Record<string, string> = {
@@ -135,8 +139,10 @@ function formatarValorConfiguracao(chave: string, valor: unknown): string {
     case "intervaloEntreConsultasMin":
       return `${valor} min`;
     case "intervaloRetornoPadraoDias":
+    case "horizonteMarcacaoPacienteDias":
       return `${valor} dias`;
     case "avisoCancelamentoHoras":
+    case "antecedenciaMarcacaoPacienteHoras":
       return `${valor} h`;
     default:
       return String(valor);

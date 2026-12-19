@@ -35,7 +35,11 @@ import { confirmarAcaoEmPersona } from '../../../lib/persona';
 import { ApiError, apiRequest } from '../../../lib/api';
 import { toast } from 'sonner';
 import {
+  ANTECEDENCIA_MARCACAO_PACIENTE_MAX_HORAS,
+  ANTECEDENCIA_MARCACAO_PACIENTE_MIN_HORAS,
   DEFAULT_SETTINGS,
+  HORIZONTE_MARCACAO_PACIENTE_MAX_DIAS,
+  HORIZONTE_MARCACAO_PACIENTE_MIN_DIAS,
   DIAS_SEMANA_LABELS,
   DURACAO_TESTE_DIAS,
   FORMAS_PAGAMENTO_LABELS,
@@ -1141,6 +1145,32 @@ function SettingsPageContent() {
   }, [abaParam]);
 
   async function saveSettings() {
+    // Validação antes de qualquer loading: fora dos limites, avisa
+    // aqui em vez de deixar a API recusar com erro genérico.
+    if (
+      !Number.isInteger(form.antecedenciaMarcacaoPacienteHoras) ||
+      form.antecedenciaMarcacaoPacienteHoras <
+        ANTECEDENCIA_MARCACAO_PACIENTE_MIN_HORAS ||
+      form.antecedenciaMarcacaoPacienteHoras >
+        ANTECEDENCIA_MARCACAO_PACIENTE_MAX_HORAS
+    ) {
+      toast.error(
+        `A antecedência para o paciente marcar pelo aplicativo vai de ${ANTECEDENCIA_MARCACAO_PACIENTE_MIN_HORAS} a ${ANTECEDENCIA_MARCACAO_PACIENTE_MAX_HORAS} horas.`,
+      );
+      return;
+    }
+    if (
+      !Number.isInteger(form.horizonteMarcacaoPacienteDias) ||
+      form.horizonteMarcacaoPacienteDias <
+        HORIZONTE_MARCACAO_PACIENTE_MIN_DIAS ||
+      form.horizonteMarcacaoPacienteDias >
+        HORIZONTE_MARCACAO_PACIENTE_MAX_DIAS
+    ) {
+      toast.error(
+        `O horizonte de marcação pelo aplicativo vai de ${HORIZONTE_MARCACAO_PACIENTE_MIN_DIAS} a ${HORIZONTE_MARCACAO_PACIENTE_MAX_DIAS} dias.`,
+      );
+      return;
+    }
     if (
       !(await confirmarAcaoEmPersona(
         "Estas configurações mudam os dados desse nutricionista",
@@ -1932,7 +1962,10 @@ function SettingsPageContent() {
                           </div>
                           <div className="mt-1 text-[11px] text-[var(--muted)]">
                             Cancelamentos próximos da consulta pedem
-                            confirmação. Use 0 para desativar o aviso.
+                            confirmação. No aplicativo, é o prazo para o
+                            paciente cancelar ou remarcar. Use 0 para
+                            desativar o aviso e liberar até o horário da
+                            consulta.
                           </div>
                         </div>
                         <label className="flex items-center gap-2 text-[11px] text-[var(--ink-soft)] sm:w-[220px]">
@@ -1947,6 +1980,70 @@ function SettingsPageContent() {
                             className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2.5 text-[11px] text-[var(--ink-soft)]"
                           />
                           horas
+                        </label>
+                      </div>
+                      <div className="flex flex-col gap-3 py-5 sm:flex-row sm:items-center sm:justify-between">
+                        <div>
+                          <div className="text-[12px] font-semibold text-[var(--ink)]">
+                            Antecedência para o paciente marcar pelo
+                            aplicativo
+                          </div>
+                          <div className="mt-1 text-[11px] text-[var(--muted)]">
+                            Tempo mínimo entre o pedido no aplicativo e a
+                            consulta, para marcar e para remarcar. Use 0
+                            para permitir o próximo horário livre. De{' '}
+                            {ANTECEDENCIA_MARCACAO_PACIENTE_MIN_HORAS} a{' '}
+                            {ANTECEDENCIA_MARCACAO_PACIENTE_MAX_HORAS} horas.
+                          </div>
+                        </div>
+                        <label className="flex items-center gap-2 text-[11px] text-[var(--ink-soft)] sm:w-[220px]">
+                          <input
+                            type="number"
+                            min={ANTECEDENCIA_MARCACAO_PACIENTE_MIN_HORAS}
+                            max={ANTECEDENCIA_MARCACAO_PACIENTE_MAX_HORAS}
+                            step={1}
+                            aria-label="Antecedência para o paciente marcar pelo aplicativo, em horas"
+                            value={form.antecedenciaMarcacaoPacienteHoras}
+                            onChange={(e) =>
+                              set(
+                                'antecedenciaMarcacaoPacienteHoras',
+                                Number(e.target.value),
+                              )
+                            }
+                            className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2.5 text-[11px] text-[var(--ink-soft)]"
+                          />
+                          horas
+                        </label>
+                      </div>
+                      <div className="flex flex-col gap-3 py-5 sm:flex-row sm:items-center sm:justify-between">
+                        <div>
+                          <div className="text-[12px] font-semibold text-[var(--ink)]">
+                            Até quantos dias à frente o paciente pode marcar
+                          </div>
+                          <div className="mt-1 text-[11px] text-[var(--muted)]">
+                            Horizonte de marcação pelo aplicativo, para
+                            marcar e para remarcar. De{' '}
+                            {HORIZONTE_MARCACAO_PACIENTE_MIN_DIAS} a{' '}
+                            {HORIZONTE_MARCACAO_PACIENTE_MAX_DIAS} dias.
+                          </div>
+                        </div>
+                        <label className="flex items-center gap-2 text-[11px] text-[var(--ink-soft)] sm:w-[220px]">
+                          <input
+                            type="number"
+                            min={HORIZONTE_MARCACAO_PACIENTE_MIN_DIAS}
+                            max={HORIZONTE_MARCACAO_PACIENTE_MAX_DIAS}
+                            step={1}
+                            aria-label="Até quantos dias à frente o paciente pode marcar pelo aplicativo"
+                            value={form.horizonteMarcacaoPacienteDias}
+                            onChange={(e) =>
+                              set(
+                                'horizonteMarcacaoPacienteDias',
+                                Number(e.target.value),
+                              )
+                            }
+                            className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2.5 text-[11px] text-[var(--ink-soft)]"
+                          />
+                          dias
                         </label>
                       </div>
                     </div>

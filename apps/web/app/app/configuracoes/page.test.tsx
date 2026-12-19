@@ -1864,3 +1864,79 @@ describe("SettingsPage — tour de boas-vindas", () => {
     );
   });
 });
+
+describe("SettingsPage — consultas pelo aplicativo do paciente", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    useAuthStore.setState({ user, isAuthenticated: true });
+    apiMock.apiRequest.mockImplementation(
+      async (path: string, options?: { method?: string; data?: Settings }) => {
+        if (path === "/me/settings" && options?.method === "PATCH") {
+          return { configuracoes: { ...settings, ...options.data } };
+        }
+        if (path === "/me/settings") return { configuracoes: settings };
+        throw new Error(`rota não mockada: ${path}`);
+      },
+    );
+  });
+
+  it("mostra o padrão (2h e 60 dias), salva o ajuste e recusa fora dos limites", async () => {
+    const { toast } = await import("sonner");
+    renderPage();
+    await waitForLoaded();
+
+    const antecedencia = screen.getByLabelText(
+      "Antecedência para o paciente marcar pelo aplicativo, em horas",
+    );
+    const horizonte = screen.getByLabelText(
+      "Até quantos dias à frente o paciente pode marcar pelo aplicativo",
+    );
+    expect(antecedencia).toHaveValue(2);
+    expect(horizonte).toHaveValue(60);
+
+    fireEvent.change(antecedencia, { target: { value: "48" } });
+    fireEvent.change(horizonte, { target: { value: "90" } });
+    fireEvent.click(
+      screen.getByRole("button", { name: /Salvar preferências/ }),
+    );
+    await waitFor(() =>
+      expect(apiMock.apiRequest).toHaveBeenCalledWith(
+        "/me/settings",
+        expect.objectContaining({
+          method: "PATCH",
+          data: expect.objectContaining({
+            antecedenciaMarcacaoPacienteHoras: 48,
+            horizonteMarcacaoPacienteDias: 90,
+          }),
+        }),
+      ),
+    );
+
+    // Fora dos limites (0–72h, 7–180 dias) avisa na tela, sem salvar.
+    vi.clearAllMocks();
+    fireEvent.change(antecedencia, { target: { value: "73" } });
+    fireEvent.click(
+      screen.getByRole("button", { name: /Salvar preferências/ }),
+    );
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith(
+        expect.stringContaining("de 0 a 72 horas"),
+      ),
+    );
+    expect(apiMock.apiRequest).not.toHaveBeenCalledWith(
+      "/me/settings",
+      expect.objectContaining({ method: "PATCH" }),
+    );
+
+    fireEvent.change(antecedencia, { target: { value: "2" } });
+    fireEvent.change(horizonte, { target: { value: "6" } });
+    fireEvent.click(
+      screen.getByRole("button", { name: /Salvar preferências/ }),
+    );
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith(
+        expect.stringContaining("de 7 a 180 dias"),
+      ),
+    );
+  });
+});

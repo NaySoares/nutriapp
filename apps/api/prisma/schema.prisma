@@ -1450,7 +1450,14 @@ model ConfiguracaoNutricionista {
   lembretes                Json     @default("{\"consulta\": {\"ativo\": true, \"canal\": \"sistema\", \"antecedenciaHoras\": 24}, \"retorno\": {\"ativo\": true, \"canal\": \"sistema\", \"antecedenciaHoras\": 24}, \"fechamentoMes\": {\"ativo\": true, \"canal\": \"sistema\"}}") @map("lembretes")
   intervaloRetornoPadraoDias Int    @default(30) @map("intervalo_retorno_padrao_dias")
   // Horas antes da consulta a partir das quais o cancelamento pede confirmação (0 = sem aviso).
+  // No aplicativo do paciente, é o prazo para cancelar ou remarcar.
   avisoCancelamentoHoras   Int      @default(24) @map("aviso_cancelamento_horas")
+  // Marcação pelo paciente no aplicativo (fechamento, 2026-12-19):
+  // antecedência mínima para marcar/remarcar (0 a 72h, padrão 2h;
+  // 0 = próximo horário livre) e horizonte de marcação (7 a 180
+  // dias, padrão 60). Os limites vivem no shared; o banco só guarda.
+  antecedenciaMarcacaoPacienteHoras Int @default(2) @map("antecedencia_marcacao_paciente_horas")
+  horizonteMarcacaoPacienteDias     Int @default(60) @map("horizonte_marcacao_paciente_dias")
 
   criadoEm     DateTime @default(now()) @map("criado_em")
   atualizadoEm DateTime @updatedAt @map("atualizado_em")

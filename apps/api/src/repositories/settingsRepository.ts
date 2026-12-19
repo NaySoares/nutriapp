@@ -27,6 +27,8 @@ const settingsSelect = {
   lembretes: true,
   intervaloRetornoPadraoDias: true,
   avisoCancelamentoHoras: true,
+  antecedenciaMarcacaoPacienteHoras: true,
+  horizonteMarcacaoPacienteDias: true,
 } as const;
 
 type SettingsRow = Prisma.ConfiguracaoNutricionistaGetPayload<{
@@ -90,6 +92,9 @@ function toSettings(row: SettingsRow): Settings {
     },
     intervaloRetornoPadraoDias: row.intervaloRetornoPadraoDias,
     avisoCancelamentoHoras: row.avisoCancelamentoHoras,
+    antecedenciaMarcacaoPacienteHoras:
+      row.antecedenciaMarcacaoPacienteHoras,
+    horizonteMarcacaoPacienteDias: row.horizonteMarcacaoPacienteDias,
   };
 }
 

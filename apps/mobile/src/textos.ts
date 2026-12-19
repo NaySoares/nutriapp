@@ -392,7 +392,7 @@ export const textosConsultas = {
   remarcar: "Remarcar",
   cancelar: "Cancelar consulta",
   dentroDoPrazo: (horas: number) =>
-    `Faltam menos de ${horas} horas para esta consulta, então remarcar e cancelar pelo aplicativo já fecharam. Fale com sua nutricionista pelo canal que vocês já usam — ela te ajuda.`,
+    `Faltam menos de ${horas} ${horas === 1 ? "hora" : "horas"} para esta consulta, então remarcar e cancelar pelo aplicativo já fecharam. Fale com sua nutricionista pelo canal que vocês já usam — ela te ajuda.`,
   cancelarTitulo: "Cancelar esta consulta?",
   cancelarDescricao: (quando: string) =>
     `Sua consulta de ${quando} sai da agenda da sua nutricionista. Você pode marcar outra quando quiser.`,
@@ -432,10 +432,12 @@ export const textosConsultas = {
     fechar: "Fechar",
     escolhaHorario: "Escolha um horário livre para confirmar.",
     antecedencia: (horas: number) =>
-      `Marque com pelo menos ${horas} horas de antecedência.`,
+      horas === 0
+        ? "Você pode marcar para o próximo horário livre da agenda dela."
+        : `Marque com pelo menos ${horas} ${horas === 1 ? "hora" : "horas"} de antecedência.`,
     prazo: (horas: number) =>
       horas > 0
-        ? `Para remarcar ou cancelar pelo aplicativo, avise com pelo menos ${horas} horas de antecedência.`
+        ? `Para remarcar ou cancelar pelo aplicativo, avise com pelo menos ${horas} ${horas === 1 ? "hora" : "horas"} de antecedência.`
         : "Você pode remarcar ou cancelar pelo aplicativo até o horário da consulta.",
   },
 } as const;
