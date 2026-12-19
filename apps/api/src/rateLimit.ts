@@ -38,6 +38,12 @@ export const AUTH_RATE_LIMITS = {
   restaurarConta: { max: 10, timeWindow: "15 minutes" },
   /** Deletar a conta exige a senha atual: limite contra força bruta da senha com sessão aberta. */
   deletarConta: { max: 5, timeWindow: "15 minutes" },
+  /** Login do paciente no aplicativo: mesmo teto do login web, em balde próprio. */
+  pacienteLogin: { max: 10, timeWindow: "15 minutes" },
+  /** Renovação da sessão do paciente: mesmo teto folgado do refresh web. */
+  pacienteRefresh: { max: 60, timeWindow: "15 minutes" },
+  /** Troca de senha do paciente exige a atual: mesmo teto de deletar conta. */
+  pacienteSenha: { max: 5, timeWindow: "15 minutes" },
 } as const;
 
 /**

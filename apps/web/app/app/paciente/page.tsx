@@ -87,6 +87,7 @@ import MedicoesTab from '../../../components/paciente/medicoes';
 import { PlanosPacienteTab } from '../../../components/paciente/planos-paciente';
 import { useEnviarPlanoEmail } from '../../../components/paciente/enviar-plano-email';
 import { ArchivePatientDialog } from '../../../components/pacientes/archive-patient-dialog';
+import { AcessoAplicativoPaciente } from '../../../components/paciente/acesso-aplicativo';
 import {
   archivePatient,
   archiveSuccessMessage,
@@ -1290,6 +1291,14 @@ function PatientDetailPageContent() {
                   </section>
                 </div>
               </div>
+              {patient && (
+                <div className="mt-5">
+                  <AcessoAplicativoPaciente
+                    pacienteId={patient.id}
+                    pacienteNome={patient.nome}
+                  />
+                </div>
+              )}
             </>
           )}
 

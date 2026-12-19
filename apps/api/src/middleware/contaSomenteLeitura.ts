@@ -53,6 +53,16 @@ const MUTACOES_LIBERADAS = [
   "/me/tour/visto",
 ];
 
+/**
+ * Revogar o acesso do paciente ao aplicativo e resetar a senha dele
+ * para a padrão são ações de segurança, não edição do consultório:
+ * continuam liberadas mesmo com a conta somente-leitura (quem está
+ * sem pagar ainda precisa conseguir derrubar um acesso). Liberar um
+ * acesso novo segue a somente-leitura, como o resto da ficha.
+ */
+const MUTACOES_LIBERADAS_PADRAO =
+  /^\/patients\/[^/]+\/acesso-app\/(revogar|resetar-senha)$/;
+
 export function createContaSomenteLeituraGuard({
   sessions,
   nutritionists,
@@ -71,6 +81,7 @@ export function createContaSomenteLeituraGuard({
     if (request.method === "GET" || request.method === "HEAD") return;
     const path = (request.url.split("?")[0] ?? "").replace(/^\/api(?=\/)/, "");
     if (MUTACOES_LIBERADAS.includes(path)) return;
+    if (MUTACOES_LIBERADAS_PADRAO.test(path)) return;
     if (!request.authSession) return;
 
     // Em persona, o estado que vale é o do alvo. Persona inválida

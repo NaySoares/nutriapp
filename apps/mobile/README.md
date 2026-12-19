@@ -5,6 +5,13 @@ web. Esta é a **base** (fundação): navegação, tema e tela inicial prontos
 para as próximas etapas (contas do paciente, vínculo com a nutricionista,
 diário, metas e consultas) nascerem sobre ela.
 
+A API de contas do paciente já existe (fundação mobile, pacote 2 — ver
+`docs/decisoes.md`): a nutricionista libera o acesso na ficha (aba Resumo,
+bloco "Acesso ao aplicativo") e o paciente autentica com tokens Bearer em
+`/paciente/auth/login|refresh|logout`, com sessão limitada até trocar a
+senha padrão e consentir o termo vigente (`GET /paciente/me`,
+`POST /paciente/senha`, `POST /paciente/consentimento`).
+
 ## O que é
 
 Um diário alimentar e de saúde: o paciente registra as refeições do dia,

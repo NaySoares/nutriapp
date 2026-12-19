@@ -404,9 +404,108 @@ model Paciente {
   lancamentosFinanceiros LancamentoFinanceiro[]
   lembretes       Lembrete[]
   prontuario      Prontuario?
+  contaAcesso     ContaPaciente?
 
   @@unique([nutricionistaId, cpf])
   @@map("pacientes")
+}
+
+/**
+ * Conta de acesso do paciente no aplicativo (fundação mobile,
+ * pacote 2 — ver docs/decisoes.md): 1:1 com a ficha (Paciente), criada
+ * quando a nutricionista libera o acesso na ficha. O login é o e-mail
+ * da ficha no momento da liberação (snapshot em `email`, normalizado
+ * em minúsculas) com a senha padrão do sistema
+ * (`configuracoes_sistema.senha_padrao`, a mesma do reset do admin),
+ * guardada só como hash argon2id aqui. `deveTrocarSenhaEm` não nulo =
+ * troca obrigatória pendente (sessão limitada até trocar e consentir
+ * o termo vigente). `revogadoEm` não nulo = acesso revogado (pela
+ * nutricionista ou pelo arquivamento da ficha): sessões encerradas e
+ * login recusado; liberar de novo reativa esta mesma linha com a
+ * senha padrão e troca obrigatória outra vez.
+ *
+ * E-mail único só entre contas ATIVAS: o índice único parcial
+ * (`WHERE revogado_em IS NULL`) vive na migração
+ * 20261219120000_contas_paciente_app porque o Prisma não modela
+ * índice parcial — conta revogada não segura o e-mail para sempre.
+ * Uma nutricionista por paciente na primeira versão: o vínculo é o
+ * da ficha.
+ */
+model ContaPaciente {
+  id                String    @id @default(uuid()) @db.Uuid
+  pacienteId        String    @unique @map("paciente_id") @db.Uuid
+  email             String
+  senhaHash         String    @map("senha_hash")
+  deveTrocarSenhaEm DateTime? @map("deve_trocar_senha_em")
+  liberadoEm        DateTime  @map("liberado_em")
+  /** Quem liberou (nutricionista dona ou admin em persona). Sem relação: o registro sobrevive à conta de quem liberou, como a auditoria. */
+  liberadoPorId     String?   @map("liberado_por_id") @db.Uuid
+  revogadoEm        DateTime? @map("revogado_em")
+  revogadoPorId     String?   @map("revogado_por_id") @db.Uuid
+  ultimoLoginEm     DateTime? @map("ultimo_login_em")
+  criadoEm          DateTime  @default(now()) @map("criado_em")
+  atualizadoEm      DateTime  @updatedAt @map("atualizado_em")
+  paciente          Paciente  @relation(fields: [pacienteId], references: [id], onDelete: Cascade)
+  sessoes           SessaoPaciente[]
+  consentimentos    ConsentimentoPaciente[]
+
+  @@index([email])
+  @@map("contas_paciente")
+}
+
+/**
+ * Sessão do paciente no aplicativo: mesmo padrão da sessão web
+ * (`sessoes`) — refresh token opaco guardado só como hash SHA-256,
+ * rotação a cada uso, validade absoluta de 30 dias desde o login
+ * (sessionPolicy) e detecção de reuso pelos hashes anteriores.
+ * Tabela própria, separada da web: token de paciente nunca vale como
+ * sessão de nutricionista e vice-versa. O transporte é Bearer, sem
+ * cookie (aplicativo não é navegador).
+ */
+model SessaoPaciente {
+  id               String        @id @default(uuid()) @db.Uuid
+  contaPacienteId  String        @map("conta_paciente_id") @db.Uuid
+  refreshTokenHash String        @unique @map("refresh_token_hash")
+  expiraEm         DateTime      @map("expira_em")
+  revogadaEm       DateTime?     @map("revogada_em")
+  criadoEm         DateTime      @default(now()) @map("criado_em")
+  atualizadoEm     DateTime      @updatedAt @map("atualizado_em")
+  contaPaciente    ContaPaciente @relation(fields: [contaPacienteId], references: [id], onDelete: Cascade)
+  refreshTokensAnteriores SessaoPacienteRefreshTokenAnterior[]
+
+  @@index([contaPacienteId])
+  @@map("sessoes_paciente")
+}
+
+/** Hashes de refresh já rotacionados do paciente (detecção de reuso, como `sessoes_refresh_tokens_anteriores`). */
+model SessaoPacienteRefreshTokenAnterior {
+  id            String         @id @default(uuid()) @db.Uuid
+  sessaoId      String         @map("sessao_id") @db.Uuid
+  tokenHash     String         @unique @map("token_hash")
+  rotacionadoEm DateTime       @default(now()) @map("rotacionado_em")
+  sessao        SessaoPaciente @relation(fields: [sessaoId], references: [id], onDelete: Cascade)
+
+  @@index([sessaoId])
+  @@map("sessoes_paciente_refresh_tokens_anteriores")
+}
+
+/**
+ * Consentimento LGPD do paciente no aplicativo: mesmo registro do
+ * consentimento web (`consentimentos`) — versão do termo, data/hora
+ * do aceite e IP — em tabela própria, ligada à conta do paciente.
+ * Sem aceite da versão vigente, a sessão fica limitada (guard na API).
+ */
+model ConsentimentoPaciente {
+  id              String        @id @default(uuid()) @db.Uuid
+  contaPacienteId String        @map("conta_paciente_id") @db.Uuid
+  versaoTermo     String        @map("versao_termo")
+  aceitoEm        DateTime      @map("aceito_em")
+  ip              String
+  criadoEm        DateTime      @default(now()) @map("criado_em")
+  contaPaciente   ContaPaciente @relation(fields: [contaPacienteId], references: [id], onDelete: Cascade)
+
+  @@index([contaPacienteId, versaoTermo])
+  @@map("consentimentos_paciente")
 }
 
 model Medicao {

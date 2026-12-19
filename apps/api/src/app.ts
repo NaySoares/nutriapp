@@ -67,6 +67,10 @@ import { sendPedidoLgpdAdminEmail, sendPedidoLgpdRespostaEmail } from "./email.j
 import { createSubscriptionEmailService } from "./services/subscriptionEmailService.js";
 import { createRetencaoService } from "./services/retencaoService.js";
 import { createRetencaoScheduler } from "./services/retencaoScheduler.js";
+import { createContaPacienteController } from "./controllers/contaPacienteController.js";
+import { createAcessoPacienteService } from "./services/acessoPacienteService.js";
+import { createPacienteAuthService } from "./services/pacienteAuthService.js";
+import { createPacienteAuthGuard } from "./middleware/pacienteAuth.js";
 
 export type BuildAppOptions = {
   /**
@@ -112,6 +116,7 @@ export async function buildApp(
     trustProxy: ["loopback", "uniquelocal"]
   });
   app.decorateRequest("authSession", null);
+  app.decorateRequest("pacienteSession", null);
 
   // Cabeçalhos de segurança em toda resposta da API (achado A4).
   // Em produção o Caddy (docker/Caddyfile.prod) aplica os mesmos
@@ -189,6 +194,7 @@ export async function buildApp(
     settings: repositories.settings,
     nutritionists: repositories.nutritionists,
     audit: auditService,
+    contasPaciente: repositories.contasPaciente,
   }));
 
   const measurements = createMeasurementController(createMeasurementService({
@@ -377,6 +383,29 @@ export async function buildApp(
     lgpd: repositories.lgpd,
   });
 
+  // Contas do paciente no aplicativo (fundação mobile, pacote 2):
+  // liberação pela nutricionista na ficha e autenticação do paciente
+  // com tokens Bearer e sessão limitada até trocar a senha padrão e
+  // consentir o termo vigente (ver docs/decisoes.md).
+  const contaPaciente = createContaPacienteController({
+    acesso: createAcessoPacienteService({
+      sessions: repositories.sessions,
+      patients: repositories.patients,
+      contasPaciente: repositories.contasPaciente,
+      configuracoesSistema: repositories.configuracoesSistema,
+      nutritionists: repositories.nutritionists,
+      audit: auditService,
+    }),
+    pacienteAuth: createPacienteAuthService({
+      contasPaciente: repositories.contasPaciente,
+      configuracoesSistema: repositories.configuracoesSistema,
+      audit: auditService,
+    }),
+  });
+  const pacienteAuth = createPacienteAuthGuard({
+    contasPaciente: repositories.contasPaciente,
+  });
+
   // Somente-leitura por assinatura (bloqueio sem pagar, decisão de
   // 2026-12-18): recusa mutações nas rotas privadas, libera leituras
   // e a allowlist (assinar, senha, deletar de novo). O bloqueio geral
@@ -513,6 +542,14 @@ export async function buildApp(
   // genérica para código inválido (ver financeService).
   app.post("/public/recibos/verificar", { config: { rateLimit: RECIBO_VERIFICACAO_RATE_LIMIT } }, finance.verificarReciboPublico);
 
+  // Aplicativo do paciente: login/refresh públicos (a credencial é a
+  // senha ou o refresh token do corpo; rate limit por IP aqui e por
+  // conta no serviço) e logout idempotente (access Bearer e/ou
+  // refresh). Sem cookie, sem CSRF — o aplicativo não é navegador.
+  app.post("/paciente/auth/login", { config: { rateLimit: AUTH_RATE_LIMITS.pacienteLogin } }, contaPaciente.login);
+  app.post("/paciente/auth/refresh", { config: { rateLimit: AUTH_RATE_LIMITS.pacienteRefresh } }, contaPaciente.refresh);
+  app.post("/paciente/auth/logout", contaPaciente.logout);
+
   // Rotas Privadas
   app.register(async (privateApp) => {
     privateApp.addHook("preHandler", authenticate);
@@ -553,6 +590,12 @@ export async function buildApp(
     privateApp.get("/patients/:id", patients.get);
     privateApp.patch("/patients/:id", patients.update);
     privateApp.post("/patients/:id/archive", patients.archive);
+    // Acesso do paciente ao aplicativo, gerido na ficha: estado,
+    // liberar, revogar e resetar para a senha padrão.
+    privateApp.get("/patients/:id/acesso-app", contaPaciente.getEstado);
+    privateApp.post("/patients/:id/acesso-app/liberar", contaPaciente.liberar);
+    privateApp.post("/patients/:id/acesso-app/revogar", contaPaciente.revogar);
+    privateApp.post("/patients/:id/acesso-app/resetar-senha", contaPaciente.resetarSenha);
     privateApp.post("/patients/:id/restore", patients.restore);
     privateApp.get("/patients/:id/measurements", measurements.list);
     privateApp.post("/patients/:id/measurements", measurements.create);
@@ -643,6 +686,21 @@ export async function buildApp(
     privateApp.put("/plans/:id/meals", patientPlans.replaceMeals);
     privateApp.get("/plans/:id/summary", patientPlans.summary);
     privateApp.post("/plans/:id/enviar-email", { config: { rateLimit: PLANO_EMAIL_RATE_LIMIT } }, patientPlans.enviarEmail);
+  });
+
+  // Rotas do paciente no aplicativo: Bearer próprio, sessão limitada
+  // até trocar a senha padrão e consentir o termo vigente (guard).
+  // As funcionalidades futuras (plano, diário, metas) entram aqui.
+  app.register(async (pacienteApp) => {
+    pacienteApp.addHook("preHandler", pacienteAuth);
+
+    pacienteApp.get("/paciente/me", contaPaciente.perfil);
+    pacienteApp.post(
+      "/paciente/senha",
+      { config: { rateLimit: AUTH_RATE_LIMITS.pacienteSenha } },
+      contaPaciente.trocarSenha,
+    );
+    pacienteApp.post("/paciente/consentimento", contaPaciente.consentir);
   });
 
   // Rotas de administração: autenticadas E com papel ADMINISTRADOR.

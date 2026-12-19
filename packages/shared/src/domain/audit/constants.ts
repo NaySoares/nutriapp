@@ -82,6 +82,15 @@ export const AUDIT_ACTIONS = {
   CONTA_RESTAURACAO_SOLICITADA: "Restauração de conta solicitada",
   CONTA_RESTAURADA: "Conta restaurada",
   CONTA_REINICIADA: "Conta reiniciada do zero",
+  PACIENTE_ACESSO_LIBERADO: "Acesso do paciente ao aplicativo liberado",
+  PACIENTE_ACESSO_REVOGADO: "Acesso do paciente ao aplicativo revogado",
+  PACIENTE_ACESSO_SENHA_RESETADA: "Senha do paciente redefinida para a padrão",
+  PACIENTE_LOGIN_SUCESSO: "Login do paciente no aplicativo",
+  PACIENTE_LOGIN_FALHA: "Falha de login do paciente no aplicativo",
+  PACIENTE_LOGOUT: "Logout do paciente no aplicativo",
+  PACIENTE_SENHA_ALTERADA: "Senha do paciente alterada no aplicativo",
+  PACIENTE_CONSENTIMENTO: "Consentimento do paciente no aplicativo",
+  PACIENTE_REFRESH_REUTILIZADO: "Reuso de refresh token do paciente",
 } as const;
 
 export type AuditAction = keyof typeof AUDIT_ACTIONS;
@@ -113,4 +122,5 @@ export const AUDIT_ENTIDADES = {
   logo: "Logo",
   notificacao: "Notificação",
   broadcast_email: "E-mail do administrador",
+  conta_paciente: "Conta do paciente no aplicativo",
 } as const;

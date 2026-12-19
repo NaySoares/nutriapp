@@ -49,7 +49,9 @@ export function ArchivePatientDialog({
         <p className="mt-2 text-[12px] leading-5 text-[var(--muted)]">
           O paciente some da lista de pacientes ativos. O histórico
           (medições, planos e consultas passadas) é preservado e o paciente
-          continua visível com o filtro de arquivados.
+          continua visível com o filtro de arquivados. Se o acesso ao
+          aplicativo estiver liberado, ele é revogado e as sessões do
+          paciente são encerradas.
         </p>
         {appointments === null ? (
           <p className="mt-3 text-[12px] leading-5 text-[var(--muted)]">
