@@ -78,6 +78,7 @@ Monorepo pnpm com TypeScript em tudo:
 ├─ scripts/
 │  └─ import-taco/    # importação reproduzível da TACO
 ├─ docker/            # Dockerfile da API, Caddyfile (dev e produção)
+├─ skills/            # skills de design consultadas ao construir telas
 ├─ docs/decisoes.md   # decisões de produto e de implementação
 ├─ docker-compose.yml       # desenvolvimento/local
 └─ docker-compose.prod.yml  # override de produção (HTTPS)
@@ -263,6 +264,22 @@ registros de consentimento, política de privacidade e termos).
   e-mails de assinatura, LGPD), reanálise das páginas públicas,
   onboarding guiado no primeiro login e pacote de deploy por último.
 - **V2**: micro animações e acabamentos de interação.
+
+## Skills de design
+
+Toda construção de tela consulta as duas skills de design do
+repositório:
+
+- [`skills/revenue-centric-design/`](skills/revenue-centric-design/SKILL.md)
+  — hierarquia, escaneabilidade, conversão/retenção e o que a tela
+  precisa fazer pelo negócio (origem, licença e o que ficou de fora
+  da cópia em
+  [`ORIGEM.md`](skills/revenue-centric-design/ORIGEM.md));
+- [`skills/apple-design/`](skills/apple-design/SKILL.md) — interação,
+  movimento e acabamento.
+
+Uma não substitui a outra. O padrão visual real do site continua em
+`skills/salgaapp-design/SKILL.md`.
 
 ## Como contribuir
 
