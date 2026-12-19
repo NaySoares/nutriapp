@@ -38,7 +38,7 @@ export function validarTrocaSenha(
       nova.error.issues[0]?.message ?? "Escolha uma senha mais forte.";
   } else if (senhaNova === senhaAtual) {
     erros.senhaNova =
-      "A nova senha precisa ser diferente da temporária. Escolha uma senha só sua.";
+      "A nova senha precisa ser diferente da senha atual. Escolha uma senha só sua.";
   }
   if (confirmacao !== senhaNova) {
     erros.confirmacao = textosAcesso.trocarSenha.confirmacaoDiferente;

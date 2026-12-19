@@ -26,7 +26,7 @@ import {
 } from "../componentes/base";
 import { descreverConsulta, formatarDataExtenso } from "../formatacao";
 import { tema } from "../tema";
-import { primeiroNome, textosAcesso, textosInicio } from "../textos";
+import { primeiroNome, textosAcesso, textosConta, textosInicio } from "../textos";
 import { useDados } from "../useDados";
 import { MetasDoDia } from "./metas";
 import { ConteudoCompras, ConteudoPlano } from "./plano";
@@ -264,6 +264,7 @@ export function TelaInicioLogado({
   aoAbrirSaude,
   aoAbrirMensagens,
   aoAbrirAvisos,
+  aoAbrirConta,
 }: {
   perfil: PacienteAppPerfilResponse;
   aoAbrirDiario: () => void;
@@ -271,6 +272,7 @@ export function TelaInicioLogado({
   aoAbrirSaude: () => void;
   aoAbrirMensagens: () => void;
   aoAbrirAvisos: () => void;
+  aoAbrirConta: () => void;
 }) {
   const { sair } = useAutenticacao();
   const [aba, setAba] = useState<Aba>("inicio");
@@ -331,6 +333,11 @@ export function TelaInicioLogado({
         )}
       </View>
       <Text style={estilos.rodape}>{textosInicio.rodape}</Text>
+      {/* Conta e direitos (pacote 11): também na pausa — são do paciente. */}
+      <BotaoSecundario
+        titulo={textosConta.botaoInicio}
+        aoPressionar={aoAbrirConta}
+      />
       <BotaoSecundario
         titulo={
           saindo ? textosAcesso.inicio.saindo : textosAcesso.inicio.botaoSair

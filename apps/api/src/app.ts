@@ -852,6 +852,9 @@ export async function buildApp(
     pacienteApp.addHook("preHandler", pacienteAuth);
 
     pacienteApp.get("/paciente/me", contaPaciente.perfil);
+    // Conta e direitos (pacote 11): sem guard de permissão —
+    // atendimento pausado não bloqueia conta, senha nem direitos.
+    pacienteApp.get("/paciente/conta", contaPaciente.conta);
     pacienteApp.post(
       "/paciente/senha",
       { config: { rateLimit: AUTH_RATE_LIMITS.pacienteSenha } },
