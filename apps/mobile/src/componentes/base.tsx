@@ -1,8 +1,10 @@
 import { useState, type ReactNode } from "react";
 import {
+  ActivityIndicator,
   KeyboardAvoidingView,
   Platform,
   Pressable,
+  RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
@@ -22,7 +24,16 @@ import { textosAcesso } from "../textos";
  * motivo visível (enviando, ou validação apontada no campo).
  */
 
-export function Tela({ children }: { children: ReactNode }) {
+export function Tela({
+  children,
+  aoAtualizar,
+  atualizando = false,
+}: {
+  children: ReactNode;
+  /** Puxar para atualizar; sem a função, a tela não oferece o gesto. */
+  aoAtualizar?: () => void;
+  atualizando?: boolean;
+}) {
   return (
     <SafeAreaView style={estilos.tela}>
       <KeyboardAvoidingView
@@ -32,11 +43,142 @@ export function Tela({ children }: { children: ReactNode }) {
         <ScrollView
           contentContainerStyle={estilos.conteudo}
           keyboardShouldPersistTaps="handled"
+          refreshControl={
+            aoAtualizar ? (
+              <RefreshControl
+                refreshing={atualizando}
+                onRefresh={aoAtualizar}
+                tintColor={tema.cores.primaria}
+                colors={[tema.cores.primaria]}
+              />
+            ) : undefined
+          }
         >
           {children}
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
+  );
+}
+
+/**
+ * Abas do paciente logado (Início, Meu plano, Compras): a ativa é a
+ * verde cheia; todas respondem ao toque na hora e têm alvo de pelo
+ * menos 44pt. Trocar de aba remonta a tela, que recarrega os dados.
+ */
+export function BarraAbas<T extends string>({
+  abas,
+  ativa,
+  aoTrocar,
+}: {
+  abas: { id: T; titulo: string }[];
+  ativa: T;
+  aoTrocar: (id: T) => void;
+}) {
+  return (
+    <View accessibilityRole="tablist" style={estilos.abas}>
+      {abas.map((aba) => {
+        const selecionada = aba.id === ativa;
+        return (
+          <Pressable
+            key={aba.id}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: selecionada }}
+            onPress={() => aoTrocar(aba.id)}
+            style={({ pressed }) => [
+              estilos.aba,
+              selecionada && estilos.abaAtiva,
+              pressed && estilos.botaoPressionado,
+            ]}
+          >
+            <Text
+              style={[
+                estilos.abaTexto,
+                selecionada && estilos.abaTextoAtivo,
+              ]}
+            >
+              {aba.titulo}
+            </Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+/** Cartão branco do padrão SalgaApp, com título e descrição opcionais. */
+export function Cartao({
+  titulo,
+  descricao,
+  destaque = false,
+  children,
+}: {
+  titulo?: string;
+  descricao?: string;
+  destaque?: boolean;
+  children?: ReactNode;
+}) {
+  return (
+    <View style={[estilos.cartao, destaque && estilos.cartaoDestaque]}>
+      {titulo ? <Text style={estilos.cartaoTitulo}>{titulo}</Text> : null}
+      {descricao ? (
+        <Text style={estilos.cartaoDescricao}>{descricao}</Text>
+      ) : null}
+      {children}
+    </View>
+  );
+}
+
+/** Ação secundária em texto (link), com alvo de toque confortável. */
+export function BotaoTexto({
+  titulo,
+  aoPressionar,
+  desabilitado = false,
+}: {
+  titulo: string;
+  aoPressionar: () => void;
+  desabilitado?: boolean;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityState={{ disabled: desabilitado }}
+      disabled={desabilitado}
+      onPress={aoPressionar}
+      style={({ pressed }) => [
+        estilos.botaoTexto,
+        pressed && !desabilitado && estilos.botaoPressionado,
+        desabilitado && estilos.botaoDesabilitado,
+      ]}
+    >
+      <Text style={estilos.botaoTextoRotulo}>{titulo}</Text>
+    </Pressable>
+  );
+}
+
+/**
+ * Estado vazio que guia: título acolhedor, uma frase do que vem e,
+ * quando há, uma única ação — nunca um painel em branco.
+ */
+export function EstadoVazio({
+  titulo,
+  descricao,
+}: {
+  titulo: string;
+  descricao: string;
+}) {
+  return (
+    <Cartao titulo={titulo} descricao={descricao} />
+  );
+}
+
+/** Carregando de bloco, com texto do que está vindo. */
+export function CarregandoBloco({ texto }: { texto: string }) {
+  return (
+    <View style={estilos.carregandoBloco}>
+      <ActivityIndicator color={tema.cores.primaria} size="large" />
+      <Text style={estilos.carregandoTexto}>{texto}</Text>
+    </View>
   );
 }
 
@@ -277,5 +419,76 @@ const estilos = StyleSheet.create({
     color: tema.cores.avisoTexto,
     fontSize: tema.tipografia.corpo,
     lineHeight: 22,
+  },
+  abas: {
+    flexDirection: "row",
+    gap: tema.espacamentos.pequeno,
+    marginBottom: tema.espacamentos.grande,
+  },
+  aba: {
+    flex: 1,
+    minHeight: 44,
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: tema.raios.botao,
+    borderWidth: 1,
+    borderColor: tema.cores.borda,
+    backgroundColor: tema.cores.superficie,
+    paddingHorizontal: tema.espacamentos.pequeno,
+  },
+  abaAtiva: {
+    backgroundColor: tema.cores.primaria,
+    borderColor: tema.cores.primaria,
+  },
+  abaTexto: {
+    color: tema.cores.primariaEscura,
+    fontSize: tema.tipografia.corpo,
+    fontWeight: "600",
+  },
+  abaTextoAtivo: { color: tema.cores.sobrePrimaria, fontWeight: "700" },
+  cartao: {
+    backgroundColor: tema.cores.superficie,
+    borderColor: tema.cores.borda,
+    borderWidth: 1,
+    borderRadius: tema.raios.cartao,
+    padding: tema.espacamentos.medio,
+    marginBottom: tema.espacamentos.medio,
+  },
+  cartaoDestaque: {
+    backgroundColor: tema.cores.destaqueFundo,
+    borderColor: tema.cores.primaria,
+  },
+  cartaoTitulo: {
+    color: tema.cores.texto,
+    fontSize: tema.tipografia.subtitulo,
+    fontWeight: "700",
+    marginBottom: 6,
+  },
+  cartaoDescricao: {
+    color: tema.cores.textoSuave,
+    fontSize: tema.tipografia.corpo,
+    lineHeight: 22,
+  },
+  botaoTexto: {
+    minHeight: 44,
+    justifyContent: "center",
+    alignSelf: "flex-start",
+    paddingHorizontal: tema.espacamentos.pequeno,
+    marginTop: tema.espacamentos.pequeno,
+  },
+  botaoTextoRotulo: {
+    color: tema.cores.primariaEscura,
+    fontSize: tema.tipografia.corpo,
+    fontWeight: "700",
+  },
+  carregandoBloco: {
+    alignItems: "center",
+    gap: tema.espacamentos.medio,
+    paddingVertical: tema.espacamentos.extraGrande,
+  },
+  carregandoTexto: {
+    color: tema.cores.textoSuave,
+    fontSize: tema.tipografia.corpo,
+    textAlign: "center",
   },
 });

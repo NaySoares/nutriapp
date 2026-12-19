@@ -2,8 +2,13 @@
 
 Aplicativo do paciente em Expo/React Native, no mesmo monorepo do sistema
 web. Fundação pronta: base (navegação e tema), contas do paciente na API,
-login no aplicativo com vínculo e permissões (pacote 3) e, agora, o
-**diário alimentar** (pacote 5 — ver `docs/decisoes.md`).
+login com vínculo e permissões (pacote 3), o **diário alimentar**
+(pacote 5), as **metas do dia** (pacote 6) e **início e plano
+alimentar** (pacote 4 — ver `docs/decisoes.md`): resumo do dia com
+os números reais do diário e das metas, plano atual com medidas
+caseiras e substituições, lista de compras marcável e planos
+anteriores em leitura, nas abas Início/Meu plano/Compras/Diário/
+Metas.
 
 O paciente entra com o e-mail da ficha e a senha que a nutricionista
 passou (ela libera o acesso na ficha, aba Resumo, bloco "Acesso ao
@@ -15,13 +20,14 @@ sair encerra a sessão na API e limpa o aparelho.
 
 O estado do atendimento vem no perfil (`atendimento` em
 `GET /paciente/me`, também no login e no refresh): `ativo`,
-`pausado` (nutricionista somente-leitura: diário/plano/histórico e
+`pausado` (nutricionista somente-leitura: diário/plano/metas/histórico e
 consultas já marcadas continuam; marcar consulta nova e enviar
 mensagem nova pausam, com aviso acolhedor sem motivo financeiro) e
 `encerrado` (conta dela deletada: aviso e resgate das informações pelo
 suporte). Na carência de 7 dias de um atraso dela, para o paciente nada
-muda. Metas, consultas e mensagens entram nos próximos pacotes, sobre
-esta fundação.
+muda — inclusive com o atendimento pausado, resumo, plano, lista de
+compras, diário e metas continuam liberados. Consultas e mensagens
+entram nos próximos pacotes, sobre esta fundação.
 
 O **diário alimentar** registra cada refeição do dia: atalhos do plano
 vigente, busca livre na base de alimentos (inclusive fora do plano),
@@ -30,6 +36,12 @@ caseiras ou gramas, observação e sintomas, com histórico no calendário
 do mês. Atendimento pausado não bloqueia o diário. Foto da refeição
 ainda não é oferecida: o gancho existe na API (`fotoUrl` sempre nulo)
 e o upload entra com a infraestrutura de armazenamento privado.
+
+As **metas do dia** são o conjunto pequeno que a nutricionista monta
+na ficha: o paciente anota o progresso na aba Metas (calorias e
+proteína do plano, por ora, com o valor anotado manualmente — o
+total do diário ainda não alimenta essas metas). Atendimento pausado
+não bloqueia metas.
 
 ## O que é
 
@@ -76,12 +88,19 @@ troque pelo IP da sua máquina na rede local (ex.:
   `_layout.tsx` é a raiz com o provedor de autenticação, `index.tsx` é a
   porta de entrada: login, primeiro acesso, encerrado ou início).
 - `src/telas/` — login/troca de senha/consentimento (`acesso.tsx`),
-  início logado/atendimento encerrado (`inicio.tsx`), diário
-  alimentar com calendário (`diario.tsx`) e formulário de registro
-  com atalhos/busca/anotação (`diario-formulario.tsx`).
+  início logado com abas Início/Meu plano/Compras/Diário/Metas e
+  atendimento encerrado (`inicio.tsx`), plano/lista de compras
+  (`plano.tsx`), diário alimentar com calendário (`diario.tsx`),
+  formulário de registro com atalhos/busca/anotação
+  (`diario-formulario.tsx`) e metas do dia (`metas.tsx`).
 - `src/diario.ts` e `src/diario-rascunho.ts` — regras puras do diário
   (datas, grade do calendário, categoria pelo horário, rascunho do
   item e montagem do corpo enviado à API).
+- `src/resumoOpcional.ts` — resumo do dia ligado ao diário e às metas
+  reais (falha de leitura vira cartão sem número inventado).
+- `src/useDados.ts` — carregamento das telas (carregando/erro/pronto,
+  tentar de novo, puxar para atualizar).
+- `src/formatacao.ts` — datas em pt-BR e rótulos da próxima consulta.
 - `src/componentes/base.tsx` — peças visuais das telas (botões, campos,
   avisos) no padrão do SalgaApp.
 - `src/autenticacao.tsx` — estado de acesso: sessão salva, perfil e

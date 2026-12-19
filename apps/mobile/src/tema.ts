@@ -24,6 +24,8 @@ export const tema = {
     borda: "#dbe5dd",
     /** Texto sobre a cor primária (ex.: dentro de um botão verde). */
     sobrePrimaria: "#ffffff",
+    /** Fundo verde suave de destaque (próxima refeição, item marcado). */
+    destaqueFundo: "#e9f5ed",
     /** Erro de formulário ou de acesso (texto e contorno). */
     erro: "#b3261e",
     /** Fundo suave do aviso de erro. */
