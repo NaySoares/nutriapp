@@ -5,6 +5,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { useAutenticacao } from "../src/autenticacao";
 import { decidirTela } from "../src/fluxo";
 import { TelaConsentimento, TelaLogin, TelaTrocarSenha } from "../src/telas/acesso";
+import { TelaConta } from "../src/telas/conta";
 import { TelaDiario } from "../src/telas/diario";
 import { TelaSaude } from "../src/telas/saude";
 import { TelaAtendimentoEncerrado, TelaInicioLogado } from "../src/telas/inicio";
@@ -22,6 +23,7 @@ export default function TelaRaiz() {
   const tela = decidirTela(estado);
   const [diarioAberto, setDiarioAberto] = useState(false);
   const [saudeAberta, setSaudeAberta] = useState(false);
+  const [contaAberta, setContaAberta] = useState(false);
 
   if (tela === "carregando") {
     return (
@@ -61,10 +63,14 @@ export default function TelaRaiz() {
   if (saudeAberta) {
     return <TelaSaude aoVoltar={() => setSaudeAberta(false)} />;
   }
+  if (contaAberta) {
+    return <TelaConta aoVoltar={() => setContaAberta(false)} />;
+  }
   return (
     <TelaInicioLogado
       aoAbrirDiario={() => setDiarioAberto(true)}
       aoAbrirSaude={() => setSaudeAberta(true)}
+      aoAbrirConta={() => setContaAberta(true)}
       perfil={estado.perfil}
     />
   );

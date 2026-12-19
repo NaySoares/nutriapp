@@ -431,3 +431,100 @@ export const textosSaude = {
     excluido: "Documento excluído.",
   },
 } as const;
+
+/**
+ * Textos da conta e direitos (pacote 11), no padrão da aba "Termos
+ * e direitos" da web: termo aceito com versão/data, pedir exclusão
+ * e pedir resgate das informações ao admin/encarregado (AxiosLab)
+ * pelo suporte. O pedido pelo aplicativo abre o e-mail já
+ * preenchido — ele só vale quando a pessoa envia; nada aqui finge
+ * um pedido registrado que não existe.
+ */
+export const textosConta = {
+  titulo: "Minha conta",
+  subtitulo: "Seus dados, sua senha e os seus direitos sobre as suas informações.",
+  voltar: "Voltar",
+  carregando: "Carregando sua conta…",
+  erroCarregar:
+    "Não conseguimos carregar sua conta agora. Confira sua conexão e tente de novo.",
+  tentarDeNovo: "Tentar de novo",
+  sessaoExpirou:
+    "Sua sessão expirou. Entre de novo para continuar usando o aplicativo.",
+  dados: {
+    titulo: "Seus dados",
+    subtitulo: "Como suas informações estão na ficha da sua nutricionista.",
+    nome: "Nome",
+    email: "E-mail de acesso",
+    telefone: "Telefone",
+    dataNascimento: "Data de nascimento",
+    nutricionista: "Nutricionista",
+    acessoDesde: "Acesso ao aplicativo desde",
+    naoInformado: "Não informado na ficha",
+    correcao:
+      "Algum dado está diferente? Peça a correção à sua nutricionista — é ela quem mantém sua ficha. O e-mail de acesso é o da ficha no momento em que ela liberou o aplicativo.",
+  },
+  senha: {
+    titulo: "Trocar senha",
+    subtitulo:
+      "Informe a senha atual para confirmar que é você. Ao trocar, as outras sessões da sua conta são encerradas — este aparelho continua conectado.",
+    rotuloAtual: "Senha atual",
+    rotuloNova: "Nova senha",
+    rotuloConfirmacao: "Repita a nova senha",
+    descricaoNova:
+      "A nova senha precisa de pelo menos 8 caracteres, um número e um símbolo.",
+    botao: "Salvar nova senha",
+    salvando: "Salvando…",
+    atualInvalida: "A senha atual não confere. Confira e tente de novo.",
+    sucesso:
+      "Senha alterada. As outras sessões da sua conta foram encerradas.",
+    erro: "Não conseguimos trocar sua senha agora. Tente de novo daqui a pouco.",
+  },
+  termos: {
+    titulo: "Termos e direitos",
+    subtitulo: "O termo que você aceitou e os pedidos sobre os seus dados.",
+    aceite: (versao: string, dataHora: string) =>
+      `Versão ${versao} aceita em ${dataHora}.`,
+    semAceite: "Nenhum aceite registrado ainda.",
+    pendente:
+      "Há uma versão nova dos termos para aceitar no seu próximo acesso.",
+    lerTermo: "Ler o termo aceito",
+    fecharTermo: "Fechar o termo",
+    compartilharTermo: "Compartilhar o termo",
+    compartilharTitulo: "Termos de uso e privacidade do SalgaApp",
+  },
+  pedidos: {
+    titulo: "Pedidos sobre os seus dados",
+    descricao: (email: string) =>
+      `Os pedidos vão para a administração e o encarregado de proteção de dados (AxiosLab), pelo suporte. A resposta — e, no resgate, as suas informações — será enviada para o seu e-mail de acesso (${email}).`,
+    resgateTitulo: "Resgate das informações",
+    resgateDescricao:
+      "Receba uma cópia das informações do seu acompanhamento no seu e-mail de acesso.",
+    resgateBotao: "Pedir resgate",
+    exclusaoTitulo: "Exclusão da conta",
+    exclusaoDescricao:
+      "Peça o encerramento da sua conta no aplicativo e a exclusão das suas informações, conforme os termos aceitos.",
+    exclusaoBotao: "Pedir exclusão",
+    confirmarResgateTitulo: "Pedir resgate das informações?",
+    confirmarExclusaoTitulo: "Pedir exclusão da conta?",
+    confirmarDescricao: (emailSuporte: string) =>
+      `Vamos abrir o seu aplicativo de e-mail com o pedido preenchido para ${emailSuporte}. O pedido só vale depois que você enviar o e-mail — confira os dados antes de enviar.`,
+    confirmarBotao: "Abrir e-mail do pedido",
+    cancelar: "Cancelar",
+    erroAbrirEmail:
+      "Não conseguimos abrir o seu aplicativo de e-mail. Você pode escrever direto para o suporte:",
+    encarregado: "Encarregado de proteção de dados: AxiosLab —",
+  },
+  sair: {
+    titulo: "Sair da conta",
+    descricao:
+      "Você sai deste aparelho e a sessão é encerrada. Para voltar, entre com seu e-mail e sua senha.",
+    botao: "Sair da conta",
+    saindo: "Saindo…",
+    confirmarTitulo: "Sair da conta?",
+    confirmarDescricao:
+      "Sua sessão neste aparelho será encerrada. Suas informações continuam guardadas para quando você voltar.",
+    confirmarBotao: "Sair",
+    cancelar: "Cancelar",
+  },
+  botaoInicio: "Minha conta e direitos",
+} as const;

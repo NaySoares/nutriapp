@@ -4,8 +4,8 @@ Aplicativo do paciente em Expo/React Native, no mesmo monorepo do sistema
 web. Fundação pronta: base (navegação e tema), contas do paciente na API,
 login com vínculo e permissões (pacote 3), **início e plano
 alimentar** (pacote 4), o **diário alimentar** (pacote 5), as
-**metas do dia** (pacote 6) e, agora, **saúde e evolução**
-(pacote 7 — ver `docs/decisoes.md`): resumo do dia com os números
+**metas do dia** (pacote 6), **saúde e evolução** (pacote 7) e,
+agora, a **conta e direitos** (pacote 11 — ver `docs/decisoes.md`): resumo do dia com os números
 reais do diário e das metas, plano atual com medidas caseiras e
 substituições, lista de compras marcável e planos anteriores em
 leitura, nas abas Início/Meu plano/Compras/Diário/Metas, e a tela
@@ -37,6 +37,17 @@ caseiras ou gramas, observação e sintomas, com histórico no calendário
 do mês. Atendimento pausado não bloqueia o diário. Foto da refeição
 ainda não é oferecida: o gancho existe na API (`fotoUrl` sempre nulo)
 e o upload entra com a infraestrutura de armazenamento privado.
+
+A **conta e direitos** (botão "Minha conta e direitos" no início,
+também com o atendimento pausado) mostra os dados pessoais como
+estão na ficha (correção é com a nutricionista — o aplicativo não
+edita a ficha), troca a senha exigindo a atual e revogando as
+outras sessões, mostra o termo aceito com versão e data (leitura e
+compartilhamento na tela) e pede exclusão da conta ou resgate das
+informações ao admin/encarregado (AxiosLab) pelo suporte: o
+aplicativo abre o e-mail já preenchido e o pedido só vale depois
+de enviado, com a resposta no e-mail de acesso. Sair da conta tem
+confirmação e encerra a sessão na API e no aparelho.
 
 **Saúde e evolução** (pacote 7): o paciente anota peso, cintura, sono,
 disposição e sintomas do dia, vê o gráfico de evolução do peso (anotações
@@ -101,6 +112,8 @@ troque pelo IP da sua máquina na rede local (ex.:
   (`plano.tsx`), diário alimentar com calendário (`diario.tsx`),
   formulário de registro com atalhos/busca/anotação
   (`diario-formulario.tsx`) e metas do dia (`metas.tsx`).
+- `src/telas/conta.tsx` — conta e direitos (regras puras em
+  `src/conta.ts`).
 - `src/diario.ts` e `src/diario-rascunho.ts` — regras puras do diário
   (datas, grade do calendário, categoria pelo horário, rascunho do
   item e montagem do corpo enviado à API).

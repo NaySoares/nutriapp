@@ -239,3 +239,47 @@ export const pacienteAppSenhaResponseSchema = z.object({
 export type PacienteAppSenhaResponse = z.infer<
   typeof pacienteAppSenhaResponseSchema
 >;
+
+/**
+ * Conta e direitos do paciente (`GET /paciente/conta`, pacote 11):
+ * os dados pessoais como estão na ficha (nome, e-mail de acesso,
+ * telefone e data de nascimento — a ficha é da nutricionista, o
+ * aplicativo mostra e orienta a correção, não edita), a
+ * nutricionista vinculada, desde quando o acesso foi liberado e o
+ * termo aceito (versão e data/hora do aceite registrado), no mesmo
+ * espírito da aba "Termos e direitos" da web. O IP do aceite fica
+ * no registro, sem viajar para o aplicativo. Pedir exclusão ou
+ * resgate das informações é pelo suporte/encarregado (AxiosLab),
+ * no `suporteEmail` — como no atendimento encerrado, sem pedido
+ * automático inventado para a ficha de outra pessoa. Atendimento
+ * pausado não bloqueia esta tela: conta e direitos são do paciente.
+ */
+export const pacienteAppContaResponseSchema = z.object({
+  paciente: pacienteAppResumoSchema.extend({
+    /** Telefone da ficha; null quando a nutricionista não preencheu. */
+    telefone: z.string().nullable(),
+    /** Data de nascimento da ficha (DD/MM/AAAA); null sem registro. */
+    dataNascimento: z.string().nullable(),
+  }),
+  nutricionista: nutricionistaVinculadaSchema,
+  acesso: z.object({
+    liberadoEm: z.string().datetime({ offset: true }),
+    ultimoLoginEm: z.string().datetime({ offset: true }).nullable(),
+  }),
+  termos: z.object({
+    versaoAtual: z.string(),
+    consentimentoPendente: z.boolean(),
+    /** Aceite registrado mais recente; null se nunca consentiu. */
+    aceite: z
+      .object({
+        versaoTermo: z.string(),
+        aceitoEm: z.string().datetime({ offset: true }),
+      })
+      .nullable(),
+  }),
+  atendimento: atendimentoPacienteAppSchema,
+});
+
+export type PacienteAppContaResponse = z.infer<
+  typeof pacienteAppContaResponseSchema
+>;

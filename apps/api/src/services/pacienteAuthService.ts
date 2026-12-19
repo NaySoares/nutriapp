@@ -282,6 +282,53 @@ export function createPacienteAuthService({
     },
 
     /**
+     * Conta e direitos (pacote 11): dados pessoais da ficha, acesso
+     * liberado e termo aceito, para a tela "Minha conta" do
+     * aplicativo. Atendimento pausado não bloqueia (conta e direitos
+     * são do paciente, como o diário); encerrado continua limitado
+     * ao aviso/resgate pelo suporte — o guard já barra a rota e
+     * aqui é a segunda linha. O IP do aceite não sai da API.
+     */
+    async conta(sessionId: string) {
+      const sessao = await contaDaSessao(sessionId);
+      if (!sessao) return null;
+      const conta = sessao.contaPaciente;
+      if (conta.paciente.nutricionista.deletadoEm) return null;
+      const [pend, ultimoAceite] = await Promise.all([
+        pendencias(conta),
+        contasPaciente.findUltimoConsentimento(conta.id),
+      ]);
+      return {
+        paciente: {
+          id: conta.paciente.id,
+          nome: conta.paciente.nome,
+          email: conta.email,
+          telefone: conta.paciente.telefone ?? null,
+          dataNascimento: conta.paciente.dataNascimento ?? null,
+        },
+        nutricionista: {
+          nome: conta.paciente.nutricionista.nome,
+          prefixoNome: conta.paciente.nutricionista.prefixoNome,
+        },
+        acesso: {
+          liberadoEm: conta.liberadoEm.toISOString(),
+          ultimoLoginEm: conta.ultimoLoginEm?.toISOString() ?? null,
+        },
+        termos: {
+          versaoAtual: TERMO_VERSAO_ATUAL,
+          consentimentoPendente: pend.consentimentoPendente,
+          aceite: ultimoAceite
+            ? {
+                versaoTermo: ultimoAceite.versaoTermo,
+                aceitoEm: ultimoAceite.aceitoEm.toISOString(),
+              }
+            : null,
+        },
+        atendimento: atendimento(conta),
+      };
+    },
+
+    /**
      * Troca de senha (obrigatória no primeiro acesso e voluntária
      * depois): exige a senha atual, recusa a nova igual à atual ou à
      * senha padrão do sistema e revoga as outras sessões.

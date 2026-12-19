@@ -5,6 +5,7 @@ import {
   diarioDiaResponseSchema,
   documentoPacienteResponseSchema,
   metasPacienteResponseSchema,
+  pacienteAppContaResponseSchema,
   pacienteAppLoginResponseSchema,
   pacienteAppPerfilResponseSchema,
   pacienteAppRefreshResponseSchema,
@@ -17,6 +18,7 @@ import {
   type DiarioCalendarioResponse,
   type DiarioDiaResponse,
   type MetasPacienteResponse,
+  type PacienteAppContaResponse,
   pacienteInicioResponseSchema,
   pacienteListaComprasMarcacaoResponseSchema,
   pacienteListaComprasResponseSchema,
@@ -513,4 +515,18 @@ export async function apiExcluirDocumento(
     metodo: "DELETE",
     accessToken,
   });
+}
+
+/**
+ * Conta e direitos (pacote 11): dados pessoais da ficha, acesso e
+ * termo aceito. Atendimento pausado não bloqueia — conta e direitos
+ * são do paciente. Troca de senha e logout reusam `apiTrocarSenha`
+ * (senha atual obrigatória, outras sessões revogadas na API) e
+ * `apiLogout` acima.
+ */
+export async function apiConta(
+  accessToken: string,
+): Promise<PacienteAppContaResponse> {
+  const dados = await chamar("/paciente/conta", { accessToken });
+  return validar(pacienteAppContaResponseSchema, dados);
 }

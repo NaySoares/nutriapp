@@ -7,6 +7,7 @@ import {
   pacienteAppLoginResponseSchema,
   pacienteAppLogoutInputSchema,
   pacienteAppOkResponseSchema,
+  pacienteAppContaResponseSchema,
   pacienteAppPerfilResponseSchema,
   pacienteAppRefreshInputSchema,
   pacienteAppRefreshResponseSchema,
@@ -158,6 +159,15 @@ export function createContaPacienteController({
       );
       if (!result) return naoAutenticado(reply);
       return reply.send(pacienteAppPerfilResponseSchema.parse(result));
+    },
+
+    /** Conta e direitos (pacote 11): dados da ficha + termo aceito. */
+    conta: async (request: FastifyRequest, reply: FastifyReply) => {
+      const result = await pacienteAuth.conta(
+        requirePacienteSession(request),
+      );
+      if (!result) return naoAutenticado(reply);
+      return reply.send(pacienteAppContaResponseSchema.parse(result));
     },
 
     trocarSenha: async (request: FastifyRequest, reply: FastifyReply) => {
