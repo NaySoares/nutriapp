@@ -36,6 +36,7 @@ import { createContaPacienteRepository } from "./contaPacienteRepository";
 import { createDiarioRepository } from "./diarioRepository";
 import { createMetaPacienteRepository } from "./metaPacienteRepository";
 import { createMensagemPacienteRepository } from "./mensagemPacienteRepository";
+import { createNotificacaoPacienteRepository } from "./notificacaoPacienteRepository";
 import { createSaudePacienteRepository } from "./saudePacienteRepository";
 import { createPacientePlanoRepository } from "./pacientePlanoRepository";
 
@@ -76,6 +77,7 @@ export function createRepositories(prisma: PrismaClient) {
     diario: createDiarioRepository(prisma),
     metasPaciente: createMetaPacienteRepository(prisma),
     mensagensPaciente: createMensagemPacienteRepository(prisma),
+    notificacoesPaciente: createNotificacaoPacienteRepository(prisma),
     saudePaciente: createSaudePacienteRepository(prisma),
     planosPacienteApp: createPacientePlanoRepository(prisma),
   };

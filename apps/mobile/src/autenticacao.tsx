@@ -14,12 +14,15 @@ import {
   apiLogout,
   apiPerfil,
   apiRefresh,
+  apiRemoverDispositivo,
   ErroApi,
 } from "./api";
 import {
   gravarSessaoSalva,
   lerSessaoSalva,
+  lerTokenPushGuardado,
   limparSessaoSalva,
+  limparTokenPushGuardado,
   montarSessaoSalva,
   type SessaoSalva,
 } from "./sessao";
@@ -162,6 +165,19 @@ export function ProvedorAutenticacao({ children }: { children: ReactNode }) {
 
   const sair = useCallback(async () => {
     const sessao = sessaoRef.current;
+    // Desliga os avisos deste aparelho antes de encerrar a sessão
+    // (pacote 10): push de uma conta nunca continua num aparelho
+    // deslogado. Melhor esforço — falha de rede não impede sair, e
+    // registrar de novo em outra conta muda o registro de conta.
+    const tokenPush = await lerTokenPushGuardado();
+    if (sessao?.accessToken && tokenPush) {
+      try {
+        await apiRemoverDispositivo(sessao.accessToken, tokenPush);
+      } catch {
+        // Segue saindo; o registro muda de conta no próximo ativar.
+      }
+    }
+    await limparTokenPushGuardado();
     await apiLogout(sessao?.accessToken, sessao?.refreshToken);
     await encerrarLocal();
   }, [encerrarLocal]);

@@ -18,6 +18,7 @@ export * from "./domain/diario/index.js";
 export * from "./domain/metas/index.js";
 export * from "./domain/consultas-paciente/index.js";
 export * from "./domain/mensagens/index.js";
+export * from "./domain/notificacoes-paciente/index.js";
 export * from "./domain/saude/index.js";
 export * from "./domain/paciente-plano/index.js";
 

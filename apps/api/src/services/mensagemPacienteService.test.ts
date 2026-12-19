@@ -95,6 +95,13 @@ function serviceCom(
     notificacoes?: {
       criar: (input: NotificationCreateInput) => Promise<void>;
     };
+    avisarPaciente?: (input: {
+      contaPacienteId: string;
+      tipo: "mensagens";
+      titulo: string;
+      corpo: string;
+      chave: string;
+    }) => Promise<unknown>;
   } = {},
 ) {
   return createMensagemPacienteService({
@@ -109,6 +116,8 @@ function serviceCom(
     } as unknown as PatientRepository,
     mensagens,
     contasPaciente: {
+      findByPacienteId: async (pacienteId: string) =>
+        pacienteId === PACIENTE ? { id: CONTA, revogadoEm: null } : null,
       findSessaoValidaById: async (id: string) =>
         id === SESSAO_PACIENTE
           ? {
@@ -126,6 +135,7 @@ function serviceCom(
     } as unknown as ContaPacienteRepository,
     audit: opcoes.audit,
     notificacoes: opcoes.notificacoes,
+    avisarPaciente: opcoes.avisarPaciente,
     agora: () => AGORA,
   });
 }
@@ -201,6 +211,46 @@ describe("mensagens na ficha (nutricionista)", () => {
     const registro = audit.record.mock.calls[0]?.[0];
     expect(registro?.acao).toBe("MENSAGEM_PACIENTE_ENVIADA");
     expect(registro?.detalhes).not.toContain("Pode trocar sim");
+  });
+
+  it("resposta da nutricionista avisa o paciente no aplicativo, sem o texto (pacote 10)", async () => {
+    const avisarPaciente = vi.fn<
+      (input: {
+        contaPacienteId: string;
+        tipo: "mensagens";
+        titulo: string;
+        corpo: string;
+        chave: string;
+      }) => Promise<{ enviados: number }>
+    >(async () => ({ enviados: 1 }));
+    const service = serviceCom(mensagensMock(), { avisarPaciente });
+    const result = await service.responderNaFicha(SESSAO_WEB, PACIENTE, {
+      texto: "Pode trocar sim, Maria.",
+    });
+    expect(result.success).toBe(true);
+    expect(avisarPaciente).toHaveBeenCalledTimes(1);
+    const aviso = avisarPaciente.mock.calls[0]?.[0];
+    expect(aviso).toMatchObject({
+      contaPacienteId: CONTA,
+      tipo: "mensagens",
+      titulo: "Mensagem nova",
+    });
+    expect(aviso?.chave).toMatch(/^mensagens:msg-nova-/);
+    expect(JSON.stringify(aviso)).not.toContain("Pode trocar sim");
+  });
+
+  it("falha do aviso ao paciente não quebra a resposta gravada", async () => {
+    const service = serviceCom(mensagensMock(), {
+      avisarPaciente: async () => {
+        throw new Error("push fora do ar");
+      },
+    });
+    const result = await service.responderNaFicha(SESSAO_WEB, PACIENTE, {
+      texto: "Pode trocar sim, Maria.",
+    });
+    expect(result.success).toBe(true);
+    if (!result.success) return;
+    expect(result.data.mensagens).toHaveLength(1);
   });
 });
 
