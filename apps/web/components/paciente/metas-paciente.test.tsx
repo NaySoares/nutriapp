@@ -36,6 +36,7 @@ function ficha(overrides: Partial<MetasFichaResponse> = {}): MetasFichaResponse 
       orientacao: item.orientacao,
       tipo: item.tipo,
       frequencia: item.frequencia,
+      fonte: item.fonte,
       unidade: item.unidade,
       alvoPadrao: item.alvoPadrao,
       faixaPadrao: item.faixaPadrao,
@@ -123,6 +124,7 @@ describe("aba de metas na ficha", () => {
       descricao: item.descricao,
       tipo: item.tipo,
       frequencia: item.frequencia,
+      fonte: item.fonte,
       unidade: item.unidade,
       alvoValor: item.alvoPadrao,
       alvoMin: item.faixaPadrao?.min ?? null,
@@ -137,6 +139,7 @@ describe("aba de metas na ficha", () => {
         valorAtual: null,
         percentual: 0,
         registro: null,
+        diario: null,
         consulta: null,
       },
     }));
@@ -149,6 +152,9 @@ describe("aba de metas na ficha", () => {
       screen.getAllByText(/Conjunto no limite de 6 metas/).length,
     ).toBeGreaterThan(0);
     expect(screen.getAllByText("Ainda não anotou hoje")).toHaveLength(6);
+    expect(
+      screen.getAllByText(/automática do diário — sem registro hoje/),
+    ).toHaveLength(2);
   });
 
   it("erro ao carregar mostra tentar de novo", async () => {

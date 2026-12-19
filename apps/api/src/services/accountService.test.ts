@@ -53,7 +53,7 @@ async function montarService(overrides: {
     claimRestauracao: vi.fn(async () => 1),
     deletarConta: vi.fn(async () => undefined),
     restaurarConta: vi.fn(async () => undefined),
-    reiniciarConta: vi.fn(async () => ({ logoPathAnterior: "logos/x.png" })),
+    reiniciarConta: vi.fn(async () => ({ arquivosEnfileirados: 3 })),
   };
   const gateway = {
     configured: overrides.gatewayConfigured ?? true,
@@ -62,7 +62,6 @@ async function montarService(overrides: {
     }),
   };
   const sendAccountDeletedEmail = vi.fn(async () => undefined);
-  const storage = { remove: vi.fn(async () => undefined) };
   const service = createAccountService({
     sessions: {
       findSessionOwner: vi.fn(async () => OWNER_ID),
@@ -100,10 +99,9 @@ async function montarService(overrides: {
     conta: conta as never,
     gateway: gateway as never,
     audit: audit as never,
-    storage,
     sendAccountDeletedEmail,
   });
-  return { service, conta, gateway, audit, sendAccountDeletedEmail, storage };
+  return { service, conta, gateway, audit, sendAccountDeletedEmail };
 }
 
 describe("accountService.deletarConta", () => {
@@ -270,8 +268,8 @@ describe("accountService restauração", () => {
     );
   });
 
-  it("começar do zero limpa, apaga a logo e audita", async () => {
-    const { service, conta, storage, audit } = await montarService({
+  it("começar do zero limpa (arquivos enfileirados na transação) e audita", async () => {
+    const { service, conta, audit } = await montarService({
       deletadoEm: PASSADO,
     });
     const result = await service.confirmarRestauracao({
@@ -287,7 +285,6 @@ describe("accountService restauração", () => {
       expect.objectContaining({ nome: "Maria Nova" }),
       expect.objectContaining({ status: "cancelada" }),
     );
-    expect(storage.remove).toHaveBeenCalledWith("logos/x.png");
     expect(audit.record).toHaveBeenCalledWith(
       expect.objectContaining({ acao: "CONTA_REINICIADA" }),
     );

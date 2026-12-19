@@ -292,7 +292,7 @@ export async function apiResumoDiarioOpcional(
 
 /**
  * Resumo das metas reais (`GET /paciente/metas`), resiliente como o
- * do diário. Calorias/proteína seguem anotadas manualmente (pacote 6).
+ * do diário. Calorias/proteína já vêm somadas do diário pela API.
  */
 export async function apiResumoMetasOpcional(
   accessToken: string,
@@ -380,6 +380,61 @@ export async function apiDiarioExcluir(
     metodo: "DELETE",
     accessToken,
   });
+}
+
+export type ArquivoFotoEscolhido = {
+  uri: string;
+  nome: string;
+  mime: string;
+};
+
+/**
+ * Envia (ou troca) a foto da refeição em multipart, no mesmo formato
+ * do exame/documento. Tempo limite maior: foto em rede móvel demora.
+ */
+export async function apiDiarioEnviarFoto(
+  accessToken: string,
+  registroId: string,
+  arquivo: ArquivoFotoEscolhido,
+): Promise<RegistroDiarioResponse> {
+  const formulario = new FormData();
+  formulario.append("arquivo", {
+    uri: arquivo.uri,
+    name: arquivo.nome,
+    type: arquivo.mime,
+  } as unknown as Blob);
+  const dados = await chamar(`/paciente/diario/${registroId}/foto`, {
+    metodo: "POST",
+    accessToken,
+    formulario,
+    tempoLimiteMs: 60_000,
+  });
+  return validar(registroDiarioResponseSchema, dados);
+}
+
+export async function apiDiarioRemoverFoto(
+  accessToken: string,
+  registroId: string,
+): Promise<RegistroDiarioResponse> {
+  const dados = await chamar(`/paciente/diario/${registroId}/foto`, {
+    metodo: "DELETE",
+    accessToken,
+  });
+  return validar(registroDiarioResponseSchema, dados);
+}
+
+/**
+ * Fonte da foto para o componente de imagem: a rota é autenticada
+ * (Bearer), então a imagem leva o cabeçalho — nunca URL pública.
+ */
+export function fonteFotoDiario(
+  fotoUrl: string,
+  accessToken: string,
+): { uri: string; headers: { Authorization: string } } {
+  return {
+    uri: `${apiUrl}${fotoUrl}`,
+    headers: { Authorization: `Bearer ${accessToken}` },
+  };
 }
 
 export async function apiDiarioBuscarAlimentos(

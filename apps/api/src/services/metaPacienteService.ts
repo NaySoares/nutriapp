@@ -47,6 +47,13 @@ import { comDetalhesPersona, resolvePersonaOwner } from "./personaService.js";
  *
  * "Hoje" e o início da semana seguem o fuso e o primeiro dia da
  * semana das Configurações da nutricionista vinculada.
+ *
+ * Calorias e proteína são automáticas do diário (fechamento de
+ * 2026-12-19): o progresso é a soma do dia registrado, anotação
+ * manual nelas é recusada com explicação e anotação livre sem
+ * valores nutricionais não entra na soma (a tela declara quantos
+ * itens ficaram fora). Anotações manuais antigas dessas metas
+ * ficam no histórico, mas não mandam mais no progresso.
  */
 
 export type MetasResult<T> =
@@ -118,6 +125,12 @@ export function createMetaPacienteService({
     const consulta = temAutomatica
       ? await metas.consultasDoPaciente(pacienteId, hoje)
       : null;
+    const temDoDiario = conjunto.some(
+      (meta) => metaDoCatalogo(meta.codigo)?.fonte === "diario",
+    );
+    const totaisDiario = temDoDiario
+      ? await metas.totaisDiarioDoDia(pacienteId, hoje)
+      : null;
 
     return {
       dataReferencia: hoje,
@@ -131,6 +144,7 @@ export function createMetaPacienteService({
           descricao: catalogo.descricao,
           tipo: catalogo.tipo,
           frequencia: catalogo.frequencia,
+          fonte: catalogo.fonte,
           unidade: catalogo.unidade,
           alvoValor: meta.alvoValor,
           alvoMin: meta.alvoMin,
@@ -141,9 +155,28 @@ export function createMetaPacienteService({
           permiteNota: catalogo.permiteNota,
           rotuloMarcar: catalogo.rotuloMarcar,
           progresso: calcularProgressoMetaPaciente(
-            { tipo: catalogo.tipo, alvoValor: meta.alvoValor, alvoMin: meta.alvoMin, alvoMax: meta.alvoMax },
+            {
+              tipo: catalogo.tipo,
+              fonte: catalogo.fonte,
+              alvoValor: meta.alvoValor,
+              alvoMin: meta.alvoMin,
+              alvoMax: meta.alvoMax,
+            },
             registroPorMeta.get(meta.id) ?? null,
             catalogo.tipo === "automatica" ? consulta : null,
+            catalogo.fonte === "diario" && totaisDiario
+              ? {
+                  valor:
+                    meta.codigo === "proteina_minima"
+                      ? totaisDiario.proteinaG
+                      : totaisDiario.energiaKcal,
+                  registros: totaisDiario.registros,
+                  itensSemDados:
+                    meta.codigo === "proteina_minima"
+                      ? totaisDiario.itensSemProteina
+                      : totaisDiario.itensSemEnergia,
+                }
+              : null,
           ),
         };
       }),
@@ -168,6 +201,7 @@ export function createMetaPacienteService({
         orientacao: item.orientacao,
         tipo: item.tipo,
         frequencia: item.frequencia,
+        fonte: item.fonte,
         unidade: item.unidade,
         alvoPadrao: item.alvoPadrao,
         faixaPadrao: item.faixaPadrao,
@@ -410,6 +444,14 @@ export function createMetaPacienteService({
       );
       if (!meta) return { success: false, reason: "META_NOT_FOUND" };
       const catalogo = metaDoCatalogo(meta.codigo)!;
+      if (catalogo.fonte === "diario") {
+        return {
+          success: false,
+          reason: "INVALID_INPUT",
+          mensagem:
+            "Esta meta vem do seu diário automaticamente — para ajustar, edite o registro da refeição no diário.",
+        };
+      }
       if (catalogo.tipo === "automatica") {
         return {
           success: false,

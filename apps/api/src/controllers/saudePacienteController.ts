@@ -284,12 +284,26 @@ export function createSaudePacienteController(service: SaudePacienteService) {
           reply,
         );
       }
-      const result = await service.excluirDocumento(
-        requirePacienteSession(request),
-        documentoId.data,
-      );
-      if (!result.success) return sendErrorReply(result, reply);
-      return reply.send({ status: "ok" });
+      try {
+        const result = await service.excluirDocumento(
+          requirePacienteSession(request),
+          documentoId.data,
+        );
+        if (!result.success) return sendErrorReply(result, reply);
+        return reply.send({ status: "ok" });
+      } catch (error) {
+        // O objeto sai antes da linha: se o armazenamento falhar, o
+        // documento continua lá e o paciente tenta de novo.
+        request.log.error(
+          { err: error },
+          "Falha ao excluir documento do paciente no armazenamento",
+        );
+        return reply.status(502).send({
+          codigo: "ARMAZENAMENTO_INDISPONIVEL",
+          mensagem:
+            "Não conseguimos excluir seu documento agora. Tente de novo daqui a pouco — se continuar, fale com sua nutricionista pelo canal que vocês já usam.",
+        });
+      }
     },
   };
 }

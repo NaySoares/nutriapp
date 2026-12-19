@@ -9,11 +9,13 @@ import { DOCUMENTO_PACIENTE_MAX_BYTES } from "@salgaapp/shared";
 
 /**
  * Armazenamento dos exames/documentos do paciente (pacote 7): mesmo
- * padrão da logo (profileService) — bucket privado existente
- * (`S3_BUCKET`), chave com prefixo próprio
- * (`documentos-paciente/<pacienteId>/<uuid>.<ext>`), validação pelo
- * conteúdo (magic bytes), timeout por operação e download só pela
- * API autenticada, nunca por URL pública.
+ * padrão da logo (profileService), mas em bucket privado PRÓPRIO de
+ * arquivos de paciente (`S3_BUCKET_PACIENTES`, separado do bucket
+ * de logos `S3_BUCKET` — exame de paciente não mora junto de logo;
+ * fotos de refeição do diário usam o mesmo bucket), chave com
+ * prefixo próprio (`documentos-paciente/<pacienteId>/<uuid>.<ext>`),
+ * validação pelo conteúdo (magic bytes), timeout por operação e
+ * download só pela API autenticada, nunca por URL pública.
  *
  * Formatos aceitos: PDF, JPEG e PNG (foto do exame ou PDF do
  * laboratório), até 5 MB — o teto do multipart da API. Sem o bucket
@@ -80,10 +82,10 @@ export function createS3DocumentoPacienteStorage(
   }),
 ): DocumentoPacienteStorage {
   const bucket = () => {
-    const value = process.env.S3_BUCKET;
+    const value = process.env.S3_BUCKET_PACIENTES;
     if (!value) {
       throw new Error(
-        "S3_BUCKET não configurado para o envio de documentos do paciente.",
+        "S3_BUCKET_PACIENTES não configurado para o envio de documentos do paciente.",
       );
     }
     return value;
@@ -152,14 +154,15 @@ export function createS3DocumentoPacienteStorage(
     },
 
     async remove(arquivoChave) {
-      try {
-        await client.send(
-          new DeleteObjectCommand({ Bucket: bucket(), Key: arquivoChave }),
-          { abortSignal: AbortSignal.timeout(S3_TIMEOUT_MS) },
-        );
-      } catch {
-        // Remoção do objeto é best-effort: a linha já foi apagada.
-      }
+      // Lança em falha de propósito: quem chama decide se é
+      // best-effort (limpeza após upload que não gravou) ou se a
+      // linha precisa ficar para tentar de novo (excluir documento,
+      // fila de exclusão da retenção). Engolir o erro aqui deixava
+      // objeto órfão sem nenhum registro.
+      await client.send(
+        new DeleteObjectCommand({ Bucket: bucket(), Key: arquivoChave }),
+        { abortSignal: AbortSignal.timeout(S3_TIMEOUT_MS) },
+      );
     },
   };
 }

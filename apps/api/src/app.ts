@@ -84,6 +84,7 @@ import { createNotificacaoPacienteController } from "./controllers/notificacaoPa
 import { createNotificacaoPacienteService } from "./services/notificacaoPacienteService.js";
 import { createSaudePacienteController } from "./controllers/saudePacienteController.js";
 import { createSaudePacienteService } from "./services/saudePacienteService.js";
+import { createS3DocumentoPacienteStorage } from "./services/documentoPacienteStorage.js";
 import { createPacientePlanoController } from "./controllers/pacientePlanoController.js";
 import { createPacientePlanoService } from "./services/pacientePlanoService.js";
 
@@ -96,10 +97,17 @@ export type BuildAppOptions = {
   notificationScheduler?: { enabled?: boolean; intervalMs?: number };
   /**
    * Armazenamento dos documentos do paciente (pacote 7). Sem a
-   * opção, vale o S3 privado existente; os testes injetam um falso
-   * em memória para exercitar upload/download sem bucket real.
+   * opção, vale o bucket privado de arquivos de paciente
+   * (`S3_BUCKET_PACIENTES`); os testes injetam um falso em memória
+   * para exercitar upload/download sem bucket real.
    */
   documentoPacienteStorage?: import("./services/documentoPacienteStorage.js").DocumentoPacienteStorage;
+  /**
+   * Armazenamento da foto da refeição (fechamento do aplicativo).
+   * Sem a opção, vale o bucket privado de arquivos de paciente
+   * (`S3_BUCKET_PACIENTES`); os testes injetam um falso em memória.
+   */
+  fotoRefeicaoStorage?: import("./services/fotoRefeicaoStorage.js").FotoRefeicaoStorage;
 };
 
 const defaultAuthEmailSenders: AuthEmailSenders = {
@@ -374,7 +382,6 @@ export async function buildApp(
     conta: repositories.conta,
     gateway: asaasGateway,
     audit: auditService,
-    storage: logoStorage,
     sendAccountDeletedEmail,
   });
   const account = createAccountController(accountService);
@@ -444,6 +451,8 @@ export async function buildApp(
   // peso/medidas/bem-estar e exames/documentos no aplicativo,
   // leitura e download na ficha. Atendimento pausado não bloqueia a
   // saúde (é do paciente, como diário e metas).
+  const documentoPacienteStorage =
+    options.documentoPacienteStorage ?? createS3DocumentoPacienteStorage();
   const saudePaciente = createSaudePacienteController(
     createSaudePacienteService({
       sessions: repositories.sessions,
@@ -452,9 +461,7 @@ export async function buildApp(
       contasPaciente: repositories.contasPaciente,
       nutritionists: repositories.nutritionists,
       audit: auditService,
-      ...(options.documentoPacienteStorage
-        ? { storage: options.documentoPacienteStorage }
-        : {}),
+      storage: documentoPacienteStorage,
     }),
   );
 
@@ -469,6 +476,9 @@ export async function buildApp(
     patients: repositories.patients,
     nutritionists: repositories.nutritionists,
     audit: auditService,
+    ...(options.fotoRefeicaoStorage
+      ? { fotoStorage: options.fotoRefeicaoStorage }
+      : {}),
   }));
 
   // Consultas do paciente (pacote 8): histórico, horários livres do
@@ -599,7 +609,10 @@ export async function buildApp(
     const retencaoScheduler = createRetencaoScheduler(
       createRetencaoService({
         retencao: repositories.retencao,
-        storage: logoStorage,
+        // Drenagem da fila de exclusão de arquivos por origem:
+        // logo sai do bucket de logos, exame/foto do bucket de
+        // arquivos de paciente.
+        storages: { logo: logoStorage, paciente: documentoPacienteStorage },
         logger: app.log,
       }),
       { log: app.log },
@@ -738,6 +751,10 @@ export async function buildApp(
     // Diário alimentar do paciente, lido na ficha (somente leitura).
     privateApp.get("/patients/:id/diario", diario.diaNaFicha);
     privateApp.get("/patients/:id/diario/calendario", diario.calendarioNaFicha);
+    privateApp.get(
+      "/patients/:id/diario/:registroId/foto",
+      diario.baixarFotoNaFicha,
+    );
     // Metas do paciente (pacote 6): catálogo + conjunto na ficha.
     privateApp.get("/patients/:id/metas", metasPaciente.getFicha);
     privateApp.put("/patients/:id/metas", metasPaciente.salvarConjunto);
@@ -868,6 +885,10 @@ export async function buildApp(
     pacienteApp.post("/paciente/diario", diario.criarRegistro);
     pacienteApp.patch("/paciente/diario/:id", diario.atualizarRegistro);
     pacienteApp.delete("/paciente/diario/:id", diario.excluirRegistro);
+    // Foto da refeição: enviar/trocar, remover e baixar (autenticado).
+    pacienteApp.post("/paciente/diario/:id/foto", diario.enviarFoto);
+    pacienteApp.delete("/paciente/diario/:id/foto", diario.removerFoto);
+    pacienteApp.get("/paciente/diario/:id/foto", diario.baixarFotoDoPaciente);
     pacienteApp.get("/paciente/diario/alimentos", diario.buscarAlimentos);
     pacienteApp.get("/paciente/diario/atalhos-plano", diario.atalhosDoPlano);
     // Metas do dia (pacote 6): sem guard de permissão — atendimento

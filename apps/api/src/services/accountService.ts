@@ -14,7 +14,6 @@ import {
   estadoAssinaturaAoRestaurar,
   somenteLeituraRestaurada,
 } from "./contaEstadoAssinatura.js";
-import type { LogoStorage } from "./profileService.js";
 import { prazoRestauracaoVencido } from "./retencaoService.js";
 
 /**
@@ -63,8 +62,6 @@ type AccountServiceDependencies = {
   conta: ContaRepository;
   gateway: AsaasGateway;
   audit?: AuditRecorder;
-  /** Logo no S3 (começar do zero apaga o objeto, best-effort). */
-  storage?: Pick<LogoStorage, "remove">;
   /** E-mail de encerramento injetável (testes usam fake). */
   sendAccountDeletedEmail?: (email: AccountDeletedEmail) => Promise<void>;
 };
@@ -76,7 +73,6 @@ export function createAccountService({
   conta,
   gateway,
   audit,
-  storage,
   sendAccountDeletedEmail,
 }: AccountServiceDependencies) {
   /**
@@ -419,19 +415,10 @@ export function createAccountService({
       }
 
       const estado = estadoAssinaturaAoReiniciar(assinatura);
-      const { logoPathAnterior } = await conta.reiniciarConta(
-        row.id,
-        { nome: input.nome, senhaHash },
-        estado,
-      );
-      if (logoPathAnterior && storage) {
-        // Best-effort: a coluna já foi limpa na transação.
-        try {
-          await storage.remove(logoPathAnterior);
-        } catch {
-          // Objeto órfão no bucket não desfaz a limpeza.
-        }
-      }
+      // Os arquivos do bucket (exames/fotos dos pacientes e logo)
+      // são enfileirados na transação do reiniciar; a rotina diária
+      // de retenção remove os objetos com nova tentativa.
+      await conta.reiniciarConta(row.id, { nome: input.nome, senhaHash }, estado);
       await audit?.record({
         nutricionistaId: row.id,
         acao: "CONTA_REINICIADA",

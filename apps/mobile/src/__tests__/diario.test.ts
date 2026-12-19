@@ -7,6 +7,7 @@ import {
   parseQuantidade,
   somarDiasISO,
   somarMesesISO,
+  validarArquivoFoto,
 } from "../diario";
 import {
   gramasDoRascunho,
@@ -161,9 +162,29 @@ describe("diário — rascunho do item", () => {
 });
 
 describe("diário — textos", () => {
-  it("convida a registrar também fora do plano, sem prometer foto", () => {
+  it("convida a registrar também fora do plano e oferece a foto opcional", () => {
     expect(textosDiario.subtitulo).toContain("fora do plano");
-    expect(JSON.stringify(textosDiario)).not.toMatch(/foto/i);
+    expect(textosDiario.form.foto).toContain("opcional");
+    expect(textosDiario.form.fotoDescricao).toContain("só vocês dois veem");
     expect(textosInicio.resumo.abrirDiario).toBe("Abrir meu diário");
+  });
+
+  it("foto escolhida: JPEG/PNG até 5 MB, com motivo acolhedor", () => {
+    expect(
+      validarArquivoFoto({ nome: "almoco.jpg", mime: "image/jpeg", tamanhoBytes: 1024 }),
+    ).toBeNull();
+    expect(
+      validarArquivoFoto({ nome: "almoco.png", mime: "image/png", tamanhoBytes: null }),
+    ).toBeNull();
+    expect(
+      validarArquivoFoto({ nome: "exame.pdf", mime: "application/pdf", tamanhoBytes: 1024 }),
+    ).toMatch(/JPEG ou PNG/);
+    expect(
+      validarArquivoFoto({
+        nome: "almoco.jpg",
+        mime: "image/jpeg",
+        tamanhoBytes: 6 * 1024 * 1024,
+      }),
+    ).toMatch(/5 MB/);
   });
 });

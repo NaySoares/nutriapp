@@ -291,6 +291,23 @@ export function createDiarioRepository(db: Db) {
     },
 
     /**
+     * Grava (ou limpa, com null) a chave da foto da refeição. A posse
+     * do registro é conferida no serviço antes; aqui só a coluna muda
+     * — itens e snapshot ficam intactos.
+     */
+    async atualizarFotoChave(
+      registroId: string,
+      fotoChave: string | null,
+    ): Promise<RegistroDiarioRow> {
+      const row = await db.registroDiario.update({
+        where: { id: registroId },
+        data: { fotoChave },
+        select: registroSelect,
+      });
+      return toRow(row);
+    },
+
+    /**
      * Busca livre na base: só alimentos ativos, nome sem acento como
      * no catálogo da web. Nutrientes nulos são preservados (a busca
      * da web converte para zero; no diário, ausente não vira zero).

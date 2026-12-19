@@ -154,7 +154,8 @@ reais. Por grupo:
 | Aplicação | `APP_URL`, `NEXT_PUBLIC_APP_URL`, `SALGAAPP_DOMAIN`, `NODE_ENV`, `PORT`, `HOST` | `APP_URL` é a base dos links dos e-mails; em produção, `https://<domínio>` |
 | Seeds | `ALLOW_SEED`, `SEED_DEMO_PASSWORD`, `SEED_ADMIN_PASSWORD` | Só desenvolvimento/teste; ver seção de seeds |
 | E-mail (SES) | `SES_REGION`, `SES_FROM`, `EMAIL_SUPORTE`, `NEXT_PUBLIC_EMAIL_SUPORTE` | Sem `SES_FROM`, nenhum e-mail é enviado. Suporte padrão: `suporte@axioslab.com.br`; manter os dois `*_SUPORTE` iguais |
-| Logo (S3) | `S3_BUCKET`, `AWS_REGION`, `AWS_DEFAULT_REGION`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `BACKUP_BUCKET` | Bucket privado; o banco guarda só a chave (`logo_path`) e a API serve a imagem. Em produção, IAM Role no lugar das chaves |
+| Arquivos (S3) | `S3_BUCKET`, `S3_BUCKET_PACIENTES`, `AWS_REGION`, `AWS_DEFAULT_REGION`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `BACKUP_BUCKET` | Buckets privados separados: logos em `S3_BUCKET`, arquivos de paciente (exames/documentos e fotos de refeição) em `S3_BUCKET_PACIENTES`; o banco guarda só a chave e a API serve o arquivo autenticado. Em produção, IAM Role no lugar das chaves |
+| Arquivos (S3) | `S3_BUCKET` (logos), `S3_BUCKET_PACIENTES` (exames/fotos de paciente), `AWS_REGION`, `AWS_DEFAULT_REGION`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `BACKUP_BUCKET` | Buckets privados separados; o banco guarda só a chave e a API serve o arquivo autenticado. Em produção, IAM Role no lugar das chaves |
 | Assinatura (Asaas) | `ASAAS_API_KEY`, `ASAAS_API_URL`, `ASAAS_WEBHOOK_TOKEN` | Sem `ASAAS_API_KEY`, a aba Plano mostra "A cobrança ainda não foi configurada" e nada é cobrado |
 | Outros | `USDA_API_KEY` | Reservada para fallback futuro de alimentos fora da TACO; nenhum código lê a chave ainda |
 
@@ -203,6 +204,18 @@ os merges são manuais.
   (`S3_BUCKET`, região em `AWS_REGION`) e proxy pela API
   (`GET /me/logo`). Sem bucket configurado, o upload falha com erro
   genérico e detalhe só no log do servidor.
+- **Arquivos de paciente**: exames/documentos e fotos de refeição do
+  aplicativo vão para bucket privado próprio (`S3_BUCKET_PACIENTES`,
+  separado do bucket de logos) e só são servidos pela API autenticada
+  (paciente dono ou nutricionista vinculada) — nunca URL pública.
+  Sem o bucket configurado, o envio responde indisponível e nada é
+  gravado.
+- **Arquivos de paciente**: exames/documentos do aplicativo (e fotos
+  de refeição) vivem em bucket privado próprio
+  (`S3_BUCKET_PACIENTES`), separado do bucket de logos, com download
+  só pela API autenticada. Apagar a conta (retenção ou começar do
+  zero) enfileira as chaves em `arquivos_pendentes_exclusao` e a
+  rotina diária de retenção remove os objetos de cada bucket.
 - **Asaas**: assinatura única de R$ 35/mês, cartão ou Pix comum por
   ciclo (QR de cada mês; Pix Automático não é usado). Teste primeiro
   no sandbox: só a chave do ambiente de testes em `ASAAS_API_KEY` —

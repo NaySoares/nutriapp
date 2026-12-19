@@ -13,10 +13,11 @@ import { DiarioPacienteTab } from "./diario-paciente";
 configure({ asyncUtilTimeout: 5000 });
 
 const { apiMock } = vi.hoisted(() => ({
-  apiMock: { apiRequest: vi.fn() },
+  apiMock: { apiRequest: vi.fn(), get: vi.fn() },
 }));
 
 vi.mock("../../lib/api", () => ({
+  api: { get: apiMock.get },
   apiRequest: apiMock.apiRequest,
   ApiError: class ApiError extends Error {},
 }));
@@ -42,7 +43,7 @@ function diaComRegistro() {
         horario: "12:30",
         observacao: "Comi fora de casa",
         sintomas: "Azia leve",
-        fotoUrl: null,
+        fotoUrl: null as string | null,
         itens: [
           {
             id: ITEM_ID,
@@ -79,6 +80,7 @@ function diaComRegistro() {
 
 beforeEach(() => {
   apiMock.apiRequest.mockReset();
+  apiMock.get.mockReset();
 });
 
 describe("aba Diário da ficha", () => {
@@ -105,6 +107,33 @@ describe("aba Diário da ficha", () => {
     expect(
       screen.queryByRole("button", { name: /registrar|editar|excluir/i }),
     ).not.toBeInTheDocument();
+  });
+
+  it("mostra a foto da refeição pela rota autenticada", async () => {
+    const dia = diaComRegistro();
+    dia.registros[0]!.fotoUrl = `/patients/${PACIENTE_ID}/diario/${REGISTRO_ID}/foto`;
+    apiMock.apiRequest.mockImplementation(async (path: string) => {
+      if (path.includes("/diario/calendario")) {
+        return { mes: hojeISO().slice(0, 7), dias: [] };
+      }
+      return dia;
+    });
+    apiMock.get.mockResolvedValue({
+      data: new Blob(["foto"], { type: "image/jpeg" }),
+    });
+    URL.createObjectURL = vi.fn(() => "blob:foto-refeicao");
+    URL.revokeObjectURL = vi.fn();
+
+    render(<DiarioPacienteTab pacienteId={PACIENTE_ID} />);
+
+    const imagem = await screen.findByAltText(
+      "Foto da refeição registrada pelo paciente",
+    );
+    expect(imagem).toHaveAttribute("src", "blob:foto-refeicao");
+    expect(apiMock.get).toHaveBeenCalledWith(
+      `/patients/${PACIENTE_ID}/diario/${REGISTRO_ID}/foto`,
+      { responseType: "blob" },
+    );
   });
 
   it("dia vazio orienta liberar o acesso na aba Resumo", async () => {
