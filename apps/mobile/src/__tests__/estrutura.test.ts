@@ -45,6 +45,17 @@ describe("perfis de build (eas.json)", () => {
   });
 });
 
+describe("sessão segura e contratos", () => {
+  it("plugin do armazenamento seguro está declarado", () => {
+    expect(appJson.expo.plugins).toContain("expo-secure-store");
+    expect(packageJson.dependencies).toHaveProperty("expo-secure-store");
+  });
+
+  it("usa os contratos do shared do monorepo", () => {
+    expect(packageJson.dependencies).toHaveProperty("@salgaapp/shared");
+  });
+});
+
 describe("pacote no monorepo", () => {
   it("entrada é o expo-router e os scripts do CI existem", () => {
     expect(packageJson.main).toBe("expo-router/entry");

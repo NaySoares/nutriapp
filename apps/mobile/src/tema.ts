@@ -24,6 +24,14 @@ export const tema = {
     borda: "#dbe5dd",
     /** Texto sobre a cor primária (ex.: dentro de um botão verde). */
     sobrePrimaria: "#ffffff",
+    /** Erro de formulário ou de acesso (texto e contorno). */
+    erro: "#b3261e",
+    /** Fundo suave do aviso de erro. */
+    erroFundo: "#fbeae8",
+    /** Fundo suave do aviso de atendimento pausado/encerrado. */
+    avisoFundo: "#fdf3e0",
+    /** Texto do aviso de atendimento pausado/encerrado. */
+    avisoTexto: "#6b4e12",
   },
   espacamentos: {
     pequeno: 8,

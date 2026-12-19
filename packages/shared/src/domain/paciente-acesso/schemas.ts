@@ -85,6 +85,50 @@ export type PendenciasPacienteApp = z.infer<
   typeof pendenciasPacienteAppSchema
 >;
 
+/**
+ * Estado do atendimento visto pelo paciente (fundação mobile,
+ * pacote 3 — vínculo e permissões; decisão do usuário em
+ * 2026-12-19, ver docs/decisoes.md). Derivado na leitura a partir da
+ * conta da nutricionista vinculada, sem expor motivo financeiro:
+ *
+ * - `ativo`: atendimento normal (inclusive nos 7 dias de carência de
+ *   um atraso dela — para o paciente nada muda).
+ * - `pausado`: a nutricionista está somente-leitura; o paciente
+ *   continua com diário, plano e histórico e com as consultas já
+ *   marcadas, mas não marca consulta nova nem envia mensagem nova.
+ *   O aplicativo mostra só o aviso acolhedor de atendimento pausado.
+ * - `encerrado`: a conta da nutricionista foi deletada; o acesso do
+ *   paciente ao atendimento termina e resta o caminho de resgate dos
+ *   dados (LGPD) pelo suporte.
+ */
+export const ESTADOS_ATENDIMENTO_PACIENTE_APP = [
+  "ativo",
+  "pausado",
+  "encerrado",
+] as const;
+export const estadoAtendimentoPacienteAppSchema = z.enum(
+  ESTADOS_ATENDIMENTO_PACIENTE_APP,
+);
+export type EstadoAtendimentoPacienteApp = z.infer<
+  typeof estadoAtendimentoPacienteAppSchema
+>;
+
+export const atendimentoPacienteAppSchema = z.object({
+  estado: estadoAtendimentoPacienteAppSchema,
+  /** Diário, plano e histórico continuam disponíveis. */
+  podeUsarDiarioPlanoHistorico: z.boolean(),
+  /** Marcar uma consulta nova (as já marcadas são mantidas). */
+  podeMarcarConsulta: z.boolean(),
+  /** Enviar uma mensagem nova para a nutricionista. */
+  podeEnviarMensagem: z.boolean(),
+  /** Canal do resgate de dados (LGPD) e de dúvidas de acesso. */
+  suporteEmail: z.string().email(),
+});
+
+export type AtendimentoPacienteApp = z.infer<
+  typeof atendimentoPacienteAppSchema
+>;
+
 const pacienteAppResumoSchema = z.object({
   id: z.string().uuid(),
   nome: z.string(),
@@ -114,6 +158,7 @@ export const pacienteAppLoginResponseSchema = z.object({
   paciente: pacienteAppResumoSchema,
   nutricionista: nutricionistaVinculadaSchema,
   pendencias: pendenciasPacienteAppSchema,
+  atendimento: atendimentoPacienteAppSchema,
 });
 
 export type PacienteAppLoginResponse = z.infer<
@@ -134,6 +179,7 @@ export const pacienteAppRefreshResponseSchema = z.object({
   refreshToken: z.string().min(1),
   accessTokenExpiraEmSegundos: z.number().int().positive(),
   pendencias: pendenciasPacienteAppSchema,
+  atendimento: atendimentoPacienteAppSchema,
 });
 
 export type PacienteAppRefreshResponse = z.infer<
@@ -162,6 +208,7 @@ export const pacienteAppPerfilResponseSchema = z.object({
   paciente: pacienteAppResumoSchema,
   nutricionista: nutricionistaVinculadaSchema,
   pendencias: pendenciasPacienteAppSchema,
+  atendimento: atendimentoPacienteAppSchema,
 });
 
 export type PacienteAppPerfilResponse = z.infer<

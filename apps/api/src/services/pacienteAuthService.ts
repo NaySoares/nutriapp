@@ -21,7 +21,10 @@ import {
   sessionAbsoluteExpiry,
 } from "../sessionPolicy.js";
 import { createPacienteAccessToken } from "../sessionSecret.js";
+import { emailSuporte } from "../email.js";
+import { cobrancaAsaasConfigurada } from "./acessoAssinatura.js";
 import type { AuditRecorder } from "./auditService.js";
+import { atendimentoDaContaPaciente } from "./atendimentoPaciente.js";
 import {
   detalhesLoginFalha,
   tokenHash,
@@ -38,9 +41,17 @@ import {
  *
  * Erro de login é sempre genérico (anti-enumeração): e-mail sem
  * acesso liberado, senha errada, acesso revogado, paciente arquivado
- * e nutricionista bloqueada/deletada respondem igual, e e-mail
- * desconhecido paga o mesmo custo de argon2. Limite por IP fica na
- * rota; limite por conta (e-mail alvo) é o mesmo mecanismo da web.
+ * e nutricionista bloqueada respondem igual, e e-mail desconhecido
+ * paga o mesmo custo de argon2. Limite por IP fica na rota; limite
+ * por conta (e-mail alvo) é o mesmo mecanismo da web.
+ *
+ * Vínculo/permissões (pacote 3): login, refresh e perfil trazem o
+ * `atendimento` derivado da conta da nutricionista (ativo, pausado
+ * na somente-leitura dela, encerrado se a conta dela foi deletada —
+ * ver services/atendimentoPaciente.ts). Com a credencial correta e
+ * o atendimento encerrado, o login abre uma sessão limitada ao
+ * perfil mínimo e ao logout, para o aplicativo mostrar o aviso e o
+ * resgate LGPD; sem a credencial correta, continua o erro genérico.
  *
  * Não há troca de e-mail do paciente nesta PR: sessão aberta não é
  * prova de identidade para troca sensível — quando ela existir, segue
@@ -56,16 +67,24 @@ type Dependencies = {
   contasPaciente: ContaPacienteRepository;
   configuracoesSistema: SystemSettingsRepository;
   audit?: AuditRecorder;
+  /** Cobrança configurada (a somente-leitura dela só vale com ela). */
+  cobrancaConfigurada?: boolean;
+  /** Canal do resgate LGPD exibido no atendimento encerrado. */
+  suporteEmail?: string;
   /** Injetável para testes com relógio manual, como na web. */
   loginLimit?: AccountRateLimiter;
 };
 
+/**
+ * A credencial pode abrir sessão? Conta da nutricionista deletada
+ * pode: a sessão nasce limitada (atendimento encerrado, guard em
+ * middleware/pacienteAuth.ts) para o aviso e o resgate LGPD.
+ */
 function contaPodeEntrar(conta: ContaPacienteComVinculo): boolean {
   return (
     !conta.revogadoEm &&
     !conta.paciente.arquivadoEm &&
-    !conta.paciente.nutricionista.bloqueadoEm &&
-    !conta.paciente.nutricionista.deletadoEm
+    !conta.paciente.nutricionista.bloqueadoEm
   );
 }
 
@@ -73,8 +92,17 @@ export function createPacienteAuthService({
   contasPaciente,
   configuracoesSistema,
   audit,
+  cobrancaConfigurada = cobrancaAsaasConfigurada(),
+  suporteEmail = emailSuporte(),
   loginLimit = new AccountRateLimiter(LOGIN_ACCOUNT_LIMIT),
 }: Dependencies) {
+  function atendimento(conta: ContaPacienteComVinculo) {
+    return atendimentoDaContaPaciente(conta, {
+      cobrancaConfigurada,
+      suporteEmail,
+    });
+  }
+
   async function pendencias(
     conta: ContaPacienteComVinculo,
   ): Promise<PendenciasPacienteApp> {
@@ -170,6 +198,7 @@ export function createPacienteAuthService({
         ...(await criarSessao(conta)),
         ...resumo(conta),
         pendencias: await pendencias(conta),
+        atendimento: atendimento(conta),
       };
     },
 
@@ -207,6 +236,7 @@ export function createPacienteAuthService({
         refreshToken: novoRefreshToken,
         accessTokenExpiraEmSegundos: ACCESS_TTL_SECONDS,
         pendencias: await pendencias(sessao.contaPaciente),
+        atendimento: atendimento(sessao.contaPaciente),
       };
     },
 
@@ -247,6 +277,7 @@ export function createPacienteAuthService({
       return {
         ...resumo(sessao.contaPaciente),
         pendencias: await pendencias(sessao.contaPaciente),
+        atendimento: atendimento(sessao.contaPaciente),
       };
     },
 
@@ -269,6 +300,10 @@ export function createPacienteAuthService({
       const sessao = await contaDaSessao(sessionId);
       if (!sessao) return { success: false, reason: "UNAUTHORIZED" };
       const conta = sessao.contaPaciente;
+      // Atendimento encerrado: sessão limitada ao aviso/resgate.
+      if (conta.paciente.nutricionista.deletadoEm) {
+        return { success: false, reason: "UNAUTHORIZED" };
+      }
 
       const atualConfere = await argon2.verify(
         conta.senhaHash,
@@ -336,6 +371,9 @@ export function createPacienteAuthService({
       const sessao = await contaDaSessao(sessionId);
       if (!sessao) return { success: false, reason: "UNAUTHORIZED" };
       const conta = sessao.contaPaciente;
+      if (conta.paciente.nutricionista.deletadoEm) {
+        return { success: false, reason: "UNAUTHORIZED" };
+      }
 
       if (input.versaoTermo !== TERMO_VERSAO_ATUAL) {
         return {

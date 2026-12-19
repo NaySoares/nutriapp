@@ -33,6 +33,28 @@ const contaInclude = {
           prefixoNome: true,
           bloqueadoEm: true,
           deletadoEm: true,
+          // Vínculo/permissões (pacote 3): o estado do atendimento do
+          // paciente deriva da assinatura dela (ver
+          // services/atendimentoPaciente.ts) — mesmo recorte que a
+          // somente-leitura da web lê, incluindo a cobrança vencida
+          // mais antiga para a carência de 7 dias do atraso.
+          papel: true,
+          restauradaEm: true,
+          assinatura: {
+            select: {
+              status: true,
+              currentPeriodEnd: true,
+              trialFimEm: true,
+              cancelAtPeriodEnd: true,
+              atualizadoEm: true,
+              cobrancas: {
+                where: { status: "vencida" as const },
+                orderBy: { vencimento: "asc" as const },
+                take: 1,
+                select: { vencimento: true },
+              },
+            },
+          },
         },
       },
     },
@@ -60,6 +82,21 @@ export type ContaPacienteComVinculo = {
       prefixoNome: "dr" | "dra" | null;
       bloqueadoEm: Date | null;
       deletadoEm: Date | null;
+      /**
+       * Estado da assinatura dela para o atendimento do paciente.
+       * Opcionais no tipo para os fixtures antigos; o repositório
+       * sempre preenche (ver contaInclude).
+       */
+      papel?: "NUTRICIONISTA" | "ADMINISTRADOR";
+      restauradaEm?: Date | null;
+      assinatura?: {
+        status: "ativa" | "inadimplente" | "cancelada" | "teste" | "vip";
+        currentPeriodEnd: Date | null;
+        trialFimEm: Date | null;
+        cancelAtPeriodEnd: boolean;
+        atualizadoEm: Date;
+        cobrancas: Array<{ vencimento: Date }>;
+      } | null;
     };
   };
 };

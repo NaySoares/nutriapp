@@ -30,3 +30,77 @@ export const textosInicio = {
   ],
   rodape: "Feito para acompanhar você entre uma consulta e outra.",
 } as const;
+
+/**
+ * Textos do acesso (login, primeiro acesso e estado do atendimento).
+ * O aviso de pausa é acolhedor e não expõe motivo financeiro: para o
+ * paciente, o atendimento está pausado no aplicativo — diário, plano,
+ * histórico e consultas já marcadas continuam (decisão de 2026-12-19).
+ */
+export const textosAcesso = {
+  login: {
+    titulo: "Que bom ter você aqui",
+    descricao:
+      "Entre com o e-mail que sua nutricionista cadastrou para você e a senha que ela te passou. No primeiro acesso, você troca essa senha por uma só sua.",
+    rotuloEmail: "E-mail",
+    rotuloSenha: "Senha",
+    botaoEntrar: "Entrar",
+    entrando: "Entrando…",
+    mostrarSenha: "Mostrar",
+    ocultarSenha: "Ocultar",
+    emailInvalido: "Confira o e-mail: ele precisa ter o formato nome@exemplo.com.",
+    senhaVazia: "Informe sua senha para entrar.",
+    credenciaisInvalidas:
+      "E-mail ou senha não conferem. Confira os dados e tente de novo. Se você ainda não tem acesso ao aplicativo, peça à sua nutricionista para liberar na sua ficha.",
+    semConexao:
+      "Não conseguimos falar com o SalgaApp agora. Confira sua conexão e tente de novo daqui a pouco.",
+    erroGenerico:
+      "Algo não saiu como esperado ao entrar. Tente de novo daqui a pouco.",
+  },
+  trocarSenha: {
+    titulo: "Crie uma senha só sua",
+    descricao:
+      "A senha do primeiro acesso é temporária. Escolha uma senha nova, com pelo menos 8 caracteres, um número e um símbolo — é ela que você vai usar daqui em diante.",
+    rotuloAtual: "Senha atual (a temporária)",
+    rotuloNova: "Nova senha",
+    rotuloConfirmacao: "Repita a nova senha",
+    botao: "Salvar nova senha",
+    salvando: "Salvando…",
+    confirmacaoDiferente: "A repetição não confere com a nova senha.",
+    atualInvalida:
+      "A senha atual não confere. Confira a senha temporária que sua nutricionista te passou.",
+  },
+  consentimento: {
+    titulo: "Antes de começar",
+    descricao:
+      "Leia os termos de uso e privacidade do SalgaApp. Para usar o aplicativo, é preciso aceitar a versão vigente — o aceite fica registrado.",
+    botaoAceitar: "Li e aceito os termos",
+    aceitando: "Registrando…",
+    botaoSair: "Agora não, sair",
+  },
+  inicio: {
+    saudacao: (primeiroNome: string) => `Olá, ${primeiroNome}`,
+    acompanhamento: (nomeNutricionista: string) =>
+      `Você está em acompanhamento com ${nomeNutricionista}.`,
+    botaoSair: "Sair da conta",
+    saindo: "Saindo…",
+  },
+  pausado: {
+    titulo: "Atendimento pausado no aplicativo",
+    descricao:
+      "No momento, não é possível marcar uma consulta nova nem enviar uma mensagem nova por aqui. Você continua vendo seu plano, seu diário e seu histórico, e suas consultas já marcadas estão mantidas. Para qualquer necessidade, fale com sua nutricionista pelo canal que vocês já usam.",
+  },
+  encerrado: {
+    titulo: "Este atendimento foi encerrado",
+    descricao:
+      "O acesso ao seu acompanhamento pelo aplicativo foi encerrado. Se você quiser resgatar suas informações (seus dados do acompanhamento), fale com o suporte do SalgaApp pelo e-mail abaixo — é o seu direito, e a equipe te ajuda com isso.",
+    botaoSuporte: "Falar com o suporte",
+    botaoSair: "Sair da conta",
+  },
+  carregando: "Preparando seu aplicativo…",
+} as const;
+
+/** Primeiro nome para a saudação, sem inventar apelido. */
+export function primeiroNome(nomeCompleto: string): string {
+  return nomeCompleto.trim().split(/\s+/)[0] ?? nomeCompleto;
+}
