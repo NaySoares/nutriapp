@@ -4,8 +4,8 @@ Aplicativo do paciente em Expo/React Native, no mesmo monorepo do sistema
 web. Fundação pronta: base (navegação e tema), contas do paciente na API,
 login com vínculo e permissões (pacote 3), **início e plano
 alimentar** (pacote 4), o **diário alimentar** (pacote 5), as
-**metas do dia** (pacote 6) e, agora, **saúde e evolução**
-(pacote 7 — ver `docs/decisoes.md`): resumo do dia com os números
+**metas do dia** (pacote 6), **saúde e evolução** (pacote 7) e os
+**avisos** (pacote 10 — ver `docs/decisoes.md`): resumo do dia com os números
 reais do diário e das metas, plano atual com medidas caseiras e
 substituições, lista de compras marcável e planos anteriores em
 leitura, nas abas Início/Meu plano/Compras/Diário/Metas, e a tela
@@ -27,8 +27,8 @@ mensagem nova pausam, com aviso acolhedor sem motivo financeiro) e
 `encerrado` (conta dela deletada: aviso e resgate das informações pelo
 suporte). Na carência de 7 dias de um atraso dela, para o paciente nada
 muda — inclusive com o atendimento pausado, resumo, plano, lista de
-compras, diário e metas continuam liberados. Consultas e mensagens
-entram nos próximos pacotes, sobre esta fundação.
+compras, diário, metas e avisos continuam liberados. Consultas e
+mensagens entram nos próximos pacotes, sobre esta fundação.
 
 O **diário alimentar** registra cada refeição do dia: atalhos do plano
 vigente, busca livre na base de alimentos (inclusive fora do plano),
@@ -37,6 +37,18 @@ caseiras ou gramas, observação e sintomas, com histórico no calendário
 do mês. Atendimento pausado não bloqueia o diário. Foto da refeição
 ainda não é oferecida: o gancho existe na API (`fotoUrl` sempre nulo)
 e o upload entra com a infraestrutura de armazenamento privado.
+
+Os **avisos** (tela "Meus avisos" a partir do início) deixam o
+paciente ligar/desligar cada lembrete (consulta, refeição, metas,
+mensagens), escolher o horário de silêncio (padrão 22h–7h) e a hora
+dos lembretes diários. A permissão do sistema só é pedida ao tocar
+em "Ativar avisos neste aparelho"; o registro de push do Expo é
+guardado na API e os lembretes derivados (consulta na véspera e 2h
+antes, refeição sem almoço registrado, metas com meta ativa) saem
+pelo agendador da API respeitando preferências e silêncio. Gerar o
+registro exige o projeto do EAS (`extra.eas.projectId`), que nasce
+com as contas das lojas: até lá a tela diz isso com todas as letras
+e as preferências salvam do mesmo jeito.
 
 **Saúde e evolução** (pacote 7): o paciente anota peso, cintura, sono,
 disposição e sintomas do dia, vê o gráfico de evolução do peso (anotações
@@ -101,6 +113,10 @@ troque pelo IP da sua máquina na rede local (ex.:
   (`plano.tsx`), diário alimentar com calendário (`diario.tsx`),
   formulário de registro com atalhos/busca/anotação
   (`diario-formulario.tsx`) e metas do dia (`metas.tsx`).
+- `src/telas/notificacoes.tsx` — avisos: ativar neste aparelho,
+  interruptores por tipo, silêncio e hora dos lembretes.
+- `src/notificacoes.ts` — permissão e registro de push do Expo neste
+  aparelho; `src/notificacoes-regras.ts` — regras puras da tela.
 - `src/diario.ts` e `src/diario-rascunho.ts` — regras puras do diário
   (datas, grade do calendário, categoria pelo horário, rascunho do
   item e montagem do corpo enviado à API).

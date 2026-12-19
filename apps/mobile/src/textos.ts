@@ -49,6 +49,10 @@ export const textosInicio = {
     saudeDescricao:
       "Anote seu peso, suas medidas e como você se sentiu, veja sua evolução e envie seus exames para sua nutricionista.",
     verSaude: "Ver minha saúde",
+    avisosTitulo: "Meus avisos",
+    avisosDescricao:
+      "Escolha os lembretes que você quer receber e a hora em que ninguém deve chamar você.",
+    verAvisos: "Abrir meus avisos",
     carregando: "Preparando seu resumo…",
     erro: "Não conseguimos carregar seu resumo agora.",
     tentarDeNovo: "Tentar de novo",
@@ -430,4 +434,88 @@ export const textosSaude = {
     cancelar: "Cancelar",
     excluido: "Documento excluído.",
   },
+} as const;
+
+/**
+ * Textos dos avisos (pacote 10): o paciente escolhe o que quer
+ * receber e a hora em que ninguém deve chamá-lo. Linguagem de
+ * cuidado, sem cobrança: desligar é escolha dele, sem culpa, e o
+ * estado do aparelho é dito com todas as letras — inclusive quando
+ * o registro de push ainda depende da publicação nas lojas.
+ */
+export const textosNotificacoes = {
+  titulo: "Avisos",
+  descricao:
+    "Escolha os lembretes que ajudam você a cuidar do seu acompanhamento. Você pode mudar quando quiser — desligar um aviso não apaga nada do seu diário, das suas metas nem das suas consultas.",
+  carregando: "Carregando seus avisos…",
+  erroCarregar:
+    "Não conseguimos carregar seus avisos agora. Confira sua conexão e tente de novo.",
+  tentarDeNovo: "Tentar de novo",
+  voltar: "Voltar",
+  aparelho: {
+    titulo: "Avisos neste aparelho",
+    naoAtivado:
+      "Ative para receber os lembretes aqui. O aparelho vai pedir sua permissão — só depois dela algum aviso chega.",
+    botaoAtivar: "Ativar avisos neste aparelho",
+    ativando: "Ativando…",
+    registrado:
+      "Este aparelho já recebe seus avisos, do jeito que você escolher abaixo.",
+    botaoDesativar: "Desativar neste aparelho",
+    desativando: "Desativando…",
+    permissaoNegada:
+      "A permissão de avisos está desligada para o SalgaApp neste aparelho. Para receber, abra os ajustes do aparelho, encontre o SalgaApp e permita as notificações — suas escolhas abaixo ficam guardadas.",
+    semProjeto:
+      "Sua permissão está aceita e suas escolhas ficam guardadas. O envio para este aparelho começa quando o aplicativo estiver publicado nas lojas — até lá, nenhum aviso chega aqui, e está tudo bem deixar do seu jeito.",
+    indisponivel:
+      "Não conseguimos ativar os avisos neste aparelho agora. Tente de novo daqui a pouco; suas escolhas abaixo salvam do mesmo jeito.",
+    outrosAparelhos: (total: number) =>
+      total === 1
+        ? "Você tem 1 aparelho recebendo avisos."
+        : `Você tem ${total} aparelhos recebendo avisos.`,
+  },
+  tipos: {
+    titulo: "O que você quer receber",
+    descricao: "Um interruptor para cada tipo de lembrete.",
+    consulta: {
+      rotulo: "Lembrete de consulta",
+      descricao: "Na véspera, depois das 18h, e 2 horas antes da consulta.",
+    },
+    refeicao: {
+      rotulo: "Lembrete de refeição",
+      descricao:
+        "Na hora que você escolher, se o almoço do dia ainda não foi registrado no diário.",
+    },
+    metas: {
+      rotulo: "Lembrete de metas",
+      descricao: "Na hora que você escolher, para anotar as metas do dia.",
+    },
+    mensagens: {
+      rotulo: "Mensagem nova",
+      descricao: "Quando sua nutricionista enviar uma mensagem para você.",
+    },
+  },
+  silencio: {
+    titulo: "Horário de silêncio",
+    descricao:
+      "Nesse horário nenhum aviso chega — nem mensagem nova. A mensagem continua esperando você no aplicativo.",
+    rotuloAtivo: "Silenciar avisos nesse horário",
+    rotuloInicio: "Começa às",
+    rotuloFim: "Termina às",
+    inicioIgualFim:
+      "O silêncio precisa começar e terminar em horas diferentes.",
+  },
+  horarios: {
+    titulo: "Hora dos lembretes do dia",
+    descricao: "Vale para os dias em que o lembrete estiver ligado acima.",
+    rotuloRefeicao: "Lembrar da refeição às",
+    rotuloMetas: "Lembrar das metas às",
+    horarioInvalido: "Use o horário no formato HH:MM, como 19:00.",
+    dentroDoSilencio:
+      "Esse horário está dentro do seu silêncio, então o lembrete nunca chegaria. Escolha outra hora ou ajuste o silêncio.",
+  },
+  salvar: "Salvar minhas escolhas",
+  salvando: "Salvando…",
+  salvo: "Suas escolhas foram salvas.",
+  erroSalvar:
+    "Não conseguimos salvar agora. Confira sua conexão e tente de novo — suas escolhas continuam nesta tela.",
 } as const;

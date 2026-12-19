@@ -75,6 +75,8 @@ import { createDiarioController } from "./controllers/diarioController.js";
 import { createDiarioService } from "./services/diarioService.js";
 import { createMetaPacienteController } from "./controllers/metaPacienteController.js";
 import { createMetaPacienteService } from "./services/metaPacienteService.js";
+import { createNotificacaoPacienteController } from "./controllers/notificacaoPacienteController.js";
+import { createNotificacaoPacienteService } from "./services/notificacaoPacienteService.js";
 import { createSaudePacienteController } from "./controllers/saudePacienteController.js";
 import { createSaudePacienteService } from "./services/saudePacienteService.js";
 import { createPacientePlanoController } from "./controllers/pacientePlanoController.js";
@@ -475,6 +477,20 @@ export async function buildApp(
     }),
   );
 
+  // Notificações do paciente (pacote 10): preferências por tipo,
+  // horário de silêncio, registro do aparelho para push e lembretes
+  // derivados (consulta/refeição/metas) no agendador abaixo. O
+  // gancho `notificarPaciente` é o ponto que mensagens (pacote 9) e
+  // consultas do paciente (pacote 8) chamam ao gravar o fato.
+  const notificacaoPacienteService = createNotificacaoPacienteService({
+    notificacoes: repositories.notificacoesPaciente,
+    contasPaciente: repositories.contasPaciente,
+    log: app.log,
+  });
+  const notificacoesPaciente = createNotificacaoPacienteController(
+    notificacaoPacienteService,
+  );
+
   // Somente-leitura por assinatura (bloqueio sem pagar, decisão de
   // 2026-12-18): recusa mutações nas rotas privadas, libera leituras
   // e a allowlist (assinar, senha, deletar de novo). O bloqueio geral
@@ -508,8 +524,15 @@ export async function buildApp(
   if (options.notificationScheduler?.enabled) {
     const scheduler = createNotificationScheduler(
       {
-        rodarRegrasParaTodos: () =>
-          notificationService.rodarRegrasParaTodos(),
+        rodarRegrasParaTodos: async () => {
+          const resultado =
+            await notificationService.rodarRegrasParaTodos();
+          // Lembretes do paciente no aplicativo (pacote 10) no mesmo
+          // tick de 5 min: dedupe por chave única, silêncio e
+          // preferências decidem dentro do serviço.
+          await notificacaoPacienteService.rodarLembretesPaciente();
+          return resultado;
+        },
         // No mesmo tick: lembretes por e-mail e a varredura dos
         // e-mails de assinatura (fim de teste/tolerância e reenvio
         // de pendentes). A varredura nunca lança.
@@ -803,6 +826,25 @@ export async function buildApp(
     // Saúde e evolução (pacote 7): sem guard de permissão —
     // atendimento pausado não bloqueia anotar peso/bem-estar nem
     // enviar exame, só consulta nova/mensagem nova.
+    // Notificações (pacote 10): preferências + aparelho para push.
+    // Sem guard de permissão — atendimento pausado não bloqueia os
+    // avisos do paciente (consulta já marcada, refeição, metas).
+    pacienteApp.get(
+      "/paciente/notificacoes",
+      notificacoesPaciente.getPreferencias,
+    );
+    pacienteApp.put(
+      "/paciente/notificacoes/preferencias",
+      notificacoesPaciente.salvarPreferencias,
+    );
+    pacienteApp.post(
+      "/paciente/notificacoes/dispositivo",
+      notificacoesPaciente.registrarDispositivo,
+    );
+    pacienteApp.delete(
+      "/paciente/notificacoes/dispositivo",
+      notificacoesPaciente.removerDispositivo,
+    );
     pacienteApp.get("/paciente/saude", saudePaciente.listarDoPaciente);
     pacienteApp.put("/paciente/saude/registro", saudePaciente.registrar);
     pacienteApp.delete(
