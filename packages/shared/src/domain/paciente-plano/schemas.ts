@@ -259,9 +259,8 @@ export type PacienteInicioResponse = z.infer<
  *
  * São de propósito pequenos: falha de leitura ou dado de outro dia
  * vira "indisponível" no aplicativo, sem zero nem progresso
- * inventado. Calorias e proteína das metas do plano continuam com o
- * valor anotado manualmente pelo paciente (pacote 6); o total do
- * diário ainda não alimenta essas metas.
+ * inventado. Calorias e proteína das metas do plano são automáticas
+ * do diário (fechamento de 2026-12-19), somadas na API.
  */
 export const resumoDiarioPacienteSchema = z.object({
   data: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),

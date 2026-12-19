@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { FastifyInstance } from "fastify";
 import type { PrismaClient } from "@prisma/client";
-import { TERMO_VERSAO_ATUAL } from "@salgaapp/shared";
+import { TERMO_VERSAO_ATUAL, hojeNoFuso } from "@salgaapp/shared";
 import { buildApp } from "./app.js";
 import { createCsrfToken } from "./middleware/csrf.js";
 import {
@@ -36,6 +36,7 @@ let contas: Row[];
 let sessoesPaciente: Row[];
 let metas: Row[];
 let registros: Row[];
+let registrosDiario: Row[];
 let auditoria: Row[];
 let seq: number;
 
@@ -254,6 +255,7 @@ function prismaStub() {
     ]),
     metaPaciente: model(() => metas),
     registroMetaPaciente: model(() => registros),
+    registroDiario: model(() => registrosDiario),
     plano: model(() => [
       {
         id: "plano-1",
@@ -365,6 +367,7 @@ describe("rotas de metas do paciente", () => {
     ];
     metas = [];
     registros = [];
+    registrosDiario = [];
     auditoria = [];
     app = await buildApp(prismaStub(), {
       sendResetEmail: async () => undefined,
@@ -473,6 +476,86 @@ describe("rotas de metas do paciente", () => {
     expect(desfazer.json().metas[0].progresso.estado).toBe(
       "ainda_nao_anotado",
     );
+  });
+
+  it("aplicativo: calorias e proteína somam o diário e recusam anotação manual", async () => {
+    metas.push(
+      {
+        id: "00000000-0000-4000-8000-0000000000a8",
+        pacienteId: PACIENTE_A,
+        codigo: "calorias_faixa",
+        alvoValor: null,
+        alvoMin: 1800,
+        alvoMax: 2200,
+        observacao: null,
+        ordem: 2,
+        arquivadaEm: null,
+        criadoEm: new Date(),
+        atualizadoEm: new Date(),
+      },
+      {
+        id: "00000000-0000-4000-8000-0000000000a9",
+        pacienteId: PACIENTE_A,
+        codigo: "proteina_minima",
+        alvoValor: 80,
+        alvoMin: null,
+        alvoMax: null,
+        observacao: null,
+        ordem: 3,
+        arquivadaEm: null,
+        criadoEm: new Date(),
+        atualizadoEm: new Date(),
+      },
+    );
+    const hoje = hojeNoFuso("America/Belem", new Date());
+    registrosDiario.push({
+      id: "registro-diario-1",
+      pacienteId: PACIENTE_A,
+      data: new Date(`${hoje}T00:00:00.000Z`),
+      itens: [
+        { energiaKcal: 1200, proteinaG: 60 },
+        { energiaKcal: 750, proteinaG: 25 },
+        // Anotação livre sem dados: não entra na soma.
+        { energiaKcal: null, proteinaG: null },
+      ],
+    });
+    const headers = {
+      authorization: `Bearer ${createPacienteAccessToken(SESSAO_PACIENTE)}`,
+    };
+    const lista = await app.inject({
+      method: "GET",
+      url: "/paciente/metas",
+      headers,
+    });
+    expect(lista.statusCode).toBe(200);
+    const calorias = lista
+      .json()
+      .metas.find((m: { codigo: string }) => m.codigo === "calorias_faixa");
+    expect(calorias).toMatchObject({
+      fonte: "diario",
+      pedeValor: false,
+      progresso: {
+        estado: "alcancada",
+        valorAtual: 1950,
+        diario: { registros: 1, itensSemDados: 1 },
+      },
+    });
+    const proteina = lista
+      .json()
+      .metas.find((m: { codigo: string }) => m.codigo === "proteina_minima");
+    expect(proteina.progresso).toMatchObject({
+      estado: "alcancada",
+      valorAtual: 85,
+    });
+
+    const manual = await app.inject({
+      method: "PUT",
+      url: "/paciente/metas/00000000-0000-4000-8000-0000000000a8/registro",
+      headers,
+      payload: { valor: 2000 },
+    });
+    expect(manual.statusCode).toBe(400);
+    expect(manual.json().mensagem).toMatch(/diário/);
   });
 
   it("aplicativo: sem token é 401 e meta inexistente é 404", async () => {

@@ -7,10 +7,11 @@ import {
   type RegistroDiario,
   type RegistroDiarioInput,
 } from "@salgaapp/shared";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
+  Image,
   Modal,
   Pressable,
   StyleSheet,
@@ -23,8 +24,11 @@ import {
   apiDiarioCalendario,
   apiDiarioCriar,
   apiDiarioDia,
+  apiDiarioEnviarFoto,
   apiDiarioExcluir,
+  apiDiarioRemoverFoto,
   ehSessaoExpirada,
+  fonteFotoDiario,
   mensagemAmigavel,
 } from "../api";
 import { useAutenticacao } from "../autenticacao";
@@ -49,7 +53,7 @@ import {
 } from "../diario";
 import { tema } from "../tema";
 import { textosAcesso, textosDiario } from "../textos";
-import { FormularioDiario } from "./diario-formulario";
+import { FormularioDiario, type FotoFormularioDiario } from "./diario-formulario";
 
 /**
  * Diário alimentar do paciente (pacote 5): o dia em destaque (total e
@@ -69,7 +73,7 @@ export function TelaDiario({
   perfil: PacienteAppPerfilResponse;
   aoVoltar: () => void;
 }) {
-  const { tokenValido } = useAutenticacao();
+  const { accessToken, tokenValido } = useAutenticacao();
   const hoje = hojeISO();
   const [data, setData] = useState(hoje);
   const [dia, setDia] = useState<DiarioDiaResponse | null>(null);
@@ -80,6 +84,9 @@ export function TelaDiario({
     registro: RegistroDiario | null;
   } | null>(null);
   const [excluindo, setExcluindo] = useState<string | null>(null);
+  // Registro já salvo cuja foto falhou: salvar de novo atualiza o
+  // mesmo registro e tenta só a foto, sem duplicar a refeição.
+  const registroSalvoId = useRef<string | null>(null);
   const pausado = perfil.atendimento.estado === "pausado";
 
   const carregar = useCallback(
@@ -144,16 +151,47 @@ export function TelaDiario({
     setTentativa((atual) => atual + 1);
   }
 
-  async function salvar(input: RegistroDiarioInput) {
+  async function salvar(
+    input: RegistroDiarioInput,
+    foto: FotoFormularioDiario,
+  ) {
     const token = await tokenValido();
     if (!token) throw new Error(textosDiario.sessaoExpirou);
-    if (formulario?.registro) {
-      await apiDiarioAtualizar(token, formulario.registro.id, input);
+    const registroId =
+      formulario?.registro?.id ?? registroSalvoId.current ?? null;
+    let salvoId: string;
+    if (registroId) {
+      salvoId = (await apiDiarioAtualizar(token, registroId, input)).registro
+        .id;
     } else {
-      await apiDiarioCriar(token, input);
+      salvoId = (await apiDiarioCriar(token, input)).registro.id;
+      registroSalvoId.current = salvoId;
     }
+    try {
+      if (foto.arquivo) {
+        await apiDiarioEnviarFoto(token, salvoId, foto.arquivo);
+      } else if (foto.remover) {
+        await apiDiarioRemoverFoto(token, salvoId);
+      }
+    } catch (falha) {
+      // O registro está salvo; só a foto não foi. O formulário fica
+      // aberto e salvar de novo tenta a foto no mesmo registro.
+      if (ehSessaoExpirada(falha)) throw falha;
+      throw new Error(
+        `${textosDiario.form.fotoErroSalvar} ${mensagemAmigavel(falha, "")}`.trim(),
+      );
+    }
+    registroSalvoId.current = null;
     setFormulario(null);
     await carregar(data);
+  }
+
+  function fecharFormulario() {
+    const tinhaSalvo = registroSalvoId.current !== null;
+    registroSalvoId.current = null;
+    setFormulario(null);
+    // Fechou depois de salvar sem a foto: a lista mostra o registro.
+    if (tinhaSalvo) void carregar(data);
   }
 
   function confirmarExclusao(registro: RegistroDiario) {
@@ -310,6 +348,17 @@ export function TelaDiario({
                     kcal
                   </Text>
                 </View>
+                {registro.fotoUrl && accessToken() ? (
+                  <Image
+                    accessibilityLabel={textosDiario.form.fotoAlt}
+                    resizeMode="cover"
+                    source={fonteFotoDiario(
+                      registro.fotoUrl,
+                      accessToken()!,
+                    )}
+                    style={estilos.foto}
+                  />
+                ) : null}
                 {registro.itens.map((item) => (
                   <View key={item.id} style={estilos.linhaItem}>
                     <Text style={estilos.itemNome}>{item.alimentoNome}</Text>
@@ -391,7 +440,7 @@ export function TelaDiario({
       ) : null}
       {formulario ? (
         <FormularioDiario
-          aoFechar={() => setFormulario(null)}
+          aoFechar={fecharFormulario}
           aoSalvar={salvar}
           data={data}
           registroInicial={formulario.registro}
@@ -724,6 +773,13 @@ const estilos = StyleSheet.create({
     color: tema.cores.primariaEscura,
     fontSize: tema.tipografia.legenda,
     fontWeight: "700",
+  },
+  foto: {
+    width: "100%",
+    height: 200,
+    borderRadius: tema.raios.cartao,
+    marginBottom: tema.espacamentos.pequeno,
+    backgroundColor: tema.cores.superficie,
   },
   linhaItem: { paddingVertical: 4 },
   itemNome: {

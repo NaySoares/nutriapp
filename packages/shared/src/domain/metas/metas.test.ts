@@ -94,6 +94,13 @@ describe("registro do paciente", () => {
     expect(validarRegistroMeta("sintomas", { nota: "Dormi bem" })).toBeNull();
     expect(validarRegistroMeta("sintomas", {})).toMatch(/sentiu/);
     expect(validarRegistroMeta("nao_faltar_consulta", { feito: true })).toMatch(/agenda/);
+    // Calorias e proteína são automáticas do diário: anotação manual
+    // é recusada com a explicação, nunca aceita em paralelo.
+    expect(validarRegistroMeta("calorias_faixa", { valor: 2000 })).toMatch(/diário/);
+    expect(validarRegistroMeta("proteina_minima", { valor: 90 })).toMatch(/diário/);
+    expect(metaDoCatalogo("calorias_faixa")?.fonte).toBe("diario");
+    expect(metaDoCatalogo("proteina_minima")?.fonte).toBe("diario");
+    expect(metaDoCatalogo("agua")?.fonte).toBe("anotacao");
     expect(metaDoCatalogo("pesar_semanal")?.frequencia).toBe("semanal");
   });
 });
@@ -150,6 +157,59 @@ describe("progresso sem tom punitivo", () => {
         ultimaStatus: "falta",
       }).estado,
     ).toBe("consulta_faltou");
+  });
+
+  it("calorias/proteína automáticas somam o diário e declaram itens sem dados", () => {
+    const faixa = {
+      tipo: "faixa" as const,
+      fonte: "diario" as const,
+      alvoValor: null,
+      alvoMin: 1800,
+      alvoMax: 2200,
+    };
+    // Sem registro no diário: ainda não anotado, sem número inventado.
+    expect(
+      calcularProgressoMetaPaciente(faixa, registro(2000), null, {
+        valor: 0,
+        registros: 0,
+        itensSemDados: 0,
+      }),
+    ).toMatchObject({ estado: "ainda_nao_anotado", valorAtual: null });
+    // Soma do diário manda, mesmo com anotação manual antiga.
+    expect(
+      calcularProgressoMetaPaciente(faixa, registro(2000), null, {
+        valor: 900,
+        registros: 2,
+        itensSemDados: 1,
+      }),
+    ).toMatchObject({
+      estado: "em_andamento",
+      valorAtual: 900,
+      percentual: 50,
+      registro: null,
+      diario: { registros: 2, itensSemDados: 1 },
+    });
+    expect(
+      calcularProgressoMetaPaciente(faixa, null, null, {
+        valor: 2600,
+        registros: 3,
+        itensSemDados: 0,
+      }).estado,
+    ).toBe("acima_da_faixa");
+    const proteina = {
+      tipo: "minimo" as const,
+      fonte: "diario" as const,
+      alvoValor: 80,
+      alvoMin: null,
+      alvoMax: null,
+    };
+    expect(
+      calcularProgressoMetaPaciente(proteina, null, null, {
+        valor: 84,
+        registros: 3,
+        itensSemDados: 2,
+      }),
+    ).toMatchObject({ estado: "alcancada", valorAtual: 84 });
   });
 
   it("período semanal começa no primeiro dia configurado", () => {

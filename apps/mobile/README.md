@@ -37,9 +37,11 @@ O **diário alimentar** registra cada refeição do dia: atalhos do plano
 vigente, busca livre na base de alimentos (inclusive fora do plano),
 anotação livre para o que não está na base, porções em medidas
 caseiras ou gramas, observação e sintomas, com histórico no calendário
-do mês. Atendimento pausado não bloqueia o diário. Foto da refeição
-ainda não é oferecida: o gancho existe na API (`fotoUrl` sempre nulo)
-e o upload entra com a infraestrutura de armazenamento privado.
+do mês. Atendimento pausado não bloqueia o diário. A refeição pode
+levar uma foto opcional (JPEG/PNG até 5 MB, escolhida do aparelho,
+com prévia, troca e remoção no formulário), guardada no bucket
+privado de arquivos de paciente e visível só para o paciente e a
+nutricionista dele, na aba Diário da ficha.
 
 As **mensagens** são uma caixa de correios com a nutricionista, sem
 tempo real e sem urgência (o aviso fica sempre visível): o paciente
@@ -80,10 +82,11 @@ aparelho) para a nutricionista ver e baixar na ficha, aba "Saúde".
 Atendimento pausado não bloqueia a saúde.
 
 As **metas do dia** são o conjunto pequeno que a nutricionista monta
-na ficha: o paciente anota o progresso na aba Metas (calorias e
-proteína do plano, por ora, com o valor anotado manualmente — o
-total do diário ainda não alimenta essas metas). Atendimento pausado
-não bloqueia metas.
+na ficha: o paciente anota o progresso na aba Metas. Calorias e
+proteína são automáticas do diário — a soma do dia registrado, sem
+anotar duas vezes; anotação livre sem valores nutricionais não
+entra na soma e a tela declara quantos itens ficaram fora.
+Atendimento pausado não bloqueia metas.
 
 ## O que é
 

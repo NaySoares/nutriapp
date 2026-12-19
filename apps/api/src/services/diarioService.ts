@@ -20,6 +20,12 @@ import type { NutritionistRepository } from "../repositories/nutritionistReposit
 import type { PatientRepository } from "../repositories/patientRepository.js";
 import type { SessionRepository } from "../repositories/sessionRepository.js";
 import type { AuditRecorder } from "./auditService.js";
+import {
+  createS3FotoRefeicaoStorage,
+  type FotoDownload,
+  type FotoRefeicaoStorage,
+  type FotoUpload,
+} from "./fotoRefeicaoStorage.js";
 import { resolvePersonaOwner } from "./personaService.js";
 
 /**
@@ -40,6 +46,15 @@ import { resolvePersonaOwner } from "./personaService.js";
  * Nutrientes são sempre calculados aqui, a partir da base ou do
  * snapshot do plano — o cliente nunca manda valor nutricional.
  * Observação e sintomas nunca vão para auditoria nem log.
+ *
+ * Foto da refeição (fechamento de 2026-12-19): upload real do
+ * paciente para o bucket privado de arquivos de paciente
+ * (`S3_BUCKET_PACIENTES`), uma foto por registro, exibição só pela
+ * rota autenticada (paciente dono ou nutricionista vinculada) e
+ * `fotoUrl` como caminho relativo dessa rota — a chave do objeto
+ * nunca sai da API. Trocar/remover/excluir o registro remove o
+ * objeto ANTES de mexer na linha: se o bucket falhar, nada muda e o
+ * paciente tenta de novo (objeto órfão sem registro nunca sobra).
  */
 
 type Falha =
@@ -58,6 +73,8 @@ type DiarioServiceDependencies = {
   patients: PatientRepository;
   nutritionists?: NutritionistRepository;
   audit?: AuditRecorder;
+  /** Armazenamento da foto (testes injetam um falso em memória). */
+  fotoStorage?: FotoRefeicaoStorage;
   /** Relógio injetável para a regra da data futura (testes). */
   agora?: () => Date;
 };
@@ -71,6 +88,7 @@ export function createDiarioService({
   patients,
   nutritionists,
   audit,
+  fotoStorage = createS3FotoRefeicaoStorage(),
   agora = () => new Date(),
 }: DiarioServiceDependencies) {
   /** Paciente e nutricionista vinculada a partir da sessão do aplicativo. */
@@ -361,14 +379,18 @@ export function createDiarioService({
       // auditoria — só categoria e data do registro.
       detalhes: `${row.categoria} em ${row.data}`,
     });
-    return { success: true, data: toRegistro(row) };
+    return { success: true, data: toRegistro(row, fotoUrlPaciente) };
   }
 
-  function dia(data: string, rows: RegistroDiarioRow[]): DiarioDiaResponse {
+  function dia(
+    data: string,
+    rows: RegistroDiarioRow[],
+    fotoUrl: (registroId: string) => string,
+  ): DiarioDiaResponse {
     const itens = rows.flatMap((row) => row.itens);
     return {
       data,
-      registros: rows.map(toRegistro),
+      registros: rows.map((row) => toRegistro(row, fotoUrl)),
       totais: {
         ...somarNutrientes(itens),
         itensSemNutrientes: itens.filter(
@@ -429,7 +451,7 @@ export function createDiarioService({
       const vinculo = await vinculoDoPaciente(sessionId);
       if (!vinculo) return { success: false, reason: "UNAUTHORIZED" };
       const rows = await diario.listByPacienteData(vinculo.pacienteId, data);
-      return { success: true, data: dia(data, rows) };
+      return { success: true, data: dia(data, rows, fotoUrlPaciente) };
     },
 
     async calendarioDoPaciente(
@@ -477,6 +499,12 @@ export function createDiarioService({
       if (!vinculo) return { success: false, reason: "UNAUTHORIZED" };
       const existente = await diario.findOwned(vinculo.pacienteId, registroId);
       if (!existente) return { success: false, reason: "NOT_FOUND" };
+      // A foto sai do bucket antes da linha: se o armazenamento
+      // falhar, o registro continua lá e o paciente tenta de novo —
+      // nunca sobra objeto órfão sem registro.
+      if (existente.fotoChave) {
+        await fotoStorage.remove(existente.fotoChave);
+      }
       await diario.deleteRegistro(registroId);
       await audit?.record({
         nutricionistaId: vinculo.nutricionistaId,
@@ -486,6 +514,93 @@ export function createDiarioService({
         detalhes: `${existente.categoria} em ${existente.data}`,
       });
       return { success: true, data: { status: "ok" } };
+    },
+
+    /**
+     * Envia (ou troca) a foto da refeição de um registro próprio. O
+     * arquivo sobe primeiro; trocando, a foto antiga sai do bucket
+     * antes de a chave nova gravar — se qualquer passo falhar, o
+     * objeto novo é limpo e o registro fica como estava (ou com a
+     * chave antiga apontando para objeto já removido, que o paciente
+     * resolve removendo a foto e enviando de novo; nunca órfão).
+     * Erro de validação do arquivo e falha de armazenamento sobem
+     * para o controller responder amigável (400/502).
+     */
+    async enviarFoto(
+      sessionId: string,
+      registroId: string,
+      arquivo: FotoUpload,
+    ): Promise<Resultado<RegistroDiario>> {
+      const vinculo = await vinculoDoPaciente(sessionId);
+      if (!vinculo) return { success: false, reason: "UNAUTHORIZED" };
+      const existente = await diario.findOwned(vinculo.pacienteId, registroId);
+      if (!existente) return { success: false, reason: "NOT_FOUND" };
+      const enviado = await fotoStorage.upload({
+        pacienteId: vinculo.pacienteId,
+        ...arquivo,
+      });
+      try {
+        if (existente.fotoChave) {
+          await fotoStorage.remove(existente.fotoChave);
+        }
+        const row = await diario.atualizarFotoChave(
+          registroId,
+          enviado.fotoChave,
+        );
+        await audit?.record({
+          nutricionistaId: vinculo.nutricionistaId,
+          acao: "DIARIO_FOTO_ENVIADA",
+          entidade: "registro_diario",
+          entidadeId: registroId,
+          detalhes: `${existente.categoria} em ${existente.data}`,
+        });
+        return { success: true, data: toRegistro(row, fotoUrlPaciente) };
+      } catch (error) {
+        // Limpeza do objeto que não gravou (best-effort): a falha
+        // original é a que o paciente recebe.
+        await fotoStorage.remove(enviado.fotoChave).catch(() => undefined);
+        throw error;
+      }
+    },
+
+    /** Remove a foto do registro próprio (objeto antes da chave). */
+    async removerFoto(
+      sessionId: string,
+      registroId: string,
+    ): Promise<Resultado<RegistroDiario>> {
+      const vinculo = await vinculoDoPaciente(sessionId);
+      if (!vinculo) return { success: false, reason: "UNAUTHORIZED" };
+      const existente = await diario.findOwned(vinculo.pacienteId, registroId);
+      if (!existente) return { success: false, reason: "NOT_FOUND" };
+      if (!existente.fotoChave) {
+        return { success: true, data: toRegistro(existente, fotoUrlPaciente) };
+      }
+      await fotoStorage.remove(existente.fotoChave);
+      const row = await diario.atualizarFotoChave(registroId, null);
+      await audit?.record({
+        nutricionistaId: vinculo.nutricionistaId,
+        acao: "DIARIO_FOTO_REMOVIDA",
+        entidade: "registro_diario",
+        entidadeId: registroId,
+        detalhes: `${existente.categoria} em ${existente.data}`,
+      });
+      return { success: true, data: toRegistro(row, fotoUrlPaciente) };
+    },
+
+    /** Foto do próprio registro (download autenticado do paciente). */
+    async baixarFotoDoPaciente(
+      sessionId: string,
+      registroId: string,
+    ): Promise<Resultado<FotoDownload>> {
+      const vinculo = await vinculoDoPaciente(sessionId);
+      if (!vinculo) return { success: false, reason: "UNAUTHORIZED" };
+      const existente = await diario.findOwned(vinculo.pacienteId, registroId);
+      if (!existente?.fotoChave) {
+        return { success: false, reason: "NOT_FOUND" };
+      }
+      const download = await fotoStorage.download(existente.fotoChave);
+      if (!download) return { success: false, reason: "NOT_FOUND" };
+      return { success: true, data: download };
     },
 
     async buscarAlimentos(
@@ -570,7 +685,34 @@ export function createDiarioService({
       );
       if (!posse.success) return posse;
       const rows = await diario.listByPacienteData(pacienteId, data);
-      return { success: true, data: dia(data, rows) };
+      return {
+        success: true,
+        data: dia(data, rows, (registroId) =>
+          fotoUrlFicha(pacienteId, registroId),
+        ),
+      };
+    },
+
+    /** Foto na ficha: só dos próprios pacientes (persona inclusa). */
+    async baixarFotoNaFicha(
+      sessionId: string,
+      pacienteId: string,
+      registroId: string,
+      personaAlvoId?: string | null,
+    ): Promise<Resultado<FotoDownload>> {
+      const posse = await pacienteDaNutricionista(
+        sessionId,
+        pacienteId,
+        personaAlvoId,
+      );
+      if (!posse.success) return posse;
+      const existente = await diario.findOwned(pacienteId, registroId);
+      if (!existente?.fotoChave) {
+        return { success: false, reason: "NOT_FOUND" };
+      }
+      const download = await fotoStorage.download(existente.fotoChave);
+      if (!download) return { success: false, reason: "NOT_FOUND" };
+      return { success: true, data: download };
     },
 
     async calendarioNaFicha(
@@ -593,7 +735,20 @@ export function createDiarioService({
 
 export type DiarioService = ReturnType<typeof createDiarioService>;
 
-function toRegistro(row: RegistroDiarioRow): RegistroDiario {
+/** Rota autenticada da foto para o paciente dono do registro. */
+function fotoUrlPaciente(registroId: string): string {
+  return `/paciente/diario/${registroId}/foto`;
+}
+
+/** Rota autenticada da foto para a nutricionista na ficha. */
+function fotoUrlFicha(pacienteId: string, registroId: string): string {
+  return `/patients/${pacienteId}/diario/${registroId}/foto`;
+}
+
+function toRegistro(
+  row: RegistroDiarioRow,
+  fotoUrl: (registroId: string) => string,
+): RegistroDiario {
   return {
     id: row.id,
     data: row.data,
@@ -601,9 +756,9 @@ function toRegistro(row: RegistroDiarioRow): RegistroDiario {
     horario: row.horario,
     observacao: row.observacao,
     sintomas: row.sintomas,
-    // Gancho da foto: sempre nulo até a infraestrutura de upload
-    // existir (a chave gravada nunca sai da API).
-    fotoUrl: null,
+    // Caminho relativo da rota autenticada de quem lê; a chave do
+    // objeto nunca sai da API.
+    fotoUrl: row.fotoChave ? fotoUrl(row.id) : null,
     itens: row.itens.map((item) => ({
       id: item.id,
       alimentoId: item.alimentoId,

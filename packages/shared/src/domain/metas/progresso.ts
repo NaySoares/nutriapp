@@ -1,4 +1,4 @@
-import type { FrequenciaMeta, TipoMeta } from "./catalogo.js";
+import type { FonteMeta, FrequenciaMeta, TipoMeta } from "./catalogo.js";
 import type { ProgressoMeta, RegistroMeta } from "./schemas.js";
 
 /**
@@ -12,10 +12,24 @@ import type { ProgressoMeta, RegistroMeta } from "./schemas.js";
 
 export type MetaParaProgresso = {
   tipo: TipoMeta;
+  /** Sem fonte (chamadas antigas), vale a anotação manual. */
+  fonte?: FonteMeta;
   alvoValor: number | null;
   alvoMin: number | null;
   alvoMax: number | null;
 };
+
+/**
+ * Soma do diário do dia para a meta automática: `valor` é a soma do
+ * nutriente da meta (kcal ou proteína) dos itens com dado;
+ * `itensSemDados` conta os itens sem esse valor (anotação livre sem
+ * dados não entra na soma — a tela declara, nunca inventa).
+ */
+export type DiarioParaProgresso = {
+  valor: number;
+  registros: number;
+  itensSemDados: number;
+} | null;
 
 export type ConsultaParaProgresso = {
   proximaData: string | null;
@@ -39,7 +53,59 @@ export function calcularProgressoMetaPaciente(
   meta: MetaParaProgresso,
   registro: RegistroMeta | null,
   consulta: ConsultaParaProgresso = null,
+  diario: DiarioParaProgresso = null,
 ): ProgressoMeta {
+  if (meta.fonte === "diario") {
+    // Automática do diário: anotação manual antiga (se houver) não
+    // vale mais — quem manda é a soma do dia registrado.
+    const info = diario
+      ? { registros: diario.registros, itensSemDados: diario.itensSemDados }
+      : { registros: 0, itensSemDados: 0 };
+    if (!diario || diario.registros === 0) {
+      return {
+        estado: "ainda_nao_anotado",
+        valorAtual: null,
+        percentual: 0,
+        registro: null,
+        diario: info,
+        consulta: null,
+      };
+    }
+    const valor = diario.valor;
+    if (meta.tipo === "faixa" && meta.alvoMin != null && meta.alvoMax != null) {
+      return {
+        estado:
+          valor > meta.alvoMax
+            ? "acima_da_faixa"
+            : valor >= meta.alvoMin
+              ? "alcancada"
+              : "em_andamento",
+        valorAtual: valor,
+        percentual: valor >= meta.alvoMin ? 100 : percentual(valor, meta.alvoMin),
+        registro: null,
+        diario: info,
+        consulta: null,
+      };
+    }
+    if (meta.alvoValor != null) {
+      return {
+        estado: valor >= meta.alvoValor ? "alcancada" : "em_andamento",
+        valorAtual: valor,
+        percentual: percentual(valor, meta.alvoValor),
+        registro: null,
+        diario: info,
+        consulta: null,
+      };
+    }
+    return {
+      estado: "em_andamento",
+      valorAtual: valor,
+      percentual: 0,
+      registro: null,
+      diario: info,
+      consulta: null,
+    };
+  }
   if (meta.tipo === "automatica") {
     const estado =
       consulta?.ultimaStatus === "falta"
@@ -52,6 +118,7 @@ export function calcularProgressoMetaPaciente(
       valorAtual: null,
       percentual: null,
       registro: null,
+      diario: null,
       consulta,
     };
   }
@@ -62,6 +129,7 @@ export function calcularProgressoMetaPaciente(
       valorAtual: null,
       percentual: meta.tipo === "sim_nao" || meta.tipo === "registro" ? null : 0,
       registro: null,
+      diario: null,
       consulta: null,
     };
   }
@@ -76,6 +144,7 @@ export function calcularProgressoMetaPaciente(
           valorAtual: valor,
           percentual: 100,
           registro,
+          diario: null,
           consulta: null,
         };
       }
@@ -85,6 +154,7 @@ export function calcularProgressoMetaPaciente(
           valorAtual: valor,
           percentual: 100,
           registro,
+          diario: null,
           consulta: null,
         };
       }
@@ -93,6 +163,7 @@ export function calcularProgressoMetaPaciente(
         valorAtual: valor,
         percentual: percentual(valor, meta.alvoMin),
         registro,
+        diario: null,
         consulta: null,
       };
     }
@@ -104,6 +175,7 @@ export function calcularProgressoMetaPaciente(
         valorAtual: valor,
         percentual: percentual(valor, meta.alvoValor),
         registro,
+        diario: null,
         consulta: null,
       };
     }
@@ -113,6 +185,7 @@ export function calcularProgressoMetaPaciente(
         valorAtual: null,
         percentual: null,
         registro: registro.feito ? registro : null,
+        diario: null,
         consulta: null,
       };
     case "registro":
@@ -121,6 +194,7 @@ export function calcularProgressoMetaPaciente(
         valorAtual: valor,
         percentual: null,
         registro,
+        diario: null,
         consulta: null,
       };
   }
@@ -132,6 +206,7 @@ export function calcularProgressoMetaPaciente(
     valorAtual: valor,
     percentual: 0,
     registro,
+    diario: null,
     consulta: null,
   };
 }

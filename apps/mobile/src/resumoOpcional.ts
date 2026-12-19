@@ -18,10 +18,9 @@ import {
  * (null) — nunca zero nem progresso inventado, e o cartão convida
  * para as abas do diário e das metas do mesmo jeito.
  *
- * Calorias e proteína das metas do plano continuam com o valor
- * anotado manualmente pelo paciente (decisão do pacote 6): o total
- * do diário ainda não alimenta essas metas — a troca da fonte fica
- * para quando for decidida, sem mudar conjunto nem histórico.
+ * Calorias e proteína das metas do plano são automáticas do diário
+ * (fechamento de 2026-12-19): o resumo lê o progresso já somado de
+ * `GET /paciente/metas`, sem conta nova aqui.
  */
 
 export const CAMINHO_RESUMO_DIARIO = "/paciente/diario";

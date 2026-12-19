@@ -22,6 +22,10 @@ import { textosMetas } from "../textos";
  * Sem tom punitivo e sem ranking: não anotar é "ainda não anotou",
  * acima da faixa é neutro e a barra nunca passa de 100%.
  * Atendimento pausado não bloqueia metas — são do paciente.
+ *
+ * Calorias e proteína são automáticas do diário (fechamento de
+ * 2026-12-19): sem campo de anotação, com a explicação na tela e o
+ * aviso de itens sem valores que ficaram fora da soma.
  */
 
 function textoAlvo(meta: MetaPaciente): string | null {
@@ -211,10 +215,24 @@ export function MetasDoDia() {
                 ) : null}
                 <Text style={estilos.estado}>
                   {progresso.valorAtual != null && meta.unidade
-                    ? `${progresso.valorAtual} ${meta.unidade} anotado${meta.frequencia === "semanal" ? " nesta semana" : " hoje"}. `
+                    ? meta.fonte === "diario"
+                      ? `${progresso.valorAtual} ${meta.unidade} somado do diário hoje. `
+                      : `${progresso.valorAtual} ${meta.unidade} anotado${meta.frequencia === "semanal" ? " nesta semana" : " hoje"}. `
                     : ""}
-                  {textosMetas.estados[progresso.estado]}
+                  {meta.fonte === "diario" &&
+                  progresso.estado === "ainda_nao_anotado"
+                    ? textosMetas.automaticaDiarioSemRegistro
+                    : textosMetas.estados[progresso.estado]}
                 </Text>
+                {meta.fonte === "diario" ? (
+                  <Text style={estilos.estado}>
+                    {textosMetas.automaticaDiario}
+                    {progresso.diario &&
+                    progresso.diario.itensSemDados > 0
+                      ? ` ${textosMetas.itensSemDadosDiario(progresso.diario.itensSemDados)}`
+                      : ""}
+                  </Text>
+                ) : null}
                 {registro?.nota ? (
                   <Text style={estilos.notaAnotada}>“{registro.nota}”</Text>
                 ) : null}
@@ -299,7 +317,9 @@ export function MetasDoDia() {
                   />
                 ) : null}
 
-                {registro && meta.tipo !== "automatica" ? (
+                {registro &&
+                meta.tipo !== "automatica" &&
+                meta.fonte !== "diario" ? (
                   <Pressable
                     accessibilityRole="button"
                     disabled={salvando}

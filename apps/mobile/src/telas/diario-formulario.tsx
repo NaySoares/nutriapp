@@ -9,8 +9,10 @@ import {
   type RegistroDiarioInput,
 } from "@salgaapp/shared";
 import { useEffect, useRef, useState } from "react";
+import * as DocumentPicker from "expo-document-picker";
 import {
   ActivityIndicator,
+  Image,
   Modal,
   Pressable,
   ScrollView,
@@ -23,7 +25,9 @@ import {
   apiDiarioAtalhosPlano,
   apiDiarioBuscarAlimentos,
   ehSessaoExpirada,
+  fonteFotoDiario,
   mensagemAmigavel,
+  type ArquivoFotoEscolhido,
 } from "../api";
 import { useAutenticacao } from "../autenticacao";
 import {
@@ -38,6 +42,7 @@ import {
   hojeISO,
   horarioAgora,
   parseQuantidade,
+  validarArquivoFoto,
 } from "../diario";
 import {
   kcalDoRascunho,
@@ -63,8 +68,17 @@ import { textosDiario } from "../textos";
  * ação principal (salvar), itens como lista escaneável com a porção
  * e a energia estimada, toque com resposta imediata e validação no
  * campo antes de qualquer carregamento — nenhum controle morto.
- * Foto não é oferecida: o upload entra com infraestrutura própria.
+ * Foto opcional da refeição (fechamento de 2026-12-19): escolher do
+ * aparelho (JPEG/PNG até 5 MB), prévia antes de salvar, trocar ou
+ * remover — o envio acontece junto do salvar, depois do registro.
  */
+
+export type FotoFormularioDiario = {
+  /** Foto nova escolhida no aparelho, ou null sem troca. */
+  arquivo: ArquivoFotoEscolhido | null;
+  /** Remover a foto que o registro já tem. */
+  remover: boolean;
+};
 
 type AbaAdicionar = "plano" | "busca" | "livre";
 
@@ -77,9 +91,12 @@ export function FormularioDiario({
   data: string;
   registroInicial: RegistroDiario | null;
   aoFechar: () => void;
-  aoSalvar: (input: RegistroDiarioInput) => Promise<void>;
+  aoSalvar: (
+    input: RegistroDiarioInput,
+    foto: FotoFormularioDiario,
+  ) => Promise<void>;
 }) {
-  const { tokenValido } = useAutenticacao();
+  const { accessToken, tokenValido } = useAutenticacao();
   const editando = registroInicial !== null;
   const [categoria, setCategoria] = useState<CategoriaDiario>(
     registroInicial?.categoria ?? categoriaPorHora(new Date().getHours()),
@@ -101,6 +118,38 @@ export function FormularioDiario({
   const [erro, setErro] = useState<string | null>(null);
   const [erroHorario, setErroHorario] = useState<string | null>(null);
   const [salvando, setSalvando] = useState(false);
+  const [fotoEscolhida, setFotoEscolhida] =
+    useState<ArquivoFotoEscolhido | null>(null);
+  const [removerFoto, setRemoverFoto] = useState(false);
+  const fotoAtualUrl =
+    !fotoEscolhida && !removerFoto ? (registroInicial?.fotoUrl ?? null) : null;
+  const tokenFoto = accessToken();
+
+  async function escolherFoto() {
+    setErro(null);
+    const resultado = await DocumentPicker.getDocumentAsync({
+      type: ["image/jpeg", "image/png"],
+      copyToCacheDirectory: true,
+      multiple: false,
+    });
+    if (resultado.canceled || !resultado.assets[0]) return;
+    const escolhido = resultado.assets[0];
+    const problema = validarArquivoFoto({
+      nome: escolhido.name,
+      mime: escolhido.mimeType ?? null,
+      tamanhoBytes: escolhido.size ?? null,
+    });
+    if (problema) {
+      setErro(problema);
+      return;
+    }
+    setFotoEscolhida({
+      uri: escolhido.uri,
+      nome: escolhido.name,
+      mime: escolhido.mimeType ?? "application/octet-stream",
+    });
+    setRemoverFoto(false);
+  }
 
   async function salvar() {
     // Validação antes do loading: nada fica preso em "salvando".
@@ -117,14 +166,17 @@ export function FormularioDiario({
     }
     setSalvando(true);
     try {
-      await aoSalvar({
-        data,
-        categoria,
-        horario: horarioLimpo || null,
-        observacao: observacao.trim() || null,
-        sintomas: sintomas.trim() || null,
-        itens: itens.map(montarItemInput),
-      });
+      await aoSalvar(
+        {
+          data,
+          categoria,
+          horario: horarioLimpo || null,
+          observacao: observacao.trim() || null,
+          sintomas: sintomas.trim() || null,
+          itens: itens.map(montarItemInput),
+        },
+        { arquivo: fotoEscolhida, remover: removerFoto },
+      );
     } catch (falha) {
       setErro(
         ehSessaoExpirada(falha)
@@ -270,6 +322,44 @@ export function FormularioDiario({
             rotulo={textosDiario.form.sintomas}
             value={sintomas}
           />
+
+          <Text style={estilos.rotulo}>{textosDiario.form.foto}</Text>
+          <Text style={estilos.ajuda}>{textosDiario.form.fotoDescricao}</Text>
+          {fotoEscolhida ? (
+            <Image
+              accessibilityLabel={textosDiario.form.fotoAlt}
+              resizeMode="cover"
+              source={{ uri: fotoEscolhida.uri }}
+              style={estilos.fotoPrevia}
+            />
+          ) : fotoAtualUrl && tokenFoto ? (
+            <Image
+              accessibilityLabel={textosDiario.form.fotoAlt}
+              resizeMode="cover"
+              source={fonteFotoDiario(fotoAtualUrl, tokenFoto)}
+              style={estilos.fotoPrevia}
+            />
+          ) : null}
+          <BotaoSecundario
+            aoPressionar={() => void escolherFoto()}
+            desabilitado={salvando}
+            titulo={
+              fotoEscolhida || fotoAtualUrl
+                ? textosDiario.form.fotoTrocar
+                : textosDiario.form.fotoEscolher
+            }
+          />
+          {fotoEscolhida || fotoAtualUrl ? (
+            <BotaoSecundario
+              aoPressionar={() => {
+                setFotoEscolhida(null);
+                setRemoverFoto(Boolean(registroInicial?.fotoUrl));
+              }}
+              desabilitado={salvando}
+              titulo={textosDiario.form.fotoRemover}
+            />
+          ) : null}
+          <View style={estilos.espaco} />
 
           {erro ? <AvisoErro mensagem={erro} /> : null}
           <BotaoPrimario
@@ -910,6 +1000,13 @@ const estilos = StyleSheet.create({
     fontWeight: "700",
   },
   espaco: { height: tema.espacamentos.medio },
+  fotoPrevia: {
+    width: "100%",
+    height: 200,
+    borderRadius: tema.raios.cartao,
+    marginBottom: tema.espacamentos.pequeno,
+    backgroundColor: tema.cores.superficie,
+  },
   abas: {
     flexDirection: "row",
     gap: tema.espacamentos.pequeno,

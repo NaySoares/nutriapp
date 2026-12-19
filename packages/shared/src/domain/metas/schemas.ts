@@ -2,6 +2,7 @@ import { z } from "zod";
 import {
   CATEGORIAS_META,
   CODIGOS_META,
+  FONTES_META,
   FREQUENCIAS_META,
   LIMITE_METAS_ATIVAS,
   TIPOS_META,
@@ -19,6 +20,7 @@ import {
 export const categoriaMetaSchema = z.enum(CATEGORIAS_META);
 export const tipoMetaSchema = z.enum(TIPOS_META);
 export const frequenciaMetaSchema = z.enum(FREQUENCIAS_META);
+export const fonteMetaSchema = z.enum(FONTES_META);
 export const codigoMetaSchema = z.enum(
   CODIGOS_META as [string, ...string[]],
 );
@@ -33,6 +35,7 @@ export const metaCatalogoItemSchema = z.object({
   orientacao: z.string(),
   tipo: tipoMetaSchema,
   frequencia: frequenciaMetaSchema,
+  fonte: fonteMetaSchema,
   unidade: z.string().nullable(),
   alvoPadrao: z.number().nullable(),
   faixaPadrao: z
@@ -89,6 +92,18 @@ export const progressoMetaSchema = z.object({
   /** 0–100 para a barra de progresso; null quando não faz sentido. */
   percentual: z.number().min(0).max(100).nullable(),
   registro: registroMetaSchema.nullable(),
+  /**
+   * Meta automática do diário (calorias/proteína): quantos registros
+   * do dia entraram na soma e quantos itens ficaram fora por não
+   * terem o valor nutricional (anotação livre sem dados não entra —
+   * a tela declara). Nulo nas demais metas.
+   */
+  diario: z
+    .object({
+      registros: z.number().int().nonnegative(),
+      itensSemDados: z.number().int().nonnegative(),
+    })
+    .nullable(),
   /** Meta automática da consulta: próxima e última, quando houver. */
   consulta: z
     .object({
@@ -112,6 +127,7 @@ export const metaPacienteSchema = z.object({
   descricao: z.string(),
   tipo: tipoMetaSchema,
   frequencia: frequenciaMetaSchema,
+  fonte: fonteMetaSchema,
   unidade: z.string().nullable(),
   alvoValor: z.number().nullable(),
   alvoMin: z.number().nullable(),
@@ -235,6 +251,9 @@ export function validarRegistroMeta(
 ): string | null {
   const catalogo = metaDoCatalogo(codigo);
   if (!catalogo) return "Meta fora do catálogo.";
+  if (catalogo.fonte === "diario") {
+    return "Esta meta vem do seu diário automaticamente — registre suas refeições e ela se atualiza sozinha.";
+  }
   if (catalogo.tipo === "automatica") {
     return "Esta meta acompanha sua agenda sozinha — não precisa anotar nada.";
   }
