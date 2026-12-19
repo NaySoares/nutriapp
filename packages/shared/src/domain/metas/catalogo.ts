@@ -18,11 +18,11 @@
  *
  * Progresso sem tom punitivo e sem ranking: o paciente anota o dia
  * (valor, feito ou nota) e vê quanto já caminhou. Não anotar não é
- * "falhar" — é só ainda não ter anotado. As metas de calorias,
- * proteína e registrar refeições recebem o valor anotado pelo
- * paciente nesta versão; quando o diário alimentar estiver no
- * aplicativo, o total do diário passa a alimentar essas metas sem
- * mudar o conjunto nem o histórico (ver docs/decisoes.md).
+ * "falhar" — é só ainda não ter anotado. Calorias e proteína são
+ * AUTOMÁTICAS do diário (fechamento de 2026-12-19): o progresso é a
+ * soma do que ele registrou no dia, sem anotação manual duplicada —
+ * anotação livre sem valores nutricionais não entra na soma e a
+ * tela declara isso. As demais metas continuam anotadas por ele.
  */
 
 export const CATEGORIAS_META = ["plano", "habito", "acompanhamento"] as const;
@@ -56,6 +56,15 @@ export type TipoMeta = (typeof TIPOS_META)[number];
 export const FREQUENCIAS_META = ["diaria", "semanal", "consulta"] as const;
 export type FrequenciaMeta = (typeof FREQUENCIAS_META)[number];
 
+/**
+ * De onde vem o progresso:
+ * - `diario`: soma automática do diário do dia (calorias, proteína).
+ * - `anotacao`: o paciente anota o período no aplicativo.
+ * - `agenda`: lida da agenda, sem anotação (não faltar à consulta).
+ */
+export const FONTES_META = ["diario", "anotacao", "agenda"] as const;
+export type FonteMeta = (typeof FONTES_META)[number];
+
 /** Conjunto individual pequeno: no máximo 6 metas ativas por paciente. */
 export const LIMITE_METAS_ATIVAS = 6;
 
@@ -69,6 +78,7 @@ export type MetaCatalogo = {
   orientacao: string;
   tipo: TipoMeta;
   frequencia: FrequenciaMeta;
+  fonte: FonteMeta;
   unidade: string | null;
   /** Alvo inicial ao escolher (a nutricionista ajusta). Null sem alvo. */
   alvoPadrao: number | null;
@@ -90,17 +100,18 @@ export const CATALOGO_METAS: MetaCatalogo[] = [
     categoria: "plano",
     titulo: "Calorias do dia na faixa combinada",
     descricao:
-      "Ficar dentro da faixa de calorias combinada com sua nutricionista, sem precisar acertar um número exato.",
+      "Ficar dentro da faixa de calorias combinada com sua nutricionista, sem precisar acertar um número exato. O valor vem do seu diário, somado automaticamente.",
     orientacao:
-      "Faixa sugerida a partir da meta de calorias do plano atual (±10%). Ajuste os dois extremos se quiser.",
+      "Faixa sugerida a partir da meta de calorias do plano atual (±10%). Ajuste os dois extremos se quiser. O progresso é a soma automática do diário do dia — o paciente não anota calorias à mão.",
     tipo: "faixa",
     frequencia: "diaria",
+    fonte: "diario",
     unidade: "kcal",
     alvoPadrao: null,
     faixaPadrao: { min: 1800, max: 2200 },
     valorMin: 0,
     valorMax: 10000,
-    pedeValor: true,
+    pedeValor: false,
     permiteNota: false,
     rotuloMarcar: null,
   },
@@ -109,17 +120,18 @@ export const CATALOGO_METAS: MetaCatalogo[] = [
     categoria: "plano",
     titulo: "Proteína mínima do dia",
     descricao:
-      "Chegar pelo menos à quantidade de proteína combinada para o seu plano.",
+      "Chegar pelo menos à quantidade de proteína combinada para o seu plano. O valor vem do seu diário, somado automaticamente.",
     orientacao:
-      "Mínimo sugerido a partir da distribuição de macros do plano atual. Ajuste se quiser.",
+      "Mínimo sugerido a partir da distribuição de macros do plano atual. Ajuste se quiser. O progresso é a soma automática do diário do dia — o paciente não anota proteína à mão.",
     tipo: "minimo",
     frequencia: "diaria",
+    fonte: "diario",
     unidade: "g",
     alvoPadrao: 80,
     faixaPadrao: null,
     valorMin: 0,
     valorMax: 1000,
-    pedeValor: true,
+    pedeValor: false,
     permiteNota: false,
     rotuloMarcar: null,
   },
@@ -132,6 +144,7 @@ export const CATALOGO_METAS: MetaCatalogo[] = [
     orientacao: "Quantas refeições registrar por dia.",
     tipo: "quantidade",
     frequencia: "diaria",
+    fonte: "anotacao",
     unidade: "refeições",
     alvoPadrao: 3,
     faixaPadrao: null,
@@ -149,6 +162,7 @@ export const CATALOGO_METAS: MetaCatalogo[] = [
     orientacao: "Quantidade de água por dia, em mililitros.",
     tipo: "quantidade",
     frequencia: "diaria",
+    fonte: "anotacao",
     unidade: "ml",
     alvoPadrao: 2000,
     faixaPadrao: null,
@@ -166,6 +180,7 @@ export const CATALOGO_METAS: MetaCatalogo[] = [
     orientacao: "Porções de fruta por dia.",
     tipo: "quantidade",
     frequencia: "diaria",
+    fonte: "anotacao",
     unidade: "porções",
     alvoPadrao: 2,
     faixaPadrao: null,
@@ -183,6 +198,7 @@ export const CATALOGO_METAS: MetaCatalogo[] = [
     orientacao: "Porções de vegetais por dia.",
     tipo: "quantidade",
     frequencia: "diaria",
+    fonte: "anotacao",
     unidade: "porções",
     alvoPadrao: 2,
     faixaPadrao: null,
@@ -200,6 +216,7 @@ export const CATALOGO_METAS: MetaCatalogo[] = [
     orientacao: "O paciente marca quando consegue passar o dia sem.",
     tipo: "sim_nao",
     frequencia: "diaria",
+    fonte: "anotacao",
     unidade: null,
     alvoPadrao: null,
     faixaPadrao: null,
@@ -217,6 +234,7 @@ export const CATALOGO_METAS: MetaCatalogo[] = [
     orientacao: "Horas mínimas de sono por noite.",
     tipo: "minimo",
     frequencia: "diaria",
+    fonte: "anotacao",
     unidade: "horas",
     alvoPadrao: 7,
     faixaPadrao: null,
@@ -234,6 +252,7 @@ export const CATALOGO_METAS: MetaCatalogo[] = [
     orientacao: "Minutos de caminhada por dia.",
     tipo: "quantidade",
     frequencia: "diaria",
+    fonte: "anotacao",
     unidade: "minutos",
     alvoPadrao: 30,
     faixaPadrao: null,
@@ -252,6 +271,7 @@ export const CATALOGO_METAS: MetaCatalogo[] = [
     orientacao: "O paciente anota o peso uma vez por semana.",
     tipo: "registro",
     frequencia: "semanal",
+    fonte: "anotacao",
     unidade: "kg",
     alvoPadrao: null,
     faixaPadrao: null,
@@ -270,6 +290,7 @@ export const CATALOGO_METAS: MetaCatalogo[] = [
     orientacao: "O paciente anota sintomas e como se sentiu no dia.",
     tipo: "registro",
     frequencia: "diaria",
+    fonte: "anotacao",
     unidade: null,
     alvoPadrao: null,
     faixaPadrao: null,
@@ -289,6 +310,7 @@ export const CATALOGO_METAS: MetaCatalogo[] = [
       "Automática: acompanha a agenda, sem o paciente precisar anotar nada.",
     tipo: "automatica",
     frequencia: "consulta",
+    fonte: "agenda",
     unidade: null,
     alvoPadrao: null,
     faixaPadrao: null,

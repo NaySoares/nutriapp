@@ -18,6 +18,19 @@ describe("textos das metas do dia", () => {
     expect(textosMetas.estados.acima_da_faixa).toContain("Acontece");
   });
 
+  it("meta automática do diário declara a fonte e os itens fora da soma", () => {
+    expect(textosMetas.automaticaDiario).toContain("diário automaticamente");
+    expect(textosMetas.automaticaDiarioSemRegistro).toContain(
+      "registrar, esta meta se atualiza sozinha",
+    );
+    expect(textosMetas.itensSemDadosDiario(1)).toContain(
+      "não entrou nesta soma",
+    );
+    expect(textosMetas.itensSemDadosDiario(3)).toContain(
+      "não entraram nesta soma",
+    );
+  });
+
   it("resumo acolhe quem ainda não alcançou nenhuma", () => {
     expect(textosMetas.resumo(0, 1)).toContain("1 meta");
     expect(textosMetas.resumo(0, 3)).toContain("mais leve");

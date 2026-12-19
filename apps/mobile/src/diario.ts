@@ -1,4 +1,9 @@
-import type { CategoriaDiario } from "@salgaapp/shared";
+import {
+  FOTO_REFEICAO_MAX_BYTES,
+  FOTO_REFEICAO_TIPOS_ACEITOS,
+  type CategoriaDiario,
+} from "@salgaapp/shared";
+import { textosDiario } from "./textos";
 
 /**
  * Regras puras do diário alimentar no aplicativo (pacote 5): datas do
@@ -170,4 +175,31 @@ export function formatarPorcao(item: {
       : base;
   }
   return item.gramas !== null ? `${formatarNumero(item.gramas, 0)} g` : "";
+}
+
+/**
+ * Conferência da foto escolhida antes do envio (a API revalida pelo
+ * conteúdo): JPEG ou PNG até 5 MB, com o motivo em linguagem
+ * acolhedora quando não dá.
+ */
+export function validarArquivoFoto(arquivo: {
+  nome: string;
+  mime: string | null;
+  tamanhoBytes: number | null;
+}): string | null {
+  if (
+    arquivo.tamanhoBytes !== null &&
+    arquivo.tamanhoBytes > FOTO_REFEICAO_MAX_BYTES
+  ) {
+    return textosDiario.form.fotoGrande;
+  }
+  const extensao = arquivo.nome.split(".").pop()?.toLowerCase() ?? "";
+  const extensaoAceita = ["jpg", "jpeg", "png"].includes(extensao);
+  const mimeAceito =
+    arquivo.mime === null ||
+    (FOTO_REFEICAO_TIPOS_ACEITOS as readonly string[]).includes(arquivo.mime);
+  if (!extensaoAceita || !mimeAceito) {
+    return textosDiario.form.fotoTipo;
+  }
+  return null;
 }

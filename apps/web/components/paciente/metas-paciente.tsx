@@ -282,10 +282,27 @@ export function MetasPacienteTab({ pacienteId }: { pacienteId: string }) {
                 </span>
                 {meta.progresso.valorAtual != null && meta.unidade && (
                   <span className="text-[var(--muted)]">
-                    {meta.progresso.valorAtual} {meta.unidade} anotado
-                    {meta.frequencia === 'semanal' ? ' na semana' : ' hoje'}
+                    {meta.progresso.valorAtual} {meta.unidade}{' '}
+                    {meta.fonte === 'diario'
+                      ? 'somado do diário hoje'
+                      : `anotado${meta.frequencia === 'semanal' ? ' na semana' : ' hoje'}`}
+                    {meta.fonte === 'diario' &&
+                    meta.progresso.diario &&
+                    meta.progresso.diario.itensSemDados > 0
+                      ? ` · ${meta.progresso.diario.itensSemDados} ${
+                          meta.progresso.diario.itensSemDados === 1
+                            ? 'item sem valores fora da soma'
+                            : 'itens sem valores fora da soma'
+                        }`
+                      : ''}
                   </span>
                 )}
+                {meta.fonte === 'diario' &&
+                  meta.progresso.valorAtual == null && (
+                    <span className="text-[var(--muted)]">
+                      automática do diário — sem registro hoje
+                    </span>
+                  )}
                 <span
                   className={`pill ml-auto ${
                     meta.progresso.estado === 'alcancada' ||
@@ -311,7 +328,7 @@ export function MetasPacienteTab({ pacienteId }: { pacienteId: string }) {
           <h2 className="section-title">{CATEGORIA_META_LABELS[categoria]}</h2>
           <p className="section-subtitle">
             {categoria === 'plano'
-              ? 'Calculadas a partir do plano alimentar; ajuste o alvo se quiser.'
+              ? 'Calculadas a partir do plano alimentar; ajuste o alvo se quiser. O progresso de calorias e proteína é a soma automática do diário do paciente — anotação livre sem valores não entra na soma.'
               : categoria === 'habito'
                 ? 'Hábitos para o paciente anotar ao longo do dia.'
                 : 'Acompanhamento entre uma consulta e outra.'}

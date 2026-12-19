@@ -10,7 +10,7 @@ import {
   type DiarioCalendarioResponse,
   type DiarioDiaResponse,
 } from '@salgaapp/shared';
-import { apiRequest } from '../../lib/api';
+import { api, apiRequest } from '../../lib/api';
 
 /**
  * Aba "Diário" da ficha (aplicativo do paciente, pacote 5 — ver
@@ -20,7 +20,8 @@ import { apiRequest } from '../../lib/api';
  * revenue-centric-design): o dia em destaque no topo (total e
  * refeições), calendário do mês ao lado para navegar no histórico e
  * observação/sintomas visíveis sem abrir nada. Somente leitura — quem
- * registra é o paciente, no aplicativo.
+ * registra é o paciente, no aplicativo. A foto da refeição (quando
+ * ele envia) aparece no cartão, servida só pela rota autenticada.
  */
 
 const pad = (valor: number) => String(valor).padStart(2, '0');
@@ -74,6 +75,59 @@ function formatarPorcao(item: {
     return item.gramas !== null ? `${base} (${fmt(item.gramas)} g)` : base;
   }
   return item.gramas !== null ? `${fmt(item.gramas)} g` : '';
+}
+
+/**
+ * Foto da refeição na ficha: busca os bytes pela rota autenticada
+ * (`fotoUrl` relativa da API, com sessão/persona do cliente) e
+ * mostra via object URL criado e revogado no mesmo efeito — nunca
+ * URL pública da foto do paciente.
+ */
+function FotoRefeicao({ fotoUrl }: { fotoUrl: string }) {
+  const [url, setUrl] = useState<string | null>(null);
+  const [falhou, setFalhou] = useState(false);
+
+  useEffect(() => {
+    let ativo = true;
+    let objectUrl: string | null = null;
+    api
+      .get<Blob>(fotoUrl, { responseType: 'blob' })
+      .then(({ data }) => {
+        if (!ativo) return;
+        objectUrl = URL.createObjectURL(data);
+        setUrl(objectUrl);
+      })
+      .catch(() => {
+        if (ativo) setFalhou(true);
+      });
+    return () => {
+      ativo = false;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [fotoUrl]);
+
+  if (falhou) {
+    return (
+      <p className="mt-2 text-[11px] text-[var(--muted)]">
+        Não foi possível carregar a foto desta refeição agora.
+      </p>
+    );
+  }
+  if (!url) {
+    return (
+      <p className="mt-2 text-[11px] text-[var(--muted)]">
+        Carregando a foto da refeição…
+      </p>
+    );
+  }
+  return (
+    // eslint-disable-next-line @next/next/no-img-element -- foto autenticada via object URL, sem otimizador
+    <img
+      alt="Foto da refeição registrada pelo paciente"
+      className="mt-2 max-h-64 w-full rounded-xl border border-[var(--line)] object-cover"
+      src={url}
+    />
+  );
 }
 
 export function DiarioPacienteTab({ pacienteId }: { pacienteId: string }) {
@@ -244,6 +298,9 @@ export function DiarioPacienteTab({ pacienteId }: { pacienteId: string }) {
                         kcal
                       </span>
                     </div>
+                    {registro.fotoUrl && (
+                      <FotoRefeicao fotoUrl={registro.fotoUrl} />
+                    )}
                     <ul className="mt-2 divide-y divide-[var(--line)]">
                       {registro.itens.map((item) => (
                         <li

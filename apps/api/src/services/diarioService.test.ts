@@ -10,6 +10,7 @@ import type { NutritionistRepository } from "../repositories/nutritionistReposit
 import type { PatientRepository } from "../repositories/patientRepository.js";
 import type { SessionRepository } from "../repositories/sessionRepository.js";
 import { createDiarioService } from "./diarioService.js";
+import type { FotoRefeicaoStorage } from "./fotoRefeicaoStorage.js";
 
 // Diário alimentar (pacote 5): paciente só nos próprios registros,
 // nutricionista só lê os dos próprios pacientes, nutrientes sempre
@@ -114,6 +115,10 @@ function diarioMock(overrides: Partial<DiarioRepository> = {}) {
       },
     ),
     deleteRegistro: vi.fn(async () => undefined),
+    atualizarFotoChave: vi.fn(
+      async (_id: string, fotoChave: string | null) =>
+        registroRow({ fotoChave }),
+    ),
     buscarAlimentos: vi.fn(async () => [
       {
         id: ALIMENTO,
@@ -232,7 +237,31 @@ function diarioMock(overrides: Partial<DiarioRepository> = {}) {
   return { diario, gravados };
 }
 
-function servico(overrides: Partial<DiarioRepository> = {}) {
+function fotoStorageMock() {
+  const objetos = new Map<string, Buffer>();
+  let seq = 0;
+  const storage: FotoRefeicaoStorage = {
+    upload: async (input) => {
+      seq += 1;
+      const fotoChave = `fotos-diario/${input.pacienteId}/foto-${seq}.jpg`;
+      objetos.set(fotoChave, input.body);
+      return { fotoChave, mime: input.mimetype };
+    },
+    download: async (fotoChave) => {
+      const body = objetos.get(fotoChave);
+      return body ? { body, contentType: "image/jpeg" } : null;
+    },
+    remove: async (fotoChave) => {
+      objetos.delete(fotoChave);
+    },
+  };
+  return { storage, objetos };
+}
+
+function servico(
+  overrides: Partial<DiarioRepository> = {},
+  fotoStorage: FotoRefeicaoStorage = fotoStorageMock().storage,
+) {
   const { diario, gravados } = diarioMock(overrides);
   const auditoria: Array<Record<string, unknown>> = [];
   const service = createDiarioService({
@@ -276,6 +305,7 @@ function servico(overrides: Partial<DiarioRepository> = {}) {
         auditoria.push(input);
       },
     },
+    fotoStorage,
     agora: () => AGORA,
   });
   return { service, diario, gravados, auditoria };
@@ -513,6 +543,115 @@ describe("diário do paciente", () => {
         { data: "2026-12-19", registros: 1, energiaKcal: 156 },
       ]);
     }
+  });
+});
+
+describe("foto da refeição", () => {
+  const arquivo = {
+    filename: "almoco.jpg",
+    mimetype: "image/jpeg",
+    body: Buffer.from([0xff, 0xd8, 0xff, 0x00]),
+  };
+
+  it("envia foto do próprio registro e devolve só a rota autenticada", async () => {
+    const { storage, objetos } = fotoStorageMock();
+    const { service, auditoria } = servico({}, storage);
+    const result = await service.enviarFoto(SESSAO_PACIENTE, REGISTRO_A, arquivo);
+    expect(result.success).toBe(true);
+    if (!result.success) return;
+    expect(result.data.fotoUrl).toBe(`/paciente/diario/${REGISTRO_A}/foto`);
+    expect(JSON.stringify(result.data)).not.toContain("fotos-diario/");
+    expect([...objetos.keys()]).toEqual([
+      `fotos-diario/${PACIENTE_A}/foto-1.jpg`,
+    ]);
+    expect(auditoria[0]).toMatchObject({ acao: "DIARIO_FOTO_ENVIADA" });
+  });
+
+  it("trocar remove a foto antiga; remover limpa objeto e chave", async () => {
+    const { storage, objetos } = fotoStorageMock();
+    objetos.set("fotos-diario/paciente-a/antiga.jpg", Buffer.from("antiga"));
+    const comFoto = {
+      findOwned: vi.fn(async () =>
+        registroRow({ fotoChave: "fotos-diario/paciente-a/antiga.jpg" }),
+      ) as never,
+    };
+    const { service } = servico(comFoto, storage);
+    const trocada = await service.enviarFoto(SESSAO_PACIENTE, REGISTRO_A, arquivo);
+    expect(trocada.success).toBe(true);
+    expect(objetos.has("fotos-diario/paciente-a/antiga.jpg")).toBe(false);
+    expect(objetos.size).toBe(1);
+
+    const removida = await service.removerFoto(SESSAO_PACIENTE, REGISTRO_A);
+    expect(removida.success).toBe(true);
+    if (removida.success) expect(removida.data.fotoUrl).toBeNull();
+  });
+
+  it("foto de registro de outro paciente não existe; ficha usa a rota da ficha", async () => {
+    const { storage, objetos } = fotoStorageMock();
+    objetos.set("chave-foto", arquivo.body);
+    const comFoto = {
+      findOwned: vi.fn(async (pacienteId: string, registroId: string) =>
+        pacienteId === PACIENTE_A && registroId === REGISTRO_A
+          ? registroRow({ fotoChave: "chave-foto" })
+          : null,
+      ) as never,
+      listByPacienteData: vi.fn(async () => [
+        registroRow({ fotoChave: "chave-foto" }),
+      ]) as never,
+    };
+    const { service } = servico(comFoto, storage);
+    expect(
+      await service.enviarFoto(SESSAO_PACIENTE, "registro-alheio", arquivo),
+    ).toMatchObject({ success: false, reason: "NOT_FOUND" });
+    const dia = await service.diaNaFicha(SESSAO_WEB_A, PACIENTE_A, "2026-12-19");
+    expect(dia.success).toBe(true);
+    if (dia.success) {
+      expect(dia.data.registros[0]?.fotoUrl).toBe(
+        `/patients/${PACIENTE_A}/diario/${REGISTRO_A}/foto`,
+      );
+    }
+    const baixar = await service.baixarFotoNaFicha(
+      SESSAO_WEB_A,
+      PACIENTE_A,
+      REGISTRO_A,
+    );
+    expect(baixar.success).toBe(true);
+    expect(
+      await service.baixarFotoNaFicha(SESSAO_WEB_B, PACIENTE_A, REGISTRO_A),
+    ).toMatchObject({ success: false, reason: "PATIENT_NOT_FOUND" });
+    const baixarPaciente = await service.baixarFotoDoPaciente(
+      SESSAO_PACIENTE,
+      REGISTRO_A,
+    );
+    expect(baixarPaciente.success).toBe(true);
+  });
+
+  it("excluir registro remove a foto antes; falha do bucket mantém o registro", async () => {
+    const { storage, objetos } = fotoStorageMock();
+    objetos.set("chave-foto", arquivo.body);
+    const comFoto = {
+      findOwned: vi.fn(async () =>
+        registroRow({ fotoChave: "chave-foto" }),
+      ) as never,
+    };
+    const { service, diario } = servico(comFoto, storage);
+    expect(
+      (await service.excluirRegistro(SESSAO_PACIENTE, REGISTRO_A)).success,
+    ).toBe(true);
+    expect(objetos.size).toBe(0);
+    expect(diario.deleteRegistro).toHaveBeenCalled();
+
+    const falho: FotoRefeicaoStorage = {
+      ...storage,
+      remove: async () => {
+        throw new Error("bucket fora");
+      },
+    };
+    const outro = servico(comFoto, falho);
+    await expect(
+      outro.service.excluirRegistro(SESSAO_PACIENTE, REGISTRO_A),
+    ).rejects.toThrow("bucket fora");
+    expect(outro.diario.deleteRegistro).not.toHaveBeenCalled();
   });
 });
 

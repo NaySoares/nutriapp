@@ -625,10 +625,11 @@ model EnvioNotificacaoPaciente {
  * `horario` é texto HH:MM opcional. Observação e sintomas são texto
  * livre dele — nunca vão para log nem auditoria.
  *
- * Foto: GANCHO DECLARADO. `fotoChave` (chave do objeto no
- * armazenamento privado) nasce sempre nula: enviar foto exige
- * infraestrutura nova (armazenamento, URL assinada, limites) e entra
- * em pacote próprio. Nenhuma rota escreve nesta coluna ainda.
+ * Foto da refeição (fechamento de 2026-12-19): `fotoChave` é a
+ * chave do objeto no bucket privado de arquivos de paciente
+ * (`S3_BUCKET_PACIENTES`, prefixo `fotos-diario/<pacienteId>/`),
+ * nula sem foto. A chave nunca sai da API — a exibição é só pela
+ * rota autenticada (paciente dono ou nutricionista vinculada).
  *
  * Atendimento pausado não bloqueia o diário (decisão de 2026-12-19):
  * nenhuma regra de assinatura mora aqui.

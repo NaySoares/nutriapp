@@ -15,6 +15,7 @@ type Db = Pick<
   | "plano"
   | "agendamento"
   | "configuracaoNutricionista"
+  | "registroDiario"
   | "$transaction"
 >;
 
@@ -299,6 +300,57 @@ export function createMetaPacienteRepository(db: Db) {
         proximaHorario: proxima?.horario ?? null,
         ultimaData: ultima ? ultima.data.toISOString().slice(0, 10) : null,
         ultimaStatus: ultima?.status ?? null,
+      };
+    },
+
+    /**
+     * Soma do diário do paciente num dia, para as metas automáticas
+     * de calorias e proteína (fechamento de 2026-12-19): só itens com
+     * o valor nutricional entram na soma — anotação livre sem dados
+     * conta em `itensSemEnergia`/`itensSemProteina` para a tela
+     * declarar que ficou fora, nunca como zero inventado.
+     */
+    totaisDiarioDoDia: async (
+      pacienteId: string,
+      data: string,
+    ): Promise<{
+      registros: number;
+      energiaKcal: number;
+      proteinaG: number;
+      itensSemEnergia: number;
+      itensSemProteina: number;
+    }> => {
+      const rows = await db.registroDiario.findMany({
+        where: {
+          pacienteId,
+          data: new Date(`${data}T00:00:00.000Z`),
+        },
+        select: {
+          id: true,
+          itens: { select: { energiaKcal: true, proteinaG: true } },
+        },
+      });
+      let energiaKcal = 0;
+      let proteinaG = 0;
+      let itensSemEnergia = 0;
+      let itensSemProteina = 0;
+      for (const row of rows) {
+        for (const item of row.itens) {
+          const energia = numero(item.energiaKcal);
+          if (energia === null) itensSemEnergia += 1;
+          else energiaKcal += energia;
+          const proteina = numero(item.proteinaG);
+          if (proteina === null) itensSemProteina += 1;
+          else proteinaG += proteina;
+        }
+      }
+      const arredondar = (valor: number) => Math.round(valor * 100) / 100;
+      return {
+        registros: rows.length,
+        energiaKcal: arredondar(energiaKcal),
+        proteinaG: arredondar(proteinaG),
+        itensSemEnergia,
+        itensSemProteina,
       };
     },
 

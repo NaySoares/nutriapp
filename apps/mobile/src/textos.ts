@@ -245,6 +245,17 @@ export const textosDiario = {
     salvar: "Salvar registro",
     salvando: "Salvando…",
     salvo: "Registro salvo no seu diário.",
+    foto: "Foto da refeição (opcional)",
+    fotoDescricao:
+      "Uma foto ajuda sua nutricionista a ver a refeição como ela foi. Ela fica guardada com segurança e só vocês dois veem.",
+    fotoEscolher: "Escolher foto",
+    fotoTrocar: "Trocar foto",
+    fotoRemover: "Remover foto",
+    fotoAlt: "Foto da refeição registrada",
+    fotoGrande: "A foto deve ter no máximo 5 MB. Tente uma foto menor.",
+    fotoTipo: "Envie a foto da refeição em JPEG ou PNG.",
+    fotoErroSalvar:
+      "Seu registro foi salvo, mas a foto não foi enviada. Toque em salvar de novo para tentar a foto outra vez.",
   },
   adicionar: {
     titulo: "Adicionar alimento",
@@ -324,6 +335,14 @@ export const textosMetas = {
       "A última consulta não aconteceu. Acontece — fale com sua nutricionista para remarcar.",
     sem_consulta: "Nenhuma consulta marcada no momento.",
   },
+  automaticaDiario:
+    "Esta meta vem do seu diário automaticamente: registre suas refeições e ela se atualiza sozinha, sem anotar duas vezes.",
+  automaticaDiarioSemRegistro:
+    "Ainda não há refeição registrada hoje no diário. Quando você registrar, esta meta se atualiza sozinha.",
+  itensSemDadosDiario: (quantidade: number) =>
+    quantidade === 1
+      ? "1 item do diário sem valores nutricionais não entrou nesta soma."
+      : `${quantidade} itens do diário sem valores nutricionais não entraram nesta soma.`,
   alvoFaixa: (min: number, max: number, unidade: string | null) =>
     `Faixa combinada: ${min} a ${max} ${unidade ?? ""}`.trim(),
   alvoMinimo: (alvo: number, unidade: string | null) =>

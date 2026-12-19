@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   CATEGORIA_DIARIO_LABELS,
+  FOTO_REFEICAO_MAX_BYTES,
+  FOTO_REFEICAO_TIPOS_ACEITOS,
   dataDiarioSchema,
   itemDiarioInputSchema,
   mesDiarioSchema,
@@ -130,6 +132,14 @@ describe("diário alimentar — schemas", () => {
     });
     expect(registro.observacao).toBe("Comi fora de casa");
     expect(registro.sintomas).toBeNull();
+  });
+
+  it("foto da refeição: JPEG/PNG até 5 MB", () => {
+    expect(FOTO_REFEICAO_MAX_BYTES).toBe(5 * 1024 * 1024);
+    expect([...FOTO_REFEICAO_TIPOS_ACEITOS]).toEqual([
+      "image/jpeg",
+      "image/png",
+    ]);
   });
 
   it("horário fora de HH:MM é recusado", () => {

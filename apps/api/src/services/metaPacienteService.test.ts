@@ -132,6 +132,16 @@ function metasMock(initial: MetaPacienteRow[] = []) {
       ultimaData: "2026-12-08",
       ultimaStatus: "concluida" as const,
     }),
+    totaisDiario: {
+      registros: 0,
+      energiaKcal: 0,
+      proteinaG: 0,
+      itensSemEnergia: 0,
+      itensSemProteina: 0,
+    },
+    totaisDiarioDoDia: async function (this: { totaisDiario: unknown }) {
+      return this.totaisDiario;
+    },
     configuracaoDaNutricionista: async () => ({
       timezone: "America/Belem",
       primeiroDiaSemana: "segunda" as const,
@@ -319,6 +329,91 @@ describe("metas no aplicativo (paciente)", () => {
     expect(lista.data.metas[0]?.progresso).toMatchObject({
       estado: "consulta_mantida",
       consulta: { proximaData: "2026-12-22", proximaHorario: "10:00" },
+    });
+  });
+
+  it("calorias e proteína vêm automáticas do diário, sem anotação manual", async () => {
+    const metas = metasMock([
+      metaRow({
+        id: "meta-calorias",
+        codigo: "calorias_faixa",
+        alvoValor: null,
+        alvoMin: 1800,
+        alvoMax: 2200,
+      }),
+      metaRow({
+        id: "meta-proteina",
+        codigo: "proteina_minima",
+        alvoValor: 80,
+        ordem: 1,
+      }),
+    ]);
+    metas.totaisDiario = {
+      registros: 3,
+      energiaKcal: 1950.5,
+      proteinaG: 72.25,
+      itensSemEnergia: 1,
+      itensSemProteina: 1,
+    };
+    // Anotação manual antiga não manda mais no progresso.
+    metas.registros.push({
+      id: "registro-manual",
+      metaId: "meta-calorias",
+      pacienteId: PACIENTE,
+      data: new Date("2026-12-19T00:00:00.000Z"),
+      valor: 500,
+      feito: null,
+      nota: null,
+      atualizadoEm: AGORA,
+    });
+    const service = serviceCom(metas);
+    const lista = await service.listarDoPaciente(SESSAO_PACIENTE);
+    expect(lista.success).toBe(true);
+    if (!lista.success) return;
+    expect(lista.data.metas[0]).toMatchObject({
+      fonte: "diario",
+      pedeValor: false,
+      progresso: {
+        estado: "alcancada",
+        valorAtual: 1950.5,
+        registro: null,
+        diario: { registros: 3, itensSemDados: 1 },
+      },
+    });
+    expect(lista.data.metas[1]?.progresso).toMatchObject({
+      estado: "em_andamento",
+      valorAtual: 72.25,
+      diario: { registros: 3, itensSemDados: 1 },
+    });
+    expect(
+      await service.registrar(SESSAO_PACIENTE, "meta-calorias", {
+        valor: 2000,
+      }),
+    ).toMatchObject({ success: false, reason: "INVALID_INPUT" });
+    expect(
+      await service.desfazerRegistro(SESSAO_PACIENTE, "meta-proteina"),
+    ).toMatchObject({ success: false, reason: "INVALID_INPUT" });
+  });
+
+  it("sem registro no diário, meta automática fica ainda não anotada", async () => {
+    const service = serviceCom(
+      metasMock([
+        metaRow({
+          id: "meta-calorias",
+          codigo: "calorias_faixa",
+          alvoValor: null,
+          alvoMin: 1800,
+          alvoMax: 2200,
+        }),
+      ]),
+    );
+    const lista = await service.listarDoPaciente(SESSAO_PACIENTE);
+    expect(lista.success).toBe(true);
+    if (!lista.success) return;
+    expect(lista.data.metas[0]?.progresso).toMatchObject({
+      estado: "ainda_nao_anotado",
+      valorAtual: null,
+      diario: { registros: 0, itensSemDados: 0 },
     });
   });
 

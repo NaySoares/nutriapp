@@ -15,12 +15,13 @@ import { CATEGORIA_REFEICAO } from "../plan-meal/constants.js";
  * pacote 3): o diário é do paciente. Só marcar consulta nova e enviar
  * mensagem nova pausam.
  *
- * Foto da refeição: GANCHO DECLARADO, sem upload nesta etapa. O
- * registro guarda `fotoUrl` sempre nulo e a coluna `foto_chave`
- * (chave do objeto no armazenamento) nasce vazia na migração; enviar
- * foto exige infraestrutura nova (armazenamento privado, URL
- * assinada, limites e moderação) e entra em pacote próprio — nenhuma
- * tela oferece botão de foto enquanto isso não existir.
+ * Foto da refeição (fechamento do aplicativo, 2026-12-19): o
+ * paciente envia uma foto opcional por registro (JPEG ou PNG, até
+ * 5 MB), guardada no bucket privado de arquivos de paciente
+ * (`S3_BUCKET_PACIENTES`, separado do bucket de logos). A resposta
+ * traz `fotoUrl` como caminho RELATIVO da rota autenticada de
+ * download (do paciente ou da ficha, conforme quem lê) — nunca URL
+ * pública nem a chave do objeto, que não sai da API.
  */
 
 export const CATEGORIAS_DIARIO = CATEGORIA_REFEICAO;
@@ -224,6 +225,12 @@ export type RegistroDiarioInput = z.infer<typeof registroDiarioInputSchema>;
 
 export const registroDiarioIdSchema = uuidSchema;
 
+/** Teto da foto da refeição — o mesmo teto do multipart da API. */
+export const FOTO_REFEICAO_MAX_BYTES = 5 * 1024 * 1024;
+
+/** Formatos aceitos da foto (validados pelo conteúdo na API). */
+export const FOTO_REFEICAO_TIPOS_ACEITOS = ["image/jpeg", "image/png"] as const;
+
 /** Item já gravado: snapshot de nome, porção e nutrientes. */
 export const itemDiarioSchema = z.object({
   id: uuidSchema,
@@ -248,8 +255,8 @@ export const registroDiarioSchema = z.object({
   observacao: z.string().nullable(),
   sintomas: z.string().nullable(),
   /**
-   * Gancho da foto (ver cabeçalho): sempre nulo nesta etapa — o
-   * upload entra com a infraestrutura de armazenamento privado.
+   * Caminho relativo da rota autenticada que serve a foto (ver
+   * cabeçalho), ou nulo sem foto. A chave do objeto nunca sai.
    */
   fotoUrl: z.string().nullable(),
   itens: z.array(itemDiarioSchema),
