@@ -49,6 +49,10 @@ export const textosInicio = {
     saudeDescricao:
       "Anote seu peso, suas medidas e como você se sentiu, veja sua evolução e envie seus exames para sua nutricionista.",
     verSaude: "Ver minha saúde",
+    mensagensTitulo: "Mensagens com minha nutricionista",
+    mensagensDescricao:
+      "Escreva para sua nutricionista entre uma consulta e outra e releia o histórico quando quiser.",
+    verMensagens: "Abrir minhas mensagens",
     carregando: "Preparando seu resumo…",
     erro: "Não conseguimos carregar seu resumo agora.",
     tentarDeNovo: "Tentar de novo",
@@ -430,4 +434,46 @@ export const textosSaude = {
     cancelar: "Cancelar",
     excluido: "Documento excluído.",
   },
+} as const;
+
+/**
+ * Textos das mensagens (pacote 9): caixa de correios com a
+ * nutricionista, sem promessa de resposta imediata e com o aviso de
+ * que não é urgência sempre visível. Com o atendimento pausado, o
+ * histórico continua e só o envio pausa, com aviso acolhedor e sem
+ * motivo financeiro (decisão de 2026-12-19).
+ */
+export const textosMensagens = {
+  titulo: "Mensagens",
+  descricao: (nomeNutricionista: string) =>
+    `Escreva para ${nomeNutricionista} entre uma consulta e outra. Ela lê e responde no ritmo do acompanhamento.`,
+  avisoNaoUrgenciaTitulo: "Não é para urgências",
+  avisoNaoUrgencia:
+    "As mensagens são lidas no ritmo do acompanhamento, sem resposta imediata. Em uma urgência de saúde, procure atendimento de emergência ou o canal que vocês já usam.",
+  carregando: "Carregando suas mensagens…",
+  erroCarregar:
+    "Não conseguimos carregar suas mensagens agora. Confira sua conexão e tente de novo.",
+  tentarDeNovo: "Tentar de novo",
+  vazioTitulo: "Nenhuma mensagem ainda",
+  vazioDescricao:
+    "Quando você escrever, a conversa fica guardada aqui para você e sua nutricionista relerem quando quiserem.",
+  novas: (quantidade: number) =>
+    quantidade === 1
+      ? "1 mensagem nova da sua nutricionista."
+      : `${quantidade} mensagens novas da sua nutricionista.`,
+  voce: "Você",
+  rotuloTexto: "Sua mensagem",
+  exemploTexto: "Ex.: senti azia depois do almoço, é esperado?",
+  enviar: "Enviar mensagem",
+  enviando: "Enviando…",
+  enviado: "Mensagem enviada. Sua nutricionista lê no sistema dela.",
+  textoVazio: "Escreva a mensagem antes de enviar.",
+  lida: "Lida pela sua nutricionista",
+  naoLida: "Ainda não lida",
+  pausadoTitulo: "Envio pausado no momento",
+  pausadoDescricao:
+    "O atendimento está pausado no aplicativo, então não é possível enviar uma mensagem nova por aqui agora. Seu histórico continua aqui para você reler, e para qualquer necessidade fale com sua nutricionista pelo canal que vocês já usam.",
+  voltar: "Voltar",
+  sessaoExpirou:
+    "Sua sessão expirou. Entre de novo para continuar usando o aplicativo.",
 } as const;

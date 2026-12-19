@@ -29,10 +29,10 @@ import {
  *   mínimo (para o aplicativo mostrar o aviso e o caminho) e ao
  *   logout — ver middleware/pacienteAuth.ts.
  *
- * Consultas e mensagens do aplicativo ainda não existem: esta função
- * e o guard de permissão (middleware/pacientePermissao.ts) são o que
- * os pacotes futuros ligam nas rotas de marcar consulta e de enviar
- * mensagem, e o campo `atendimento` do perfil é o que o aplicativo
+ * Enviar mensagem nova já liga o guard de permissão
+ * (middleware/pacientePermissao.ts) na rota do pacote 9; marcar
+ * consulta nova liga o mesmo guard quando o pacote de consultas
+ * nascer. O campo `atendimento` do perfil é o que o aplicativo
  * consome para mostrar o aviso e esconder/desabilitar essas ações.
  */
 

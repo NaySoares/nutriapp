@@ -3,6 +3,7 @@ import {
   buscaAlimentosDiarioResponseSchema,
   diarioCalendarioResponseSchema,
   diarioDiaResponseSchema,
+  mensagensResponseSchema,
   documentoPacienteResponseSchema,
   metasPacienteResponseSchema,
   pacienteAppLoginResponseSchema,
@@ -16,6 +17,7 @@ import {
   type BuscaAlimentosDiarioResponse,
   type DiarioCalendarioResponse,
   type DiarioDiaResponse,
+  type MensagensResponse,
   type MetasPacienteResponse,
   pacienteInicioResponseSchema,
   pacienteListaComprasMarcacaoResponseSchema,
@@ -513,4 +515,29 @@ export async function apiExcluirDocumento(
     metodo: "DELETE",
     accessToken,
   });
+}
+
+/**
+ * Mensagens com a nutricionista (pacote 9): caixa de correios, sem
+ * tempo real. Ler o histórico continua com o atendimento pausado;
+ * enviar mensagem nova pausa (a API recusa com aviso acolhedor, e a
+ * tela nem oferece o envio na pausa).
+ */
+export async function apiMensagens(
+  accessToken: string,
+): Promise<MensagensResponse> {
+  const dados = await chamar("/paciente/mensagens", { accessToken });
+  return validar(mensagensResponseSchema, dados);
+}
+
+export async function apiEnviarMensagem(
+  accessToken: string,
+  texto: string,
+): Promise<MensagensResponse> {
+  const dados = await chamar("/paciente/mensagens", {
+    metodo: "POST",
+    accessToken,
+    corpo: { texto },
+  });
+  return validar(mensagensResponseSchema, dados);
 }

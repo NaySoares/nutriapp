@@ -7,6 +7,7 @@ import {
   CalendarX,
   CheckCheck,
   Clock,
+  Mail,
   Megaphone,
   UserX,
   Wallet,
@@ -43,6 +44,7 @@ const KIND_ICON: Record<NotificationKind, typeof CalendarX> = {
   pagamento_vencido: Wallet,
   retorno_vencido: Clock,
   aviso: Megaphone,
+  mensagem_paciente: Mail,
 };
 
 /** Chip colorido por tipo, usando os tokens de tema (claro/escuro). */
@@ -56,6 +58,7 @@ const KIND_CHIP_CLASS: Record<NotificationKind, string> = {
   pagamento_vencido: "bg-[var(--red-soft)] text-[var(--red-text)]",
   retorno_vencido: "bg-[var(--amber-soft)] text-[var(--amber-text)]",
   aviso: "bg-[var(--blue-soft)] text-[var(--blue-text)]",
+  mensagem_paciente: "bg-[var(--green-soft)] text-[var(--green-text)]",
 };
 
 /** "há 2 horas", "ontem" — a partir do `criadoEm` (ISO) da notificação. */
