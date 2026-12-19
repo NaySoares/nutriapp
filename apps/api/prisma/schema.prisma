@@ -117,6 +117,13 @@ enum TipoNotificacao {
   pagamento_vencido
   retorno_vencido
   aviso
+  mensagem_paciente
+}
+
+/** Quem escreveu uma mensagem da caixa de correios (pacote 9). */
+enum AutorMensagemPaciente {
+  paciente
+  nutricionista
 }
 
 enum Atendimentos {
@@ -421,6 +428,7 @@ model Paciente {
   contaAcesso     ContaPaciente?
   registrosDiario RegistroDiario[]
   metas           MetaPaciente[]
+  mensagensApp    MensagemPaciente[]
   registrosSaude  RegistroSaudePaciente[]
   documentos      DocumentoPaciente[]
   marcacoesListaCompras MarcacaoListaComprasPaciente[]
@@ -756,6 +764,31 @@ model MarcacaoListaComprasPaciente {
   @@unique([pacienteId, planoId, chave])
   @@index([pacienteId, planoId])
   @@map("marcacoes_lista_compras_paciente")
+}
+
+/**
+ * Mensagem da caixa de correios paciente–nutricionista (pacote 9 —
+ * ver docs/decisoes.md): não é conversa em tempo real, não tem
+ * assunto nem anexo, e não se edita nem se apaga — o histórico fica
+ * para os dois lados. `lidaEm` é quando quem recebeu abriu a caixa.
+ * `autorId` é quem escreveu do lado da nutricionista (dona ou admin
+ * em persona), sem relação como na auditoria; do lado do paciente é
+ * a conta do aplicativo. Apagar o paciente apaga as mensagens junto
+ * (cascata da ficha, como diário e metas).
+ */
+model MensagemPaciente {
+  id         String                @id @default(uuid()) @db.Uuid
+  pacienteId String                @map("paciente_id") @db.Uuid
+  autor      AutorMensagemPaciente
+  autorId    String?               @map("autor_id") @db.Uuid
+  texto      String
+  lidaEm     DateTime?             @map("lida_em")
+  criadoEm   DateTime              @default(now()) @map("criado_em")
+  atualizadoEm DateTime            @updatedAt @map("atualizado_em")
+  paciente   Paciente              @relation(fields: [pacienteId], references: [id], onDelete: Cascade)
+
+  @@index([pacienteId, criadoEm])
+  @@map("mensagens_paciente")
 }
 
 model Medicao {

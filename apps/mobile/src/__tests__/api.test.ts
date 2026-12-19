@@ -210,3 +210,37 @@ describe("metas do dia no cliente da API", () => {
     expect(chamadas[0]?.[1].headers.Authorization).toBe("Bearer access");
   });
 });
+
+describe("mensagens no cliente da API", () => {
+  it("lista e envia validando o contrato", async () => {
+    const { apiMensagens, apiEnviarMensagem } = await import("../api");
+    const corpo = {
+      mensagens: [
+        {
+          id: UUID,
+          autor: "nutricionista",
+          texto: "Como foi a semana?",
+          lidaEm: null,
+          criadoEm: "2026-12-19T14:00:00.000Z",
+        },
+      ],
+      naoLidas: 1,
+    };
+    const fetchFake = vi.fn(async () => respostaJson(200, corpo));
+    vi.stubGlobal("fetch", fetchFake);
+
+    expect((await apiMensagens("access")).naoLidas).toBe(1);
+    await apiEnviarMensagem("access", "Foi bem, obrigada!");
+
+    const chamadas = fetchFake.mock.calls as unknown as [
+      string,
+      { method: string; body?: string; headers: Record<string, string> },
+    ][];
+    expect(chamadas[0]?.[0]).toContain("/paciente/mensagens");
+    expect(chamadas[1]?.[1].method).toBe("POST");
+    expect(JSON.parse(chamadas[1]?.[1].body ?? "{}")).toEqual({
+      texto: "Foi bem, obrigada!",
+    });
+    expect(chamadas[0]?.[1].headers.Authorization).toBe("Bearer access");
+  });
+});

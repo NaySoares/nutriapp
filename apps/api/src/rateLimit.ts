@@ -65,6 +65,15 @@ export const RECIBO_VERIFICACAO_RATE_LIMIT = { max: 30, timeWindow: "15 minutes"
 
 export const ASAAS_WEBHOOK_RATE_LIMIT = { max: 300, timeWindow: "1 minute" } as const;
 
+/**
+ * Envio de mensagem na caixa paciente–nutricionista (pacote 9):
+ * caixa de correios, não conversa em tempo real — 30 envios por IP
+ * a cada 15 minutos cobram folga de uso legítimo (inclusive rede
+ * compartilhada de clínica) e seguram inundação da caixa e do sino
+ * de notificações.
+ */
+export const MENSAGEM_RATE_LIMIT = { max: 30, timeWindow: "15 minutes" } as const;
+
 type RateLimitError = Error & { statusCode: number; codigo: string };
 
 /**

@@ -8,6 +8,7 @@ import { TelaConsentimento, TelaLogin, TelaTrocarSenha } from "../src/telas/aces
 import { TelaConsultas } from "../src/telas/consultas";
 import { TelaDiario } from "../src/telas/diario";
 import { TelaSaude } from "../src/telas/saude";
+import { TelaMensagens } from "../src/telas/mensagens";
 import { TelaAtendimentoEncerrado, TelaInicioLogado } from "../src/telas/inicio";
 import { tema } from "../src/tema";
 import { textosAcesso } from "../src/textos";
@@ -22,7 +23,7 @@ export default function TelaRaiz() {
   const { estado } = useAutenticacao();
   const tela = decidirTela(estado);
   const [telaAberta, setTelaAberta] = useState<
-    "inicio" | "diario" | "consultas" | "saude"
+    "inicio" | "diario" | "consultas" | "saude" | "mensagens"
   >("inicio");
 
   if (tela === "carregando") {
@@ -71,11 +72,20 @@ export default function TelaRaiz() {
   if (telaAberta === "saude") {
     return <TelaSaude aoVoltar={() => setTelaAberta("inicio")} />;
   }
+  if (telaAberta === "mensagens") {
+    return (
+      <TelaMensagens
+        aoVoltar={() => setTelaAberta("inicio")}
+        perfil={estado.perfil}
+      />
+    );
+  }
   return (
     <TelaInicioLogado
       aoAbrirDiario={() => setTelaAberta("diario")}
       aoAbrirConsultas={() => setTelaAberta("consultas")}
       aoAbrirSaude={() => setTelaAberta("saude")}
+      aoAbrirMensagens={() => setTelaAberta("mensagens")}
       perfil={estado.perfil}
     />
   );

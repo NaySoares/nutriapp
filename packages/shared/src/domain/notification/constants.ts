@@ -16,6 +16,9 @@ export const NOTIFICATION_TYPES = [
   "pagamento_vencido",
   "retorno_vencido",
   "aviso",
+  // Mensagem nova do paciente no aplicativo (pacote 9): avisa a
+  // nutricionista no sino, com link para a aba Mensagens da ficha.
+  "mensagem_paciente",
 ] as const;
 
 export type NotificationKind = (typeof NOTIFICATION_TYPES)[number];
@@ -30,6 +33,7 @@ export const NOTIFICATION_TYPE_LABELS: Record<NotificationKind, string> = {
   pagamento_vencido: "Pagamento vencido",
   retorno_vencido: "Retorno vencido",
   aviso: "Aviso",
+  mensagem_paciente: "Mensagem do paciente",
 };
 
 /**
