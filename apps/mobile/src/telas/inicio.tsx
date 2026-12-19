@@ -68,6 +68,7 @@ function ConteudoResumo({
   aoVerMetas,
   aoAbrirSaude,
   aoAbrirMensagens,
+  aoAbrirAvisos,
 }: {
   perfil: PacienteAppPerfilResponse;
   aoVerPlano: () => void;
@@ -77,6 +78,7 @@ function ConteudoResumo({
   aoVerMetas: () => void;
   aoAbrirSaude: () => void;
   aoAbrirMensagens: () => void;
+  aoAbrirAvisos: () => void;
 }) {
   const { comAccessToken } = useAutenticacao();
   const textos = textosInicio.resumo;
@@ -224,6 +226,12 @@ function ConteudoResumo({
         <BotaoTexto titulo={textos.verMensagens} aoPressionar={aoAbrirMensagens} />
       </Cartao>
 
+      {/* Avisos (pacote 10): preferências e silêncio também na pausa. */}
+      <Cartao titulo={textos.avisosTitulo}>
+        <Text style={estilos.cartaoTexto}>{textos.avisosDescricao}</Text>
+        <BotaoTexto titulo={textos.verAvisos} aoPressionar={aoAbrirAvisos} />
+      </Cartao>
+
       <Cartao titulo={textos.proximaConsulta}>
         {inicio.proximaConsulta ? (
           <View>
@@ -255,12 +263,14 @@ export function TelaInicioLogado({
   aoAbrirConsultas,
   aoAbrirSaude,
   aoAbrirMensagens,
+  aoAbrirAvisos,
 }: {
   perfil: PacienteAppPerfilResponse;
   aoAbrirDiario: () => void;
   aoAbrirConsultas: () => void;
   aoAbrirSaude: () => void;
   aoAbrirMensagens: () => void;
+  aoAbrirAvisos: () => void;
 }) {
   const { sair } = useAutenticacao();
   const [aba, setAba] = useState<Aba>("inicio");
@@ -307,6 +317,7 @@ export function TelaInicioLogado({
             aoVerMetas={() => setAba("metas")}
             aoAbrirSaude={aoAbrirSaude}
             aoAbrirMensagens={aoAbrirMensagens}
+            aoAbrirAvisos={aoAbrirAvisos}
           />
         ) : aba === "plano" ? (
           <ConteudoPlano

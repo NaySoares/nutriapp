@@ -51,6 +51,11 @@ describe("sessão segura e contratos", () => {
     expect(packageJson.dependencies).toHaveProperty("expo-secure-store");
   });
 
+  it("plugin de notificações está declarado (pacote 10)", () => {
+    expect(appJson.expo.plugins).toContain("expo-notifications");
+    expect(packageJson.dependencies).toHaveProperty("expo-notifications");
+  });
+
   it("usa os contratos do shared do monorepo", () => {
     expect(packageJson.dependencies).toHaveProperty("@salgaapp/shared");
   });

@@ -9,6 +9,7 @@ import {
   mensagensResponseSchema,
   documentoPacienteResponseSchema,
   metasPacienteResponseSchema,
+  notificacoesPacienteResponseSchema,
   pacienteAppLoginResponseSchema,
   pacienteAppPerfilResponseSchema,
   pacienteAppRefreshResponseSchema,
@@ -27,6 +28,8 @@ import {
   type DiarioDiaResponse,
   type MensagensResponse,
   type MetasPacienteResponse,
+  type NotificacoesPacienteResponse,
+  type PreferenciasNotificacaoPaciente,
   pacienteInicioResponseSchema,
   pacienteListaComprasMarcacaoResponseSchema,
   pacienteListaComprasResponseSchema,
@@ -612,4 +615,54 @@ export async function apiEnviarMensagem(
     corpo: { texto },
   });
   return validar(mensagensResponseSchema, dados);
+}
+
+/**
+ * Avisos do paciente (pacote 10): preferências por tipo, horário de
+ * silêncio e registro do aparelho para push. Atendimento pausado
+ * não bloqueia — os avisos são do paciente, como diário e metas. O
+ * token do aparelho só sobe; a resposta nunca o devolve.
+ */
+export async function apiNotificacoes(
+  accessToken: string,
+): Promise<NotificacoesPacienteResponse> {
+  const dados = await chamar("/paciente/notificacoes", { accessToken });
+  return validar(notificacoesPacienteResponseSchema, dados);
+}
+
+export async function apiSalvarPreferenciasNotificacao(
+  accessToken: string,
+  preferencias: PreferenciasNotificacaoPaciente,
+): Promise<NotificacoesPacienteResponse> {
+  const dados = await chamar("/paciente/notificacoes/preferencias", {
+    metodo: "PUT",
+    accessToken,
+    corpo: preferencias,
+  });
+  return validar(notificacoesPacienteResponseSchema, dados);
+}
+
+export async function apiRegistrarDispositivo(
+  accessToken: string,
+  token: string,
+  plataforma: "ios" | "android",
+): Promise<NotificacoesPacienteResponse> {
+  const dados = await chamar("/paciente/notificacoes/dispositivo", {
+    metodo: "POST",
+    accessToken,
+    corpo: { token, plataforma },
+  });
+  return validar(notificacoesPacienteResponseSchema, dados);
+}
+
+export async function apiRemoverDispositivo(
+  accessToken: string,
+  token: string,
+): Promise<NotificacoesPacienteResponse> {
+  const dados = await chamar("/paciente/notificacoes/dispositivo", {
+    metodo: "DELETE",
+    accessToken,
+    corpo: { token },
+  });
+  return validar(notificacoesPacienteResponseSchema, dados);
 }

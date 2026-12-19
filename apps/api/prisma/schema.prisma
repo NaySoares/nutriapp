@@ -475,6 +475,9 @@ model ContaPaciente {
   paciente          Paciente  @relation(fields: [pacienteId], references: [id], onDelete: Cascade)
   sessoes           SessaoPaciente[]
   consentimentos    ConsentimentoPaciente[]
+  preferenciasNotificacao PreferenciaNotificacaoPaciente?
+  dispositivos    DispositivoPaciente[]
+  enviosNotificacao EnvioNotificacaoPaciente[]
 
   @@index([email])
   @@map("contas_paciente")
@@ -533,6 +536,85 @@ model ConsentimentoPaciente {
 
   @@index([contaPacienteId, versaoTermo])
   @@map("consentimentos_paciente")
+}
+
+/**
+ * Preferências de avisos do paciente no aplicativo (pacote 10 — ver
+ * docs/decisoes.md): um interruptor por tipo (consulta, refeição,
+ * metas, mensagens), horário de silêncio e a hora dos lembretes
+ * diários de refeição e metas. Sem linha aqui valem os padrões do
+ * shared (`PREFERENCIAS_NOTIFICACAO_PADRAO`: tudo ligado, silêncio
+ * 22h–7h) — a linha nasce na primeira vez que o paciente salva.
+ * Horários são texto HH:MM no fuso das Configurações da
+ * nutricionista vinculada, como o "hoje" das metas.
+ */
+model PreferenciaNotificacaoPaciente {
+  id              String        @id @default(uuid()) @db.Uuid
+  contaPacienteId String        @unique @map("conta_paciente_id") @db.Uuid
+  consulta        Boolean       @default(true)
+  refeicao        Boolean       @default(true)
+  metas           Boolean       @default(true)
+  mensagens       Boolean       @default(true)
+  silencioAtivo   Boolean       @default(true) @map("silencio_ativo")
+  silencioInicio  String        @default("22:00") @map("silencio_inicio")
+  silencioFim     String        @default("07:00") @map("silencio_fim")
+  horarioRefeicao String        @default("12:00") @map("horario_refeicao")
+  horarioMetas    String        @default("19:00") @map("horario_metas")
+  criadoEm        DateTime      @default(now()) @map("criado_em")
+  atualizadoEm    DateTime      @updatedAt @map("atualizado_em")
+  contaPaciente   ContaPaciente @relation(fields: [contaPacienteId], references: [id], onDelete: Cascade)
+
+  @@map("preferencias_notificacao_paciente")
+}
+
+/**
+ * Aparelho do paciente registrado para push (pacote 10): token do
+ * Expo (`ExponentPushToken[...]`), único no sistema — se o mesmo
+ * aparelho entrar com outra conta, o registro muda de conta em vez
+ * de duplicar. `revogadoEm` marca aparelho que o paciente desligou
+ * ou que o Expo devolveu como inexistente (DeviceNotRegistered);
+ * registrar de novo reativa a mesma linha. O token nunca volta para
+ * a tela nem vai para log/auditoria.
+ */
+model DispositivoPaciente {
+  id              String        @id @default(uuid()) @db.Uuid
+  contaPacienteId String        @map("conta_paciente_id") @db.Uuid
+  token           String        @unique
+  /** "ios" | "android" (validado no shared). */
+  plataforma      String
+  ultimoUsoEm     DateTime      @default(now()) @map("ultimo_uso_em")
+  revogadoEm      DateTime?     @map("revogado_em")
+  criadoEm        DateTime      @default(now()) @map("criado_em")
+  atualizadoEm    DateTime      @updatedAt @map("atualizado_em")
+  contaPaciente   ContaPaciente @relation(fields: [contaPacienteId], references: [id], onDelete: Cascade)
+  envios          EnvioNotificacaoPaciente[]
+
+  @@index([contaPacienteId, revogadoEm])
+  @@map("dispositivos_paciente")
+}
+
+/**
+ * Registro de um aviso já enviado (pacote 10): a `chaveUnica`
+ * (ex.: "consulta:<agendamento>:vespera:<dispositivo>") é o que
+ * impede o agendador de repetir o mesmo lembrete a cada passada.
+ * Guarda só tipo e chave — nunca o texto do aviso (mensagem da
+ * nutricionista não vira cópia aqui). Apagar a conta leva os
+ * registros junto pela cascata.
+ */
+model EnvioNotificacaoPaciente {
+  id              String               @id @default(uuid()) @db.Uuid
+  contaPacienteId String               @map("conta_paciente_id") @db.Uuid
+  dispositivoId   String?              @map("dispositivo_id") @db.Uuid
+  /** Tipo do shared: consulta | refeicao | metas | mensagens. */
+  tipo            String
+  chaveUnica      String               @unique @map("chave_unica")
+  criadoEm        DateTime             @default(now()) @map("criado_em")
+  atualizadoEm    DateTime             @updatedAt @map("atualizado_em")
+  contaPaciente   ContaPaciente        @relation(fields: [contaPacienteId], references: [id], onDelete: Cascade)
+  dispositivo     DispositivoPaciente? @relation(fields: [dispositivoId], references: [id], onDelete: SetNull)
+
+  @@index([contaPacienteId, criadoEm])
+  @@map("envios_notificacao_paciente")
 }
 
 /**

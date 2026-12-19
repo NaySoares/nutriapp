@@ -76,3 +76,32 @@ export async function limparSessaoSalva(): Promise<void> {
     // Sair não pode travar por falha do armazenamento.
   }
 }
+
+const CHAVE_TOKEN_PUSH = "salgaapp.tokenPushPaciente";
+
+/**
+ * Cópia local do registro de push deste aparelho (pacote 10), no
+ * mesmo armazenamento seguro da sessão: é com ela que a tela de
+ * avisos sabe que este aparelho já recebe, consegue desligar só ele
+ * na API e o sair da conta desliga o aparelho antes de encerrar a
+ * sessão — aviso de uma conta nunca continua num aparelho deslogado.
+ */
+export async function lerTokenPushGuardado(): Promise<string | null> {
+  try {
+    return await SecureStore.getItemAsync(CHAVE_TOKEN_PUSH);
+  } catch {
+    return null;
+  }
+}
+
+export async function guardarTokenPush(token: string): Promise<void> {
+  await SecureStore.setItemAsync(CHAVE_TOKEN_PUSH, token);
+}
+
+export async function limparTokenPushGuardado(): Promise<void> {
+  try {
+    await SecureStore.deleteItemAsync(CHAVE_TOKEN_PUSH);
+  } catch {
+    // Sair/desligar não pode travar por falha do armazenamento.
+  }
+}

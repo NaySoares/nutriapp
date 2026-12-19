@@ -80,6 +80,8 @@ import { createConsultaPacienteService } from "./services/consultaPacienteServic
 import { createMensagemPacienteController } from "./controllers/mensagemPacienteController.js";
 import { createMensagemPacienteService } from "./services/mensagemPacienteService.js";
 import { createPacientePermissaoGuard } from "./middleware/pacientePermissao.js";
+import { createNotificacaoPacienteController } from "./controllers/notificacaoPacienteController.js";
+import { createNotificacaoPacienteService } from "./services/notificacaoPacienteService.js";
 import { createSaudePacienteController } from "./controllers/saudePacienteController.js";
 import { createSaudePacienteService } from "./services/saudePacienteService.js";
 import { createPacientePlanoController } from "./controllers/pacientePlanoController.js";
@@ -499,6 +501,22 @@ export async function buildApp(
     }),
   );
 
+  // Notificações do paciente (pacote 10): preferências por tipo,
+  // horário de silêncio, registro do aparelho para push e lembretes
+  // derivados (consulta/refeição/metas) no agendador abaixo. O
+  // gancho `notificarPaciente` já está ligado às mensagens (pacote
+  // 9, resposta da nutricionista avisa o paciente logo abaixo);
+  // remarcar/cancelar pelo próprio paciente (pacote 8) não avisa a
+  // si mesmo — o gancho fica declarado para a remarcação feita pela
+  // nutricionista na agenda da web.
+  const notificacaoPacienteService = createNotificacaoPacienteService({
+    notificacoes: repositories.notificacoesPaciente,
+    contasPaciente: repositories.contasPaciente,
+    log: app.log,
+  });
+  const notificacoesPaciente = createNotificacaoPacienteController(
+    notificacaoPacienteService,
+  );
   // Mensagens paciente–nutricionista (pacote 9): caixa de correios
   // na ficha e no aplicativo. Enviar mensagem nova do paciente liga
   // o guard de permissão do pacote 3 — com o atendimento pausado o
@@ -512,6 +530,7 @@ export async function buildApp(
       nutritionists: repositories.nutritionists,
       audit: auditService,
       notificacoes: notificationService,
+      avisarPaciente: notificacaoPacienteService.notificarPaciente,
     }),
   );
   const pacientePodeEnviarMensagem = createPacientePermissaoGuard({
@@ -552,8 +571,15 @@ export async function buildApp(
   if (options.notificationScheduler?.enabled) {
     const scheduler = createNotificationScheduler(
       {
-        rodarRegrasParaTodos: () =>
-          notificationService.rodarRegrasParaTodos(),
+        rodarRegrasParaTodos: async () => {
+          const resultado =
+            await notificationService.rodarRegrasParaTodos();
+          // Lembretes do paciente no aplicativo (pacote 10) no mesmo
+          // tick de 5 min: dedupe por chave única, silêncio e
+          // preferências decidem dentro do serviço.
+          await notificacaoPacienteService.rodarLembretesPaciente();
+          return resultado;
+        },
         // No mesmo tick: lembretes por e-mail e a varredura dos
         // e-mails de assinatura (fim de teste/tolerância e reenvio
         // de pendentes). A varredura nunca lança.
@@ -882,6 +908,25 @@ export async function buildApp(
         preHandler: pacientePodeEnviarMensagem,
       },
       mensagensPaciente.enviarDoPaciente,
+    );
+    // Notificações (pacote 10): preferências + aparelho para push.
+    // Sem guard de permissão — atendimento pausado não bloqueia os
+    // avisos do paciente (consulta já marcada, refeição, metas).
+    pacienteApp.get(
+      "/paciente/notificacoes",
+      notificacoesPaciente.getPreferencias,
+    );
+    pacienteApp.put(
+      "/paciente/notificacoes/preferencias",
+      notificacoesPaciente.salvarPreferencias,
+    );
+    pacienteApp.post(
+      "/paciente/notificacoes/dispositivo",
+      notificacoesPaciente.registrarDispositivo,
+    );
+    pacienteApp.delete(
+      "/paciente/notificacoes/dispositivo",
+      notificacoesPaciente.removerDispositivo,
     );
     // Saúde e evolução (pacote 7): sem guard de permissão —
     // atendimento pausado não bloqueia anotar peso/bem-estar nem

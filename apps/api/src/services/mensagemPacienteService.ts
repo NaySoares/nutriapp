@@ -46,6 +46,11 @@ import { comDetalhesPersona, resolvePersonaOwner } from "./personaService.js";
  * best-effort: falhar o aviso nunca quebra o envio. O texto da
  * mensagem não vai para a notificação, para a auditoria nem para
  * log — é conversa do acompanhamento.
+ *
+ * Resposta da nutricionista avisa o paciente no aplicativo pelo
+ * gancho do pacote 10 (`avisarPaciente`, ligado em app.ts ao
+ * `notificarPaciente`): tipo `mensagens`, sem o texto, respeitando
+ * preferência e horário de silêncio lá dentro, também best-effort.
  */
 
 export type MensagensResult<T> =
@@ -66,6 +71,14 @@ type Dependencies = {
   notificacoes?: {
     criar(input: NotificationCreateInput): Promise<void>;
   };
+  /** Gancho do pacote 10: push ao paciente (resposta da nutricionista). */
+  avisarPaciente?: (input: {
+    contaPacienteId: string;
+    tipo: "mensagens";
+    titulo: string;
+    corpo: string;
+    chave: string;
+  }) => Promise<unknown>;
   agora?: () => Date;
 };
 
@@ -77,6 +90,7 @@ export function createMensagemPacienteService({
   nutritionists,
   audit,
   notificacoes,
+  avisarPaciente,
   agora = () => new Date(),
 }: Dependencies) {
   /**
@@ -151,7 +165,7 @@ export function createMensagemPacienteService({
     ): Promise<MensagensResult<MensagensResponse>> {
       const dono = await pacienteDoDono(sessionId, pacienteId, personaAlvoId);
       if (!dono.success) return dono;
-      await mensagens.criar({
+      const mensagem = await mensagens.criar({
         pacienteId,
         autor: "nutricionista",
         autorId: dono.dono.auditId,
@@ -167,6 +181,25 @@ export function createMensagemPacienteService({
           `${dono.paciente.nome} — resposta enviada na caixa de mensagens`,
         ),
       });
+      // Push ao paciente (pacote 10), sem o texto da mensagem e
+      // best-effort: preferência/silêncio decidem no serviço de
+      // notificações; falhar aqui nunca quebra a resposta gravada.
+      if (avisarPaciente) {
+        try {
+          const conta = await contasPaciente.findByPacienteId(pacienteId);
+          if (conta && !conta.revogadoEm) {
+            await avisarPaciente({
+              contaPacienteId: conta.id,
+              tipo: "mensagens",
+              titulo: "Mensagem nova",
+              corpo: "Sua nutricionista te enviou uma mensagem no SalgaApp.",
+              chave: `mensagens:${mensagem.id}`,
+            });
+          }
+        } catch {
+          // Aviso é cortesia; a mensagem já está na caixa.
+        }
+      }
       return { success: true, data: await caixa(pacienteId, "nutricionista") };
     },
 
