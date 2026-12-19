@@ -795,7 +795,10 @@ model RegistroSaudePaciente {
  * bucket S3 da logo, prefixo `documentos-paciente/`), nunca em URL
  * pública — o download passa pela rota autenticada do paciente dono
  * ou da nutricionista vinculada. `arquivoChave` é a chave do objeto;
- * excluir o documento apaga a linha e remove o objeto (best-effort).
+ * excluir o documento remove o objeto e apaga a linha; apagar os
+ * pacientes da conta (retenção/começar do zero) enfileira a chave em
+ * `arquivos_pendentes_exclusao` para a rotina de retenção remover o
+ * objeto do bucket.
  * Sem o bucket configurado, o envio falha com mensagem amigável e
  * nada é gravado — nunca finge que enviou.
  */
@@ -1661,7 +1664,11 @@ model BroadcastEmailDestinatario {
  * `enviadoEm` como prova de que aquele evento já foi avisado.
  * `tentativaEm` é a reivindicação do envio: quem reivindica envia, e
  * uma reivindicação velha (processo caiu no meio) libera o reenvio.
- * Ver subscriptionEmailService.ts.
+ * Ver subscriptionEmailService.ts. Retenção: os marcadores são
+ * apagados junto da anonimização da conta (apagamento definitivo
+ * após 1 ano), nunca antes — apagar cedo reabriria o risco de e-mail
+ * duplicado; nunca apagar guardaria a chave (que pode citar o id do
+ * pagamento no gateway) além do prazo.
  */
 model EmailAssinatura {
   id              String              @id @default(uuid()) @db.Uuid
@@ -1683,4 +1690,35 @@ model EmailAssinatura {
   @@index([nutricionistaId, criadoEm])
   @@index([enviadoEm, criadoEm])
   @@map("emails_assinatura")
+}
+
+/**
+ * Fila de exclusão de objetos do bucket privado (fechamento do
+ * aplicativo do paciente, PR de retenção — ver docs/decisoes.md e
+ * repositories/arquivosPendentes.ts): quando os pacientes de uma
+ * conta são apagados (retenção após 1 ano ou começar do zero), as
+ * chaves dos exames/documentos, das fotos do diário e da logo são
+ * gravadas aqui na mesma transação, porque a cascata do banco não
+ * alcança o bucket. A rotina diária de retenção remove cada objeto
+ * e só então apaga a linha; se o bucket falhar, a linha fica e a
+ * próxima passada tenta de novo — objeto órfão sem registro nunca
+ * sobra. A chave é única: enfileirar de novo não duplica. Sem
+ * relação com conta/paciente de propósito: a fila precisa sobreviver
+ * ao apagamento de quem era dono do arquivo, e a linha sai assim que
+ * o objeto sai. `origem` diz de qual bucket a chave sai ("logo" =
+ * bucket das logos, `S3_BUCKET`; "paciente" = bucket de arquivos de
+ * paciente, `S3_BUCKET_PACIENTES` — exames e fotos de refeição não
+ * moram junto de logo): apagar a chave no bucket errado "funciona"
+ * no S3 (apagar objeto ausente é sucesso) e o objeto de verdade
+ * ficaria órfão, então a origem viaja com a chave.
+ */
+model ArquivoPendenteExclusao {
+  id       String   @id @default(uuid()) @db.Uuid
+  chave    String
+  origem   String
+  criadoEm DateTime @default(now()) @map("criado_em")
+
+  @@unique([origem, chave])
+  @@index([criadoEm])
+  @@map("arquivos_pendentes_exclusao")
 }

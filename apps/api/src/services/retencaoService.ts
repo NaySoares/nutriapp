@@ -18,6 +18,17 @@ import type { LogoStorage } from "./profileService.js";
  * - Logs de acesso ficam por 6 MESES: sessões revogadas/expiradas e
  *   os registros de auditoria de acesso (lista abaixo), de qualquer
  *   conta, ativa ou não.
+ * - Arquivos do bucket privado (exames/documentos e fotos do diário
+ *   dos pacientes, mais a logo): ao apagar os pacientes — aqui ou no
+ *   começar do zero — as chaves entram na fila
+ *   `arquivos_pendentes_exclusao` na mesma transação, e esta rotina
+ *   drena a fila removendo os objetos, com nova tentativa na
+ *   próxima passada se o bucket falhar. Objeto órfão sem registro
+ *   nunca sobra (ver repositories/arquivosPendentes.ts).
+ * - Marcadores de e-mail de assinatura (`emails_assinatura`) são
+ *   apagados junto da anonimização, nunca antes (duplicaria e-mail
+ *   de evento já avisado) nem depois (guardaria a chave do evento
+ *   além do prazo).
  *
  * A rotina é idempotente (rodar de novo não muda nada nem erra) e
  * trata cada conta isolada: a falha numa não derruba as outras, e a
@@ -106,7 +117,12 @@ export type RetencaoResumo = {
   lapidesComFalha: number;
   sessoesRemovidas: number;
   auditoriasAcessoRemovidas: number;
+  arquivosRemovidos: number;
+  arquivosComFalha: number;
 };
+
+/** Teto de objetos removidos do bucket por passada diária. */
+export const RETENCAO_ARQUIVOS_POR_PASSADA = 500;
 
 export type RetencaoLogger = {
   info: (obj: Record<string, unknown>, msg?: string) => void;
@@ -122,14 +138,25 @@ const defaultLogger: RetencaoLogger = {
 
 type RetencaoServiceDependencies = {
   retencao: RetencaoRepository;
-  /** Logo no S3 (o apagamento remove o objeto, best-effort). */
-  storage?: Pick<LogoStorage, "remove">;
+  /**
+   * Remoção de objetos por origem/bucket: "logo" sai do bucket de
+   * logos (`S3_BUCKET`) e "paciente" (exames e fotos) do bucket de
+   * arquivos de paciente (`S3_BUCKET_PACIENTES`). `remove` precisa
+   * LANÇAR em falha: é o que mantém a linha na fila para a próxima
+   * passada tentar de novo. Sem o storage da origem, aquela linha
+   * não drena e fica registrada como pendente — nunca é apagada da
+   * fila sem o objeto ter saído do bucket certo.
+   */
+  storages?: {
+    logo?: Pick<LogoStorage, "remove">;
+    paciente?: Pick<LogoStorage, "remove">;
+  };
   logger?: RetencaoLogger;
 };
 
 export function createRetencaoService({
   retencao,
-  storage,
+  storages,
   logger = defaultLogger,
 }: RetencaoServiceDependencies) {
   return {
@@ -147,6 +174,8 @@ export function createRetencaoService({
         lapidesComFalha: 0,
         sessoesRemovidas: 0,
         auditoriasAcessoRemovidas: 0,
+        arquivosRemovidos: 0,
+        arquivosComFalha: 0,
       };
 
       // 1) Contas deletadas há mais de 1 ano: apagar de verdade.
@@ -172,18 +201,9 @@ export function createRetencaoService({
           );
           if (!resultado) continue; // já tratada/restaurada: idempotência
           resumo.contasApagadas += 1;
-          if (resultado.logoPathAnterior && storage) {
-            try {
-              await storage.remove(resultado.logoPathAnterior);
-            } catch {
-              // Objeto órfão no bucket não desfaz o apagamento; a
-              // coluna já foi limpa na transação.
-              logger.error(
-                { evento: "retencao_logo_falha", nutricionistaId: conta.id },
-                "Falha ao remover a logo da conta apagada no S3",
-              );
-            }
-          }
+          // Os arquivos da conta já entraram na fila na transação;
+          // a drenagem abaixo (passo 4) remove os objetos ainda
+          // nesta passada.
         } catch (error) {
           resumo.contasComFalha += 1;
           logger.error(
@@ -244,6 +264,69 @@ export function createRetencaoService({
             },
           },
           "Falha ao apagar logs de acesso com mais de 6 meses; tenta na próxima passada",
+        );
+      }
+
+      // 4) Fila de exclusão de arquivos: remove cada objeto do
+      // bucket da sua origem e só então tira a linha da fila.
+      // Falha num arquivo não derruba os outros nem a passada — a
+      // linha fica e a próxima passada tenta de novo. A chave nunca
+      // vai para log (carrega o id do paciente no caminho); só o id
+      // da fila e a origem.
+      try {
+        const pendentes = await retencao.listarArquivosPendentes(
+          RETENCAO_ARQUIVOS_POR_PASSADA,
+        );
+        for (const pendente of pendentes) {
+          const storage =
+            pendente.origem === "logo"
+              ? storages?.logo
+              : pendente.origem === "paciente"
+                ? storages?.paciente
+                : undefined;
+          if (!storage) {
+            resumo.arquivosComFalha += 1;
+            logger.error(
+              {
+                evento: "retencao_arquivo_sem_storage",
+                arquivoPendenteId: pendente.id,
+                origem: pendente.origem,
+              },
+              "Arquivo pendente de exclusão sem storage da origem; fica na fila",
+            );
+            continue;
+          }
+          try {
+            await storage.remove(pendente.chave);
+            await retencao.removerArquivoPendente(pendente.id);
+            resumo.arquivosRemovidos += 1;
+          } catch (error) {
+            resumo.arquivosComFalha += 1;
+            logger.error(
+              {
+                evento: "retencao_arquivo_falha",
+                arquivoPendenteId: pendente.id,
+                origem: pendente.origem,
+                err: {
+                  name: error instanceof Error ? error.name : "Error",
+                  message:
+                    error instanceof Error ? error.message : String(error),
+                },
+              },
+              "Falha ao remover arquivo pendente do bucket; tenta na próxima passada",
+            );
+          }
+        }
+      } catch (error) {
+        logger.error(
+          {
+            evento: "retencao_arquivos_falha",
+            err: {
+              name: error instanceof Error ? error.name : "Error",
+              message: error instanceof Error ? error.message : String(error),
+            },
+          },
+          "Falha ao drenar a fila de exclusão de arquivos; tenta na próxima passada",
         );
       }
 

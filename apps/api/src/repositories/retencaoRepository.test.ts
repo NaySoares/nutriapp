@@ -10,7 +10,10 @@ const PLACEHOLDER = "conta-apagada+00000000-0000-4000-8000-000000000099@apagado.
  * $transaction executa o callback com o próprio falso (a transação
  * real é do Prisma; aqui interessa o que seria gravado).
  */
-function montarDb(contaAtual: Record<string, unknown> | null) {
+function montarDb(
+  contaAtual: Record<string, unknown> | null,
+  linhasFindMany: Record<string, unknown[]> = {},
+) {
   const chamadas: { modelo: string; metodo: string; args: unknown }[] = [];
   const modelo = (nome: string) =>
     new Proxy(
@@ -22,7 +25,12 @@ function montarDb(contaAtual: Record<string, unknown> | null) {
             if (nome === "nutricionista" && metodo === "findUnique") {
               return contaAtual;
             }
-            if (metodo === "findMany") return [];
+            if (metodo === "findMany") return linhasFindMany[nome] ?? [];
+            if (metodo === "createMany") {
+              return {
+                count: (args as { data: unknown[] }).data.length,
+              };
+            }
             return { count: 1 };
           }),
       },
@@ -59,7 +67,18 @@ describe("retencaoRepository.apagarContaDefinitivamente", () => {
       emailPlaceholder: PLACEHOLDER,
       senhaHashInutilizavel: "$argon2id$inutilizavel",
     });
-    expect(resultado).toEqual({ logoPathAnterior: "logos/maria.png" });
+    // Sem documentos/fotos, só a logo entra na fila de exclusão.
+    expect(resultado).toEqual({ arquivosEnfileirados: 1 });
+    expect(de("arquivoPendenteExclusao", "createMany")).toEqual([
+      {
+        data: [{ chave: "logos/maria.png", origem: "logo" }],
+        skipDuplicates: true,
+      },
+    ]);
+    // Marcadores de e-mail de assinatura saem junto da anonimização.
+    expect(de("emailAssinatura", "deleteMany")).toEqual([
+      { where: { nutricionistaId: CONTA_ID } },
+    ]);
 
     const update = de("nutricionista", "update")[0]!;
     expect(update.where).toEqual({ id: CONTA_ID });
@@ -140,6 +159,64 @@ describe("retencaoRepository.apagarContaDefinitivamente", () => {
     expect(de("medidaCaseira", "deleteMany")).toEqual([
       { where: { criadoPor: CONTA_ID } },
     ]);
+  });
+
+  it("enfileira exames, fotos do diário e logo antes de apagar pacientes", async () => {
+    const { repo, de, chamadas } = montarDb(contaDeletada, {
+      documentoPaciente: [
+        { arquivoChave: "documentos-paciente/p1/exame.pdf" },
+        { arquivoChave: "documentos-paciente/p2/exame.png" },
+      ],
+      registroDiario: [
+        { fotoChave: "fotos-diario/p1/almoco.jpg" },
+        { fotoChave: null },
+        // Chave repetida não duplica na fila.
+        { fotoChave: "documentos-paciente/p1/exame.pdf" },
+      ],
+    });
+    const resultado = await repo.apagarContaDefinitivamente(CONTA_ID, {
+      agora: AGORA,
+      emailPlaceholder: PLACEHOLDER,
+      senhaHashInutilizavel: "x",
+    });
+    expect(resultado).toEqual({ arquivosEnfileirados: 4 });
+    expect(de("documentoPaciente", "findMany")).toEqual([
+      {
+        where: { paciente: { nutricionistaId: CONTA_ID } },
+        select: { arquivoChave: true },
+      },
+    ]);
+    expect(de("registroDiario", "findMany")).toEqual([
+      {
+        where: {
+          paciente: { nutricionistaId: CONTA_ID },
+          fotoChave: { not: null },
+        },
+        select: { fotoChave: true },
+      },
+    ]);
+    const createMany = de("arquivoPendenteExclusao", "createMany")[0]!;
+    expect(createMany.skipDuplicates).toBe(true);
+    expect(
+      (createMany.data as { chave: string; origem: string }[])
+        .map((d) => `${d.origem}:${d.chave}`)
+        .sort(),
+    ).toEqual([
+      "logo:logos/maria.png",
+      "paciente:documentos-paciente/p1/exame.pdf",
+      "paciente:documentos-paciente/p2/exame.png",
+      "paciente:fotos-diario/p1/almoco.jpg",
+    ]);
+    // A coleta/enfileiramento acontece antes do delete dos pacientes:
+    // depois dele não restaria linha apontando para os arquivos.
+    const indiceFila = chamadas.findIndex(
+      (c) => c.modelo === "arquivoPendenteExclusao",
+    );
+    const indicePaciente = chamadas.findIndex(
+      (c) => c.modelo === "paciente" && c.metodo === "deleteMany",
+    );
+    expect(indiceFila).toBeGreaterThanOrEqual(0);
+    expect(indiceFila).toBeLessThan(indicePaciente);
   });
 
   it("financeiro fica sem ids do Asaas; auditoria e consentimento anonimizados", async () => {
@@ -230,6 +307,7 @@ describe("retencaoRepository.removerLapide", () => {
       "auditoriaAcesso",
       "broadcastEmailDestinatario",
       "broadcastEmail",
+      "emailAssinatura",
     ]) {
       expect(de(modeloNome, "deleteMany").length, modeloNome).toBe(1);
     }
@@ -263,6 +341,22 @@ describe("retencaoRepository listagens e logs", () => {
     expect(de("nutricionista", "findMany")[1]?.where).toEqual({
       apagadoDefinitivamenteEm: { not: null, lte: limite },
     });
+  });
+
+  it("fila de arquivos: lista dos mais antigos com limite e tira da fila", async () => {
+    const { repo, de } = montarDb(null);
+    await repo.listarArquivosPendentes(500);
+    expect(de("arquivoPendenteExclusao", "findMany")).toEqual([
+      {
+        select: { id: true, chave: true, origem: true },
+        orderBy: { criadoEm: "asc" },
+        take: 500,
+      },
+    ]);
+    await repo.removerArquivoPendente("pendente-1");
+    expect(de("arquivoPendenteExclusao", "deleteMany")).toEqual([
+      { where: { id: "pendente-1" } },
+    ]);
   });
 
   it("logs: sessões revogadas/expiradas e auditoria de acesso até o limite", async () => {

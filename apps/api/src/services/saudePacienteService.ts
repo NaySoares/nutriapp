@@ -270,7 +270,13 @@ export function createSaudePacienteService({
         });
         return { success: true, data: toDocumento(row) };
       } catch (error) {
-        await storage.remove(enviado.arquivoChave);
+        // Best-effort: o erro original é o que importa; se a limpeza
+        // também falhar, o objeto fica órfão sem linha.
+        try {
+          await storage.remove(enviado.arquivoChave);
+        } catch {
+          // Nada gravado no banco; só o objeto pode ter sobrado.
+        }
         throw error;
       }
     },
@@ -288,8 +294,12 @@ export function createSaudePacienteService({
       if (!documento) {
         return { success: false, reason: "DOCUMENTO_NOT_FOUND" };
       }
-      await saude.deleteDocumento(documentoId, paciente.pacienteId);
+      // Objeto primeiro, linha depois: se o bucket falhar, a linha
+      // fica e o paciente tenta de novo — nunca sobra objeto órfão
+      // sem registro. Apagar objeto já ausente é sucesso no S3,
+      // então repetir a exclusão é seguro.
       await storage.remove(documento.arquivoChave);
+      await saude.deleteDocumento(documentoId, paciente.pacienteId);
       await audit?.record({
         nutricionistaId: null,
         acao: "DOCUMENTO_PACIENTE_EXCLUIDO",
