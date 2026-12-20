@@ -18,19 +18,23 @@ import { apiRequest } from '../../lib/api';
 import { confirmarAcaoEmPersona } from '../../lib/persona';
 
 /**
- * Bloco "Acesso ao aplicativo" da ficha do paciente (fundação mobile,
- * pacote 2 — ver docs/decisoes.md), no padrão visual do site
- * (globals.css: `.panel`, `.section-title` 15px, `.section-subtitle`
- * 11px, escala de texto 11/12/13px, `mb-5` entre blocos): estado do
- * acesso em destaque, uma ação principal por estado e as ações de
- * segurança (resetar/revogar) como secundárias — hierarquia e
- * escaneabilidade antes de detalhe.
+ * Botão de acesso ao aplicativo do paciente (decisão de 2026-12-20):
+ * a antiga seção "Acesso ao aplicativo" da aba Resumo virou um botão
+ * ao lado do "Enviar por e-mail" no cabeçalho da ficha — e o mesmo
+ * botão aparece no modal do paciente na listagem, com o estado ao
+ * lado (`mostrarEstado`). Padrão visual do site (globals.css:
+ * `.btn-secondary` 11px, escala de texto 11/12/13px, `.pill`) e
+ * hierarquia da revenue-centric-design: uma ação só, o estado dito
+ * no próprio botão.
  *
- * Liberar exige e-mail na ficha e a senha padrão do sistema definida
- * pelo administrador: sem um dos dois, o botão fica desabilitado com
- * o motivo visível ao lado (nenhum controle morto) e a validação roda
- * antes de qualquer loading. Toda ação pede confirmação em modal
- * (ESC fecha) e, em modo persona, a confirmação dupla de sempre.
+ * - Não liberado/revogado: "Liberar aplicativo".
+ * - Liberado: "Aplicativo liberado"; no hover/foco vira "Bloquear
+ *   aplicativo" em vermelho, como as ações de excluir do site.
+ * - Clicar abre a confirmação (ESC fecha): liberar explica e-mail +
+ *   senha padrão (e o caminho quando falta um dos dois, sem botão
+ *   morto), bloquear mostra o estado e oferece também resetar para
+ *   a senha padrão — nenhum fluxo da antiga seção se perdeu.
+ * - Em modo persona, a confirmação dupla de sempre.
  */
 
 type AcaoAcesso = 'liberar' | 'revogar' | 'resetar-senha';
@@ -48,24 +52,24 @@ const ACOES: Record<
   }
 > = {
   liberar: {
-    titulo: (nome) => `Liberar acesso de ${nome} ao aplicativo?`,
+    titulo: (nome) => `Liberar o aplicativo para ${nome}?`,
     descricao:
       'O paciente entra no aplicativo com o e-mail cadastrado na ficha e a senha padrão do sistema, e troca a senha obrigatoriamente no primeiro acesso. Informe a senha padrão ao paciente pelo canal que vocês já usam.',
-    confirmar: 'Liberar acesso',
+    confirmar: 'Liberar aplicativo',
     executando: 'Liberando…',
     sucesso:
-      'Acesso liberado. O paciente entra com o e-mail da ficha e a senha padrão do sistema, e troca a senha no primeiro acesso.',
+      'Aplicativo liberado. O paciente entra com o e-mail da ficha e a senha padrão do sistema, e troca a senha no primeiro acesso.',
     persona: 'Esta liberação altera os dados desse nutricionista',
     perigo: false,
   },
   revogar: {
-    titulo: (nome) => `Revogar acesso de ${nome} ao aplicativo?`,
+    titulo: (nome) => `Bloquear o aplicativo de ${nome}?`,
     descricao:
-      'O paciente sai do aplicativo na hora (sessões encerradas) e não consegue entrar de novo até você liberar outra vez. Os dados da ficha não são apagados.',
-    confirmar: 'Revogar acesso',
-    executando: 'Revogando…',
-    sucesso: 'Acesso revogado. As sessões do paciente foram encerradas.',
-    persona: 'Esta revogação altera os dados desse nutricionista',
+      'O paciente sai do aplicativo na hora (sessões encerradas) e não consegue entrar de novo até você liberar outra vez. Os dados da ficha e do aplicativo não são apagados.',
+    confirmar: 'Bloquear aplicativo',
+    executando: 'Bloqueando…',
+    sucesso: 'Aplicativo bloqueado. As sessões do paciente foram encerradas.',
+    persona: 'Este bloqueio altera os dados desse nutricionista',
     perigo: true,
   },
   'resetar-senha': {
@@ -92,12 +96,36 @@ function formatarDataHora(value: string | null): string | null {
   });
 }
 
-export function AcessoAplicativoPaciente({
+/** Detalhe do estado liberado, para o modal e para `mostrarEstado`. */
+function detalhesLiberado(acesso: AcessoPacienteApp): string[] {
+  return [
+    acesso.emailLogin
+      ? `Entra com ${acesso.emailLogin}.`
+      : 'E-mail de login não informado.',
+    acesso.deveTrocarSenha
+      ? 'Ainda não trocou a senha padrão — a troca é obrigatória no primeiro acesso.'
+      : 'Senha própria já definida pelo paciente.',
+    acesso.consentimentoPendente
+      ? 'Termos de uso e privacidade ainda não aceitos no aplicativo.'
+      : 'Termos de uso e privacidade aceitos no aplicativo.',
+    acesso.ultimoLoginEm
+      ? `Último acesso em ${formatarDataHora(acesso.ultimoLoginEm)}.`
+      : 'Ainda não entrou no aplicativo.',
+  ];
+}
+
+export function BotaoAcessoAplicativoPaciente({
   pacienteId,
   pacienteNome,
+  pacienteArquivado = false,
+  mostrarEstado = false,
 }: {
   pacienteId: string;
   pacienteNome: string;
+  /** Arquivado não libera: o modal explica que restaura antes. */
+  pacienteArquivado?: boolean;
+  /** Modal da listagem: estado atual ao lado do botão. */
+  mostrarEstado?: boolean;
 }) {
   const [acesso, setAcesso] = useState<AcessoPacienteApp | null>(null);
   const [carregando, setCarregando] = useState(true);
@@ -118,7 +146,7 @@ export function AcessoAplicativoPaciente({
       setErro(
         reason instanceof Error
           ? reason.message
-          : 'Não foi possível carregar o estado do acesso.',
+          : 'Não foi possível carregar o estado do aplicativo.',
       );
     } finally {
       setCarregando(false);
@@ -139,24 +167,24 @@ export function AcessoAplicativoPaciente({
     return () => document.removeEventListener('keydown', onKeyDown);
   }, [confirmando, executando]);
 
+  const liberado = acesso?.status === 'liberado';
+  const semEmail = !acesso?.emailFicha?.trim();
+  const semSenhaPadrao = acesso ? !acesso.senhaPadraoConfigurada : false;
+  // O que impede liberar agora, dito no modal (nunca botão morto).
+  const impedimentoLiberar = pacienteArquivado
+    ? 'Este paciente está arquivado. Restaure o paciente antes de liberar o aplicativo.'
+    : semEmail
+      ? 'Este paciente não tem e-mail cadastrado. Cadastre um e-mail na ficha (aba Anamnese, Dados pessoais) para liberar o aplicativo — é com ele que o paciente entra.'
+      : semSenhaPadrao
+        ? 'A senha padrão do sistema ainda não foi definida. Peça ao administrador para defini-la em Administração, no bloco Senha padrão do reset, e volte aqui para liberar.'
+        : null;
+
   async function executar(acao: AcaoAcesso) {
-    // Validação antes do loading: liberar sem e-mail na ficha ou sem
-    // senha padrão definida nem sai da tela.
-    if (acao === 'liberar' && acesso) {
-      if (!acesso.emailFicha?.trim()) {
-        toast.error(
-          'Cadastre um e-mail na ficha do paciente para liberar o acesso ao aplicativo.',
-        );
-        setConfirmando(null);
-        return;
-      }
-      if (!acesso.senhaPadraoConfigurada) {
-        toast.error(
-          'A senha padrão do sistema ainda não foi definida. Peça ao administrador para defini-la em Administração, no bloco Senha padrão do reset.',
-        );
-        setConfirmando(null);
-        return;
-      }
+    // Validação antes do loading: liberar com impedimento nem sai
+    // da tela (o modal já mostra o motivo).
+    if (acao === 'liberar' && impedimentoLiberar) {
+      toast.error(impedimentoLiberar);
+      return;
     }
     if (!(await confirmarAcaoEmPersona(ACOES[acao].persona))) {
       setConfirmando(null);
@@ -186,132 +214,96 @@ export function AcessoAplicativoPaciente({
     }
   }
 
-  const liberado = acesso?.status === 'liberado';
-  const semEmail = !acesso?.emailFicha?.trim();
-  const semSenhaPadrao = acesso ? !acesso.senhaPadraoConfigurada : false;
-  const podeLiberar = Boolean(acesso) && !semEmail && !semSenhaPadrao;
+  const botao = erro ? (
+    <button
+      className="btn-secondary text-[var(--red-text)] hover:bg-[var(--red-soft)]"
+      onClick={() => void carregar()}
+      title={erro}
+      type="button"
+    >
+      <CircleAlert size={14} />
+      Aplicativo: tentar de novo
+    </button>
+  ) : carregando || !acesso ? (
+    <button
+      aria-label="Carregando o estado do aplicativo"
+      className="btn-secondary disabled:opacity-50"
+      disabled
+      type="button"
+    >
+      <Smartphone size={14} />
+      Aplicativo…
+    </button>
+  ) : liberado ? (
+    <button
+      aria-label="Aplicativo liberado — bloquear aplicativo"
+      className="btn-secondary group hover:border-[var(--red)] hover:bg-[var(--red-soft)] hover:text-[var(--red-text)] focus-visible:border-[var(--red)] focus-visible:bg-[var(--red-soft)] focus-visible:text-[var(--red-text)]"
+      onClick={() => setConfirmando('revogar')}
+      type="button"
+    >
+      <Smartphone size={14} />
+      <span className="group-hover:hidden group-focus-visible:hidden">
+        Aplicativo liberado
+      </span>
+      <span className="hidden group-hover:inline group-focus-visible:inline">
+        Bloquear aplicativo
+      </span>
+    </button>
+  ) : (
+    <button
+      aria-label="Liberar aplicativo"
+      className="btn-secondary"
+      onClick={() => setConfirmando('liberar')}
+      type="button"
+    >
+      <Smartphone size={14} />
+      Liberar aplicativo
+    </button>
+  );
 
   return (
-    <section className="panel p-4 mb-5">
-      <div className="mb-4 flex items-start justify-between gap-3">
-        <div>
-          <div className="section-title">Acesso ao aplicativo</div>
-          <div className="section-subtitle">
-            O paciente acompanha o plano e registra o dia a dia no
-            aplicativo do SalgaApp
-          </div>
-        </div>
-        <Smartphone size={18} className="shrink-0 text-[var(--green-text)]" />
-      </div>
-
-      {carregando ? (
-        <p className="text-[12px] leading-5 text-[var(--muted)]">
-          Carregando o estado do acesso…
-        </p>
-      ) : erro ? (
-        <div className="flex flex-wrap items-center gap-3">
-          <p className="text-[12px] leading-5 text-[var(--red-text)]">{erro}</p>
-          <button className="btn-secondary" onClick={() => void carregar()}>
-            Tentar de novo
-          </button>
-        </div>
-      ) : acesso ? (
-        <>
-          <div className="flex flex-wrap items-center gap-2">
-            <span
-              className={`pill ${
-                liberado
-                  ? 'bg-[var(--green-soft)] text-[var(--green-text)]'
-                  : 'bg-[var(--panel-soft)] text-[var(--muted)]'
-              }`}
-            >
-              {liberado ? <CheckCircle2 size={11} /> : <XCircle size={11} />}
-              {STATUS_ACESSO_PACIENTE_APP_LABELS[acesso.status]}
-            </span>
-            {liberado && acesso.emailLogin && (
-              <span className="text-[12px] text-[var(--ink-soft)]">
-                Entra com <strong>{acesso.emailLogin}</strong>
-              </span>
-            )}
-          </div>
-
-          {liberado ? (
-            <ul className="mt-3 space-y-1 text-[11px] leading-5 text-[var(--muted)]">
-              <li>
-                {acesso.deveTrocarSenha
-                  ? 'Ainda não trocou a senha padrão — a troca é obrigatória no primeiro acesso.'
-                  : 'Senha própria já definida pelo paciente.'}
-              </li>
-              <li>
-                {acesso.consentimentoPendente
-                  ? 'Termos de uso e privacidade ainda não aceitos no aplicativo.'
-                  : 'Termos de uso e privacidade aceitos no aplicativo.'}
-              </li>
-              <li>
-                {acesso.ultimoLoginEm
-                  ? `Último acesso em ${formatarDataHora(acesso.ultimoLoginEm)}.`
-                  : 'Ainda não entrou no aplicativo.'}
-              </li>
-            </ul>
-          ) : (
-            <p className="mt-3 text-[12px] leading-5 text-[var(--muted)]">
-              {acesso.status === 'revogado'
-                ? `Acesso revogado${acesso.revogadoEm ? ` em ${formatarDataHora(acesso.revogadoEm)}` : ''}. Liberar de novo volta o paciente para a senha padrão, com troca obrigatória no próximo acesso.`
-                : 'Ao liberar, o paciente baixa o aplicativo e já entra com o e-mail da ficha e a senha padrão do sistema, trocando a senha no primeiro acesso.'}
-            </p>
-          )}
-
-          {!liberado && semEmail && (
-            <p className="mt-3 flex items-start gap-2 rounded-lg border border-[var(--line)] bg-[var(--panel-soft)] p-3 text-[11px] leading-5 text-[var(--muted)]">
-              <CircleAlert size={14} className="mt-0.5 shrink-0" />
-              Este paciente não tem e-mail cadastrado. Cadastre um e-mail na
-              ficha (aba Anamnese, Dados pessoais) para liberar o acesso — é
-              com ele que o paciente entra no aplicativo.
-            </p>
-          )}
-          {!liberado && !semEmail && semSenhaPadrao && (
-            <p className="mt-3 flex items-start gap-2 rounded-lg border border-[var(--line)] bg-[var(--panel-soft)] p-3 text-[11px] leading-5 text-[var(--muted)]">
-              <CircleAlert size={14} className="mt-0.5 shrink-0" />
-              A senha padrão do sistema ainda não foi definida. Peça ao
-              administrador para defini-la em Administração, no bloco Senha
-              padrão do reset, e volte aqui para liberar.
-            </p>
-          )}
-
-          <div className="mt-4 flex flex-wrap gap-2">
-            {!liberado ? (
-              <button
-                className="btn-primary disabled:opacity-50"
-                disabled={!podeLiberar}
-                onClick={() => setConfirmando('liberar')}
+    <>
+      {mostrarEstado ? (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+          {botao}
+          {acesso && !erro ? (
+            <span className="flex flex-wrap items-center gap-2 text-[11px] leading-5 text-[var(--muted)]">
+              <span
+                className={`pill ${
+                  liberado
+                    ? 'bg-[var(--green-soft)] text-[var(--green-text)]'
+                    : 'bg-[var(--panel-soft)] text-[var(--muted)]'
+                }`}
               >
-                <Smartphone size={14} />
-                Liberar acesso ao aplicativo
-              </button>
-            ) : (
-              <>
-                <button
-                  className="btn-secondary"
-                  onClick={() => setConfirmando('resetar-senha')}
-                >
-                  <KeyRound size={14} />
-                  Resetar para a senha padrão
-                </button>
-                <button
-                  className="btn-secondary text-[var(--red-text)]"
-                  onClick={() => setConfirmando('revogar')}
-                >
-                  <XCircle size={14} />
-                  Revogar acesso
-                </button>
-              </>
-            )}
-          </div>
-        </>
-      ) : null}
+                {liberado ? (
+                  <CheckCircle2 size={11} />
+                ) : (
+                  <XCircle size={11} />
+                )}
+                {STATUS_ACESSO_PACIENTE_APP_LABELS[acesso.status]}
+              </span>
+              {liberado
+                ? detalhesLiberado(acesso).join(' ')
+                : acesso.status === 'revogado'
+                  ? `Bloqueado${acesso.revogadoEm ? ` em ${formatarDataHora(acesso.revogadoEm)}` : ''}. Liberar de novo volta o paciente para a senha padrão.`
+                  : 'O paciente ainda não tem acesso ao aplicativo.'}
+            </span>
+          ) : erro ? (
+            <span className="text-[11px] leading-5 text-[var(--red-text)]">
+              {erro}
+            </span>
+          ) : (
+            <span className="text-[11px] text-[var(--muted)]">
+              Carregando o estado do aplicativo…
+            </span>
+          )}
+        </div>
+      ) : (
+        botao
+      )}
 
-      {confirmando && (
-        <div className="fixed inset-0 z-40 flex items-center justify-center overflow-y-auto bg-[#17251d]/35 p-4">
+      {confirmando && acesso && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-[#17251d]/35 p-4">
           <div
             role="dialog"
             aria-modal="true"
@@ -336,11 +328,46 @@ export function AcessoAplicativoPaciente({
             <p className="mt-2 text-[12px] leading-5 text-[var(--muted)]">
               {ACOES[confirmando].descricao}
             </p>
-            <div className="mt-5 flex justify-end gap-2">
+
+            {confirmando === 'liberar' && impedimentoLiberar && (
+              <p className="mt-3 flex items-start gap-2 rounded-lg border border-[var(--line)] bg-[var(--panel-soft)] p-3 text-[11px] leading-5 text-[var(--muted)]">
+                <CircleAlert size={14} className="mt-0.5 shrink-0" />
+                {impedimentoLiberar}
+              </p>
+            )}
+            {confirmando === 'liberar' && !impedimentoLiberar && (
+              <p className="mt-3 text-[11px] leading-5 text-[var(--muted)]">
+                {acesso.status === 'revogado'
+                  ? `Acesso bloqueado${acesso.revogadoEm ? ` em ${formatarDataHora(acesso.revogadoEm)}` : ''}. Liberar de novo volta o paciente para a senha padrão, com troca obrigatória no próximo acesso. `
+                  : ''}
+                Ele entra com <strong>{acesso.emailFicha}</strong>.
+              </p>
+            )}
+            {confirmando !== 'liberar' && liberado && (
+              <ul className="mt-3 space-y-1 text-[11px] leading-5 text-[var(--muted)]">
+                {detalhesLiberado(acesso).map((detalhe) => (
+                  <li key={detalhe}>{detalhe}</li>
+                ))}
+              </ul>
+            )}
+
+            <div className="mt-5 flex flex-wrap items-center justify-end gap-2">
+              {confirmando === 'revogar' && (
+                <button
+                  className="btn-secondary mr-auto"
+                  disabled={executando}
+                  onClick={() => setConfirmando('resetar-senha')}
+                  type="button"
+                >
+                  <KeyRound size={14} />
+                  Resetar para a senha padrão
+                </button>
+              )}
               <button
                 className="btn-secondary"
                 onClick={() => setConfirmando(null)}
                 disabled={executando}
+                type="button"
               >
                 Voltar
               </button>
@@ -351,7 +378,16 @@ export function AcessoAplicativoPaciente({
                     : 'btn-primary disabled:opacity-50'
                 }
                 onClick={() => void executar(confirmando)}
-                disabled={executando}
+                disabled={
+                  executando ||
+                  (confirmando === 'liberar' && Boolean(impedimentoLiberar))
+                }
+                title={
+                  confirmando === 'liberar' && impedimentoLiberar
+                    ? impedimentoLiberar
+                    : undefined
+                }
+                type="button"
               >
                 {executando
                   ? ACOES[confirmando].executando
@@ -361,6 +397,6 @@ export function AcessoAplicativoPaciente({
           </div>
         </div>
       )}
-    </section>
+    </>
   );
 }

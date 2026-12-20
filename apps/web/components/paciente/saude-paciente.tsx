@@ -259,7 +259,8 @@ export function SaudePacienteTab({ pacienteId }: { pacienteId: string }) {
         {dados.registros.length === 0 ? (
           <p className="mt-4 text-[12px] leading-5 text-[var(--ink-soft)]">
             Nenhuma anotação ainda. Se o acesso ao aplicativo ainda não foi
-            liberado, libere na ficha para o paciente começar a anotar.
+            liberado, libere no botão “Liberar aplicativo”, no cabeçalho da
+            ficha, para o paciente começar a anotar.
           </p>
         ) : (
           <ul className="mt-4 divide-y divide-[var(--line)]">

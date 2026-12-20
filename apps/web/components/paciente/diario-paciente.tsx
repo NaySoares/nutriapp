@@ -273,7 +273,7 @@ export function DiarioPacienteTab({ pacienteId }: { pacienteId: string }) {
                 <p className="mt-1 max-w-sm text-[12px] leading-5 text-[var(--muted)]">
                   Quando o paciente registrar no aplicativo, as refeições
                   aparecem aqui. Se ele ainda não tem acesso, libere no
-                  bloco “Acesso ao aplicativo”, na aba Resumo.
+                  botão “Liberar aplicativo”, no cabeçalho da ficha.
                 </p>
               </div>
             ) : (

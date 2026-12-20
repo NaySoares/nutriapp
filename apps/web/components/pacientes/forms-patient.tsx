@@ -9,12 +9,7 @@ import {
   PatientUpdateInput,
   Sex,
 } from "@salgaapp/shared";
-import {
-  convertDateToString,
-  formatarDataNascimento,
-  isDateInFuture,
-  parseDataPaciente,
-} from "../../utils/date";
+import { formatarDataNascimento, toISODate } from "../../utils/date";
 import { InputCPF, InputDate, InputPhone, InputSex, InputText } from "../ui/input";
 
 // Mesmo padrão do FormsNewFood: `data` liga o modo de edição (o
@@ -39,41 +34,73 @@ export function FormsNewPatient({ data, prefill, onClose, onCreated }: FormsNewP
   // A data "de hoje" só é definida após a montagem: avaliar new Date() no
   // estado inicial gravaria a data do build (exportação estática) e
   // divergiria na hidratação. Em edição, a data inicial é a do paciente
-  // (aceita DD/MM/AAAA e AAAA-MM-DD — ver parseDataPaciente).
-  const [newBirthDate, setNewBirthDate] = useState<Date | null>(
-    () => parseDataPaciente(data?.dataNascimento),
-  );
+  // (aceita DD/MM/AAAA e AAAA-MM-DD).
+  //
+  // O estado é a string AAAA-MM-DD do próprio input, NUNCA um Date
+  // (bug de 2026-12-20): digitando o ano no teclado, o navegador emite
+  // os valores intermediários ("0002-05-20" ao digitar o "2" de 2002);
+  // converter para Date transformava ano 2 em 1902 (o JS soma 1900 a
+  // anos de 0 a 99), o campo controlado era reescrito no meio da
+  // digitação e o ano 2002 (qualquer 2xxx) nunca se completava. Com a
+  // string verbatim, o valor devolvido ao input é o que já está nele e
+  // a digitação segue até o ano inteiro — mesmo padrão do formulário
+  // de consulta. A conversão/validação acontece só ao salvar.
+  const [newBirthDate, setNewBirthDate] = useState<string>(() => {
+    if (!data?.dataNascimento) return "";
+    return data.dataNascimento.includes("/")
+      ? (toISODate(data.dataNascimento) ?? "")
+      : data.dataNascimento;
+  });
 
   useEffect(() => {
     if (isEditing) return;
-    setNewBirthDate((current) => current ?? new Date());
+    setNewBirthDate(
+      (current) => current || new Date().toLocaleDateString("en-CA"),
+    );
   }, [isEditing]);
   const [newSex, setNewSex] = useState<Sex>(data?.sexo ?? 'M');
   const [newContact, setNewContact] = useState<string>(data?.contato ?? '');
   const [loading, setLoading] = useState(false);
 
-  // O <input type="date"> devolve AAAA-MM-DD; `new Date("1990-05-20")`
-  // interpreta como UTC e, no fuso do usuário (-03), o dia exibido e
-  // gravado voltava um dia. Monta a data no fuso local.
+  // Verbatim, inclusive valores intermediários da digitação do ano
+  // (ver o comentário do estado acima).
   function handleBirthDateChange(value: string) {
-    if (!value) {
-      setNewBirthDate(null);
-      return;
+    setNewBirthDate(value);
+  }
+
+  /** AAAA-MM-DD completo e real → DD/MM/AAAA (formato da API); senão null. */
+  function birthdateTextValida(): string | null {
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(newBirthDate);
+    if (!match) return null;
+    const [ano, mes, dia] = [match[1], match[2], match[3]].map(Number);
+    // Ano com menos de 4 dígitos de verdade é digitação pela metade
+    // ("0002" a caminho de 2002), não nascimento.
+    if (!ano || ano < 1000 || !mes || !dia) return null;
+    const data = new Date(ano, mes - 1, dia);
+    if (
+      data.getFullYear() !== ano ||
+      data.getMonth() !== mes - 1 ||
+      data.getDate() !== dia
+    ) {
+      return null;
     }
-    const [year, month, day] = value.split("-").map(Number);
-    if (!year || !month || !day) return;
-    setNewBirthDate(new Date(year, month - 1, day));
+    return `${match[3]}/${match[2]}/${match[1]}`;
   }
 
   async function savePatient(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!newName.trim() || loading) return;
 
-    if (!newBirthDate) {
-      toast.error("Informe a data de nascimento.");
+    const birthdateText = birthdateTextValida();
+    if (!birthdateText) {
+      toast.error(
+        newBirthDate
+          ? "Informe a data de nascimento completa."
+          : "Informe a data de nascimento.",
+      );
       return;
     }
-    if (isDateInFuture(newBirthDate)) {
+    if (newBirthDate > new Date().toLocaleDateString("en-CA")) {
       toast.error("A data de nascimento não pode ser no futuro.");
       return;
     }
@@ -94,7 +121,6 @@ export function FormsNewPatient({ data, prefill, onClose, onCreated }: FormsNewP
         // CPF não aceita null no update: vazio é omitido (não limpa).
         const patch: PatientUpdateInput = {};
         if (newName.trim() !== data.nome) patch.nome = newName.trim();
-        const birthdateText = convertDateToString(newBirthDate);
         if (birthdateText !== formatarDataNascimento(data.dataNascimento))
           patch.dataNascimento = birthdateText;
         if (newSex !== data.sexo) patch.sexo = newSex;
@@ -124,7 +150,7 @@ export function FormsNewPatient({ data, prefill, onClose, onCreated }: FormsNewP
 
       const payload: PatientCreateInput = {
         nome: newName.trim(),
-        dataNascimento: convertDateToString(newBirthDate),
+        dataNascimento: birthdateText,
         sexo: newSex,
         contato: newContact.trim(),
         status: "ativo",
@@ -190,7 +216,7 @@ export function FormsNewPatient({ data, prefill, onClose, onCreated }: FormsNewP
             id="patient-birthdate-input"
             label="Data de Nascimento"
             required
-            value={newBirthDate?.toLocaleDateString("en-CA") ?? ""}
+            value={newBirthDate}
             onChange={handleBirthDateChange}
           />
           <InputSex

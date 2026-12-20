@@ -52,6 +52,12 @@ function mensagensMock(initial: MensagemPacienteRow[] = []) {
           mensagem.autor === autor &&
           !mensagem.lidaEm,
       ).length,
+    contarTodas: async (pacienteId: string) =>
+      store.filter((mensagem) => mensagem.pacienteId === pacienteId).length,
+    ultimaByPacienteId: async (pacienteId: string) =>
+      store
+        .filter((mensagem) => mensagem.pacienteId === pacienteId)
+        .sort((a, b) => +b.criadoEm - +a.criadoEm)[0] ?? null,
     marcarLidas: async (
       pacienteId: string,
       autor: MensagemPacienteRow["autor"],
@@ -186,6 +192,33 @@ describe("mensagens na ficha (nutricionista)", () => {
     // paciente.
     expect(mensagens.store[0]?.lidaEm).toEqual(AGORA);
     expect(mensagens.store[2]?.lidaEm).toBeNull();
+  });
+
+  it("resumo rápido conta sem marcar como lida e sem trazer o texto", async () => {
+    const mensagens = mensagensMock([
+      mensagemRow(),
+      mensagemRow({
+        id: "msg-2",
+        autor: "nutricionista",
+        autorId: NUTRI,
+        texto: "Te respondo já já.",
+        criadoEm: new Date("2026-12-19T14:10:00.000Z"),
+      }),
+    ]);
+    const service = serviceCom(mensagens);
+    const result = await service.resumoNaFicha(SESSAO_WEB, PACIENTE);
+    expect(result).toEqual({
+      success: true,
+      data: {
+        naoLidas: 1,
+        total: 2,
+        ultimaEm: "2026-12-19T14:10:00.000Z",
+        ultimoAutor: "nutricionista",
+      },
+    });
+    // Nada foi marcado: só abrir a caixa marca.
+    expect(mensagens.store[0]?.lidaEm).toBeNull();
+    expect(JSON.stringify(result)).not.toContain("jantar");
   });
 
   it("responder grava como nutricionista e audita sem o texto", async () => {

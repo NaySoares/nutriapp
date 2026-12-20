@@ -53,6 +53,14 @@ import { comDetalhesPersona, resolvePersonaOwner } from "./personaService.js";
  * preferência e horário de silêncio lá dentro, também best-effort.
  */
 
+/** Resumo da caixa para o modal da listagem, sem abrir a caixa. */
+export type ResumoMensagensPaciente = {
+  naoLidas: number;
+  total: number;
+  ultimaEm: string | null;
+  ultimoAutor: AutorMensagem | null;
+};
+
 export type MensagensResult<T> =
   | { success: true; data: T }
   | {
@@ -154,6 +162,34 @@ export function createMensagemPacienteService({
       const dono = await pacienteDoDono(sessionId, pacienteId, personaAlvoId);
       if (!dono.success) return dono;
       return { success: true, data: await caixa(pacienteId, "nutricionista") };
+    },
+
+    /**
+     * Resumo rápido da caixa (modal da listagem): contagens e última
+     * mensagem SEM marcar nada como lido — abrir a caixa na aba
+     * Mensagens é que marca. Sem o texto da mensagem.
+     */
+    async resumoNaFicha(
+      sessionId: string,
+      pacienteId: string,
+      personaAlvoId?: string | null,
+    ): Promise<MensagensResult<ResumoMensagensPaciente>> {
+      const dono = await pacienteDoDono(sessionId, pacienteId, personaAlvoId);
+      if (!dono.success) return dono;
+      const [naoLidas, total, ultima] = await Promise.all([
+        mensagens.contarNaoLidas(pacienteId, "paciente"),
+        mensagens.contarTodas(pacienteId),
+        mensagens.ultimaByPacienteId(pacienteId),
+      ]);
+      return {
+        success: true,
+        data: {
+          naoLidas,
+          total,
+          ultimaEm: ultima ? ultima.criadoEm.toISOString() : null,
+          ultimoAutor: ultima ? ultima.autor : null,
+        },
+      };
     },
 
     /** Ficha (web): a nutricionista responde na caixa do paciente. */
