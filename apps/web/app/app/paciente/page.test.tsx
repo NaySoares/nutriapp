@@ -259,21 +259,22 @@ beforeEach(() => {
 });
 
 describe("PatientDetailPage — abas e botão do aplicativo", () => {
-  it("abas do aplicativo à esquerda com rótulo, ícones em todas e sem a antiga seção", async () => {
+  it("abas da web à esquerda, do aplicativo à direita com rótulo, ícones em todas e sem a antiga seção", async () => {
     render(<PatientDetailPage />);
     await screen.findByRole("heading", { name: "Maria Silva" });
 
-    // Rótulo do grupo e ordem: aplicativo primeiro, ficha depois.
-    expect(screen.getByText("Aplicativo")).toBeInTheDocument();
+    // Rótulo do grupo e ordem: web na ponta esquerda, aplicativo na
+    // ponta direita (correção de 2026-12-20).
+    const rotulo = screen.getByText("Aplicativo");
     const nomes = [
-      "Diário",
-      "Metas",
-      "Saúde",
-      "Mensagens",
       "Resumo",
       "Anamnese",
       "Antropometria",
       "Plano alimentar",
+      "Diário",
+      "Metas",
+      "Saúde",
+      "Mensagens",
     ];
     const botoes = nomes.map((nome) =>
       screen.getByRole("button", { name: nome }),
@@ -288,9 +289,19 @@ describe("PatientDetailPage — abas e botão do aplicativo", () => {
     for (const botao of botoes) {
       expect(botao.querySelector("svg")).not.toBeNull();
     }
-    // Abas do aplicativo com fundo diferente das da ficha.
-    expect(botoes[0]!.className).toContain("bg-[var(--panel-soft)]");
-    expect(botoes[4]!.className).not.toContain("bg-[var(--panel-soft)]");
+    // Rótulo "Aplicativo" antes do grupo do aplicativo, depois do
+    // grupo da web.
+    expect(
+      botoes[3]!.compareDocumentPosition(rotulo) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      rotulo.compareDocumentPosition(botoes[4]!) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    // Abas do aplicativo com fundo diferente das da web.
+    expect(botoes[4]!.className).toContain("bg-[var(--panel-soft)]");
+    expect(botoes[0]!.className).not.toContain("bg-[var(--panel-soft)]");
 
     // Botão no cabeçalho, ao lado do enviar e-mail; seção antiga fora.
     expect(

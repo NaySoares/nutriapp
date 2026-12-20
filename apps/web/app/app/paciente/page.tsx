@@ -39,7 +39,7 @@ import {
   Stethoscope,
 } from 'lucide-react';
 import Link from 'next/link';
-import { Suspense, useEffect, useRef, useState } from 'react';
+import { Fragment, Suspense, useEffect, useRef, useState } from 'react';
 import { Button } from '../../../components/ui/button';
 import { useHeaderStore } from '../../../stores/header-store';
 import { toast } from 'sonner';
@@ -105,25 +105,26 @@ import { NIVEL_ATIVIDADE_LABELS } from '../../../lib/medicoes';
 
 type Tab = 'Resumo' | 'Anamnese' | 'Antropometria' | 'Plano alimentar' | 'Diário' | 'Metas' | 'Saúde' | 'Mensagens';
 /**
- * Abas da ficha (decisão de 2026-12-20): as do aplicativo do paciente
- * (Diário, Metas, Saúde e Mensagens) ficam no extremo esquerdo, com o
- * rótulo "Aplicativo" antes e fundo diferente, para a nutricionista
- * ver de relance o que vem do aplicativo; as da ficha seguem na ordem
- * lógica de sempre (Resumo continua sendo a aba que abre).
+ * Abas da ficha (decisão de 2026-12-20, corrigida no mesmo dia): as
+ * da web ficam na ponta esquerda, na ordem lógica de sempre (Resumo
+ * continua sendo a aba que abre), e as do aplicativo do paciente
+ * (Diário, Metas, Saúde e Mensagens) na ponta direita, separadas por
+ * espaçamento, com o rótulo "Aplicativo" antes do grupo e fundo
+ * diferente — de relance se vê o que vem do aplicativo.
  */
 const tabs: Array<{
   nome: Tab;
   icone: typeof LayoutDashboard;
   aplicativo?: boolean;
 }> = [
-  { nome: 'Diário', icone: ClipboardList, aplicativo: true },
-  { nome: 'Metas', icone: Target, aplicativo: true },
-  { nome: 'Saúde', icone: HeartPulse, aplicativo: true },
-  { nome: 'Mensagens', icone: MessageCircle, aplicativo: true },
   { nome: 'Resumo', icone: LayoutDashboard },
   { nome: 'Anamnese', icone: Stethoscope },
   { nome: 'Antropometria', icone: Ruler },
   { nome: 'Plano alimentar', icone: Utensils },
+  { nome: 'Diário', icone: ClipboardList, aplicativo: true },
+  { nome: 'Metas', icone: Target, aplicativo: true },
+  { nome: 'Saúde', icone: HeartPulse, aplicativo: true },
+  { nome: 'Mensagens', icone: MessageCircle, aplicativo: true },
 ];
 const tabNomes = tabs.map((item) => item.nome);
 const fmt = (value: number, digits = 0) =>
@@ -988,32 +989,35 @@ function PatientDetailPageContent() {
           </section>
 
           <div className="mb-5 flex items-stretch gap-1 overflow-x-auto border-b border-[var(--line)]">
-            <span className="flex shrink-0 items-center gap-1.5 self-center rounded-full bg-[var(--green-soft)] px-2.5 py-1 text-[10px] font-bold uppercase tracking-[.65px] text-[var(--green-text)]">
-              <Smartphone size={11} />
-              Aplicativo
-            </span>
             {tabs.map(({ nome, icone: Icone, aplicativo }) => (
-              <button
-                key={nome}
-                onClick={() => setTab(nome)}
-                aria-current={tab === nome ? 'page' : undefined}
-                className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 px-4 py-3 text-[12px] font-semibold transition ${
-                  aplicativo
-                    ? `bg-[var(--panel-soft)] ${nome === 'Diário' ? 'rounded-tl-xl' : ''}`
-                    : ''
-                } ${
-                  nome === 'Mensagens'
-                    ? 'mr-3 rounded-tr-xl border-r border-r-[var(--line)]'
-                    : ''
-                } ${
-                  tab === nome
-                    ? 'border-b-[var(--line-strong)] text-[var(--green-text)]'
-                    : 'border-b-transparent text-[var(--muted)] hover:text-[var(--ink-soft)]'
-                }`}
-              >
-                <Icone size={14} />
-                {nome}
-              </button>
+              <Fragment key={nome}>
+                {nome === 'Diário' && (
+                  <>
+                    {/* Espaçamento entre o grupo da web e o do aplicativo. */}
+                    <span aria-hidden="true" className="min-w-8 flex-1" />
+                    <span className="flex shrink-0 items-center gap-1.5 self-center rounded-full bg-[var(--green-soft)] px-2.5 py-1 text-[10px] font-bold uppercase tracking-[.65px] text-[var(--green-text)]">
+                      <Smartphone size={11} />
+                      Aplicativo
+                    </span>
+                  </>
+                )}
+                <button
+                  onClick={() => setTab(nome)}
+                  aria-current={tab === nome ? 'page' : undefined}
+                  className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 px-4 py-3 text-[12px] font-semibold transition ${
+                    aplicativo
+                      ? `bg-[var(--panel-soft)] ${nome === 'Diário' ? 'rounded-tl-xl' : ''} ${nome === 'Mensagens' ? 'rounded-tr-xl' : ''}`
+                      : ''
+                  } ${
+                    tab === nome
+                      ? 'border-b-[var(--line-strong)] text-[var(--green-text)]'
+                      : 'border-b-transparent text-[var(--muted)] hover:text-[var(--ink-soft)]'
+                  }`}
+                >
+                  <Icone size={14} />
+                  {nome}
+                </button>
+              </Fragment>
             ))}
           </div>
 
