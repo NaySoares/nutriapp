@@ -63,6 +63,22 @@ export function createMensagemPacienteRepository(db: Db) {
       });
     },
 
+    /** Todas as mensagens da caixa do paciente. */
+    async contarTodas(pacienteId: string): Promise<number> {
+      return db.mensagemPaciente.count({ where: { pacienteId } });
+    },
+
+    /** Mensagem mais recente da caixa; null sem nenhuma. */
+    async ultimaByPacienteId(
+      pacienteId: string,
+    ): Promise<MensagemPacienteRow | null> {
+      return db.mensagemPaciente.findFirst({
+        where: { pacienteId },
+        orderBy: [{ criadoEm: "desc" }, { id: "desc" }],
+        select: mensagemSelect,
+      });
+    },
+
     /** Marca como lidas as mensagens de `autor` (quem abriu a caixa). */
     async marcarLidas(
       pacienteId: string,

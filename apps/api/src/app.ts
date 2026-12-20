@@ -87,6 +87,8 @@ import { createSaudePacienteService } from "./services/saudePacienteService.js";
 import { createS3DocumentoPacienteStorage } from "./services/documentoPacienteStorage.js";
 import { createPacientePlanoController } from "./controllers/pacientePlanoController.js";
 import { createPacientePlanoService } from "./services/pacientePlanoService.js";
+import { createResumoAppPacienteController } from "./controllers/resumoAppPacienteController.js";
+import { createResumoAppPacienteService } from "./services/resumoAppPacienteService.js";
 
 export type BuildAppOptions = {
   /**
@@ -436,16 +438,15 @@ export async function buildApp(
   // Metas do paciente (pacote 6): conjunto montado na ficha e
   // progresso/anotação no aplicativo. Atendimento pausado não
   // bloqueia metas (são do paciente, como o diário).
-  const metasPaciente = createMetaPacienteController(
-    createMetaPacienteService({
-      sessions: repositories.sessions,
-      patients: repositories.patients,
-      metas: repositories.metasPaciente,
-      contasPaciente: repositories.contasPaciente,
-      nutritionists: repositories.nutritionists,
-      audit: auditService,
-    }),
-  );
+  const metasPacienteService = createMetaPacienteService({
+    sessions: repositories.sessions,
+    patients: repositories.patients,
+    metas: repositories.metasPaciente,
+    contasPaciente: repositories.contasPaciente,
+    nutritionists: repositories.nutritionists,
+    audit: auditService,
+  });
+  const metasPaciente = createMetaPacienteController(metasPacienteService);
 
   // Saúde e evolução do paciente (pacote 7): anotação de
   // peso/medidas/bem-estar e exames/documentos no aplicativo,
@@ -453,23 +454,22 @@ export async function buildApp(
   // saúde (é do paciente, como diário e metas).
   const documentoPacienteStorage =
     options.documentoPacienteStorage ?? createS3DocumentoPacienteStorage();
-  const saudePaciente = createSaudePacienteController(
-    createSaudePacienteService({
-      sessions: repositories.sessions,
-      patients: repositories.patients,
-      saude: repositories.saudePaciente,
-      contasPaciente: repositories.contasPaciente,
-      nutritionists: repositories.nutritionists,
-      audit: auditService,
-      storage: documentoPacienteStorage,
-    }),
-  );
+  const saudePacienteService = createSaudePacienteService({
+    sessions: repositories.sessions,
+    patients: repositories.patients,
+    saude: repositories.saudePaciente,
+    contasPaciente: repositories.contasPaciente,
+    nutritionists: repositories.nutritionists,
+    audit: auditService,
+    storage: documentoPacienteStorage,
+  });
+  const saudePaciente = createSaudePacienteController(saudePacienteService);
 
   // Diário alimentar do paciente (pacote 5): registro no aplicativo e
   // leitura da nutricionista na ficha. O atendimento pausado não
   // bloqueia o diário — as rotas do paciente não ligam o guard de
   // permissão (só consulta nova e mensagem nova pausam).
-  const diario = createDiarioController(createDiarioService({
+  const diarioService = createDiarioService({
     diario: repositories.diario,
     contasPaciente: repositories.contasPaciente,
     sessions: repositories.sessions,
@@ -479,7 +479,8 @@ export async function buildApp(
     ...(options.fotoRefeicaoStorage
       ? { fotoStorage: options.fotoRefeicaoStorage }
       : {}),
-  }));
+  });
+  const diario = createDiarioController(diarioService);
 
   // Consultas do paciente (pacote 8): histórico, horários livres do
   // expediente dela, marcar/remarcar/cancelar com prazo, reaproveitando
@@ -531,16 +532,28 @@ export async function buildApp(
   // na ficha e no aplicativo. Enviar mensagem nova do paciente liga
   // o guard de permissão do pacote 3 — com o atendimento pausado o
   // envio pausa com aviso acolhedor, e o histórico continua legível.
+  const mensagensPacienteService = createMensagemPacienteService({
+    sessions: repositories.sessions,
+    patients: repositories.patients,
+    mensagens: repositories.mensagensPaciente,
+    contasPaciente: repositories.contasPaciente,
+    nutritionists: repositories.nutritionists,
+    audit: auditService,
+    notificacoes: notificationService,
+    avisarPaciente: notificacaoPacienteService.notificarPaciente,
+  });
   const mensagensPaciente = createMensagemPacienteController(
-    createMensagemPacienteService({
-      sessions: repositories.sessions,
-      patients: repositories.patients,
-      mensagens: repositories.mensagensPaciente,
-      contasPaciente: repositories.contasPaciente,
-      nutritionists: repositories.nutritionists,
-      audit: auditService,
-      notificacoes: notificationService,
-      avisarPaciente: notificacaoPacienteService.notificarPaciente,
+    mensagensPacienteService,
+  );
+  // Resumo rápido do aplicativo para o modal da listagem: compõe as
+  // leituras das abas (diário/metas/saúde/mensagens), somente leitura
+  // e sem marcar mensagem como lida.
+  const resumoAppPaciente = createResumoAppPacienteController(
+    createResumoAppPacienteService({
+      diario: diarioService,
+      metas: metasPacienteService,
+      saude: saudePacienteService,
+      mensagens: mensagensPacienteService,
     }),
   );
   const pacientePodeEnviarMensagem = createPacientePermissaoGuard({
@@ -745,6 +758,7 @@ export async function buildApp(
     // Acesso do paciente ao aplicativo, gerido na ficha: estado,
     // liberar, revogar e resetar para a senha padrão.
     privateApp.get("/patients/:id/acesso-app", contaPaciente.getEstado);
+    privateApp.get("/patients/:id/resumo-app", resumoAppPaciente.getResumo);
     privateApp.post("/patients/:id/acesso-app/liberar", contaPaciente.liberar);
     privateApp.post("/patients/:id/acesso-app/revogar", contaPaciente.revogar);
     privateApp.post("/patients/:id/acesso-app/resetar-senha", contaPaciente.resetarSenha);

@@ -9,7 +9,7 @@ import {
 } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
 import type { AcessoPacienteApp } from "@salgaapp/shared";
-import { AcessoAplicativoPaciente } from "./acesso-aplicativo";
+import { BotaoAcessoAplicativoPaciente } from "./acesso-aplicativo";
 
 configure({ asyncUtilTimeout: 5000 });
 
@@ -47,22 +47,14 @@ function acesso(overrides: Partial<AcessoPacienteApp> = {}): AcessoPacienteApp {
   };
 }
 
-function mockEstado(estado: AcessoPacienteApp) {
-  apiMock.apiRequest.mockImplementation(async (path: string) => {
-    if (path.endsWith("/acesso-app")) return { acesso: estado };
-    return { acesso: estado };
-  });
-}
-
 beforeEach(() => {
   apiMock.apiRequest.mockReset();
 });
 
-describe("bloco de acesso ao aplicativo na ficha", () => {
-  it("não liberado: mostra estado e libera com confirmação (ESC fecha sem chamar a API)", async () => {
-    mockEstado(acesso());
+describe("botão de acesso ao aplicativo", () => {
+  it("não liberado: botão libera com confirmação (ESC fecha sem chamar a API)", async () => {
     apiMock.apiRequest.mockImplementation(
-      async (path: string, config?: { method?: string }) => {
+      async (_path: string, config?: { method?: string }) => {
         if (config?.method === "POST") {
           return {
             acesso: acesso({
@@ -77,25 +69,26 @@ describe("bloco de acesso ao aplicativo na ficha", () => {
       },
     );
     render(
-      <AcessoAplicativoPaciente
+      <BotaoAcessoAplicativoPaciente
         pacienteId={PACIENTE_ID}
         pacienteNome="Maria Silva"
       />,
     );
 
-    expect(await screen.findByText("Não liberado")).toBeInTheDocument();
-    fireEvent.click(
-      screen.getByRole("button", { name: /Liberar acesso ao aplicativo/ }),
-    );
+    const botao = await screen.findByRole("button", {
+      name: "Liberar aplicativo",
+    });
+    fireEvent.click(botao);
     expect(
-      await screen.findByText(/Liberar acesso de Maria Silva/),
+      await screen.findByText(/Liberar o aplicativo para Maria Silva/),
     ).toBeInTheDocument();
+    expect(screen.getByText(/maria@example.com/)).toBeInTheDocument();
 
     // ESC fecha o modal sem executar.
     fireEvent.keyDown(document, { key: "Escape" });
     await waitFor(() =>
       expect(
-        screen.queryByText(/Liberar acesso de Maria Silva/),
+        screen.queryByText(/Liberar o aplicativo para Maria Silva/),
       ).not.toBeInTheDocument(),
     );
     expect(
@@ -105,52 +98,96 @@ describe("bloco de acesso ao aplicativo na ficha", () => {
     ).toBe(false);
 
     fireEvent.click(
-      screen.getByRole("button", { name: /Liberar acesso ao aplicativo/ }),
+      screen.getByRole("button", { name: "Liberar aplicativo" }),
     );
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Liberar acesso" }),
-    );
-    expect(await screen.findByText("Liberado")).toBeInTheDocument();
-    expect(screen.getByText(/maria@example.com/)).toBeInTheDocument();
+    // Botão e confirmação têm o mesmo rótulo: confirma no modal.
+    const botoes = await screen.findAllByRole("button", {
+      name: "Liberar aplicativo",
+    });
+    fireEvent.click(botoes[botoes.length - 1]!);
     expect(
-      screen.getByText(/Ainda não trocou a senha padrão/),
+      await screen.findByRole("button", {
+        name: /Aplicativo liberado — bloquear aplicativo/,
+      }),
     ).toBeInTheDocument();
+    // No hover o texto vira o bloqueio em vermelho.
+    expect(screen.getByText("Bloquear aplicativo")).toBeInTheDocument();
+    expect(
+      apiMock.apiRequest.mock.calls.some(([path]) =>
+        String(path).endsWith("/acesso-app/liberar"),
+      ),
+    ).toBe(true);
   });
 
-  it("sem e-mail na ficha: botão desabilitado com o motivo visível", async () => {
-    mockEstado(acesso({ emailFicha: null }));
+  it("sem e-mail na ficha: o modal explica o caminho e não libera", async () => {
+    apiMock.apiRequest.mockResolvedValue({
+      acesso: acesso({ emailFicha: null }),
+    });
     render(
-      <AcessoAplicativoPaciente
+      <BotaoAcessoAplicativoPaciente
         pacienteId={PACIENTE_ID}
         pacienteNome="Maria Silva"
       />,
+    );
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Liberar aplicativo" }),
     );
     expect(
       await screen.findByText(/não tem e-mail cadastrado/),
     ).toBeInTheDocument();
+    expect(screen.getByText(/aba Anamnese, Dados pessoais/)).toBeInTheDocument();
+    const botoes = screen.getAllByRole("button", {
+      name: "Liberar aplicativo",
+    });
+    expect(botoes[botoes.length - 1]).toBeDisabled();
     expect(
-      screen.getByRole("button", { name: /Liberar acesso ao aplicativo/ }),
-    ).toBeDisabled();
+      apiMock.apiRequest.mock.calls.some(
+        ([, config]) => config?.method === "POST",
+      ),
+    ).toBe(false);
   });
 
-  it("sem senha padrão do sistema: orienta o caminho do administrador", async () => {
-    mockEstado(acesso({ senhaPadraoConfigurada: false }));
+  it("sem senha padrão do sistema: o modal orienta o caminho do administrador", async () => {
+    apiMock.apiRequest.mockResolvedValue({
+      acesso: acesso({ senhaPadraoConfigurada: false }),
+    });
     render(
-      <AcessoAplicativoPaciente
+      <BotaoAcessoAplicativoPaciente
         pacienteId={PACIENTE_ID}
         pacienteNome="Maria Silva"
       />,
+    );
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Liberar aplicativo" }),
     );
     expect(
       await screen.findByText(/senha padrão do sistema ainda não foi definida/),
     ).toBeInTheDocument();
     expect(screen.getByText(/Administração/)).toBeInTheDocument();
-    expect(
-      screen.getByRole("button", { name: /Liberar acesso ao aplicativo/ }),
-    ).toBeDisabled();
+    const botoes = screen.getAllByRole("button", {
+      name: "Liberar aplicativo",
+    });
+    expect(botoes[botoes.length - 1]).toBeDisabled();
   });
 
-  it("liberado: resetar e revogar pedem confirmação e chamam a rota certa", async () => {
+  it("paciente arquivado: o modal manda restaurar antes de liberar", async () => {
+    apiMock.apiRequest.mockResolvedValue({ acesso: acesso() });
+    render(
+      <BotaoAcessoAplicativoPaciente
+        pacienteArquivado
+        pacienteId={PACIENTE_ID}
+        pacienteNome="Maria Silva"
+      />,
+    );
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Liberar aplicativo" }),
+    );
+    expect(
+      await screen.findByText(/Restaure o paciente antes de liberar/),
+    ).toBeInTheDocument();
+  });
+
+  it("liberado: bloquear e resetar vivem no modal de confirmação", async () => {
     const liberado = acesso({
       status: "liberado",
       emailLogin: "maria@example.com",
@@ -168,23 +205,33 @@ describe("bloco de acesso ao aplicativo na ficha", () => {
           };
         }
         if (config?.method === "POST") {
-          return {
-            acesso: { ...liberado, deveTrocarSenha: true },
-          };
+          return { acesso: { ...liberado, deveTrocarSenha: true } };
         }
         return { acesso: liberado };
       },
     );
     render(
-      <AcessoAplicativoPaciente
+      <BotaoAcessoAplicativoPaciente
+        mostrarEstado
         pacienteId={PACIENTE_ID}
         pacienteNome="Maria Silva"
       />,
     );
 
+    // Estado atual ao lado do botão (modal da listagem).
     expect(await screen.findByText("Liberado")).toBeInTheDocument();
     expect(screen.getByText(/Último acesso em/)).toBeInTheDocument();
 
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: /Aplicativo liberado — bloquear aplicativo/,
+      }),
+    );
+    expect(
+      await screen.findByText(/Bloquear o aplicativo de Maria Silva/),
+    ).toBeInTheDocument();
+
+    // Resetar continua acessível, dentro do mesmo modal.
     fireEvent.click(
       screen.getByRole("button", { name: /Resetar para a senha padrão/ }),
     );
@@ -199,30 +246,46 @@ describe("bloco de acesso ao aplicativo na ficha", () => {
       ).toBe(true),
     );
 
-    fireEvent.click(screen.getByRole("button", { name: /Revogar acesso/ }));
-    // Bloco e modal têm o mesmo rótulo: confirma no modal (o último).
-    const botoesRevogar = await screen.findAllByRole("button", {
-      name: "Revogar acesso",
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: /Aplicativo liberado — bloquear aplicativo/,
+      }),
+    );
+    const botoesBloquear = await screen.findAllByRole("button", {
+      name: "Bloquear aplicativo",
     });
-    fireEvent.click(botoesRevogar[botoesRevogar.length - 1]!);
+    fireEvent.click(botoesBloquear[botoesBloquear.length - 1]!);
     expect(await screen.findByText("Revogado")).toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: /Liberar acesso ao aplicativo/ }),
+      screen.getByRole("button", { name: "Liberar aplicativo" }),
     ).toBeEnabled();
+    expect(
+      apiMock.apiRequest.mock.calls.some(([path]) =>
+        String(path).endsWith("/acesso-app/revogar"),
+      ),
+    ).toBe(true);
   });
 
-  it("erro ao carregar mostra a mensagem e permite tentar de novo", async () => {
+  it("erro ao carregar: botão tenta de novo e recupera o estado", async () => {
     apiMock.apiRequest
       .mockRejectedValueOnce(new Error("Falha de rede simulada."))
       .mockResolvedValue({ acesso: acesso() });
     render(
-      <AcessoAplicativoPaciente
+      <BotaoAcessoAplicativoPaciente
+        mostrarEstado
         pacienteId={PACIENTE_ID}
         pacienteNome="Maria Silva"
       />,
     );
-    expect(await screen.findByText("Falha de rede simulada.")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Tentar de novo" }));
-    expect(await screen.findByText("Não liberado")).toBeInTheDocument();
+    expect(
+      await screen.findByText("Falha de rede simulada."),
+    ).toBeInTheDocument();
+    fireEvent.click(
+      screen.getByRole("button", { name: /Aplicativo: tentar de novo/ }),
+    );
+    expect(
+      await screen.findByRole("button", { name: "Liberar aplicativo" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Não liberado")).toBeInTheDocument();
   });
 });

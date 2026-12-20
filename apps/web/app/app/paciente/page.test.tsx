@@ -236,10 +236,70 @@ beforeEach(() => {
     if (url === "/plans/plan-1/enviar-email") {
       return { status: "ok", destinatario: "maria@example.com" };
     }
+    if (url === `/patients/${PACIENTE_ID}/acesso-app`) {
+      return {
+        acesso: {
+          status: "nao_liberado",
+          emailLogin: null,
+          emailFicha: "maria@example.com",
+          deveTrocarSenha: false,
+          consentimentoPendente: false,
+          liberadoEm: null,
+          revogadoEm: null,
+          ultimoLoginEm: null,
+          senhaPadraoConfigurada: true,
+        },
+      };
+    }
     if (url === `/patients/${PACIENTE_ID}/archive`) {
       return { status: "ok", consultasCanceladas: 1 };
     }
     throw new Error(`URL não mockada: ${url}`);
+  });
+});
+
+describe("PatientDetailPage — abas e botão do aplicativo", () => {
+  it("abas do aplicativo à esquerda com rótulo, ícones em todas e sem a antiga seção", async () => {
+    render(<PatientDetailPage />);
+    await screen.findByRole("heading", { name: "Maria Silva" });
+
+    // Rótulo do grupo e ordem: aplicativo primeiro, ficha depois.
+    expect(screen.getByText("Aplicativo")).toBeInTheDocument();
+    const nomes = [
+      "Diário",
+      "Metas",
+      "Saúde",
+      "Mensagens",
+      "Resumo",
+      "Anamnese",
+      "Antropometria",
+      "Plano alimentar",
+    ];
+    const botoes = nomes.map((nome) =>
+      screen.getByRole("button", { name: nome }),
+    );
+    for (let i = 1; i < botoes.length; i += 1) {
+      expect(
+        botoes[i - 1]!.compareDocumentPosition(botoes[i]!) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+    }
+    // Toda aba tem ícone (svg do lucide dentro do botão).
+    for (const botao of botoes) {
+      expect(botao.querySelector("svg")).not.toBeNull();
+    }
+    // Abas do aplicativo com fundo diferente das da ficha.
+    expect(botoes[0]!.className).toContain("bg-[var(--panel-soft)]");
+    expect(botoes[4]!.className).not.toContain("bg-[var(--panel-soft)]");
+
+    // Botão no cabeçalho, ao lado do enviar e-mail; seção antiga fora.
+    expect(
+      await screen.findByRole("button", { name: "Liberar aplicativo" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Enviar por e-mail" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Acesso ao aplicativo")).not.toBeInTheDocument();
   });
 });
 

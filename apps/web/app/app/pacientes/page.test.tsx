@@ -11,9 +11,10 @@ import { toExtensiveDate } from "../../../utils/date";
 import { useModalStore } from "../../../stores/modal-store";
 import PatientsPage from "./page";
 
-const { apiMock, toastMock } = vi.hoisted(() => ({
+const { apiMock, toastMock, pushMock } = vi.hoisted(() => ({
   apiMock: { apiRequest: vi.fn() },
   toastMock: { error: vi.fn(), success: vi.fn(), info: vi.fn() },
+  pushMock: vi.fn(),
 }));
 
 vi.mock("../../../lib/api", () => ({
@@ -25,7 +26,7 @@ vi.mock("sonner", () => ({
 }));
 
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push: vi.fn() }),
+  useRouter: () => ({ push: pushMock }),
 }));
 
 function paciente(
@@ -95,6 +96,46 @@ beforeEach(() => {
             total: pacientesMock.length,
             page: 1,
             pageSize: 10,
+          },
+        };
+      }
+      if (url.endsWith("/acesso-app")) {
+        return {
+          acesso: {
+            status: "liberado",
+            emailLogin: "maria@example.com",
+            emailFicha: "maria@example.com",
+            deveTrocarSenha: false,
+            consentimentoPendente: false,
+            liberadoEm: "2026-12-15T12:00:00.000Z",
+            revogadoEm: null,
+            ultimoLoginEm: "2026-12-19T12:00:00.000Z",
+            senhaPadraoConfigurada: true,
+          },
+        };
+      }
+      if (url.endsWith("/resumo-app")) {
+        return {
+          resumo: {
+            dataReferencia: "2026-12-20",
+            diario: {
+              registrosHoje: 2,
+              energiaKcalHoje: 850,
+              ultimaData: "2026-12-20",
+            },
+            metas: { total: 4, alcancadas: 1, emAndamento: 2 },
+            saude: {
+              ultimoPesoKg: 70.5,
+              ultimaDataPeso: "2026-12-18",
+              ultimaAnotacaoData: "2026-12-19",
+              totalDocumentos: 1,
+            },
+            mensagens: {
+              naoLidas: 1,
+              total: 3,
+              ultimaEm: "2026-12-20T12:00:00.000Z",
+              ultimoAutor: "paciente",
+            },
           },
         };
       }
@@ -291,6 +332,44 @@ describe("PatientsPage — detalhes com dados reais", () => {
     expect(
       conteudo.queryByText("Telefone não informado"),
     ).not.toBeInTheDocument();
+  });
+
+  it("modal mostra estado do aplicativo, resumo rápido e não tem botão Fechar embaixo", async () => {
+    const dialog = await abrirDetalhes();
+    const conteudo = within(dialog);
+
+    // Estado atual + mesmo botão da ficha.
+    expect(await conteudo.findByText("Liberado")).toBeInTheDocument();
+    expect(
+      conteudo.getByRole("button", {
+        name: /Aplicativo liberado — bloquear aplicativo/,
+      }),
+    ).toBeInTheDocument();
+
+    // Resumo rápido das abas do aplicativo, com dados reais.
+    expect(
+      await conteudo.findByText(/2 refeições hoje · 850 kcal/),
+    ).toBeInTheDocument();
+    expect(conteudo.getByText(/1 de 4 metas alcançadas/)).toBeInTheDocument();
+    expect(conteudo.getByText(/Último peso 70,5 kg/)).toBeInTheDocument();
+    expect(conteudo.getByText(/1 mensagem nova/)).toBeInTheDocument();
+
+    // Cartão abre a aba correspondente na ficha.
+    fireEvent.click(
+      conteudo.getByRole("button", { name: "Abrir aba Diário na ficha" }),
+    );
+    expect(pushMock).toHaveBeenCalledWith(
+      "/app/paciente?id=patient-1&aba=Di%C3%A1rio",
+    );
+
+    // Sem o botão "Fechar" de baixo; ESC fecha.
+    expect(
+      conteudo.queryByRole("button", { name: "Fechar" }),
+    ).not.toBeInTheDocument();
+    fireEvent.keyDown(document, { key: "Escape" });
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
+    );
   });
 
   it("sem próxima consulta, mostra os textos de ausência reais", async () => {

@@ -225,6 +225,18 @@ export function createDiarioRepository(db: Db) {
       return rows.map(toRow);
     },
 
+    /** Dia (AAAA-MM-DD) do registro mais recente; null sem registro. */
+    async ultimaDataByPacienteId(
+      pacienteId: string,
+    ): Promise<string | null> {
+      const row = await db.registroDiario.findFirst({
+        where: { pacienteId },
+        orderBy: [{ data: "desc" }, { criadoEm: "desc" }, { id: "desc" }],
+        select: { data: true },
+      });
+      return row ? row.data.toISOString().slice(0, 10) : null;
+    },
+
     /** Registro do próprio paciente (edição/exclusão); null se de outro. */
     async findOwned(
       pacienteId: string,

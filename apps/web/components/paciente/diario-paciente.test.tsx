@@ -136,7 +136,7 @@ describe("aba Diário da ficha", () => {
     );
   });
 
-  it("dia vazio orienta liberar o acesso na aba Resumo", async () => {
+  it("dia vazio orienta liberar no botão do cabeçalho da ficha", async () => {
     apiMock.apiRequest.mockImplementation(async (path: string) => {
       if (path.includes("/diario/calendario")) {
         return { mes: hojeISO().slice(0, 7), dias: [] };
@@ -161,7 +161,7 @@ describe("aba Diário da ficha", () => {
     expect(
       await screen.findByText("Nenhuma refeição registrada neste dia"),
     ).toBeInTheDocument();
-    expect(screen.getByText(/Acesso ao aplicativo/)).toBeInTheDocument();
+    expect(screen.getByText(/Liberar aplicativo/)).toBeInTheDocument();
   });
 
   it("erro de carregamento mostra mensagem e permite tentar de novo", async () => {

@@ -715,6 +715,24 @@ export function createDiarioService({
       return { success: true, data: download };
     },
 
+    /** Dia do registro mais recente (resumo rápido da listagem). */
+    async ultimaDataNaFicha(
+      sessionId: string,
+      pacienteId: string,
+      personaAlvoId?: string | null,
+    ): Promise<Resultado<string | null>> {
+      const posse = await pacienteDaNutricionista(
+        sessionId,
+        pacienteId,
+        personaAlvoId,
+      );
+      if (!posse.success) return posse;
+      return {
+        success: true,
+        data: await diario.ultimaDataByPacienteId(pacienteId),
+      };
+    },
+
     async calendarioNaFicha(
       sessionId: string,
       pacienteId: string,

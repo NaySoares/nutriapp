@@ -33,6 +33,10 @@ import {
   Info,
   Sparkles,
   ChevronRight,
+  LayoutDashboard,
+  MessageCircle,
+  Smartphone,
+  Stethoscope,
 } from 'lucide-react';
 import Link from 'next/link';
 import { Suspense, useEffect, useRef, useState } from 'react';
@@ -87,7 +91,7 @@ import MedicoesTab from '../../../components/paciente/medicoes';
 import { PlanosPacienteTab } from '../../../components/paciente/planos-paciente';
 import { useEnviarPlanoEmail } from '../../../components/paciente/enviar-plano-email';
 import { ArchivePatientDialog } from '../../../components/pacientes/archive-patient-dialog';
-import { AcessoAplicativoPaciente } from '../../../components/paciente/acesso-aplicativo';
+import { BotaoAcessoAplicativoPaciente } from '../../../components/paciente/acesso-aplicativo';
 import { DiarioPacienteTab } from '../../../components/paciente/diario-paciente';
 import { MetasPacienteTab } from '../../../components/paciente/metas-paciente';
 import { SaudePacienteTab } from '../../../components/paciente/saude-paciente';
@@ -100,16 +104,28 @@ import {
 import { NIVEL_ATIVIDADE_LABELS } from '../../../lib/medicoes';
 
 type Tab = 'Resumo' | 'Anamnese' | 'Antropometria' | 'Plano alimentar' | 'Diário' | 'Metas' | 'Saúde' | 'Mensagens';
-const tabs: Tab[] =[
-  'Resumo',
-  'Anamnese',
-  'Antropometria',
-  'Plano alimentar',
-  'Diário',
-  'Metas',
-  'Saúde',
-  'Mensagens',
-]
+/**
+ * Abas da ficha (decisão de 2026-12-20): as do aplicativo do paciente
+ * (Diário, Metas, Saúde e Mensagens) ficam no extremo esquerdo, com o
+ * rótulo "Aplicativo" antes e fundo diferente, para a nutricionista
+ * ver de relance o que vem do aplicativo; as da ficha seguem na ordem
+ * lógica de sempre (Resumo continua sendo a aba que abre).
+ */
+const tabs: Array<{
+  nome: Tab;
+  icone: typeof LayoutDashboard;
+  aplicativo?: boolean;
+}> = [
+  { nome: 'Diário', icone: ClipboardList, aplicativo: true },
+  { nome: 'Metas', icone: Target, aplicativo: true },
+  { nome: 'Saúde', icone: HeartPulse, aplicativo: true },
+  { nome: 'Mensagens', icone: MessageCircle, aplicativo: true },
+  { nome: 'Resumo', icone: LayoutDashboard },
+  { nome: 'Anamnese', icone: Stethoscope },
+  { nome: 'Antropometria', icone: Ruler },
+  { nome: 'Plano alimentar', icone: Utensils },
+];
+const tabNomes = tabs.map((item) => item.nome);
 const fmt = (value: number, digits = 0) =>
   value.toLocaleString('pt-BR', {
     maximumFractionDigits: digits,
@@ -206,7 +222,7 @@ function PatientDetailPageContent() {
   // leva direto à caixa de mensagens do paciente (pacote 9).
   const abaParam = useSearchParams()?.get('aba');
   const [tab, setTab] = useState<Tab>(
-    tabs.includes(abaParam as Tab) ? (abaParam as Tab) : 'Resumo',
+    tabNomes.includes(abaParam as Tab) ? (abaParam as Tab) : 'Resumo',
   );
   const [notice, setNotice] = useState('');
   const [editing, setEditing] = useState(false);
@@ -882,7 +898,14 @@ function PatientDetailPageContent() {
                     </div>
                   </div>
                 </div>
-                <div className="flex flex-col items-start gap-2 md:items-end">
+                <div className="flex flex-wrap items-start gap-2 md:justify-end">
+                  {patient && (
+                    <BotaoAcessoAplicativoPaciente
+                      pacienteArquivado={patient.arquivadoEm !== null}
+                      pacienteId={patient.id}
+                      pacienteNome={patient.nome}
+                    />
+                  )}
                   <button
                     className="btn-secondary"
                     onClick={() => void abrirConfirmacaoEmailResumo()}
@@ -964,29 +987,32 @@ function PatientDetailPageContent() {
             )}
           </section>
 
-          <div className="mb-5 flex gap-1 overflow-x-auto border-b border-[var(--line)]">
-            {tabs.map((item) => (
+          <div className="mb-5 flex items-stretch gap-1 overflow-x-auto border-b border-[var(--line)]">
+            <span className="flex shrink-0 items-center gap-1.5 self-center rounded-full bg-[var(--green-soft)] px-2.5 py-1 text-[10px] font-bold uppercase tracking-[.65px] text-[var(--green-text)]">
+              <Smartphone size={11} />
+              Aplicativo
+            </span>
+            {tabs.map(({ nome, icone: Icone, aplicativo }) => (
               <button
-                key={item}
-                onClick={() => setTab(item)}
-                className={`whitespace-nowrap border-b-2 px-4 py-3 text-[12px] font-semibold transition ${tab === item ? 'border-[var(--line-strong)] text-[var(--green-text)]' : 'border-transparent text-[var(--muted)] hover:text-[var(--ink-soft)]'}`}
+                key={nome}
+                onClick={() => setTab(nome)}
+                aria-current={tab === nome ? 'page' : undefined}
+                className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 px-4 py-3 text-[12px] font-semibold transition ${
+                  aplicativo
+                    ? `bg-[var(--panel-soft)] ${nome === 'Diário' ? 'rounded-tl-xl' : ''}`
+                    : ''
+                } ${
+                  nome === 'Mensagens'
+                    ? 'mr-3 rounded-tr-xl border-r border-r-[var(--line)]'
+                    : ''
+                } ${
+                  tab === nome
+                    ? 'border-b-[var(--line-strong)] text-[var(--green-text)]'
+                    : 'border-b-transparent text-[var(--muted)] hover:text-[var(--ink-soft)]'
+                }`}
               >
-                {item === 'Plano alimentar' && (
-                  <Utensils size={14} className="mr-1.5 inline" />
-                )}
-                {item === 'Antropometria' && (
-                  <Ruler size={14} className="mr-1.5 inline" />
-                )}
-                {item === 'Diário' && (
-                  <ClipboardList size={14} className="mr-1.5 inline" />
-                )}
-                {item === 'Metas' && (
-                  <Target size={14} className="mr-1.5 inline" />
-                )}
-                {item === 'Saúde' && (
-                  <HeartPulse size={14} className="mr-1.5 inline" />
-                )}
-                {item}
+                <Icone size={14} />
+                {nome}
               </button>
             ))}
           </div>
@@ -1313,14 +1339,6 @@ function PatientDetailPageContent() {
                   </section>
                 </div>
               </div>
-              {patient && (
-                <div className="mt-5">
-                  <AcessoAplicativoPaciente
-                    pacienteId={patient.id}
-                    pacienteNome={patient.nome}
-                  />
-                </div>
-              )}
             </>
           )}
 

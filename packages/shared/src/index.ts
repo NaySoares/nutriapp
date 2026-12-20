@@ -21,6 +21,7 @@ export * from "./domain/mensagens/index.js";
 export * from "./domain/notificacoes-paciente/index.js";
 export * from "./domain/saude/index.js";
 export * from "./domain/paciente-plano/index.js";
+export * from "./domain/resumo-app/index.js";
 
 export type { User, Papel, PrefixoNome, Uf, CadastroNutricionista, CadastroUpdate } from "./domain/nutritionist/index.js";
 export {

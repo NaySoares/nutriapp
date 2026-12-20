@@ -36,6 +36,8 @@ import { Button } from '../../../components/ui/button';
 import { useAppointmentContext } from '../../../stores/appointment-store';
 import { TablePagination } from '../../../components/ui/table/table-pagination';
 import { ArchivePatientDialog } from '../../../components/pacientes/archive-patient-dialog';
+import { BotaoAcessoAplicativoPaciente } from '../../../components/paciente/acesso-aplicativo';
+import { ResumoAppPacienteModal } from '../../../components/pacientes/resumo-app-paciente';
 import {
   archivePatient,
   archiveSuccessMessage,
@@ -302,6 +304,18 @@ export default function PatientsPage() {
     }, [openModal, closeModal]);
 
   useKeyboardShortcut("n", handleOpenShortcuts);
+
+  // ESC fecha o modal de detalhes (padrão do site; sem botão
+  // "Fechar" embaixo — decisão de 2026-12-20, restam o X e o clique
+  // fora).
+  useEffect(() => {
+    if (!selectedPatient) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setSelectedPatient(null);
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [selectedPatient]);
 
   return (
     <div className="min-h-screen">
@@ -672,7 +686,7 @@ export default function PatientsPage() {
             role="dialog"
             aria-modal="true"
             aria-labelledby="patient-details-title"
-            className="my-auto w-full max-w-[460px] rounded-2xl border border-[var(--line)] bg-[var(--panel)] p-5 shadow-xl sm:p-6"
+            className="my-auto w-full max-w-[640px] rounded-2xl border border-[var(--line)] bg-[var(--panel)] p-5 shadow-xl sm:p-6"
           >
             <div className="flex items-start justify-between">
               <div className="flex items-center gap-3">
@@ -771,13 +785,23 @@ export default function PatientsPage() {
                 </div>
               </div>
             </div>
+            <div className="mt-5 rounded-xl border border-[var(--line)] p-3">
+              <BotaoAcessoAplicativoPaciente
+                mostrarEstado
+                pacienteArquivado={selectedPatient.arquivadoEm !== null}
+                pacienteId={selectedPatient.id}
+                pacienteNome={selectedPatient.nome}
+              />
+            </div>
+            <ResumoAppPacienteModal
+              pacienteId={selectedPatient.id}
+              onAbrirAba={(aba) =>
+                router.push(
+                  `/app/paciente?id=${selectedPatient.id}&aba=${encodeURIComponent(aba)}`,
+                )
+              }
+            />
             <div className="mt-5 flex flex-wrap justify-end gap-2 border-t border-[var(--line)] pt-4">
-              <Button
-                variant="secondary"
-                onClick={() => setSelectedPatient(null)}
-              >
-                Fechar
-              </Button>
 
               <Button
                 variant="secondary"

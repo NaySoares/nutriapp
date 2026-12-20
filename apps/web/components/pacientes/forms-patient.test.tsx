@@ -197,6 +197,57 @@ describe("FormsNewPatient — edição", () => {
     expect(apiMock.apiRequest).not.toHaveBeenCalled();
   });
 
+  it("digitar o ano 2002 no teclado não é reescrito no meio (regressão)", async () => {
+    // Bug de 2026-12-20: o estado era um Date; ao digitar o "2" de
+    // 2002 o navegador emite "0002-05-20", o JS convertia ano 2 para
+    // 1902 e o campo controlado era reescrito, quebrando a digitação
+    // de qualquer ano 2xxx. O estado agora é a string do input.
+    const onClose = vi.fn();
+    render(
+      <FormsNewPatient data={patientRecord()} onClose={onClose} />,
+    );
+    const campo = screen.getByLabelText(/Data de Nascimento/);
+    expect(campo).toHaveValue("1990-05-20");
+
+    for (const intermediario of [
+      "0002-05-20",
+      "0020-05-20",
+      "0200-05-20",
+      "2002-05-20",
+    ]) {
+      fireEvent.change(campo, { target: { value: intermediario } });
+      expect(campo).toHaveValue(intermediario);
+    }
+
+    fireEvent.click(
+      screen.getByRole("button", { name: /Salvar alterações/ }),
+    );
+    await waitFor(() => {
+      expect(apiMock.apiRequest).toHaveBeenCalledWith("/patients/patient-1", {
+        method: "PATCH",
+        data: { dataNascimento: "20/05/2002" },
+      });
+    });
+  });
+
+  it("ano pela metade não salva como nascimento", async () => {
+    render(
+      <FormsNewPatient data={patientRecord()} onClose={() => {}} />,
+    );
+    fireEvent.change(screen.getByLabelText(/Data de Nascimento/), {
+      target: { value: "0002-05-20" },
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: /Salvar alterações/ }),
+    );
+    await waitFor(() => {
+      expect(toastMock.error).toHaveBeenCalledWith(
+        "Informe a data de nascimento completa.",
+      );
+    });
+    expect(apiMock.apiRequest).not.toHaveBeenCalled();
+  });
+
   it("data de nascimento no futuro bloqueia o envio", async () => {
     const amanha = new Date(Date.now() + 86400000)
       .toLocaleDateString("en-CA");
