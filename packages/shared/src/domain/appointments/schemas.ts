@@ -51,7 +51,10 @@ export const AppointmentCreateInput = z.object({
   tipoConsulta: z.enum(TIPOS_CONSULTA),
   local: z.enum(LOCAIS),
   note: z.string().trim().max(500).nullable().optional(),
-  contato: z.string().trim().max(120)
+  // Obrigatório e não vazio: sem paciente selecionado, o agendamento
+  // cadastra o paciente com estes dados, e o cadastro exige contato
+  // (patientCreateSchema). O formulário já exigia o campo.
+  contato: z.string().trim().min(1, "Informe o contato.").max(120)
 });
 
 const appointmentUpdateBase = appointmentCreateSchema.partial().extend({

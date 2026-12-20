@@ -26,11 +26,12 @@ import { usePersonaStore } from '../../../stores/persona-store';
 import { confirmarAcaoEmPersona } from '../../../lib/persona';
 import { useModalStore } from '../../../stores/modal-store';
 import { FormsNewAppointment } from '../../../components/agenda/forms-appointment';
+import { FormsNewPatient } from '../../../components/pacientes/forms-patient';
 import { CompleteAppointmentForm } from '../../../components/agenda/complete-appointment-form';
 import { TrilhaDia } from '../../../components/agenda/trilha-dia';
 import { apiRequest } from '../../../lib/api';
 import { toast } from 'sonner';
-import { AppointmentRecord, AppointmentStatus, ATENDIMENTOS_LABELS, STATUS_AGENDAMENTO, STATUS_AGENDAMENTO_LABELS, TIPOS_CONSULTA_LABELS, LOCAIS_LABELS, AppointmentCreateInput, DEFAULT_SETTINGS, horasAteConsulta, type Atendimentos, type ConclusaoFinanceira } from '@salgaapp/shared';
+import { AppointmentRecord, AppointmentStatus, ATENDIMENTOS_LABELS, STATUS_AGENDAMENTO, STATUS_AGENDAMENTO_LABELS, TIPOS_CONSULTA_LABELS, LOCAIS_LABELS, AppointmentCreateInput, DEFAULT_SETTINGS, horasAteConsulta, type Atendimentos, type ConclusaoFinanceira, type PatientRecord } from '@salgaapp/shared';
 import { getInitials } from '../../../utils/name';
 import { diaSemanaLongo } from '../../../utils/date';
 import { Button } from '../../../components/ui/button';
@@ -194,6 +195,63 @@ function AgendaPageContent() {
     [openModal, closeModal],
   );
 
+  // Consulta antiga sem paciente vinculado (criada antes de o novo
+  // atendimento cadastrar o paciente junto): o detalhe oferece
+  // cadastrar o paciente com o nome já preenchido e vincula a consulta
+  // a ele — depois disso o "Abrir Ficha" aparece no mesmo detalhe.
+  const cadastrarPacienteDaConsulta = useCallback(
+    (appointment: AppointmentRecord) => {
+      openModal(
+        <FormsNewPatient
+          prefill={{ nome: appointment.pacienteNome }}
+          onClose={() => {
+            closeModal();
+          }}
+          onCreated={(patient: PatientRecord) => {
+            void (async () => {
+              // O cadastro já confirmou em persona no formulário; o
+              // vínculo é outra alteração nos dados do alvo.
+              if (
+                !(await confirmarAcaoEmPersona(
+                  'Esta alteração muda os dados desse nutricionista',
+                ))
+              ) {
+                toast.info(
+                  'Paciente cadastrado. Edite a consulta e selecione o paciente para vincular.',
+                );
+                return;
+              }
+              try {
+                const response = await apiRequest<{
+                  agendamento: AppointmentRecord;
+                }>(`/appointments/${appointment.id}`, {
+                  method: 'PATCH',
+                  data: { pacienteId: patient.id },
+                });
+                setAppointments((current) =>
+                  current.map((item) =>
+                    item.id === response.agendamento.id
+                      ? response.agendamento
+                      : item,
+                  ),
+                );
+                setSelectedAppointment(response.agendamento);
+                toast.success('Paciente cadastrado e vinculado à consulta.');
+              } catch (reason) {
+                toast.error(
+                  reason instanceof Error
+                    ? `Paciente cadastrado, mas não foi possível vincular à consulta: ${reason.message}`
+                    : 'Paciente cadastrado, mas não foi possível vincular à consulta. Edite a consulta e selecione o paciente.',
+                );
+              }
+            })();
+          }}
+        />,
+        'side',
+      );
+    },
+    [openModal, closeModal],
+  );
 
   // Busca, modalidade e status valem para as três visões; só o recorte de
   // data muda (semana, mês inteiro ou dia selecionado).
@@ -908,7 +966,7 @@ function AgendaPageContent() {
               >
                 Fechar
               </Button>
-              {selectedAppointment.pacienteId && (
+              {selectedAppointment.pacienteId ? (
                 <Button
                   variant="primary"
                   onClick={() => {
@@ -919,6 +977,19 @@ function AgendaPageContent() {
                 >
                   <FileText size={14} />
                   Abrir Ficha
+                </Button>
+              ) : (
+                // Consulta sem paciente vinculado não tem ficha para
+                // abrir: em vez de o botão simplesmente sumir, o
+                // caminho é cadastrar o paciente e vincular (acima).
+                <Button
+                  variant="primary"
+                  onClick={() =>
+                    cadastrarPacienteDaConsulta(selectedAppointment)
+                  }
+                >
+                  <UserRound size={14} />
+                  Cadastrar paciente
                 </Button>
               )}
             </div>

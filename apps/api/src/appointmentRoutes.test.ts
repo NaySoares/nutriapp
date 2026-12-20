@@ -73,6 +73,9 @@ function baseAgendamentos(): StubAgendamento[] {
 }
 
 let stubAgendamentos: StubAgendamento[] = baseAgendamentos();
+// Pacientes cadastrados pelo novo atendimento (POST /appointments sem
+// pacienteId): o stub guarda o registro para a listagem enxergá-lo.
+let stubPacientes: Array<Record<string, unknown>> = [];
 let stubAuditoria: Array<Record<string, unknown>> = [];
 
 function prismaStub(): PrismaClient {
@@ -173,7 +176,9 @@ function prismaStub(): PrismaClient {
         const row: StubAgendamento = {
           id: "30000000-0000-4000-8000-000000000001",
           nutricionistaId: (args.data.nutricionista as { connect: { id: string } }).connect.id,
-          pacienteId: null,
+          pacienteId:
+            (args.data.paciente as { connect: { id: string } } | undefined)
+              ?.connect.id ?? null,
           pacienteNome: args.data.pacienteNome as string,
           data: args.data.data as Date,
           horario: args.data.horario as string,
@@ -232,8 +237,91 @@ function prismaStub(): PrismaClient {
             dataNascimento: new Date("1990-05-20T00:00:00.000Z"),
             sexo: "F",
           };
-        return null;
+        // Paciente cadastrado pelo novo atendimento também é dono-válido
+        // (o vínculo da consulta e a listagem passam por aqui).
+        return (
+          stubPacientes.find(
+            (row) =>
+              row.id === args.where.id &&
+              row.nutricionistaId === args.where.nutricionistaId,
+          ) ?? null
+        );
       },
+      create: async (args: { data: Record<string, unknown> }) => {
+        const row: Record<string, unknown> = {
+          id: `20000000-0000-4000-8000-00000000010${stubPacientes.length + 1}`,
+          cpf: null,
+          email: null,
+          telefone: null,
+          profissao: null,
+          objetivo: null,
+          metaPesoKg: null,
+          metaPesoData: null,
+          arquivadoEm: null,
+          criadoEm: new Date(),
+          atualizadoEm: new Date(),
+          ...args.data,
+        };
+        stubPacientes.push(row);
+        return row;
+      },
+      // Listagem de pacientes (GET /patients): mesmo filtro do
+      // repositório — dono e não arquivado.
+      findMany: async (args: {
+        where: {
+          nutricionistaId: string;
+          arquivadoEm?: null;
+          nome?: { contains: string };
+        };
+        skip?: number;
+        take?: number;
+      }) => {
+        let rows = stubPacientes.filter(
+          (row) => row.nutricionistaId === args.where.nutricionistaId,
+        );
+        if (args.where.arquivadoEm === null) {
+          rows = rows.filter((row) => row.arquivadoEm === null);
+        }
+        if (args.where.nome) {
+          rows = rows.filter((row) =>
+            String(row.nome)
+              .toLocaleLowerCase("pt-BR")
+              .includes(args.where.nome!.contains.toLocaleLowerCase("pt-BR")),
+          );
+        }
+        return rows.slice(args.skip ?? 0, (args.skip ?? 0) + (args.take ?? rows.length));
+      },
+      count: async (args: {
+        where: { nutricionistaId: string; arquivadoEm?: null };
+      }) =>
+        stubPacientes.filter(
+          (row) =>
+            row.nutricionistaId === args.where.nutricionistaId &&
+            (args.where.arquivadoEm !== null || row.arquivadoEm === null),
+        ).length,
+    },
+    // Configurações mínimas: a listagem de pacientes lê o fuso daqui.
+    configuracaoNutricionista: {
+      findUnique: async () => ({
+        formulaPadrao: "mifflin",
+        fatoresAtividade: {},
+        timezone: "America/Sao_Paulo",
+        valorConsultaBase: null,
+        valorRetornoBase: null,
+        valorRetornoUsaBase: false,
+        horaInicioExpediente: "08:00",
+        horaFimExpediente: "18:00",
+        diasAtendimento: [1, 2, 3, 4, 5],
+        duracaoConsultaPadraoMin: 50,
+        intervaloEntreConsultasMin: 0,
+        formasPagamento: ["pix"],
+        primeiroDiaSemana: "domingo",
+        lembretes: null,
+        intervaloRetornoPadraoDias: 30,
+        avisoCancelamentoHoras: 24,
+        antecedenciaMarcacaoPacienteHoras: 2,
+        horizonteMarcacaoPacienteDias: 60,
+      }),
     },
     auditoriaAcesso: {
       create: async (args: { data: Record<string, unknown> }) => {
@@ -295,6 +383,7 @@ describe("DELETE /appointments/:id", () => {
 
   beforeEach(() => {
     stubAgendamentos = baseAgendamentos();
+    stubPacientes = [];
     stubAuditoria = [];
   });
 
@@ -408,6 +497,7 @@ describe("modo persona nas rotas de agendamentos", () => {
 
   beforeEach(() => {
     stubAgendamentos = baseAgendamentos();
+    stubPacientes = [];
     stubAuditoria = [];
   });
 
@@ -561,13 +651,79 @@ describe("modo persona nas rotas de agendamentos", () => {
     expect(response.statusCode).toBe(201);
     const body = response.json();
     expect(body.agendamento.nutricionistaId).toBe(OUTRO_NUTRI_ID);
-    expect(stubAuditoria).toHaveLength(1);
+    // Paciente novo cadastrado para o alvo e consulta vinculada a ele.
+    expect(stubPacientes).toHaveLength(1);
+    expect(stubPacientes[0]).toMatchObject({
+      nutricionistaId: OUTRO_NUTRI_ID,
+      nome: "Novo Paciente",
+      status: "ativo",
+      arquivadoEm: null,
+    });
+    expect(body.agendamento.pacienteId).toBe(stubPacientes[0]?.id);
+    expect(stubAuditoria).toHaveLength(2);
     expect(stubAuditoria[0]).toMatchObject({
+      nutricionistaId: ADMIN_ID,
+      acao: "PACIENTE_CRIADO",
+      entidade: "paciente",
+    });
+    expect(stubAuditoria[1]).toMatchObject({
       nutricionistaId: ADMIN_ID,
       acao: "CONSULTA_CRIADA",
       entidade: "consulta",
     });
-    expect(String(stubAuditoria[0]?.detalhes)).toContain("em nome de Nutricionista Alvo");
+    expect(String(stubAuditoria[1]?.detalhes)).toContain("em nome de Nutricionista Alvo");
+  });
+
+  // Regressão (2026-12-20): paciente criado pelo botão "Novo
+  // atendimento" não aparecia na aba Pacientes e a consulta não levava
+  // à ficha — nenhum paciente era cadastrado, só o agendamento órfão.
+  it("POST /appointments sem pacienteId cadastra o paciente, vincula a consulta e ele aparece na listagem", async () => {
+    const response = await app.inject({
+      method: "POST",
+      url: "/appointments",
+      headers: { ...authHeaders(), "content-type": "application/json" },
+      payload: {
+        paciente: "Paciente Novo Atendimento",
+        data: "2026-12-11",
+        dataNascimento: "1990-05-20",
+        sexo: "F",
+        horario: "14:00",
+        duracao: 60,
+        atendimento: "particular",
+        tipoConsulta: "primeira_consulta",
+        local: "consultorio",
+        contato: "novo-atendimento@example.com",
+      },
+    });
+
+    expect(response.statusCode).toBe(201);
+    const agendamento = response.json().agendamento;
+    expect(agendamento.pacienteId).toBeTruthy();
+
+    const listagem = await app.inject({
+      method: "GET",
+      url: "/patients",
+      headers: authHeaders(),
+    });
+    expect(listagem.statusCode).toBe(200);
+    const pacientes = listagem.json().pacientes.items as Array<{
+      id: string;
+      nome: string;
+      dataNascimento: string;
+      sexo: string;
+      contato: string;
+      status: string;
+    }>;
+    const cadastrado = pacientes.find(
+      (paciente) => paciente.id === agendamento.pacienteId,
+    );
+    expect(cadastrado).toMatchObject({
+      nome: "Paciente Novo Atendimento",
+      dataNascimento: "20/05/1990",
+      sexo: "F",
+      contato: "novo-atendimento@example.com",
+      status: "ativo",
+    });
   });
 
   it("PATCH /appointments/:id em persona muda o status da consulta do alvo", async () => {
@@ -639,6 +795,7 @@ describe("GET /appointments/paciente/:pacienteId/proximos", () => {
 
   beforeEach(() => {
     stubAgendamentos = baseAgendamentos();
+    stubPacientes = [];
     stubAuditoria = [];
   });
 

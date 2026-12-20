@@ -352,7 +352,13 @@ export function FormsNewAppointment( { data, appointment, onClose, onCreated, on
       const response = await apiRequest<{ agendamento: AppointmentRecord }>("/appointments", { method: "POST", data: payload });
 
       onCreated?.(response.agendamento!);
-      toast.success("Atendimento agendado com sucesso.");
+      // Sem paciente selecionado, a API cadastra o paciente junto com a
+      // consulta — o retorno diz isso para não parecer que ele sumiu.
+      toast.success(
+        patientId
+          ? "Atendimento agendado com sucesso."
+          : "Paciente cadastrado e atendimento agendado com sucesso.",
+      );
       clearPatient();
       onClose();
     } catch (reason) {
@@ -401,7 +407,7 @@ export function FormsNewAppointment( { data, appointment, onClose, onCreated, on
           <p className="mt-1 text-[11px] text-[var(--muted)]">
             {isEditing
               ? "Altere os dados da consulta."
-              : "Crie um horário na sua agenda."}
+              : "Selecione um paciente ou cadastre um novo ao agendar."}
           </p>
         </div>
       </div>
