@@ -396,6 +396,7 @@ describe("appointmentService.create", () => {
   });
 
   it("responde SCHEDULE_CONFLICT quando há agendamento no mesmo horário", async () => {
+    let cadastros = 0;
     const service = createAppointmentService({
       sessions: sessionsMock(OWNER_ID),
       appointments: appointmentsMock({
@@ -418,7 +419,12 @@ describe("appointmentService.create", () => {
           },
         ],
       }),
-      patients: patientsMock(),
+      patients: patientsMock({
+        createPatient: async () => {
+          cadastros += 1;
+          return patientRecord();
+        },
+      }),
       lancamentos: lancamentosMock(),
       settings: settingsMock(),
     });
@@ -426,6 +432,8 @@ describe("appointmentService.create", () => {
     const result = await service.create(SESSION_ID, createInput());
 
     expect(result).toEqual({ success: false, reason: "SCHEDULE_CONFLICT" });
+    // Conflito barra antes do cadastro: nenhum paciente órfão sem consulta.
+    expect(cadastros).toBe(0);
   });
 
   it("responde PATIENT_NOT_FOUND quando o paciente não pertence ao nutricionista", async () => {
@@ -489,25 +497,95 @@ describe("appointmentService.create", () => {
     );
   });
 
-  it("cria o agendamento sem paciente quando nenhum id é informado", async () => {
-    const created: Array<{ patientId: string | null }> = [];
+  // Regressão (2026-12-20): o novo atendimento com paciente novo criava
+  // só o agendamento, com pacienteId nulo — o paciente não aparecia na
+  // listagem e a Agenda não tinha ficha para abrir.
+  it("cadastra o paciente e vincula a consulta quando nenhum id é informado", async () => {
+    const pacientesCriados: Array<{ ownerId: string; data: unknown }> = [];
+    const consultasCriadas: Array<{ patientId: string | null }> = [];
+    const auditoria: Array<Record<string, unknown>> = [];
     const service = createAppointmentService({
       sessions: sessionsMock(OWNER_ID),
       appointments: appointmentsMock({
         createAppointment: async (_ownerId, patientId) => {
-          created.push({ patientId });
-          return appointmentRecord({ pacienteId: null });
+          consultasCriadas.push({ patientId });
+          return appointmentRecord({ pacienteId: patientId });
         },
       }),
-      patients: patientsMock(),
+      patients: patientsMock({
+        createPatient: async (ownerId, data) => {
+          pacientesCriados.push({ ownerId, data });
+          return patientRecord({ id: "novo-paciente-id" });
+        },
+      }),
       lancamentos: lancamentosMock(),
       settings: settingsMock(),
+      audit: {
+        record: async (input: Record<string, unknown>) => {
+          auditoria.push(input);
+        },
+      },
     });
 
     const result = await service.create(SESSION_ID, createInput());
 
     expect(result.success).toBe(true);
-    expect(created[0]?.patientId).toBeNull();
+    if (!result.success) return;
+    // Paciente ativo do dono da sessão, com os dados do formulário —
+    // nascimento convertido para o formato do cadastro (DD/MM/AAAA),
+    // como o paciente criado na aba Pacientes.
+    expect(pacientesCriados).toEqual([
+      {
+        ownerId: OWNER_ID,
+        data: {
+          nome: "Maria Silva",
+          dataNascimento: "20/05/1990",
+          sexo: "F",
+          contato: "maria@example.com",
+          status: "ativo",
+        },
+      },
+    ]);
+    // A consulta nasce vinculada: é o pacienteId que a Agenda usa para
+    // abrir a ficha.
+    expect(consultasCriadas[0]?.patientId).toBe("novo-paciente-id");
+    expect(result.data.pacienteId).toBe("novo-paciente-id");
+    expect(auditoria.map((item) => item.acao)).toEqual([
+      "PACIENTE_CRIADO",
+      "CONSULTA_CRIADA",
+    ]);
+  });
+
+  it("não cadastra paciente novo quando um paciente existente é selecionado", async () => {
+    let cadastros = 0;
+    const service = createAppointmentService({
+      sessions: sessionsMock(OWNER_ID),
+      appointments: appointmentsMock(),
+      patients: patientsMock({
+        findPatientOwner: async () => ({
+          id: "patient-id",
+          nome: "Maria Silva",
+          contato: "maria@example.com",
+          dataNascimento: "1990-05-20",
+          sexo: "F",
+          status: "ativo",
+        }),
+        createPatient: async () => {
+          cadastros += 1;
+          return patientRecord();
+        },
+      }),
+      lancamentos: lancamentosMock(),
+      settings: settingsMock(),
+    });
+
+    const result = await service.create(
+      SESSION_ID,
+      createInput({ pacienteId: "123e4567-e89b-12d3-a456-426614174001" })
+    );
+
+    expect(result.success).toBe(true);
+    expect(cadastros).toBe(0);
   });
 });
 
@@ -1406,13 +1484,14 @@ describe("appointmentService.create/update em modo persona", () => {
   function serviceEmPersona(
     overrides: {
       appointments?: Partial<AppointmentRepository>;
+      patients?: Partial<PatientRepository>;
       sessionsOwner?: string | null;
     } = {},
   ) {
     return createAppointmentService({
       sessions: sessionsMock(overrides.sessionsOwner ?? ADMIN_ID),
       appointments: appointmentsMock(overrides.appointments),
-      patients: patientsMock(),
+      patients: patientsMock(overrides.patients),
       lancamentos: lancamentosMock(),
       settings: settingsMock(),
       nutritionists: nutritionistsMock(),
@@ -1423,16 +1502,26 @@ describe("appointmentService.create/update em modo persona", () => {
     const createAppointment = vi.fn(async () =>
       appointmentRecord({ nutricionistaId: ALVO_ID }),
     );
+    const createPatient = vi.fn(async () =>
+      patientRecord({ nutricionistaId: ALVO_ID }),
+    );
     const service = serviceEmPersona({
       appointments: { createAppointment },
+      patients: { createPatient },
     });
 
     const result = await service.create(SESSION_ID, createInput(), ALVO_ID);
 
     expect(result.success).toBe(true);
+    // O paciente novo é cadastrado para o alvo (não para o admin) e a
+    // consulta nasce vinculada a ele.
+    expect(createPatient).toHaveBeenCalledWith(
+      ALVO_ID,
+      expect.objectContaining({ nome: "Maria Silva", status: "ativo" }),
+    );
     expect(createAppointment).toHaveBeenCalledWith(
       ALVO_ID,
-      null,
+      "patient-id",
       expect.objectContaining({ pacienteNome: "Maria Silva" }),
     );
   });

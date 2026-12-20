@@ -110,7 +110,16 @@ export function createAppointmentService({sessions, appointments, patients, lanc
         note: input.note,
       };
 
-      // Se informou um paciente, valida o vínculo com o nutricionista
+      // Se informou um paciente, valida o vínculo com o nutricionista.
+      // Sem paciente selecionado, o formulário de novo atendimento já
+      // coletou nome, nascimento, sexo e contato: cadastra o paciente
+      // (ativo, mesmo registro da aba Pacientes) e vincula a consulta a
+      // ele. Antes só o agendamento era criado, com pacienteId nulo —
+      // o paciente não aparecia na listagem e a Agenda não tinha ficha
+      // para abrir.
+      let pacienteId: string;
+      let pacienteNome = dataAppointment.pacienteNome;
+      let contato = dataAppointment.contato;
       if (input.pacienteId) {
         const patient = await patients.findPatientOwner(
           ownerId,
@@ -119,25 +128,39 @@ export function createAppointmentService({sessions, appointments, patients, lanc
 
         if (!patient) return { success: false, reason: "PATIENT_NOT_FOUND" };
 
-        const appointment = await appointments.createAppointment(ownerId, patient.id, {
-          ...dataAppointment,
-          pacienteNome: patient.nome,
-          contato: patient.contato,
+        pacienteId = patient.id;
+        pacienteNome = patient.nome;
+        contato = patient.contato;
+      } else {
+        const patient = await patients.createPatient(ownerId, {
+          nome: input.paciente,
+          // O cadastro de paciente grava DD/MM/AAAA (patientCreateSchema);
+          // o agendamento recebe AAAA-MM-DD. Converter mantém o paciente
+          // criado aqui indistinguível do criado na aba Pacientes.
+          dataNascimento: dataNascimentoParaCadastro(input.dataNascimento),
+          sexo: input.sexo,
+          contato: input.contato,
+          status: "ativo",
         });
 
-      await audit?.record({
+        await audit?.record({
           nutricionistaId: dono.auditId,
-          acao: "CONSULTA_CRIADA",
-          entidade: "consulta",
-          entidadeId: appointment.id,
-          detalhes: comDetalhesPersona(dono, detalheConsulta(appointment)),
+          acao: "PACIENTE_CRIADO",
+          entidade: "paciente",
+          entidadeId: patient.id,
+          detalhes: comDetalhesPersona(dono, patient.nome),
         });
-        return { success: true, data: appointment };
+
+        pacienteId = patient.id;
+        pacienteNome = patient.nome;
+        contato = patient.contato;
       }
 
-      // Sem paciente cadastrado: cria somente o agendamento.
-      // O paciente será cadastrado e vinculado antes da consulta ser realizada.
-      const appointment = await appointments.createAppointment(ownerId, null, dataAppointment);
+      const appointment = await appointments.createAppointment(ownerId, pacienteId, {
+        ...dataAppointment,
+        pacienteNome,
+        contato,
+      });
 
       await audit?.record({
         nutricionistaId: dono.auditId,
@@ -352,6 +375,12 @@ export function createAppointmentService({sessions, appointments, patients, lanc
       return { success: true };
     }
   };
+}
+
+/** "1990-05-20" (agendamento) → "20/05/1990" (cadastro do paciente). */
+function dataNascimentoParaCadastro(dataNascimento: string): string {
+  const [ano, mes, dia] = dataNascimento.split("-");
+  return `${dia}/${mes}/${ano}`;
 }
 
 function detalheConsulta(appointment: {

@@ -735,3 +735,127 @@ describe("AgendaPage — trilha do dia", () => {
     ).toBeInTheDocument();
   });
 });
+
+describe("AgendaPage — ficha do paciente no detalhe da consulta", () => {
+  beforeEach(() => {
+    useModalStore.setState({ modalStack: [] });
+  });
+
+  async function renderAgendaComModal() {
+    render(
+      <>
+        <AgendaPage />
+        <ModalHost />
+      </>,
+    );
+    await waitFor(() => {
+      expect(screen.getAllByText("Ana Confirmada")[0]!).toBeInTheDocument();
+    });
+  }
+
+  it("consulta vinculada mostra Abrir Ficha", async () => {
+    await renderAgendaComModal();
+    fireEvent.click(screen.getAllByText("Ana Confirmada")[0]!);
+    await waitFor(() => {
+      expect(
+        screen.getByRole("dialog", { name: "Ana Confirmada" }),
+      ).toBeInTheDocument();
+    });
+    expect(
+      screen.getByRole("button", { name: "Abrir Ficha" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Cadastrar paciente" }),
+    ).not.toBeInTheDocument();
+  });
+
+  // Regressão (2026-12-20): consulta criada pelo novo atendimento sem
+  // paciente vinculado não tinha como ir para a ficha — o botão
+  // simplesmente não existia. Agora o detalhe cadastra o paciente
+  // (nome pré-preenchido), vincula a consulta e o Abrir Ficha aparece.
+  it("consulta sem paciente vinculado cadastra, vincula e passa a abrir a ficha", async () => {
+    const orfa = {
+      ...agendamentosExemplo()[0]!,
+      pacienteId: null,
+    };
+    const chamadas: Array<{ url: string; method?: string; data?: unknown }> = [];
+    apiMock.apiRequest.mockImplementation(
+      async (url: string, config?: { method?: string; data?: unknown }) => {
+        chamadas.push({ url, method: config?.method, data: config?.data });
+        if (url === "/appointments") {
+          return { agendamentos: [orfa, ...agendamentosExemplo().slice(1)] };
+        }
+        if (url === "/me/settings") {
+          return {
+            configuracoes: { ...DEFAULT_SETTINGS, primeiroDiaSemana: "domingo" },
+          };
+        }
+        if (url === "/patients" && config?.method === "POST") {
+          return {
+            paciente: {
+              id: "paciente-novo-id",
+              nome: "Ana Confirmada",
+              dataNascimento: "20/05/1990",
+              sexo: "F",
+              contato: "ana@example.com",
+              status: "ativo",
+            },
+          };
+        }
+        if (url === `/appointments/${orfa.id}` && config?.method === "PATCH") {
+          return { agendamento: { ...orfa, pacienteId: "paciente-novo-id" } };
+        }
+        throw new Error(`URL não mockada: ${url}`);
+      },
+    );
+
+    await renderAgendaComModal();
+    fireEvent.click(screen.getAllByText("Ana Confirmada")[0]!);
+    await waitFor(() => {
+      expect(
+        screen.getByRole("dialog", { name: "Ana Confirmada" }),
+      ).toBeInTheDocument();
+    });
+    expect(
+      screen.queryByRole("button", { name: "Abrir Ficha" }),
+    ).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Cadastrar paciente" }));
+    await waitFor(() => {
+      expect(screen.getByText("Novo Paciente")).toBeInTheDocument();
+    });
+    // Nome da consulta já preenchido no cadastro.
+    expect(screen.getByDisplayValue("Ana Confirmada")).toBeInTheDocument();
+    fireEvent.change(document.querySelector("#patient-birthdate-input")!, {
+      target: { value: "1990-05-20" },
+    });
+    fireEvent.change(document.querySelector("#patient-contact-input")!, {
+      target: { value: "ana@example.com" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Salvar paciente/ }));
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole("button", { name: "Abrir Ficha" }),
+      ).toBeInTheDocument();
+    });
+    expect(chamadas).toContainEqual({
+      url: "/patients",
+      method: "POST",
+      data: expect.objectContaining({
+        nome: "Ana Confirmada",
+        dataNascimento: "20/05/1990",
+        contato: "ana@example.com",
+        status: "ativo",
+      }),
+    });
+    expect(chamadas).toContainEqual({
+      url: `/appointments/${orfa.id}`,
+      method: "PATCH",
+      data: { pacienteId: "paciente-novo-id" },
+    });
+    expect(toast.success).toHaveBeenCalledWith(
+      "Paciente cadastrado e vinculado à consulta.",
+    );
+  }, 20000);
+});

@@ -23,13 +23,16 @@ import { InputCPF, InputDate, InputPhone, InputSex, InputText } from "../ui/inpu
 // atualiza a linha no lugar, sem recarregar.
 type FormsNewPatientProps = {
   data?: PatientRecord;
+  /** Cadastro a partir de uma consulta sem paciente vinculado: o nome
+   * já vem preenchido, mas continua sendo cadastro (POST), não edição. */
+  prefill?: { nome?: string };
   onClose: () => void;
   onCreated?: (patient: PatientRecord) => void;
 };
 
-export function FormsNewPatient({ data, onClose, onCreated }: FormsNewPatientProps) {
+export function FormsNewPatient({ data, prefill, onClose, onCreated }: FormsNewPatientProps) {
   const isEditing = data !== null && data !== undefined;
-  const [newName, setNewName] = useState<string>(data?.nome ?? '');
+  const [newName, setNewName] = useState<string>(data?.nome ?? prefill?.nome ?? '');
   const [newCpf, setNewCpf] = useState<string>(data?.cpf ?? '');
   const [newEmail, setNewEmail] = useState<string>(data?.email ?? '');
   const [newPhone, setNewPhone] = useState<string>(data?.telefone ?? '');
